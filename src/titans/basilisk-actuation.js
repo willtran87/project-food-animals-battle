@@ -169,6 +169,21 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
       nR1P = Math.max(-0.2, -alt * 0.38);
       jawL = alt > 0 ? 0.12 : 0.92;
       jawR = alt < 0 ? 0.12 : 0.92;
+    } else if (mode === 'breath_atk') {
+      // All 3 Hydra heads lock onto the grappled rival and roar wide open for the Triple Siphon Blast!
+      const vib = Math.sin(t * 36) * 0.05;
+      nL1Y = 0.34;
+      nR1Y = -0.34;
+      nL1P = 0.16;
+      nR1P = 0.16;
+      nL2P = 0.12;
+      nR2P = 0.12;
+      hLP = -0.18;
+      hRP = -0.18;
+      hLY = -0.16;
+      hRY = 0.16;
+      jawL = 0.98 + vib;
+      jawR = 0.98 - vib;
     }
   } else if (mv && (fighter.phase === 'tell' || fighter.phase === 'commit' || fighter.phase === 'active' || fighter.phase === 'recovery')) {
     const isWind = fighter.phase === 'tell' || fighter.phase === 'commit';

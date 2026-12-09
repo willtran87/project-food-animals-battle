@@ -292,7 +292,7 @@ export function buildButterbackMinionRig() {
       tipHex: BUTTERBACK_PAL.claw,
     });
     b.flex(2.82).ball('butter', 0.62, 1, 0, -0.42, 0.52, 1.15, 0.78, 1.2).flex(0);
-    head.add(buildChar(b, true));
+    head.add(buildChar(b, false));
   }
 
   const jaw = new THREE.Group();
@@ -637,7 +637,7 @@ export function buildParfaitYetiMinionRig() {
     b.ball('berry', 0.3, 1, 0.45, 2.45, -0.45);
     b.ball('granola', 0.25, 1, -0.35, 2.08, -0.58, 1.25, 0.85, 1.1);
 
-    head.add(buildChar(b, true));
+    head.add(buildChar(b, false));
   }
 
   // Sculpted lower jaw with curved baby-blue underbite ice-fangs
@@ -708,7 +708,7 @@ export function buildParfaitYetiMinionRig() {
         tipHex: PARFAIT_CUB_PAL.iceCore,
       });
     }
-    arm.add(buildChar(b, true));
+    arm.add(buildChar(b, false));
     return arm;
   };
   const armL = makeArm(1);

@@ -10,6 +10,13 @@ import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { clipBeamRayAgainstTitans } from '../titans/volumes.js';
+import {
+  emitHydraChargeParticles,
+  hasHydraTripleMuzzles,
+  syncClashBeamsForFighter,
+  syncHydraTargetedMouthBeams,
+  traceAndSyncHydraFreeBeams,
+} from './hydra-beams.js';
 import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
 
 const _vStartA = new THREE.Vector3();
@@ -287,8 +294,8 @@ export function resolveBeamsAndClashMulti(resolver, fighters, dt) {
     getMuzzleWorld(cA, _vStartA);
     getMuzzleWorld(cB, _vStartB);
     _vClash.lerpVectors(_vStartA, _vStartB, resolver.beamClashBalance);
-    resolver.fx?.setBeam(cA.slot, true, _vStartA, _vClash, resolver.clockTime, cA.spec.themeColor, cA.spec.accentColor);
-    resolver.fx?.setBeam(cB.slot, true, _vStartB, _vClash, resolver.clockTime, cB.spec.themeColor, cB.spec.accentColor);
+    syncClashBeamsForFighter(resolver.fx, cA, _vStartA, _vClash, resolver.clockTime);
+    syncClashBeamsForFighter(resolver.fx, cB, _vStartB, _vClash, resolver.clockTime);
     resolver.fx?.setClashSphere(true, _vClash, resolver.clockTime);
     resolver.camera?.addShake(0.92);
     resolver.pixel?.setBeamLights?.(_vStartA, _vClash, 0xffe49c, 1.45);
@@ -355,7 +362,9 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     casterAny._beamHitConfirmed = false;
     getMuzzleWorld(caster, _vStartS);
     resolver.pixel?.setBeamLights?.(_vStartS, _vStartS, caster.spec.themeColor, caster.phase === 'commit' ? 0.65 : 0.3);
-    if (Math.random() < 0.55) {
+    if (hasHydraTripleMuzzles(caster)) {
+      emitHydraChargeParticles(resolver.fx, caster);
+    } else if (Math.random() < 0.55) {
       const a = Math.random() * Math.PI * 2;
       const r = 3.2 + Math.random() * 2.4;
       const sx = _vStartS.x + Math.cos(a) * r;
@@ -418,60 +427,6 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     resolver.camera?.addKick?.(-dirX * 1.45, -dirZ * 1.45, -0.72, 2.75);
   }
 
-  if (resolver.city) {
-    if (typeof resolver.city.traceBeamDamage === 'function') {
-      const bRes = resolver.city.traceBeamDamage(caster.x, caster.z, dirX, dirZ, beamLen, 148 * dt, _vStartS.y * 0.72);
-      beamLen = bRes.hitLen;
-      hittingBuilding = !!bRes.hitting;
-      if (bRes.collapsed) {
-        resolver.camera?.addShake(1.15);
-        resolver.audio?.playBuildingCrunch?.(0.98, true);
-        resolver.audio?.playCollapse(0.85);
-      }
-    } else {
-      for (const bld of resolver.city.buildings) {
-        if (bld.destroyed) continue;
-        const toBx = bld.x - caster.x;
-        const toBz = bld.z - caster.z;
-        const proj = toBx * dirX + toBz * dirZ;
-        if (proj > 2 && proj < beamLen) {
-          const perp = Math.abs(toBx * dirZ - toBz * dirX);
-          if (perp < Math.max(bld.w, bld.d) * 0.55) {
-            beamLen = proj;
-            hittingBuilding = true;
-            if (resolver.city.damageBuilding(bld, 135 * dt, dirX, dirZ)) {
-              resolver.camera?.addShake(1.05);
-              resolver.audio?.playCollapse(0.8);
-            }
-          }
-        }
-      }
-    }
-  }
-  casterAny._lastBeamCityLen = beamLen;
-
-  // Aim vertical beam slope through the aligned rival's 3D chest mass (or down onto the street at max range)
-  let aimEndY = lerp(_vStartS.y, 3.2, clamp(beamLen / mv.range, 0, 1));
-  for (const t of fighters) {
-    if (t === caster || !t.isAlive) continue;
-    const tdx = t.x - _vStartS.x;
-    const tdz = t.z - _vStartS.z;
-    const td = Math.hypot(tdx, tdz);
-    if (td > 1.5 && td <= beamLen + 6 && Math.abs(angleDiff(caster.yaw, Math.atan2(tdx, tdz))) < 0.44) {
-      const wantY = (t.phase === 'toppled' ? 6.8 : 10.4) + (t.y || 0);
-      const slope = (wantY - _vStartS.y) / td;
-      aimEndY = clamp(_vStartS.y + slope * beamLen, 2.4, 18.5);
-      break;
-    }
-  }
-
-  _vEndS.set(_vStartS.x + dirX * beamLen, aimEndY, _vStartS.z + dirZ * beamLen);
-
-  // True 3D Ray-vs-12-Sphere Model Collision: stop beam flush on the outer 3D model surface of the first Titan struck!
-  const beamHit = clipBeamRayAgainstTitans(_vStartS, _vEndS, caster, fighters, _vEndS);
-  const hitTarget = beamHit.hitTarget;
-  const effHorizLen = Math.hypot(_vEndS.x - _vStartS.x, _vEndS.z - _vStartS.z);
-
   const bCore =
     caster.spec.id === 'sandwich_tortoise'
       ? 0xfff5c0
@@ -480,6 +435,75 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
         : caster.spec.id === 'melon_mint_mantis'
           ? 0xf2ffb8
           : 0xebffff;
+
+  /** @type {TitanFighter | null} */
+  let hitTarget = null;
+  let effHorizLen = beamLen;
+
+  if (hasHydraTripleMuzzles(caster)) {
+    const hydraRes = traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore, true);
+    hitTarget = hydraRes.hitTarget;
+    hittingBuilding = hydraRes.hittingBuilding;
+    effHorizLen = hydraRes.effHorizLen;
+    _vStartS.copy(hydraRes.startCenter);
+    _vEndS.copy(hydraRes.endCenter);
+  } else {
+    if (resolver.city) {
+      if (typeof resolver.city.traceBeamDamage === 'function') {
+        const bRes = resolver.city.traceBeamDamage(caster.x, caster.z, dirX, dirZ, beamLen, 148 * dt, _vStartS.y * 0.72);
+        beamLen = bRes.hitLen;
+        hittingBuilding = !!bRes.hitting;
+        if (bRes.collapsed) {
+          resolver.camera?.addShake(1.15);
+          resolver.audio?.playBuildingCrunch?.(0.98, true);
+          resolver.audio?.playCollapse(0.85);
+        }
+      } else {
+        for (const bld of resolver.city.buildings) {
+          if (bld.destroyed) continue;
+          const toBx = bld.x - caster.x;
+          const toBz = bld.z - caster.z;
+          const proj = toBx * dirX + toBz * dirZ;
+          if (proj > 2 && proj < beamLen) {
+            const perp = Math.abs(toBx * dirZ - toBz * dirX);
+            if (perp < Math.max(bld.w, bld.d) * 0.55) {
+              beamLen = proj;
+              hittingBuilding = true;
+              if (resolver.city.damageBuilding(bld, 135 * dt, dirX, dirZ)) {
+                resolver.camera?.addShake(1.05);
+                resolver.audio?.playCollapse(0.8);
+              }
+            }
+          }
+        }
+      }
+    }
+    casterAny._lastBeamCityLen = beamLen;
+
+    // Aim vertical beam slope through the aligned rival's 3D chest mass (or down onto the street at max range)
+    let aimEndY = lerp(_vStartS.y, 3.2, clamp(beamLen / mv.range, 0, 1));
+    for (const t of fighters) {
+      if (t === caster || !t.isAlive) continue;
+      const tdx = t.x - _vStartS.x;
+      const tdz = t.z - _vStartS.z;
+      const td = Math.hypot(tdx, tdz);
+      if (td > 1.5 && td <= beamLen + 6 && Math.abs(angleDiff(caster.yaw, Math.atan2(tdx, tdz))) < 0.44) {
+        const wantY = (t.phase === 'toppled' ? 6.8 : 10.4) * TITAN_SCALE + (t.y || 0);
+        const slope = (wantY - _vStartS.y) / td;
+        aimEndY = clamp(_vStartS.y + slope * beamLen, 2.4, 18.5 * TITAN_SCALE);
+        break;
+      }
+    }
+
+    _vEndS.set(_vStartS.x + dirX * beamLen, aimEndY, _vStartS.z + dirZ * beamLen);
+
+    // True 3D Ray-vs-12-Sphere Model Collision: stop beam flush on the outer 3D model surface of the first Titan struck!
+    const beamHit = clipBeamRayAgainstTitans(_vStartS, _vEndS, caster, fighters, _vEndS);
+    hitTarget = beamHit.hitTarget;
+    effHorizLen = Math.hypot(_vEndS.x - _vStartS.x, _vEndS.z - _vStartS.z);
+    resolver.fx?.setBeam(caster.slot, true, _vStartS, _vEndS, resolver.clockTime, caster.spec.themeColor, bCore);
+    resolver.pixel?.setBeamLights?.(_vStartS, _vEndS, caster.spec.themeColor, hitTarget ? 1.25 : 1.0);
+  }
 
   const splashColors =
     caster.spec.id === 'sandwich_tortoise'
@@ -560,8 +584,6 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
   }
 
   caster.hitShudder = Math.max(caster.hitShudder, 0.28);
-  resolver.fx?.setBeam(caster.slot, true, _vStartS, _vEndS, resolver.clockTime, caster.spec.themeColor, bCore);
-  resolver.pixel?.setBeamLights?.(_vStartS, _vEndS, caster.spec.themeColor, hitTarget ? 1.25 : 1.0);
   resolver.camera?.addShake(hitTarget ? 0.76 : 0.52);
 
   caster._hazTick = (caster._hazTick || 0) + dt;
@@ -588,6 +610,30 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
  */
 export function syncTargetedMouthBeam(fx, slot, caster, target, opponents, pulseTime, opts = {}) {
   if (!fx) return;
+  const bOuter =
+    opts.outerHex ??
+    (caster.spec.id === 'sandwich_tortoise'
+      ? 0xffbe2a
+      : caster.spec.id === 'boba_basilisk'
+        ? 0xb668ff
+        : caster.spec.id === 'melon_mint_mantis'
+           ? 0x4ee878
+           : 0x68eeff);
+  const bCore =
+    opts.coreHex ??
+    (caster.spec.id === 'sandwich_tortoise'
+      ? 0xfff8cf
+      : caster.spec.id === 'boba_basilisk'
+        ? 0xfff0d6
+        : caster.spec.id === 'melon_mint_mantis'
+          ? 0xf2ffb8
+          : 0xffffff);
+
+  if (hasHydraTripleMuzzles(caster)) {
+    syncHydraTargetedMouthBeams(fx, slot, caster, target, opponents, pulseTime, bOuter, bCore, opts);
+    return;
+  }
+
   getMuzzleWorld(caster, _vStartS);
 
   if (target.rig?.anchors?.chest) {
@@ -617,25 +663,6 @@ export function syncTargetedMouthBeam(fx, slot, caster, target, opponents, pulse
   if (rf < 0.999) {
     _vEndS.lerpVectors(_vStartS, _vEndS, rf);
   }
-
-  const bOuter =
-    opts.outerHex ??
-    (caster.spec.id === 'sandwich_tortoise'
-      ? 0xffbe2a
-      : caster.spec.id === 'boba_basilisk'
-        ? 0xb668ff
-        : caster.spec.id === 'melon_mint_mantis'
-          ? 0x4ee878
-          : 0x68eeff);
-  const bCore =
-    opts.coreHex ??
-    (caster.spec.id === 'sandwich_tortoise'
-      ? 0xfff8cf
-      : caster.spec.id === 'boba_basilisk'
-        ? 0xfff0d6
-        : caster.spec.id === 'melon_mint_mantis'
-          ? 0xf2ffb8
-          : 0xffffff);
 
   fx.setBeam(slot, true, _vStartS, _vEndS, pulseTime, bOuter, bCore);
 
@@ -668,8 +695,8 @@ export function syncLiveBeamsPostAnim(resolver, fighters) {
     getMuzzleWorld(cA, _vStartA);
     getMuzzleWorld(cB, _vStartB);
     _vClash.lerpVectors(_vStartA, _vStartB, resolver.beamClashBalance);
-    resolver.fx.setBeam(cA.slot, true, _vStartA, _vClash, resolver.clockTime, cA.spec.themeColor, cA.spec.accentColor);
-    resolver.fx.setBeam(cB.slot, true, _vStartB, _vClash, resolver.clockTime, cB.spec.themeColor, cB.spec.accentColor);
+    syncClashBeamsForFighter(resolver.fx, cA, _vStartA, _vClash, resolver.clockTime);
+    syncClashBeamsForFighter(resolver.fx, cB, _vStartB, _vClash, resolver.clockTime);
     resolver.fx.setClashSphere(true, _vClash, resolver.clockTime);
     if (resolver.pixel) resolver.pixel.clashLight.position.copy(_vClash);
   }
@@ -690,6 +717,18 @@ export function syncLiveBeamsPostAnim(resolver, fighters) {
   for (const f of fighters) {
     if (resolver.beamClashActive && (f === resolver.beamClashA || f === resolver.beamClashB)) continue;
     if (!f.isAlive || f.phase !== 'active' || f.currentMove?.kind !== 'breath') continue;
+    const bCore =
+      f.spec.id === 'sandwich_tortoise'
+        ? 0xfff5c0
+        : f.spec.id === 'boba_basilisk'
+          ? 0xfff0d6
+          : f.spec.id === 'melon_mint_mantis'
+            ? 0xf2ffb8
+            : 0xebffff;
+    if (hasHydraTripleMuzzles(f)) {
+      traceAndSyncHydraFreeBeams(resolver, f, fighters, 0, bCore, false);
+      continue;
+    }
     getMuzzleWorld(f, _vStartS);
     const mv = f.currentMove;
     const dirX = Math.sin(f.yaw);
@@ -709,14 +748,6 @@ export function syncLiveBeamsPostAnim(resolver, fighters) {
     }
     _vEndS.set(_vStartS.x + dirX * beamLen, aimEndY, _vStartS.z + dirZ * beamLen);
     clipBeamRayAgainstTitans(_vStartS, _vEndS, f, fighters, _vEndS);
-    const bCore =
-      f.spec.id === 'sandwich_tortoise'
-        ? 0xfff5c0
-        : f.spec.id === 'boba_basilisk'
-          ? 0xfff0d6
-          : f.spec.id === 'melon_mint_mantis'
-            ? 0xf2ffb8
-            : 0xebffff;
     resolver.fx.setBeam(f.slot, true, _vStartS, _vEndS, resolver.clockTime, f.spec.themeColor, bCore);
     resolver.pixel?.setBeamLights?.(_vStartS, _vEndS, f.spec.themeColor, 1.15);
   }
@@ -740,7 +771,7 @@ export function startBreathBlastFinisher(grapple, actor, victim, actorDom, bonus
     actor.spec.id === 'sandwich_tortoise'
       ? 'GRAPPLE BROILER BEAM!'
       : actor.spec.id === 'boba_basilisk'
-        ? 'GRAPPLE SIPHON BEAM!'
+        ? 'TRIPLE HYDRA SIPHON!'
         : actor.spec.id === 'melon_mint_mantis'
           ? 'GRAPPLE MINT-ACID JET!'
           : 'GRAPPLE CRYO-BEAM!';

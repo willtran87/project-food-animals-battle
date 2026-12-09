@@ -523,6 +523,7 @@ export class TitanFighter {
         this.knockVz += hit.knockZ * 0.94;
 
         const primaryZone = this.armorZones[0];
+        /** @type {KB.ArmorZoneState | null} */
         let brokenZone = null;
         if (primaryZone && !primaryZone.broken) {
           primaryZone.hp -= hit.armorDamage * 0.55;

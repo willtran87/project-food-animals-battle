@@ -17,6 +17,7 @@ import { IsometricKaijuCamera } from '../src/game/camera.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 import { TITAN_SCALE } from '../src/titans/defeat.js';
 import { enforce3DPairClearance, sample3DBodySpheres } from '../src/titans/volumes.js';
+import { FxManager } from '../src/gfx/fx.js';
 
 const _pt = new THREE.Vector3();
 const mockPixel = /** @type {any} */ ({
@@ -108,3 +109,128 @@ function auditTitanClinchAndPowerMoves(spec, buildRig, headKeys) {
 
 auditTitanClinchAndPowerMoves(TITAN_SPECS.boba_basilisk, buildBobaBasiliskRig, ['head', 'headL', 'headR']);
 auditTitanClinchAndPowerMoves(TITAN_SPECS.melon_mint_mantis, buildMelonMintMantisRig, ['head']);
+
+// TARO HYDRA TRIPLE-BEAM AUDIT: Free-Aim [E] Breath, Beam Clash, Clinch [E] Mouth-Blast & `triple_straw_siphon` Power Move!
+{
+  const scene = new THREE.Scene();
+  const fx = new FxManager(scene);
+  const hydra = new TitanFighter(0, TITAN_SPECS.boba_basilisk, buildBobaBasiliskRig());
+  const yeti = new TitanFighter(1, TITAN_SPECS.yogurt_yeti, buildYogurtYetiRig());
+  scene.add(hydra.rig.root, yeti.rig.root);
+
+  const _dir = new THREE.Vector3();
+  const _samplePt = new THREE.Vector3();
+  const _muzPos = new THREE.Vector3();
+  const getBeamEntry = (/** @type {0 | 1 | 2} */ sub) => (sub === 0 ? fx.beams[0] : fx.sideBeams[0][sub - 1]);
+  const sampleBeamTip = (/** @type {ReturnType<typeof getBeamEntry>} */ b) => {
+    b.group.updateMatrixWorld(true);
+    _dir.set(0, 0, 1).transformDirection(b.group.matrixWorld);
+    return b.group.position.clone().addScaledVector(_dir, b.outer.scale.z + 0.28);
+  };
+  const assertAllThreeHydraBeamsFlush = (/** @type {string} */ label) => {
+    const anchors = [hydra.rig.muzzleAnchor, hydra.rig.muzzleAnchorL, hydra.rig.muzzleAnchorR];
+    const spheres = sample3DBodySpheres(yeti);
+    for (const sub of /** @type {const} */ ([0, 1, 2])) {
+      const b = getBeamEntry(sub);
+      assert.equal(b.group.visible, true, `[${label}] Hydra beam #${sub} must be visible!`);
+      anchors[sub].getWorldPosition(_muzPos);
+      assert.ok(b.group.position.distanceTo(_muzPos) < 0.005, `[${label}] Hydra beam #${sub} must lock to 3D mouth anchor #${sub}`);
+      const tip = sampleBeamTip(b);
+      let minGap = Infinity;
+      for (let u = 0; u <= 20; u++) {
+        _samplePt.lerpVectors(b.group.position, tip, u / 20);
+        for (const s of spheres) {
+          const d = Math.hypot(_samplePt.x - s.x, _samplePt.y - s.y, _samplePt.z - s.z) - s.r;
+          assert.ok(d >= -0.05, `[${label} beam #${sub}] pierced inside '${s.tag}' (d=${d.toFixed(2)}u)!`);
+          if (u === 20 && d < minGap) minGap = d;
+        }
+      }
+      assert.ok(minGap <= 0.55, `[${label} beam #${sub}] tip must touch rival 3D surface flush (gap=${minGap.toFixed(2)}u)`);
+    }
+  };
+
+  // 1. Free-Aim [E] Breath fires 3 distinct surface-colliding beams from all 3 open Hydra mouths
+  const resolver = new CombatResolver({ fx });
+  hydra.resetAt(0, 19, Math.PI);
+  yeti.resetAt(0, 0, 0);
+  hydra.boil = 100;
+  assert.equal(hydra.startMove('breath', Math.PI), true);
+  for (let i = 0; i < 140 && hydra.phase !== 'active'; i++) {
+    resolver.update(hydra, yeti, 1 / 60);
+    hydra.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
+    yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+    updateTitanAnimation(hydra, 1 / 60, null, false);
+    updateTitanAnimation(yeti, 1 / 60, null, false);
+  }
+  for (let i = 0; i < 6; i++) {
+    resolver.update(hydra, yeti, 1 / 60);
+    hydra.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
+    yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+    updateTitanAnimation(hydra, 1 / 60, null, false);
+    updateTitanAnimation(yeti, 1 / 60, null, false);
+    enforce3DPairClearance(hydra, yeti);
+    resolver.syncPostAnimBeams([hydra, yeti]);
+  }
+  assert.ok(hydra.rig.joints.jaw.rotation.x > 0.85 && hydra.rig.joints.jawL.rotation.x > 0.85 && hydra.rig.joints.jawR.rotation.x > 0.85);
+  assertAllThreeHydraBeamsFlush('Hydra Live [E] Triple Breath');
+
+  // 2. 2-Way Beam Clash converges all 3 Hydra beams into the central Clash Sphere
+  resolver.reset();
+  hydra.resetAt(0, 18, Math.PI);
+  yeti.resetAt(0, -18, 0);
+  hydra.boil = 100;
+  yeti.boil = 100;
+  assert.equal(hydra.startMove('breath', Math.PI), true);
+  assert.equal(yeti.startMove('breath', 0), true);
+  for (let i = 0; i < 160 && !resolver.beamClashActive; i++) {
+    resolver.update(hydra, yeti, 1 / 60);
+    hydra.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
+    yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+    updateTitanAnimation(hydra, 1 / 60, null, false);
+    updateTitanAnimation(yeti, 1 / 60, null, false);
+    resolver.syncPostAnimBeams([hydra, yeti]);
+  }
+  assert.equal(resolver.beamClashActive, true, 'Hydra vs Yeti beam clash must activate');
+  for (const sub of /** @type {const} */ ([0, 1, 2])) {
+    const b = getBeamEntry(sub);
+    assert.equal(b.group.visible, true, `[Hydra Clash] beam #${sub} must be visible`);
+    assert.ok(sampleBeamTip(b).distanceTo(fx.clashSphere.position) < 0.05, `[Hydra Clash] beam #${sub} must converge on clashSphere`);
+  }
+
+  // 3. Clinch Grapple [E] (`breath`) fires 3 point-blank beams from all 3 open Hydra jaws
+  resolver.reset();
+  fx.setBeam(0, false);
+  assert.equal(fx.beams[0].group.visible || fx.sideBeams[0][0].group.visible || fx.sideBeams[0][1].group.visible, false);
+  hydra.resetAt(0, 5.15 * TITAN_SCALE, Math.PI);
+  yeti.resetAt(0, -5.15 * TITAN_SCALE, 0);
+  resolver.grapple.startClinch(hydra, yeti);
+  assert.equal(resolver.resolveClinchAction(hydra, 'breath'), true);
+  for (let i = 0; i < 28; i++) {
+    resolver.update(hydra, yeti, 1 / 60);
+    updateTitanAnimation(hydra, 1 / 60, null, false);
+    updateTitanAnimation(yeti, 1 / 60, null, false);
+    enforce3DPairClearance(hydra, yeti);
+    resolver.syncPostAnimBeams([hydra, yeti]);
+  }
+  assert.ok(hydra.rig.joints.jawL.rotation.x > 0.85 && hydra.rig.joints.jawR.rotation.x > 0.85, 'Lateral Hydra jaws must roar open in Clinch breath');
+  assertAllThreeHydraBeamsFlush('Hydra Clinch Triple Siphon');
+
+  // 4. `triple_straw_siphon` Execution Power Move fires 3 targeted mouth-beams onto rival 3D surface
+  fx.setBeam(0, false);
+  hydra.resetAt(0, 11.6 * TITAN_SCALE, Math.PI);
+  yeti.resetAt(0, 0, 0);
+  const pm = new PowerMoveDirector({ fx, pixel: mockPixel });
+  updateTitanAnimation(hydra, 1 / 60, null, false);
+  updateTitanAnimation(yeti, 1 / 60, null, false);
+  assert.equal(pm.start(hydra, yeti, 'execution', null), true);
+  for (let i = 0; i < 96; i++) {
+    pm.update(1 / 60);
+    updateTitanAnimation(hydra, 1 / 60, null, false);
+    updateTitanAnimation(yeti, 1 / 60, null, false);
+    enforce3DPairClearance(hydra, yeti);
+    pm.syncBeams([hydra, yeti]);
+  }
+  assertAllThreeHydraBeamsFlush('Hydra triple_straw_siphon Power Move');
+  pm.reset();
+  scene.remove(hydra.rig.root, yeti.rig.root);
+}
