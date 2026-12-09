@@ -1,0 +1,438 @@
+// @ts-check
+/**
+ * Cohesive High-Density (`640x360`) Atmospheric, Wet-Reflection & Shaped Pixel FX Engine (`src/ui/title-env-fx.js`).
+ * Matches the `1344x756` HD pixel-art texel density with restrained, shaped multi-pixel FX clusters:
+ *  - `skyCtx`    : Horizon sunbloom behind the distant bridge, twinkling stars, subtle searchlights & festival lanterns.
+ *  - `cityCtx`   : Soft diagonal crepuscular sunbeams & distant bird silhouettes soaring above the boulevard.
+ *  - `streetCtx` : Real vertically-mirrored, water-rippled Titan reflections on the wet 6-lane boulevard & stomp ripples.
+ *  - `frontCtx`  : Shaped multi-pixel leaf/petal silhouettes, tapered ember streaks & soft atmospheric dust motes.
+ */
+
+export const FX_W = 640;
+export const FX_H = 360;
+const PARTICLE_COUNT = 78;
+
+/** @type {Array<[number, number, number]>} */
+const STARS = [
+  [38, 18, 0.7], [92, 30, 2.1], [154, 15, 1.4], [212, 34, 3.6], [268, 20, 0.3],
+  [324, 13, 4.1], [386, 28, 2.5], [442, 16, 1.1], [504, 32, 3.2], [568, 19, 1.8],
+  [608, 36, 0.9], [124, 48, 2.9], [238, 52, 4.6], [354, 44, 1.5], [478, 49, 3.8],
+];
+
+/**
+ * @type {Record<string, {
+ *   sunCore: string,
+ *   sunHalo: string,
+ *   rayTop: string,
+ *   rayMid: string,
+ *   beamA: string,
+ *   beamB: string,
+ *   starsMul: number
+ * }>}
+ */
+const ARENA_MOODS = {
+  downtown_bayfront: {
+    sunCore: 'rgba(255, 214, 138, 0.36)',
+    sunHalo: 'rgba(232, 118, 174, 0.16)',
+    rayTop: 'rgba(255, 208, 132, 0.10)',
+    rayMid: 'rgba(208, 126, 214, 0.04)',
+    beamA: 'rgba(255, 218, 142, 0.18)',
+    beamB: 'rgba(158, 224, 255, 0.16)',
+    starsMul: 1.0,
+  },
+  harbor_pier: {
+    sunCore: 'rgba(255, 240, 162, 0.52)',
+    sunHalo: 'rgba(255, 138, 66, 0.28)',
+    rayTop: 'rgba(255, 216, 116, 0.17)',
+    rayMid: 'rgba(255, 138, 72, 0.07)',
+    beamA: 'rgba(255, 208, 112, 0.20)',
+    beamB: 'rgba(255, 158, 98, 0.18)',
+    starsMul: 0.45,
+  },
+  eden_domes: {
+    sunCore: 'rgba(234, 255, 208, 0.42)',
+    sunHalo: 'rgba(106, 238, 190, 0.20)',
+    rayTop: 'rgba(216, 255, 180, 0.15)',
+    rayMid: 'rgba(98, 236, 184, 0.06)',
+    beamA: 'rgba(182, 255, 208, 0.18)',
+    beamB: 'rgba(255, 238, 166, 0.16)',
+    starsMul: 0.2,
+  },
+  lantern_market: {
+    sunCore: 'rgba(255, 156, 76, 0.28)',
+    sunHalo: 'rgba(176, 66, 154, 0.18)',
+    rayTop: 'rgba(255, 168, 86, 0.09)',
+    rayMid: 'rgba(144, 74, 198, 0.04)',
+    beamA: 'rgba(255, 170, 84, 0.18)',
+    beamB: 'rgba(255, 102, 150, 0.16)',
+    starsMul: 1.35,
+  },
+};
+
+export class LivingEnvironmentFX {
+  /**
+   * @param {{
+   *   skyCanvas: HTMLCanvasElement,
+   *   cityCanvas: HTMLCanvasElement,
+   *   streetCanvas: HTMLCanvasElement,
+   *   frontCanvas: HTMLCanvasElement,
+   *   titanCanvases: {
+   *     tortoise: HTMLCanvasElement,
+   *     hydra: HTMLCanvasElement,
+   *     mantis: HTMLCanvasElement,
+   *     yeti: HTMLCanvasElement
+   *   }
+   * }} opts
+   */
+  constructor(opts) {
+    for (const c of [opts.skyCanvas, opts.cityCanvas, opts.streetCanvas, opts.frontCanvas]) {
+      c.width = FX_W;
+      c.height = FX_H;
+    }
+    this.sctx = opts.skyCanvas.getContext('2d');
+    this.cctx = opts.cityCanvas.getContext('2d');
+    this.stctx = opts.streetCanvas.getContext('2d');
+    this.fctx = opts.frontCanvas.getContext('2d');
+    this.titans = opts.titanCanvases;
+    /** @type {string} */
+    this.arenaId = 'downtown_bayfront';
+
+    /** @type {Array<{ x: number, y: number, r: number, maxR: number, color: string }>} */
+    this.ripples = [];
+    /** @type {Array<{ x: number, y: number, vx: number, vy: number, ph: number, life: number }>} */
+    this.birds = [];
+    this.spawnStartledBirds(295, 168, 6);
+
+    this.moodSprites = Array.from({ length: 20 }, (_, i) => ({
+      x: (i * 32 + Math.random() * 18) % FX_W,
+      y: Math.random() * 230,
+      spd: 8 + (i % 5) * 2.6,
+      ph: i * 0.85,
+    }));
+
+    this.particles = Array.from({ length: PARTICLE_COUNT }, (_, i) =>
+      this._resetParticle(
+        {
+          kind: i % 4,
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          life: 0,
+          maxLife: 1,
+          ph: Math.random() * 6.28,
+          cMain: '#ffd24c',
+          cSub: '#ff8a24',
+        },
+        true
+      )
+    );
+  }
+
+  /** @param {string} arenaId */
+  setArenaMood(arenaId) {
+    this.arenaId = ARENA_MOODS[arenaId] ? arenaId : 'downtown_bayfront';
+  }
+
+  /** Trigger wet-boulevard puddle ripple rings and scatter a distant rooftop bird flock! */
+  triggerStompShock() {
+    this.ripples.push(
+      { x: 152, y: 306, r: 3, maxR: 46, color: '#ffd875' },
+      { x: 256, y: 288, r: 3, maxR: 38, color: '#d8a2ff' },
+      { x: 462, y: 304, r: 3, maxR: 42, color: '#9ee8ff' }
+    );
+    if (this.ripples.length > 12) this.ripples.splice(0, this.ripples.length - 12);
+    this.spawnStartledBirds(235 + Math.random() * 170, 155 + Math.random() * 24, 6);
+  }
+
+  /** @param {number} ox @param {number} oy @param {number} count */
+  spawnStartledBirds(ox, oy, count) {
+    const dir = ox < 320 ? 1 : -1;
+    for (let i = 0; i < count; i++) {
+      if (this.birds.length >= 18) this.birds.shift();
+      this.birds.push({
+        x: ox + (Math.random() - 0.5) * 28,
+        y: oy + (Math.random() - 0.5) * 12,
+        vx: dir * (22 + Math.random() * 18),
+        vy: -(13 + Math.random() * 14),
+        ph: Math.random() * 6.28,
+        life: 0,
+      });
+    }
+  }
+
+  /** @param {any} p @param {boolean} [initial=false] */
+  _resetParticle(p, initial = false) {
+    const r = Math.random();
+    if (p.kind === 0) {
+      // Tapered warm ember streaks rising from left molten-butter boulevard cracks
+      p.x = 42 + Math.random() * 148;
+      p.y = initial ? 185 + Math.random() * 155 : 285 + Math.random() * 56;
+      p.vx = 7 + Math.random() * 13;
+      p.vy = -(18 + Math.random() * 24);
+      p.cMain = '#fff2a6';
+      p.cSub = '#ff8824';
+      p.maxLife = 1.6 + Math.random() * 1.8;
+    } else if (p.kind === 1) {
+      // Shaped 3px tumbling mint-leaf / blossom-petal silhouettes in the upper-mid breeze
+      const isEden = this.arenaId === 'eden_domes';
+      p.x = initial ? Math.random() * FX_W : -10;
+      p.y = 55 + Math.random() * 210;
+      p.vx = 22 + Math.random() * 22;
+      p.vy = -2 + Math.random() * 8;
+      p.cMain = isEden ? '#ffd0e6' : '#74f29c';
+      p.cSub = isEden ? '#ff94c2' : '#2ea866';
+      p.maxLife = 5.5 + Math.random() * 3.5;
+    } else if (p.kind === 2) {
+      // Delicate cryo-frost vapor motes near Glacier Parfait on the right plaza
+      p.x = 445 + Math.random() * 175;
+      p.y = initial ? 130 + Math.random() * 195 : 155 + Math.random() * 170;
+      p.vx = -(15 + Math.random() * 22);
+      p.vy = -5 + Math.random() * 12;
+      p.cMain = '#efffff';
+      p.cSub = '#74dcff';
+      p.maxLife = 1.5 + Math.random() * 1.8;
+    } else {
+      // Subtle atmospheric sunset dust motes
+      p.x = Math.random() * FX_W;
+      p.y = initial ? Math.random() * FX_H : FX_H + 4;
+      p.vx = 4 + Math.random() * 8;
+      p.vy = -(7 + Math.random() * 10);
+      p.cMain = 'rgba(255, 228, 156, 0.36)';
+      p.cSub = 'rgba(232, 168, 255, 0.24)';
+      p.maxLife = 3.6 + Math.random() * 2.8;
+    }
+    p.life = initial ? Math.random() * p.maxLife : 0;
+    return p;
+  }
+
+  /**
+   * Draw subtle water-rippled reflections of all 4 animated Titans onto the wet rain-slicked boulevard.
+   * @param {CanvasRenderingContext2D} stctx
+   * @param {number} t
+   */
+  _drawWetTitanReflections(stctx, t) {
+    stctx.imageSmoothingEnabled = false;
+    /** @type {Array<{ cvs: HTMLCanvasElement, x: number, footY: number, w: number, reflH: number, alpha: number }>} */
+    const placements = [
+      { cvs: this.titans.tortoise, x: 8, footY: 308, w: 168, reflH: 40, alpha: 0.18 },
+      { cvs: this.titans.hydra, x: 138, footY: 286, w: 156, reflH: 38, alpha: 0.17 },
+      { cvs: this.titans.mantis, x: 298, footY: 268, w: 122, reflH: 28, alpha: 0.11 },
+      { cvs: this.titans.yeti, x: 458, footY: 308, w: 172, reflH: 40, alpha: 0.18 },
+    ];
+
+    const slices = 10;
+    for (let p = 0; p < placements.length; p++) {
+      const pl = placements[p];
+      const cw = pl.cvs.width;
+      const ch = pl.cvs.height;
+      if (cw < 32 || ch < 32) continue;
+
+      const sliceOutH = pl.reflH / slices;
+      const srcRegionH = ch * 0.58;
+      const srcBottom = ch * 0.94;
+
+      for (let s = 0; s < slices; s++) {
+        const frac0 = s / slices;
+        const frac1 = (s + 1) / slices;
+        const sy = Math.max(0, Math.round(srcBottom - frac1 * srcRegionH));
+        const sh = Math.max(1, Math.round((frac1 - frac0) * srcRegionH));
+        const dy = Math.round(pl.footY + frac0 * pl.reflH);
+        const dh = Math.max(2, Math.ceil(sliceOutH));
+        const rippleX = Math.round(Math.sin(t * 4.2 + s * 0.95 + p * 1.7) * (1.0 + frac0 * 3.0));
+
+        stctx.globalAlpha = pl.alpha * (1 - frac0 * 0.9);
+        stctx.drawImage(pl.cvs, 0, sy, cw, sh, pl.x + rippleX, dy, pl.w, dh);
+      }
+    }
+    stctx.globalAlpha = 1;
+  }
+
+  /** @param {number} dt @param {number} t */
+  render(dt, t) {
+    const sctx = this.sctx;
+    const cctx = this.cctx;
+    const stctx = this.stctx;
+    const fctx = this.fctx;
+    if (!sctx || !cctx || !stctx || !fctx) return;
+
+    const mood = ARENA_MOODS[this.arenaId] || ARENA_MOODS.downtown_bayfront;
+
+    sctx.clearRect(0, 0, FX_W, FX_H);
+    cctx.clearRect(0, 0, FX_W, FX_H);
+    stctx.clearRect(0, 0, FX_W, FX_H);
+    fctx.clearRect(0, 0, FX_W, FX_H);
+
+    // ---- 1. SKY CANVAS: Horizon Sunbloom Behind the Distant Bridge, Stars & Festival Lanterns ----
+    const sunGrad = sctx.createRadialGradient(320, 178, 8, 320, 178, 168);
+    sunGrad.addColorStop(0, mood.sunCore);
+    sunGrad.addColorStop(0.5, mood.sunHalo);
+    sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = sunGrad;
+    sctx.fillRect(120, 32, 400, 210);
+
+    if (mood.starsMul > 0.25) {
+      for (let i = 0; i < STARS.length; i++) {
+        const [sx, sy, ph] = STARS[i];
+        const tw = Math.sin(t * 2.5 + ph);
+        if (tw > 0.1 - mood.starsMul * 0.25) {
+          sctx.fillStyle = tw > 0.68 ? '#fffdf0' : 'rgba(238, 226, 255, 0.65)';
+          sctx.fillRect(sx, sy, tw > 0.85 ? 2 : 1, 1);
+        }
+      }
+    }
+
+    // Subtle distant searchlight beams rising from behind the harbor towers
+    sctx.save();
+    for (let b = 0; b < 2; b++) {
+      const bx = b === 0 ? 228 : 412;
+      const by = 212;
+      const ang = -Math.PI * 0.5 + Math.sin(t * (0.38 + b * 0.15) + b * 2.1) * 0.42;
+      const ex = bx + Math.cos(ang) * 260;
+      const ey = by + Math.sin(ang) * 260;
+      const grad = sctx.createLinearGradient(bx, by, ex, ey);
+      grad.addColorStop(0, b === 0 ? mood.beamA : mood.beamB);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      sctx.fillStyle = grad;
+      sctx.beginPath();
+      sctx.moveTo(bx - 3, by);
+      sctx.lineTo(ex - 28, ey);
+      sctx.lineTo(ex + 28, ey);
+      sctx.lineTo(bx + 3, by);
+      sctx.closePath();
+      sctx.fill();
+    }
+    sctx.restore();
+
+    if (this.arenaId === 'lantern_market') {
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.y -= ms.spd * dt;
+        if (ms.y < -12) {
+          ms.y = 225;
+          ms.x = (ms.x + 67) % FX_W;
+        }
+        const lx = Math.round(ms.x + Math.sin(t * 1.3 + ms.ph) * 7);
+        const ly = Math.round(ms.y);
+        sctx.fillStyle = 'rgba(255, 146, 52, 0.22)';
+        sctx.fillRect(lx - 2, ly - 2, 7, 9);
+        sctx.fillStyle = '#4a1814';
+        sctx.fillRect(lx, ly - 1, 3, 1);
+        sctx.fillStyle = '#ff6e24';
+        sctx.fillRect(lx, ly, 3, 4);
+        sctx.fillStyle = '#fff5b8';
+        sctx.fillRect(lx + 1, ly + 1, 1, 2);
+      }
+    }
+
+    // ---- 2. CITY CANVAS: Soft Diagonal Crepuscular Sunbeams & Distant Bird Silhouettes ----
+    cctx.save();
+    for (let r = 0; r < 3; r++) {
+      const rx = 130 + r * 145 + Math.sin(t * 0.3 + r) * 18;
+      const grad = cctx.createLinearGradient(rx, 0, rx + 95, 260);
+      grad.addColorStop(0, mood.rayTop);
+      grad.addColorStop(0.68, mood.rayMid);
+      grad.addColorStop(1, 'rgba(255, 152, 108, 0)');
+      cctx.fillStyle = grad;
+      cctx.beginPath();
+      cctx.moveTo(rx, 0);
+      cctx.lineTo(rx + 48, 0);
+      cctx.lineTo(rx + 148, 260);
+      cctx.lineTo(rx + 82, 260);
+      cctx.closePath();
+      cctx.fill();
+    }
+    cctx.restore();
+
+    for (let i = this.birds.length - 1; i >= 0; i--) {
+      const b = this.birds[i];
+      b.life += dt;
+      b.x += b.vx * dt;
+      b.y += (b.vy + Math.sin(t * 5.8 + b.ph) * 4) * dt;
+      if (b.life > 6.5 || b.y < -10 || b.x < -15 || b.x > FX_W + 15) {
+        this.birds.splice(i, 1);
+        continue;
+      }
+      const bx = b.x | 0;
+      const by = b.y | 0;
+      const wingUp = Math.sin(t * 16 + b.ph) > 0;
+      cctx.fillStyle = '#281a3b';
+      cctx.fillRect(bx, by, 2, 1);
+      cctx.fillRect(bx - 1, wingUp ? by - 1 : by + 1, 1, 1);
+      cctx.fillRect(bx + 2, wingUp ? by - 1 : by + 1, 1, 1);
+    }
+
+    // ---- 3. STREET CANVAS: Real Water-Mirrored Titan Reflections & Stomp Puddle Ripples ----
+    this._drawWetTitanReflections(stctx, t);
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const rp = this.ripples[i];
+      rp.r += dt * 42;
+      if (rp.r >= rp.maxR) {
+        this.ripples.splice(i, 1);
+        continue;
+      }
+      stctx.globalAlpha = (1 - rp.r / rp.maxR) * 0.65;
+      stctx.fillStyle = rp.color;
+      const rx = rp.r;
+      const ry = rp.r * 0.28;
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        stctx.fillRect((rp.x + Math.cos(ang) * rx) | 0, (rp.y + Math.sin(ang) * ry) | 0, 2, 1);
+      }
+    }
+    stctx.globalAlpha = 1;
+
+    // ---- 4. SHAPED MULTI-PIXEL MICRO-SPRITE PARTICLES (No Raw Confetti Squares!) ----
+    for (let i = 0; i < this.particles.length; i++) {
+      const p = this.particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this._resetParticle(p, false);
+        continue;
+      }
+
+      if (p.kind === 1) {
+        p.x += p.vx * dt;
+        p.y += (p.vy + Math.sin(t * 3.8 + p.ph) * 8) * dt;
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+
+      const ix = p.x | 0;
+      const iy = p.y | 0;
+      if (ix < -8 || ix > FX_W + 8 || iy < -8 || iy > FX_H + 8) continue;
+
+      const lifeRatio = p.life / p.maxLife;
+      const alpha = lifeRatio < 0.16 ? lifeRatio / 0.16 : 1 - (lifeRatio - 0.16) / 0.84;
+      fctx.globalAlpha = Math.max(0, Math.min(1, alpha * 0.86));
+
+      if (p.kind === 0) {
+        // Tapered 2-pixel ember streak (bright tip + warm trailing tail)
+        fctx.fillStyle = p.cMain;
+        fctx.fillRect(ix, iy, 1, 1);
+        fctx.fillStyle = p.cSub;
+        fctx.fillRect(ix, iy + 1, 1, 2);
+      } else if (p.kind === 1) {
+        // Shaped 3-pixel tumbling leaf / petal silhouette
+        const flip = Math.sin(t * 7 + p.ph) > 0;
+        fctx.fillStyle = p.cMain;
+        fctx.fillRect(ix, iy, 2, 1);
+        fctx.fillStyle = p.cSub;
+        fctx.fillRect(flip ? ix + 1 : ix - 1, iy + 1, 2, 1);
+      } else if (p.kind === 2) {
+        // Delicate frost diamond mote
+        fctx.fillStyle = p.cMain;
+        fctx.fillRect(ix, iy, 1, 1);
+        fctx.fillStyle = p.cSub;
+        fctx.fillRect(ix + 1, iy, 1, 1);
+      } else {
+        // Soft 2px atmospheric dust glint
+        fctx.fillStyle = p.cMain;
+        fctx.fillRect(ix, iy, 2, 1);
+      }
+    }
+    fctx.globalAlpha = 1;
+  }
+}

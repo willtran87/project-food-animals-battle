@@ -1,0 +1,472 @@
+// @ts-check
+/**
+ * 4-Tier Lived-In Biome Props, Live Moving Traffic/Boats/Rovers & Bespoke Crush Bursts (`src/world/arena-props.js`).
+ * Gives every arena 105–130 distinct, biome-authentic, 100% destructible human-scale objects in 4 `InstancedMesh` calls:
+ *  - `downtown_bayfront`: Live driving cars/taxis, glass bus shelters & cafe umbrellas, streetlights & fire hydrants (water geysers!), metro kiosks & planter trees.
+ *  - `harbor_pier`:       Live shuttling mast forklifts, 18-wheeler cargo trailers & guard booths, hazmat/cryo drum pallets & floodlight towers, cargo-net crates & barriers.
+ *  - `eden_domes`:        Live orbiting 6-wheel bio-rovers, mini glass seedling greenhouses, solar-petal lamp posts & holo-plaques, glowing specimen melon pods.
+ *  - `lantern_market`:    Gliding lagoon sampan vendor boats & rickshaw carts, red-canopy noodle stalls, banquet tables & dim-sum steamer stacks, stone lanterns & festival banners.
+ */
+import * as THREE from 'three';
+import { Builder, WORLD_TOON } from '../gfx/build.js';
+import { mulberry32 } from '../core/util.js';
+import { ARENA_PAL } from './arena-arch.js';
+
+const _mat = new THREE.Matrix4();
+const _pos = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
+const _scale = new THREE.Vector3();
+const _euler = new THREE.Euler();
+const _color = new THREE.Color();
+
+/**
+ * @typedef {{
+ *   x: number, z: number, baseX: number, baseZ: number,
+ *   r: number, yaw: number, scale: number,
+ *   tier: 0 | 1 | 2 | 3, idx: number,
+ *   kind: 'car' | 'tree',
+ *   crushed: boolean,
+ *   motion?: 'lineX' | 'lineZ' | 'orbit',
+ *   spd?: number, span?: number, phase?: number, orbitR?: number
+ * }} LivedInProp
+ */
+
+/**
+ * Build 4 distinct biome-sculpted `InstancedMesh` tiers + 2 orbiting perimeter helicopters/drones.
+ * @param {{ id?: KB.ArenaId, propCarHexes: number[], propTreeHex: number, heliBodyKey: string }} arenaSpec
+ * @param {THREE.Group} arenaGroup
+ * @param {LivedInProp[]} streetProps
+ * @param {Array<{group:THREE.Group, rotor:THREE.Object3D, angle:number, radius:number, height:number, speed:number}>} helicopters
+ */
+export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, helicopters) {
+  const aid = arenaSpec.id || 'downtown_bayfront';
+  const rnd = mulberry32(20261210);
+  const carHexes = arenaSpec.propCarHexes;
+
+  /** @type {Array<Array<{x:number, z:number, yaw:number, hex:number, scale?:number, motion?:'lineX'|'lineZ'|'orbit', spd?:number, span?:number, phase?:number, orbitR?:number}>>} */
+  const buckets = [[], [], [], []];
+
+  if (aid === 'harbor_pier') {
+    // Tier 0: Working Mast Forklifts (12 live shuttling + 16 parked at cargo bays)
+    for (let i = 0; i < 6; i++) {
+      const lx = i < 3 ? -12.5 - i * 11.0 : 9.5 + (i - 3) * 4.2;
+      buckets[0].push({ x: lx, z: 18, yaw: 0, hex: carHexes[i % 4], motion: 'lineZ', spd: 5.5 + (i % 3) * 1.4, span: 24, phase: i * 1.3 });
+      buckets[0].push({ x: -24, z: 12 + i * 7.5, yaw: 1.57, hex: carHexes[(i + 1) % 4], motion: 'lineX', spd: 5.0 + (i % 2) * 1.6, span: 18, phase: i * 0.9 });
+    }
+    for (let z = -22; z <= 58; z += 9.5) {
+      if (Math.abs(z) < 10.5) continue;
+      buckets[0].push({ x: -6.8, z, yaw: rnd() * 0.5, hex: carHexes[(rnd() * 4) | 0] });
+      if (z > 15) buckets[0].push({ x: 15.6, z, yaw: 1.57, hex: carHexes[(rnd() * 4) | 0] });
+      // Tier 1: 18-Wheeler Flatbed Cargo Trailers & Customs Booths
+      buckets[1].push({ x: -28.5, z: z * 0.9, yaw: 0, hex: carHexes[(rnd() * 4) | 0], scale: 0.92 });
+      if (z > 16) buckets[1].push({ x: 6.5, z: z + 3.0, yaw: 1.57, hex: carHexes[(rnd() * 4) | 0], scale: 0.9 });
+      // Tier 2: Hazmat/Cryo Drum Pallets & Floodlight Masts
+      buckets[2].push({ x: 19.8, z: Math.max(16.5, z), yaw: rnd() * 6.28, hex: 0xffffff });
+      buckets[2].push({ x: -16.5, z, yaw: rnd() * 6.28, hex: 0xffffff });
+      buckets[2].push({ x: -44.0, z, yaw: rnd() * 6.28, hex: 0xffffff });
+      // Tier 3: Quayside Safety Barriers, Mooring Rigging & Netted Export Crates
+      buckets[3].push({ x: 20.6, z: z > 0 ? Math.max(16, z - 3) : Math.min(-16, z), yaw: 0, hex: 0xffffff });
+      buckets[3].push({ x: -11.5, z: z + 2.5, yaw: rnd() * 3.14, hex: 0xffffff });
+    }
+    for (let x = -48; x <= 48; x += 9.5) {
+      if (Math.abs(x) < 11) continue;
+      buckets[3].push({ x, z: x > 22 ? -12.8 : -23.4, yaw: 1.57, hex: 0xffffff });
+      buckets[1].push({ x: x * 0.9, z: 46.5, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], scale: 0.9 });
+      if (x > 22) {
+        buckets[2].push({ x, z: 12.2, yaw: 0.4, hex: 0xffffff });
+        buckets[0].push({ x, z: -9.5, yaw: 1.57, hex: carHexes[(x | 0) % 4] });
+      }
+    }
+    for (const nz of [-30, -38, -46, -56]) {
+      buckets[0].push({ x: -5.5, z: nz, yaw: 0, hex: carHexes[Math.abs(nz) % 4] });
+      buckets[1].push({ x: 6.5, z: nz, yaw: 0, hex: carHexes[(Math.abs(nz) + 1) % 4], scale: 0.9 });
+      buckets[2].push({ x: -16.2, z: nz, yaw: 0.8, hex: 0xffffff });
+      buckets[3].push({ x: 16.4, z: nz, yaw: 0, hex: 0xffffff });
+    }
+  } else if (aid === 'eden_domes') {
+    // Tier 0: 14 Autonomous 6-Wheel Bio-Rovers orbiting the marble sanctuary rings + parked lab rovers!
+    for (let i = 0; i < 14; i++) {
+      const orbitR = i < 6 ? 26.2 : i < 11 ? 35.2 : 47.5;
+      const a = (i / 7) * Math.PI * 2;
+      buckets[0].push({
+        x: Math.cos(a) * orbitR,
+        z: Math.sin(a) * orbitR,
+        yaw: -a,
+        hex: carHexes[i % 4],
+        motion: 'orbit',
+        orbitR,
+        spd: (i % 2 === 0 ? 1 : -1) * (0.16 + (i % 3) * 0.04),
+        phase: a,
+      });
+    }
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + 0.13;
+      const onBridgeAxis = Math.abs(Math.sin(a * 2)) < 0.22;
+      // Tier 1: Mini Glass Hydroponic Seedling Greenhouses & Solar Benches
+      if (!onBridgeAxis) {
+        buckets[1].push({ x: Math.cos(a) * 32.5, z: Math.sin(a) * 32.5, yaw: -a + 1.57, hex: carHexes[i % 4], scale: 0.94 });
+        if (i % 2 === 0) buckets[1].push({ x: Math.cos(a) * 44.5, z: Math.sin(a) * 44.5, yaw: -a, hex: carHexes[(i + 1) % 4], scale: 0.92 });
+      }
+      // Tier 2: Curved Solar-Petal Bioluminescent Lamp Posts & Specimen Holo-Pedestals
+      buckets[2].push({ x: Math.cos(a) * 12.6, z: Math.sin(a) * 12.6, yaw: -a, hex: 0xffffff });
+      buckets[2].push({ x: Math.cos(a) * 38.2, z: Math.sin(a) * 38.2, yaw: -a, hex: 0xffffff });
+      // Tier 3: Giant Glowing Honeydew/Dragonfruit Specimen Planter Pods & Topiary
+      buckets[3].push({ x: Math.cos(a) * 25.6, z: Math.sin(a) * 25.6, yaw: a, hex: 0xffffff });
+      buckets[3].push({ x: Math.cos(a) * 55.5, z: Math.sin(a) * 55.5, yaw: a, hex: 0xffffff });
+    }
+  } else if (aid === 'lantern_market') {
+    // Tier 0: Gliding Lagoon Sampan Vendor Boats & Moving Promenade Hawker Rickshaws!
+    const lagoonLanes = [
+      [15.5, -20, 'lineX', 3.4, 8],
+      [-15.5, 20, 'lineX', -3.2, 8],
+      [20, 15.5, 'lineZ', 3.3, 8],
+      [-20, -15.5, 'lineZ', -3.5, 8],
+      [35, -18, 'lineZ', 3.8, 10],
+      [-35, 18, 'lineZ', -3.6, 10],
+    ];
+    for (let i = 0; i < lagoonLanes.length; i++) {
+      const [lx, lz, mKind, spd, span] = /** @type {[number, number, 'lineX'|'lineZ', number, number]} */ (lagoonLanes[i]);
+      buckets[0].push({ x: lx, z: lz, yaw: mKind === 'lineX' ? 1.57 : 0, hex: carHexes[i % 4], motion: mKind, spd, span, phase: i * 1.1 });
+    }
+    for (const ave of [-1, 1]) {
+      for (const d of [16, 22, 29, 36, 44, 54]) {
+        buckets[0].push({ x: ave * 4.3, z: ave * d, yaw: 0, hex: carHexes[d % 4] });
+        buckets[0].push({ x: ave * d, z: -ave * 4.3, yaw: 1.57, hex: carHexes[(d + 1) % 4] });
+        // Tier 1: Red-and-Gold Canopy Night-Market Noodle Stalls (on corner islands & outer embankments!)
+        buckets[1].push({ x: ave * (20 + (d % 3) * 4.5), z: ave * 43.0, yaw: 0, hex: carHexes[(d + 2) % 4], scale: 0.95 });
+        buckets[1].push({ x: -ave * 43.0, z: ave * (20 + (d % 3) * 4.5), yaw: 1.57, hex: carHexes[(d + 3) % 4], scale: 0.95 });
+        // Tier 2: Red Banquet Tables with Stools & Towering Dim-Sum Steamer Stacks
+        buckets[2].push({ x: ave * (24.0 + ((d % 2) * 6 - 3)), z: ave * (24.0 + (((d + 1) % 2) * 6 - 3)), yaw: d, hex: 0xffffff });
+        buckets[2].push({ x: ave * 45.5, z: -ave * (d * 0.75), yaw: d, hex: 0xffffff });
+        // Tier 3: Carved Stone Pagoda Lantern Pillars & Silk Festival Banner Poles along Moon-Bridges & Plaza!
+        buckets[3].push({ x: ave * 5.0, z: d * 0.72, yaw: 0, hex: 0xffffff });
+        buckets[3].push({ x: -ave * 5.0, z: -d * 0.72, yaw: 0, hex: 0xffffff });
+        buckets[3].push({ x: d * 0.72, z: ave * 5.0, yaw: 1.57, hex: 0xffffff });
+      }
+    }
+  } else {
+    // Downtown Bayfront: Live Driving Boulevard Traffic + Dense Sidewalk Cafes, Bus Shelters, Streetlights/Hydrants & Trees!
+    for (let i = 0; i < 7; i++) {
+      const lane = i % 2 === 0 ? -3.4 : 3.4;
+      buckets[0].push({ x: lane, z: -30 + i * 9, yaw: lane > 0 ? 0 : Math.PI, hex: carHexes[i % 4], motion: 'lineZ', spd: (lane > 0 ? 1 : -1) * (8.5 + (i % 3) * 1.8), span: 56, phase: i * 1.4 });
+      buckets[0].push({ x: -30 + i * 9, z: lane, yaw: lane > 0 ? 1.57 : -1.57, hex: carHexes[(i + 2) % 4], motion: 'lineX', spd: (lane > 0 ? 1 : -1) * (8.2 + (i % 3) * 1.6), span: 56, phase: i * 1.1 });
+    }
+    const clear = (/** @type {number} */ t) => Math.abs(t) > 8.5 && Math.abs(Math.abs(t) - 38) > 4.5;
+    for (let t = -58; t <= 58; t += 8.5) {
+      if (!clear(t)) continue;
+      buckets[0].push({ x: rnd() < 0.5 ? -4.4 : 4.4, z: t, yaw: 0, hex: carHexes[(rnd() * 4) | 0] });
+      buckets[0].push({ x: t, z: rnd() < 0.5 ? -4.4 : 4.4, yaw: 1.57, hex: carHexes[(rnd() * 4) | 0] });
+      // Tier 1: Glass Bus-Stop Shelters & Striped Sidewalk Cafe Patio Umbrellas
+      buckets[1].push({ x: -6.5, z: t, yaw: 1.57, hex: carHexes[(rnd() * 4) | 0], scale: 0.92 });
+      buckets[1].push({ x: t, z: 6.5, yaw: 0, hex: carHexes[(rnd() * 4) | 0], scale: 0.92 });
+      // Tier 2: Twin-Arm Glowing Amber Streetlights & Red Fire Hydrants
+      buckets[2].push({ x: 6.2, z: t + 1.8, yaw: 0, hex: 0xffffff });
+      buckets[2].push({ x: t + 1.8, z: -6.2, yaw: 1.57, hex: 0xffffff });
+      buckets[2].push({ x: 35.8, z: t, yaw: 0, hex: 0xffffff });
+      // Tier 3: Planter-Box Boulevard Trees & Illuminated Metro Kiosk Signs
+      buckets[3].push({ x: -6.4, z: t + 3.6, yaw: rnd() * 6.28, hex: 0xffffff });
+      buckets[3].push({ x: 6.4, z: -t - 3.6, yaw: rnd() * 6.28, hex: 0xffffff });
+      buckets[3].push({ x: -35.8, z: t, yaw: rnd() * 6.28, hex: 0xffffff });
+    }
+  }
+
+  const geos = _buildBiomePropGeometries(aid, arenaSpec.propTreeHex);
+  /** @type {THREE.InstancedMesh[]} */
+  const propInsts = [];
+
+  for (let tier = 0; tier < 4; tier++) {
+    const list = buckets[tier];
+    const inst = new THREE.InstancedMesh(geos[tier], WORLD_TOON, Math.max(1, list.length));
+    if (tier === 0) inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;
+
+    const useTint = tier <= 1;
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const sc = item.scale || (tier === 0 ? 0.84 : tier === 1 ? 0.9 : 0.86);
+      _euler.set(0, item.yaw, 0);
+      _quat.setFromEuler(_euler);
+      _scale.setScalar(sc);
+      _mat.compose(_pos.set(item.x, 0, item.z), _quat, _scale);
+      inst.setMatrixAt(i, _mat);
+      if (useTint) inst.setColorAt(i, _color.setHex(item.hex));
+
+      streetProps.push({
+        x: item.x,
+        z: item.z,
+        baseX: item.x,
+        baseZ: item.z,
+        r: tier === 1 ? 1.45 : 1.15,
+        yaw: item.yaw,
+        scale: sc,
+        tier: /** @type {0|1|2|3} */ (tier),
+        idx: i,
+        kind: tier <= 1 ? 'car' : 'tree',
+        crushed: false,
+        motion: item.motion,
+        spd: item.spd,
+        span: item.span,
+        phase: item.phase,
+        orbitR: item.orbitR,
+      });
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    arenaGroup.add(inst);
+    propInsts.push(inst);
+  }
+
+  // Build 2 Orbiting Aerial Witness Helicopters / Patrol Quad-Drones
+  for (let i = 0; i < 2; i++) {
+    const group = new THREE.Group();
+    const hb = new Builder(ARENA_PAL);
+    hb.rbox(arenaSpec.heliBodyKey, 0.95, 0.78, 2.3, 0, 0, 0, 0.2);
+    hb.box('steel', 0.26, 0.28, 1.85, 0, 0.1, -1.75);
+    hb.ball('carRed', 0.18, 0, 0, 0.45, -2.55);
+    hb.ball('neonCyan', 0.24, 0, 0, -0.38, 0.95);
+    group.add(hb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+
+    const rb = new Builder(ARENA_PAL);
+    rb.box('steel', 3.5, 0.05, 0.2, 0, 0.52, 0);
+    rb.box('steel', 0.2, 0.05, 3.5, 0, 0.52, 0);
+    const rotor = rb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    group.add(rotor);
+
+    arenaGroup.add(group);
+    helicopters.push({
+      group,
+      rotor,
+      angle: i * Math.PI,
+      radius: 54 + i * 14,
+      height: 33 + i * 4.5,
+      speed: 0.19 + i * 0.05,
+    });
+  }
+
+  return propInsts;
+}
+
+/**
+ * Step live bustling vehicles, port forklifts, autonomous bio-rovers & gliding canal sampans!
+ * @param {LivedInProp[]} streetProps
+ * @param {THREE.InstancedMesh[]} propInsts
+ * @param {number} clock
+ */
+export function stepLivedInProps(streetProps, propInsts, clock) {
+  const inst0 = propInsts[0];
+  if (!inst0) return;
+  let dirty = false;
+  for (let i = 0; i < streetProps.length; i++) {
+    const p = streetProps[i];
+    if (p.crushed || p.tier !== 0 || !p.motion) continue;
+    dirty = true;
+    const spd = p.spd || 4;
+    const ph = p.phase || 0;
+    if (p.motion === 'orbit') {
+      const a = ph + clock * spd;
+      const r = p.orbitR || 32;
+      p.x = Math.cos(a) * r;
+      p.z = Math.sin(a) * r;
+      p.yaw = -a + (spd >= 0 ? 0 : Math.PI);
+    } else if (p.motion === 'lineZ') {
+      const span = p.span || 30;
+      const wave = Math.sin(clock * (spd / span) + ph);
+      p.z = p.baseZ + wave * span;
+      p.yaw = Math.cos(clock * (spd / span) + ph) * spd >= 0 ? 0 : Math.PI;
+    } else if (p.motion === 'lineX') {
+      const span = p.span || 30;
+      const wave = Math.sin(clock * (spd / span) + ph);
+      p.x = p.baseX + wave * span;
+      p.yaw = Math.cos(clock * (spd / span) + ph) * spd >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    }
+    _euler.set(0, p.yaw, 0);
+    _quat.setFromEuler(_euler);
+    _scale.setScalar(p.scale);
+    _mat.compose(_pos.set(p.x, 0, p.z), _quat, _scale);
+    inst0.setMatrixAt(p.idx, _mat);
+  }
+  if (dirty) inst0.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * Flatten & shatter lived-in street/harbor/campus/festival props within `radius` with bespoke biome VFX & 3D flying debris!
+ * @param {KB.ArenaId} arenaId
+ * @param {LivedInProp[]} streetProps
+ * @param {THREE.InstancedMesh[]} propInsts
+ * @param {import('../gfx/fx.js').FxManager} fx
+ * @param {import('./city-debris.js').CityDebrisManager} debris
+ * @param {number} x @param {number} z @param {number} radius
+ */
+export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris, x, z, radius) {
+  let crushedNow = 0;
+  const dirty = [false, false, false, false];
+  for (let i = 0; i < streetProps.length; i++) {
+    const p = streetProps[i];
+    if (p.crushed) continue;
+    const dx = p.x - x;
+    const dz = p.z - z;
+    const rr = radius + p.r;
+    if (dx * dx + dz * dz >= rr * rr) continue;
+
+    p.crushed = true;
+    crushedNow++;
+    dirty[p.tier] = true;
+    const inst = propInsts[p.tier];
+    if (inst) {
+      _euler.set(0.08, p.yaw + 0.35, -0.06);
+      _quat.setFromEuler(_euler);
+      _scale.set(p.scale * 1.18, p.scale * 0.13, p.scale * 1.18);
+      _mat.compose(_pos.set(p.x, 0.03, p.z), _quat, _scale);
+      inst.setMatrixAt(p.idx, _mat);
+    }
+
+    // Spawn 3D physical flying debris chunk + bespoke biome destruction burst!
+    const dLen = Math.hypot(dx, dz) || 1;
+    if (crushedNow <= 4) {
+      const debKind =
+        arenaId === 'harbor_pier'
+          ? 'container_stack'
+          : arenaId === 'eden_domes'
+            ? 'geodesic_dome'
+            : arenaId === 'lantern_market'
+              ? 'market_hall'
+              : 'corner_retail';
+      debris.spawnArchitecturalDebris(debKind, p.x, 0.9, p.z, 1.2, 1.2, dx / dLen, dz / dLen, 1, p.tier <= 1 ? 1 : 0);
+    }
+
+    if (arenaId === 'downtown_bayfront' && p.tier === 2) {
+      // Bursting Red Fire Hydrant Water Geyser + Streetlight Sparks!
+      fx.burst(p.x, 1.2, p.z, { count: 9, colors: [0x7ee8ff, 0xffffff, 0xffd24c], speed: 15, size: 0.48, life: 0.55 });
+    } else if (arenaId === 'harbor_pier' && p.tier === 2) {
+      // Pressurized Cryo/Hazmat Drum Mist Burst!
+      fx.burst(p.x, 1.0, p.z, { count: 8, colors: [0x6ef4ff, 0xf2b632, 0xffffff], speed: 14, size: 0.52, life: 0.5 });
+    } else if (arenaId === 'eden_domes') {
+      // Bioluminescent Pollen & Shattered Hydroponic Glass!
+      fx.burst(p.x, 1.0, p.z, { count: 7, colors: [0x82ffc4, 0xffe25a, 0xd896ff], speed: 12, size: 0.46, life: 0.5 });
+    } else if (arenaId === 'lantern_market') {
+      // Billowing Dim-Sum Steam, Lantern Embers & Red Timber Splinters!
+      fx.burst(p.x, 1.1, p.z, { count: 8, colors: [0xffbe3b, 0xff4a3a, 0xfff5e4], speed: 13, size: 0.48, life: 0.52 });
+    } else {
+      fx.burst(p.x, 0.7, p.z, { count: 6, colors: [0xa6acb8, 0xe2b232, 0x9ad8f6], speed: 11, size: 0.42, life: 0.45 });
+    }
+  }
+  for (let t = 0; t < 4; t++) {
+    if (dirty[t] && propInsts[t]) propInsts[t].instanceMatrix.needsUpdate = true;
+  }
+  return crushedNow;
+}
+
+/**
+ * @param {KB.ArenaId} aid
+ * @param {number} treeHex
+ * @returns {[THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]}
+ */
+function _buildBiomePropGeometries(aid, treeHex) {
+  const b0 = new Builder(ARENA_PAL);
+  const b1 = new Builder(ARENA_PAL);
+  const b2 = new Builder(ARENA_PAL);
+  const b3 = new Builder(ARENA_PAL);
+
+  if (aid === 'harbor_pier') {
+    // 0: Port Mast Forklift
+    b0.rbox(0xffffff, 1.15, 0.75, 1.75, 0, 0.44, -0.15, 0.14);
+    b0.box('steel', 0.96, 0.88, 0.96, 0, 1.1, -0.15);
+    b0.box('steel', 0.9, 1.65, 0.16, 0, 0.88, 0.85);
+    b0.box('steel', 0.18, 0.09, 0.98, -0.28, 0.12, 1.28);
+    b0.box('steel', 0.18, 0.09, 0.98, 0.28, 0.12, 1.28);
+    // 1: 18-Wheeler Flatbed Cargo Trailer + Guard Cabin
+    b1.box('hullDark', 1.55, 0.42, 3.8, 0, 0.35, 0);
+    b1.rbox(0xffffff, 1.48, 1.35, 2.4, 0, 1.22, -0.5, 0.12);
+    b1.box('glassLit', 1.32, 0.95, 1.05, 0, 1.05, 1.28);
+    // 2: Hazmat/Cryo Drum Pallet + Portable Floodlight Mast
+    b2.box('wood', 1.55, 0.16, 1.55, 0, 0.08, 0);
+    b2.cyl('craneYellow', 0.36, 0.36, 1.18, 8, -0.38, 0.74, -0.28);
+    b2.cyl('contRed', 0.36, 0.36, 1.18, 8, 0.38, 0.74, -0.22);
+    b2.cyl('cryoCyan', 0.36, 0.36, 1.18, 8, 0.0, 0.74, 0.38);
+    b2.cyl('steel', 0.08, 0.1, 2.8, 6, 0.55, 1.45, 0.55);
+    b2.box('neonAmber', 0.55, 0.32, 0.22, 0.55, 2.9, 0.55);
+    // 3: Netted Wooden Export Crate + Yellow Quay Safety Barrier & Iron Bollard
+    b3.box('wood', 1.35, 1.25, 1.35, -0.35, 0.63, 0);
+    b3.box('craneYellow', 1.85, 0.72, 0.28, 0.25, 0.45, 0.85);
+    b3.cyl('hullDark', 0.28, 0.36, 0.95, 8, 0.85, 0.48, -0.35);
+  } else if (aid === 'eden_domes') {
+    // 0: 6-Wheel Autonomous Bio-Rover
+    b0.rbox(0xffffff, 1.4, 0.5, 2.1, 0, 0.44, 0, 0.16);
+    b0.ball('domeGlass', 0.66, 1, 0, 0.86, 0.1, 1, 0.78, 1.28);
+    b0.box('hullDark', 1.62, 0.36, 1.7, 0, 0.2, 0);
+    // 1: Mini Glass Hydroponic Seedling Greenhouse & Solar Bench
+    b1.box('whiteSteel', 2.0, 0.48, 2.6, 0, 0.24, 0);
+    b1.tbox('domeGlass', 1.88, 1.45, 2.45, 0.62, 0.94, 0, 1.2, 0);
+    b1.box('sapGreen', 1.45, 0.35, 2.0, 0, 0.65, 0);
+    // 2: Curved Solar-Petal Bioluminescent Lamp Post & Holo-Pedestal
+    b2.cyl('whiteSteel', 0.12, 0.2, 3.2, 7, 0, 1.6, 0);
+    b2.ball('domeGlow', 0.52, 1, 0, 3.3, 0.25, 1.3, 0.45, 1.3);
+    b2.cyl('marbleWarm', 0.42, 0.5, 0.95, 8, 0.75, 0.48, 0);
+    b2.box('cryoCyan', 0.55, 0.45, 0.12, 0.75, 1.18, 0);
+    // 3: Giant Glowing Bio-Melon Planter Pod & Topiary
+    b3.cyl('whiteSteel', 0.92, 1.05, 0.5, 10, 0, 0.25, 0);
+    b3.ball('sapGreen', 0.95, 1, 0, 1.15, 0, 1, 1.3, 1);
+    b3.ball('domeGlow', 0.38, 0, 0, 2.2, 0);
+  } else if (aid === 'lantern_market') {
+    // 0: Lantern-Lit Hawker Rickshaw / Gliding Wooden Vendor Boat
+    b0.rbox('timberDark', 1.45, 0.78, 2.45, 0, 0.45, 0, 0.22);
+    b0.tbox(0xffffff, 1.72, 0.62, 2.5, 0.68, 0.86, 0, 1.58, 0);
+    b0.ball('lanternGold', 0.3, 0, 0, 1.22, 1.25);
+    // 1: Red-and-Gold Canopy Night-Market Noodle Cooking Stall
+    b1.box('timberDark', 2.1, 1.1, 2.5, 0, 0.55, 0);
+    b1.tbox(0xffffff, 2.45, 0.75, 2.85, 0.65, 0.85, 0, 2.15, 0);
+    b1.cyl('pagodaRed', 0.1, 0.1, 1.15, 6, -0.92, 1.45, 1.05);
+    b1.cyl('pagodaRed', 0.1, 0.1, 1.15, 6, 0.92, 1.45, 1.05);
+    b1.cyl('copperVat', 0.48, 0.42, 0.55, 10, 0, 1.32, 0.35);
+    b1.ball('lanternRed', 0.32, 0, -0.75, 1.68, 1.25);
+    b1.ball('lanternGold', 0.32, 0, 0.75, 1.68, 1.25);
+    // 2: Round Red Festival Banquet Table with Stools & Towering Dim-Sum Steamer Stack
+    b2.cyl('pagodaRed', 0.98, 0.98, 0.16, 12, 0, 0.82, 0);
+    b2.cyl('timberDark', 0.22, 0.35, 0.8, 8, 0, 0.4, 0);
+    b2.cyl('marbleWarm', 0.44, 0.44, 1.35, 10, 0, 1.55, 0);
+    b2.cone('pagodaGold', 0.5, 0.38, 10, 0, 2.38, 0);
+    for (const [sx, sz] of [[1.25, 0], [-1.25, 0], [0, 1.25], [0, -1.25]]) {
+      b2.cyl('pagodaRed', 0.26, 0.24, 0.48, 8, sx, 0.24, sz);
+    }
+    // 3: Carved Stone Pagoda Lantern Pillar & Crimson Silk Festival Banner Pole
+    b3.cyl('sandstone', 0.48, 0.62, 1.35, 8, -0.35, 0.68, 0);
+    b3.box('lanternGold', 0.58, 0.58, 0.58, -0.35, 1.62, 0);
+    b3.tbox('roofJade', 1.05, 0.42, 1.05, 0.45, 0.45, -0.35, 2.08, 0);
+    b3.cyl('timberDark', 0.08, 0.1, 3.6, 6, 0.55, 1.8, 0);
+    b3.box('pagodaRed', 0.62, 2.1, 0.08, 0.88, 2.45, 0);
+  } else {
+    // Downtown Bayfront:
+    // 0: Detailed Commuter Sedan / Taxi with Windshield & Headlights
+    b0.rbox(0xffffff, 1.02, 0.5, 1.98, 0, 0.3, 0, 0.13);
+    b0.rbox('glassLit', 0.84, 0.34, 1.02, 0, 0.62, -0.06, 0.09);
+    b0.box('neonAmber', 0.32, 0.14, 0.22, 0, 0.84, -0.05);
+    // 1: Illuminated Glass Bus-Stop Transit Shelter + Striped Sidewalk Bistro Cafe Umbrella!
+    b1.box('steel', 1.55, 1.75, 0.14, -0.3, 0.88, -0.65);
+    b1.box('neonCyan', 0.72, 1.25, 0.18, -0.55, 0.92, -0.62);
+    b1.box('glassLit', 1.75, 0.14, 1.15, -0.3, 1.8, -0.2);
+    b1.cyl('steel', 0.07, 0.07, 1.7, 6, 0.85, 0.85, 0.55);
+    b1.cone(0xffffff, 1.05, 0.52, 10, 0.85, 1.82, 0.55);
+    b1.cyl('marbleWarm', 0.52, 0.52, 0.1, 10, 0.85, 0.68, 0.55);
+    // 2: Twin-Arm Glowing Amber Boulevard Streetlight + Red Fire Hydrant!
+    b2.cyl('steel', 0.1, 0.16, 3.6, 7, 0, 1.8, 0);
+    b2.box('steel', 1.45, 0.1, 0.1, 0, 3.55, 0);
+    b2.ball('neonAmber', 0.24, 0, -0.68, 3.42, 0);
+    b2.ball('neonAmber', 0.24, 0, 0.68, 3.42, 0);
+    b2.cyl('carRed', 0.22, 0.26, 0.78, 8, 0.58, 0.39, 0.28);
+    b2.ball('carRed', 0.24, 0, 0.58, 0.82, 0.28);
+    // 3: Brick Planter Boulevard Tree + Illuminated Metro Directory Pillar!
+    b3.box('brick', 1.15, 0.42, 1.15, -0.25, 0.21, 0);
+    b3.cyl('wood', 0.16, 0.22, 1.55, 6, -0.25, 0.95, 0);
+    b3.ball(treeHex, 1.05, 1, -0.25, 2.15, 0, 1, 1.28, 1);
+    b3.box('hullDark', 0.48, 1.65, 0.28, 0.75, 0.82, 0.35);
+    b3.box('neonCyan', 0.38, 0.95, 0.32, 0.75, 1.02, 0.35);
+  }
+
+  return [
+    /** @type {THREE.Mesh} */ (b0.build(WORLD_TOON, { shadow: false, receiveShadow: true }).userData.solid).geometry,
+    /** @type {THREE.Mesh} */ (b1.build(WORLD_TOON, { shadow: false, receiveShadow: true }).userData.solid).geometry,
+    /** @type {THREE.Mesh} */ (b2.build(WORLD_TOON, { shadow: false, receiveShadow: true }).userData.solid).geometry,
+    /** @type {THREE.Mesh} */ (b3.build(WORLD_TOON, { shadow: false, receiveShadow: true }).userData.solid).geometry,
+  ];
+}

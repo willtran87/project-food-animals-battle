@@ -1,0 +1,742 @@
+// @ts-check
+/**
+ * Advanced Kaiju Combat Tactics, Branching Routes, Species Defenses & Anatomy-Break Traits (`src/combat/tactics.js`).
+ * Powers:
+ *  1. Branching Combo Routes (`L -> H` Launcher / Sweep branch) + Retreating Back-Step Strike (`Back + LMB/RMB`) + Getup Shockwave Roar.
+ *  2. Late-Tell Feint / Dash-Cancel (`[Space]` during `tell` phase before `commit` locks in).
+ *  3. Smart Soft-Lock & Directional Crowd-Pivot Mid-Combo (`WASD` redirects combo follow-ups toward adjacent threats).
+ *  4. Wake-Up Getup Options After Topple (`Getup Shockwave Roar` vs. `Rolling Surge Escape` with brief wakeup armor).
+ *  8. Permanent Moveset Consequences on Anatomy Breaks (shell rage boil, scythe arc/speed shift, cauldron tapioca trail, frost chalice).
+ *  9. Species-Signature Defensive Actions (`[Shift]`: 360° Shell Retreat & Reflect, Cryo-Catch Freeze, Hydra Side-Head Bite, Mantis Flash-Step Flank).
+ * @typedef {import('./fighter.js').TitanFighter} TitanFighter
+ * @typedef {import('./clash.js').CombatResolver} CombatResolver
+ */
+import { TUNE } from '../core/tune.js';
+import { angleDiff, clamp, rotateToward, wrapAngle } from '../core/util.js';
+import { TITAN_SCALE } from '../titans/defeat.js';
+
+/** @type {Record<KB.TitanId, { launcher: KB.MoveSpec, backstep: KB.MoveSpec, wakeup_roar: KB.MoveSpec }>} */
+const TACTICAL_MOVES = {
+  sandwich_tortoise: {
+    launcher: {
+      id: 'launcher',
+      name: 'Brioche Upper-Jaw Sky-Scoop',
+      kind: 'heavy',
+      tell: 0.46,
+      commit: 0.44,
+      active: 0.35,
+      recovery: 1.04,
+      staminaCost: 19,
+      boilGain: 23,
+      damage: 196,
+      armorDamage: 148,
+      balanceDamage: 66,
+      poise: 68,
+      range: 18.8,
+      arc: 1.56,
+      lungeSpeed: 17.5,
+      knockback: 24.0,
+      hitstop: 0.24,
+      buildingTier: 3,
+      nextCombo: 'combo_finisher',
+      slashColor: 0xffd85a,
+    },
+    backstep: {
+      id: 'backstep',
+      name: 'Retreating Cheddar Tail-Snap',
+      kind: 'light',
+      tell: 0.32,
+      commit: 0.30,
+      active: 0.32,
+      recovery: 0.74,
+      staminaCost: 16,
+      boilGain: 18,
+      damage: 146,
+      armorDamage: 108,
+      balanceDamage: 42,
+      poise: 54,
+      range: 19.4,
+      arc: 1.85,
+      lungeSpeed: -16.5,
+      knockback: 21.5,
+      hitstop: 0.195,
+      buildingTier: 2,
+      nextCombo: 'combo_finisher',
+      hazard: 'butter',
+      slashColor: 0xffb83c,
+    },
+    wakeup_roar: {
+      id: 'wakeup_roar',
+      name: 'Boiling Broiler Getup Shockwave',
+      kind: 'heavy',
+      tell: 0.22,
+      commit: 0.20,
+      active: 0.36,
+      recovery: 0.72,
+      staminaCost: 12,
+      boilGain: 20,
+      damage: 162,
+      armorDamage: 120,
+      balanceDamage: 60,
+      poise: 240,
+      range: 20.5,
+      arc: Math.PI * 2,
+      lungeSpeed: 0,
+      knockback: 28.5,
+      hitstop: 0.22,
+      buildingTier: 2,
+      hazard: 'butter',
+      slashColor: 0xffe478,
+    },
+  },
+  yogurt_yeti: {
+    launcher: {
+      id: 'launcher',
+      name: 'Avalanche Double-Palm Sky-Toss',
+      kind: 'heavy',
+      tell: 0.44,
+      commit: 0.42,
+      active: 0.34,
+      recovery: 1.00,
+      staminaCost: 19,
+      boilGain: 23,
+      damage: 204,
+      armorDamage: 156,
+      balanceDamage: 68,
+      poise: 66,
+      range: 19.2,
+      arc: 1.58,
+      lungeSpeed: 18.5,
+      knockback: 25.0,
+      hitstop: 0.245,
+      buildingTier: 3,
+      nextCombo: 'combo_finisher',
+      slashColor: 0x8ef8ff,
+    },
+    backstep: {
+      id: 'backstep',
+      name: 'Back-Vaulting Frost Backfist',
+      kind: 'light',
+      tell: 0.30,
+      commit: 0.28,
+      active: 0.31,
+      recovery: 0.70,
+      staminaCost: 15,
+      boilGain: 18,
+      damage: 152,
+      armorDamage: 114,
+      balanceDamage: 44,
+      poise: 52,
+      range: 19.0,
+      arc: 1.72,
+      lungeSpeed: -18.0,
+      knockback: 22.0,
+      hitstop: 0.195,
+      buildingTier: 2,
+      nextCombo: 'combo_finisher',
+      hazard: 'frost',
+      slashColor: 0x6ce8ff,
+    },
+    wakeup_roar: {
+      id: 'wakeup_roar',
+      name: 'Silverback Blizzard Getup Roar',
+      kind: 'heavy',
+      tell: 0.20,
+      commit: 0.20,
+      active: 0.35,
+      recovery: 0.68,
+      staminaCost: 12,
+      boilGain: 20,
+      damage: 168,
+      armorDamage: 125,
+      balanceDamage: 62,
+      poise: 240,
+      range: 20.5,
+      arc: Math.PI * 2,
+      lungeSpeed: 0,
+      knockback: 29.0,
+      hitstop: 0.22,
+      buildingTier: 2,
+      hazard: 'frost',
+      slashColor: 0xb8ffff,
+    },
+  },
+  boba_basilisk: {
+    launcher: {
+      id: 'launcher',
+      name: 'Tri-Head Coiling Upper-Fang Sweep',
+      kind: 'heavy',
+      tell: 0.45,
+      commit: 0.43,
+      active: 0.35,
+      recovery: 1.02,
+      staminaCost: 19,
+      boilGain: 24,
+      damage: 200,
+      armorDamage: 152,
+      balanceDamage: 67,
+      poise: 66,
+      range: 19.6,
+      arc: 1.66,
+      lungeSpeed: 18.0,
+      knockback: 24.5,
+      hitstop: 0.242,
+      buildingTier: 3,
+      nextCombo: 'combo_finisher',
+      slashColor: 0xd48cff,
+    },
+    backstep: {
+      id: 'backstep',
+      name: 'Evasive Pearl-Whip Retreat',
+      kind: 'light',
+      tell: 0.31,
+      commit: 0.29,
+      active: 0.32,
+      recovery: 0.72,
+      staminaCost: 16,
+      boilGain: 19,
+      damage: 148,
+      armorDamage: 110,
+      balanceDamage: 43,
+      poise: 52,
+      range: 19.8,
+      arc: 1.88,
+      lungeSpeed: -17.5,
+      knockback: 22.0,
+      hitstop: 0.195,
+      buildingTier: 2,
+      nextCombo: 'combo_finisher',
+      hazard: 'tapioca',
+      slashColor: 0xc474ff,
+    },
+    wakeup_roar: {
+      id: 'wakeup_roar',
+      name: 'Three-Octave Hydra Getup Burst',
+      kind: 'heavy',
+      tell: 0.21,
+      commit: 0.20,
+      active: 0.36,
+      recovery: 0.70,
+      staminaCost: 12,
+      boilGain: 20,
+      damage: 165,
+      armorDamage: 122,
+      balanceDamage: 61,
+      poise: 240,
+      range: 20.8,
+      arc: Math.PI * 2,
+      lungeSpeed: 0,
+      knockback: 28.8,
+      hitstop: 0.22,
+      buildingTier: 2,
+      hazard: 'tapioca',
+      slashColor: 0xe6b8ff,
+    },
+  },
+  melon_mint_mantis: {
+    launcher: {
+      id: 'launcher',
+      name: 'Raptorial Rising Crescent Reap',
+      kind: 'heavy',
+      tell: 0.42,
+      commit: 0.40,
+      active: 0.33,
+      recovery: 0.96,
+      staminaCost: 18,
+      boilGain: 23,
+      damage: 206,
+      armorDamage: 162,
+      balanceDamage: 66,
+      poise: 62,
+      range: 19.5,
+      arc: 1.62,
+      lungeSpeed: 19.2,
+      knockback: 24.5,
+      hitstop: 0.24,
+      buildingTier: 3,
+      nextCombo: 'combo_finisher',
+      slashColor: 0x8eff9c,
+    },
+    backstep: {
+      id: 'backstep',
+      name: 'Wing-Flick Back-Step Scythe Slash',
+      kind: 'light',
+      tell: 0.28,
+      commit: 0.26,
+      active: 0.30,
+      recovery: 0.68,
+      staminaCost: 14,
+      boilGain: 19,
+      damage: 154,
+      armorDamage: 118,
+      balanceDamage: 42,
+      poise: 48,
+      range: 19.6,
+      arc: 1.76,
+      lungeSpeed: -19.0,
+      knockback: 21.5,
+      hitstop: 0.19,
+      buildingTier: 2,
+      nextCombo: 'combo_finisher',
+      hazard: 'mint_acid',
+      slashColor: 0x72ff96,
+    },
+    wakeup_roar: {
+      id: 'wakeup_roar',
+      name: 'Ultrasonic Elytra Getup Vortex',
+      kind: 'heavy',
+      tell: 0.19,
+      commit: 0.19,
+      active: 0.34,
+      recovery: 0.66,
+      staminaCost: 12,
+      boilGain: 20,
+      damage: 166,
+      armorDamage: 128,
+      balanceDamage: 60,
+      poise: 240,
+      range: 20.4,
+      arc: Math.PI * 2,
+      lungeSpeed: 0,
+      knockback: 28.0,
+      hitstop: 0.215,
+      buildingTier: 2,
+      hazard: 'mint_acid',
+      slashColor: 0xc8ffa4,
+    },
+  },
+};
+
+/**
+ * Inject branching combo moves (`launcher`, `backstep`, `wakeup_roar`) idempotently into a TitanSpec.
+ * @param {KB.TitanSpec} spec
+ */
+export function ensureTacticalMoves(spec) {
+  const pack = TACTICAL_MOVES[spec.id];
+  if (!pack || spec.moves.launcher) return;
+  spec.moves.launcher = pack.launcher;
+  spec.moves.backstep = pack.backstep;
+  spec.moves.wakeup_roar = pack.wakeup_roar;
+}
+
+/**
+ * Evaluate permanent mechanical kit shifts caused by shattered culinary anatomy zones (#8).
+ *  - Tortoise broken `carapace`: Enraged Broiler (+1.8/s passive Boil, +18% back damage taken).
+ *  - Mantis broken `scythes`: Lighter frame (+18% dash/walk speed, -18% slash arc, leaks Mint-Acid).
+ *  - Basilisk broken `cauldron`: Cracked Cauldron (leaks sticky Tapioca trails while moving, wider mortar spread).
+ *  - Yeti broken `gauntlets` / `crown`: Exposed Permafrost Core (+15% frost chill aura & faster stamina regen).
+ * @param {TitanFighter} f
+ */
+export function getAnatomyBreakMods(f) {
+  const z0 = f.armorZones[0]?.broken || false;
+  const z1 = f.armorZones[1]?.broken || false;
+  const id = f.spec.id;
+  return {
+    speedMul: id === 'melon_mint_mantis' && z0 ? 1.18 : id === 'yogurt_yeti' && z1 ? 1.08 : 1.0,
+    arcMul: id === 'melon_mint_mantis' && z0 ? 0.82 : 1.0,
+    passiveBoilPerSec: id === 'sandwich_tortoise' && z0 ? 2.4 : z0 || z1 ? 0.8 : 0,
+    backVulnMul: id === 'sandwich_tortoise' && z0 ? 1.18 : 1.0,
+    staminaRegenMul: id === 'yogurt_yeti' && z0 ? 1.22 : 1.0,
+    cauldronBroken: id === 'boba_basilisk' && z0,
+    scythesBroken: id === 'melon_mint_mantis' && z0,
+    shellBroken: id === 'sandwich_tortoise' && z0,
+    gauntletsBroken: id === 'yogurt_yeti' && z0,
+  };
+}
+
+/**
+ * Step passive broken-anatomy effects, cryo-limb slow decay, wakeup armor, and leaking culinary trails.
+ * @param {TitanFighter} f
+ * @param {CombatResolver | null} resolver
+ * @param {number} dt
+ */
+export function stepFighterTacticalState(f, resolver, dt) {
+  const fa = /** @type {any} */ (f);
+  if (fa.cryoSlowTimer > 0) fa.cryoSlowTimer = Math.max(0, fa.cryoSlowTimer - dt);
+  if (fa.wakeupArmorTimer > 0) fa.wakeupArmorTimer = Math.max(0, fa.wakeupArmorTimer - dt);
+  if (fa.rootGlazeTimer > 0) fa.rootGlazeTimer = Math.max(0, fa.rootGlazeTimer - dt);
+
+  const mods = getAnatomyBreakMods(f);
+  if (mods.passiveBoilPerSec > 0 && f.isAlive) {
+    f.boil = clamp(f.boil + mods.passiveBoilPerSec * TUNE.boilMul * dt, 0, 100);
+  }
+
+  // Leaking Cracked Boba Cauldron or Shattered Mint-Scythes drip culinary hazards when sprinting/dashing!
+  if (resolver?.hazards && (mods.cauldronBroken || mods.scythesBroken) && Math.hypot(f.vx, f.vz) > 13.5) {
+    fa._leakAcc = (fa._leakAcc || 0) + dt;
+    if (fa._leakAcc >= 1.65) {
+      fa._leakAcc = 0;
+      resolver.hazards.spawn(mods.cauldronBroken ? 'tapioca' : 'mint_acid', f.x, f.z, 5.0, 8.5, f.slot);
+    }
+  }
+}
+
+/**
+ * #2 Late-Tell Feint / Dash-Cancel (`[Space]` during `tell` phase before `commit` locks in!).
+ * Spends 18 Stamina to abort a telegraphed heavy/light windup into an immediate Surge Dash.
+ * @param {TitanFighter} f
+ * @param {number} wishX
+ * @param {number} wishZ
+ */
+export function tryTellFeintDash(f, wishX, wishZ) {
+  if (!f.isAlive || f.phase !== 'tell' || !f.currentMove) return false;
+  if (f.currentMove.isPowerStarter) return false;
+  const cost = 18;
+  if (f.stamina < cost) {
+    f.rejectKind = 'stamina';
+    f.rejectTimer = 0.45;
+    return false;
+  }
+  f.phase = 'idle';
+  f.currentMove = null;
+  // Refund difference so startHeave charges exact 18 stamina total
+  f.stamina = Math.min(f.spec.maxStamina, f.stamina + Math.max(0, f.spec.heaveCost - cost));
+  return f.startHeave(wishX, wishZ);
+}
+
+/**
+ * #4 Wake-Up Getup Options After Topple (`Rise Shockwave Roar` vs. `Rolling Surge Escape`)!
+ * Available once a toppled Titan has weathered at least 1.05s of knockdown (prevents infinite 4-way corner stunlock).
+ * @param {TitanFighter} f
+ * @param {'roar' | 'roll'} kind
+ * @param {number} wishX
+ * @param {number} wishZ
+ */
+export function tryToppleWakeupOption(f, kind, wishX, wishZ) {
+  if (!f.isAlive || f.phase !== 'toppled' || f.phaseTime < 1.05) return false;
+  ensureTacticalMoves(f.spec);
+  const fa = /** @type {any} */ (f);
+  f.balance = 0;
+  fa.wakeupArmorTimer = 0.85;
+  f.phase = 'idle';
+  if (kind === 'roll') {
+    f.stamina = Math.max(f.stamina, f.spec.heaveCost);
+    const dx = Math.hypot(wishX, wishZ) > 0.15 ? wishX : -Math.sin(f.yaw);
+    const dz = Math.hypot(wishX, wishZ) > 0.15 ? wishZ : -Math.cos(f.yaw);
+    return f.startHeave(dx, dz);
+  }
+  f.stamina = Math.max(f.stamina, 12);
+  return f.startMove('wakeup_roar', f.yaw, true);
+}
+
+/**
+ * #3 Smart Soft-Lock & Directional Crowd-Pivot Mid-Combo:
+ * When the player holds a strong `WASD` direction (`> 0.45`) toward an adjacent rival or enemy minion,
+ * redirect mid-combo follow-ups (`light_2`, `launcher`, `combo_finisher`) smoothly toward that threat!
+ * @param {TitanFighter} player
+ * @param {TitanFighter[]} rivals
+ * @param {number} wishX
+ * @param {number} wishZ
+ * @param {number} defaultAimYaw
+ */
+export function resolveSmartComboYaw(player, rivals, wishX, wishZ, defaultAimYaw) {
+  const mag = Math.hypot(wishX, wishZ);
+  if (mag < 0.45) return defaultAimYaw;
+  const wishYaw = Math.atan2(wishX, wishZ);
+  let bestYaw = wishYaw;
+  let bestScore = 1.05; // Snap to any living rival within ~60° of held WASD direction & within 30u
+  for (const r of rivals) {
+    if (!r || !r.isAlive) continue;
+    const dx = r.x - player.x;
+    const dz = r.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 32.0 * (TITAN_SCALE / 1.24)) continue;
+    const ry = Math.atan2(dx, dz);
+    const err = Math.abs(angleDiff(wishYaw, ry));
+    if (err < bestScore) {
+      bestScore = err;
+      bestYaw = ry;
+    }
+  }
+  return bestYaw;
+}
+
+/**
+ * #1 Retreating Back-Step Strike check: triggers when player holds `WASD` away from aim direction (`> 118°`) + Attack!
+ * @param {TitanFighter} player
+ * @param {number} wishX
+ * @param {number} wishZ
+ * @param {number} aimYaw
+ */
+export function shouldTriggerBackstepStrike(player, wishX, wishZ, aimYaw) {
+  const mag = Math.hypot(wishX, wishZ);
+  if (mag < 0.55 || !player.canAct) return false;
+  const wishYaw = Math.atan2(wishX, wishZ);
+  return Math.abs(angleDiff(wishYaw, aimYaw)) > 2.06;
+}
+
+/**
+ * #9 Species-Signature Defensive Actions on `[Shift]` Guard & Perfect Parry!
+ *  - Banquet Shell (`sandwich_tortoise`): 360° Shell Retreat (blocks back/flank hits too!) + Molten Spatter Reflect on Perfect Parry.
+ *  - Glacier Parfait (`yogurt_yeti`): Cryo-Catch & Frost Nova on Perfect Parry (chills attacker for 2.4s: -38% action speed & frost pool).
+ *  - Taro Hydra (`boba_basilisk`): Side-Head Bite Counter even on regular Braced block (chips attacker HP & drains 8 Boil to Hydra!).
+ *  - Melon-Grove Reaper (`melon_mint_mantis`): Flash-Step Cross-Parry on Perfect Parry (slides 45° onto attacker's exposed flank!).
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} defender
+ * @param {TitanFighter} attacker
+ * @param {'perfect_brace' | 'braced'} outcome
+ */
+export function applySpeciesSignatureDefense(resolver, defender, attacker, outcome) {
+  if (!defender.isAlive || !attacker.isAlive) return;
+  const id = defender.spec.id;
+  const dx = attacker.x - defender.x;
+  const dz = attacker.z - defender.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  const nx = dx / dist;
+  const nz = dz / dist;
+
+  if (outcome === 'perfect_brace') {
+    if (id === 'sandwich_tortoise') {
+      // Shell Retreat Molten Spatter Counter + Hazard!
+      attacker.receiveHit({
+        damage: 58,
+        armorDamage: 46,
+        balanceDamage: 24,
+        knockX: nx * 14,
+        knockZ: nz * 14,
+        attackerX: defender.x,
+        attackerZ: defender.z,
+        clockTime: resolver.clockTime,
+        unblockable: true,
+      });
+      resolver.hazards?.spawn('butter', attacker.x, attacker.z, 6.2, 10.0, defender.slot);
+      resolver.onCombatCallout?.('360° SHELL REFLECT!', 'Molten Brioche Spatter Scorched Attacker!', '#ffd45e');
+    } else if (id === 'yogurt_yeti') {
+      // Cryo-Catch Limb Freeze: slows attacker recovery by 40% + spawns permafrost nova!
+      /** @type {any} */ (attacker).cryoSlowTimer = 2.6;
+      attacker.phaseDur *= 1.38;
+      resolver.hazards?.spawn('frost', defender.x + nx * 5.0, defender.z + nz * 5.0, 7.2, 11.0, defender.slot);
+      resolver.fx?.ring(defender.x, defender.z, 2.0, 18.0, 0x7ef6ff, 0.45);
+      resolver.onCombatCallout?.('CRYO-CATCH NOVA!', `${attacker.spec.name} Limb Frozen (-38% Speed)!`, '#7ef6ff');
+    } else if (id === 'boba_basilisk') {
+      // Hydra Twin-Fang Siphon Counter: steals 16 Boil from attacker!
+      const drained = Math.min(16, attacker.boil);
+      attacker.boil = Math.max(0, attacker.boil - drained);
+      defender.boil = clamp(defender.boil + drained + 8, 0, 100);
+      attacker.hp = Math.max(1, attacker.hp - 52);
+      resolver.hazards?.spawn('tapioca', attacker.x, attacker.z, 6.0, 10.0, defender.slot);
+      resolver.onCombatCallout?.('HYDRA SIPHON PARRY!', `Outer Heads Drained ${Math.round(drained)} Core Boil!`, '#d88cff');
+    } else if (id === 'melon_mint_mantis') {
+      // Flash-Step Cross-Parry: vaults 52° around attacker's flank for a guaranteed soft-spot riposte!
+      const toDefYaw = Math.atan2(-nx, -nz);
+      const flankYaw = wrapAngle(toDefYaw + (defender.slot % 2 === 0 ? 0.92 : -0.92));
+      const standR = Math.max(10.6 * TITAN_SCALE, dist * 0.92);
+      defender.x = attacker.x + Math.sin(flankYaw) * standR;
+      defender.z = attacker.z + Math.cos(flankYaw) * standR;
+      defender.yaw = rotateToward(flankYaw + Math.PI, Math.atan2(attacker.x - defender.x, attacker.z - defender.z), 4.0);
+      resolver.fx?.slashArc?.(defender.x, 9.5, defender.z, defender.yaw, 12.0, 0x8eff9c, false);
+      resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.5);
+      resolver.onCombatCallout?.('FLASH-STEP CROSS PARRY!', 'Teleported to Exposed Flank — Riposte Ready!', '#8eff9c');
+    }
+  } else if (outcome === 'braced') {
+    if (id === 'boba_basilisk' && dist <= 15.5 * TITAN_SCALE) {
+      // Side-Head Snap Counter even on standard block!
+      attacker.hp = Math.max(1, attacker.hp - 22);
+      const drain = Math.min(7, attacker.boil);
+      attacker.boil = Math.max(0, attacker.boil - drain);
+      defender.boil = clamp(defender.boil + drain, 0, 100);
+      resolver.fx?.burst(attacker.x - nx * 3.2, 11.2, attacker.z - nz * 3.2, {
+        count: 7,
+        colors: [0xc982ff, 0xffe4bd],
+        speed: 14,
+        size: 0.52,
+        life: 0.36,
+      });
+    }
+  }
+}
+
+/**
+ * Apply cross-culinary elemental hazard reaction effects across fighters (#7).
+ * @param {CombatResolver} resolver
+ * @param {{ reaction: 'thermal_shatter'|'brulee_glaze'|'cryo_brine', x: number, z: number, radius: number, ownerId: number }} rx
+ * @param {TitanFighter[]} fighters
+ */
+export function applyCulinaryHazardReaction(resolver, rx, fighters) {
+  for (const f of fighters) {
+    if (!f.isAlive || Math.hypot(f.x - rx.x, f.z - rx.z) > rx.radius + f.spec.radius * 0.6) continue;
+    if (rx.reaction === 'thermal_shatter' && f.slot !== rx.ownerId) {
+      f.hp = Math.max(1, f.hp - 64);
+      f.balance = clamp(f.balance + 38 * TUNE.staggerMul, 0, f.spec.maxBalance);
+      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') f.triggerTopple(5.2);
+    } else if (rx.reaction === 'brulee_glaze' && f.slot !== rx.ownerId) {
+      /** @type {any} */ (f).rootGlazeTimer = 2.6;
+    }
+  }
+  resolver.camera?.addShake(0.85);
+  const title =
+    rx.reaction === 'thermal_shatter'
+      ? 'THERMAL FLASH-SHATTER!'
+      : rx.reaction === 'brulee_glaze'
+        ? 'CARAMEL BRULEE GLAZE!'
+        : 'CRYO-MINT CORROSIVE BRINE!';
+  const sub =
+    rx.reaction === 'thermal_shatter'
+      ? 'Butter + Frost Steam Explosion (+38 Posture)!'
+      : rx.reaction === 'brulee_glaze'
+        ? 'Rooted in Brittle Crust — Next Hit 1.4x!'
+        : 'Armor Mitigation Reduced by 35%!';
+  resolver.onCombatCallout?.(title, sub, '#ffe484');
+}
+
+/**
+ * Resolve head-on mutual heavy strike / momentum stampede clash between two Titans.
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} f0
+ * @param {TitanFighter} f1
+ */
+export function checkMutualStrikeClash(resolver, f0, f1) {
+  if (!f0.isAlive || !f1.isAlive) return false;
+  const m0 = f0.currentMove;
+  const m1 = f1.currentMove;
+  const s0 =
+    m0 &&
+    m0.kind !== 'breath' &&
+    !f0.moveHitConfirmed &&
+    !(m0.leapHeight && (f0.y || 0) > 3.5) &&
+    (f0.phase === 'active' || (f0.phase === 'commit' && m0.poise >= 65 && f0.phaseTime >= f0.phaseDur * 0.35));
+  const s1 =
+    m1 &&
+    m1.kind !== 'breath' &&
+    !f1.moveHitConfirmed &&
+    !(m1.leapHeight && (f1.y || 0) > 3.5) &&
+    (f1.phase === 'active' || (f1.phase === 'commit' && m1.poise >= 65 && f1.phaseTime >= f1.phaseDur * 0.35));
+  const c0 = f0.momentum >= 0.62 && Math.hypot(f0.vx, f0.vz) > 22;
+  const c1 = f1.momentum >= 0.62 && Math.hypot(f1.vx, f1.vz) > 22;
+  if ((!s0 && !c0) || (!s1 && !c1) || (f0.phase !== 'active' && f1.phase !== 'active' && !(c0 && c1))) return false;
+
+  const dx = f1.x - f0.x;
+  const dz = f1.z - f0.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist > 11.6 * TITAN_SCALE) return false;
+
+  const yaw0to1 = Math.atan2(dx, dz);
+  const yaw1to0 = Math.atan2(-dx, -dz);
+  if (Math.abs(angleDiff(f0.yaw, yaw0to1)) > 0.92 || Math.abs(angleDiff(f1.yaw, yaw1to0)) > 0.92) {
+    return false;
+  }
+
+  if (m0) f0.moveHitConfirmed = true;
+  if (m1) f1.moveHitConfirmed = true;
+  f0.momentum = 0;
+  f1.momentum = 0;
+  f0.recoilTimer = 0.65;
+  f1.recoilTimer = 0.65;
+  f0.phase = 'recovery';
+  f1.phase = 'recovery';
+  f0.phaseTime = 0;
+  f1.phaseTime = 0;
+  f0.phaseDur = 0.72 * TUNE.recoveryMul;
+  f1.phaseDur = 0.72 * TUNE.recoveryMul;
+
+  const nx = dist > 0.01 ? dx / dist : Math.sin(f0.yaw);
+  const nz = dist > 0.01 ? dz / dist : Math.cos(f0.yaw);
+  f0.knockVx = -nx * 22.0;
+  f0.knockVz = -nz * 22.0;
+  f1.knockVx = nx * 22.0;
+  f1.knockVz = nz * 22.0;
+  f0.boil = clamp(f0.boil + 24 * TUNE.boilMul, 0, 100);
+  f1.boil = clamp(f1.boil + 24 * TUNE.boilMul, 0, 100);
+
+  const mx = (f0.x + f1.x) * 0.5;
+  const mz = (f0.z + f1.z) * 0.5;
+  resolver.city?.damageArea(mx, mz, 9.2, 2, 115);
+  resolver.fx?.spawnScar?.(mx, mz, yaw0to1, 8.8, 'crater');
+  resolver.fx?.clashHalo?.(mx, 10.6, mz, yaw0to1, 13.5, 0xffe89c);
+  resolver.fx?.dustPlume?.(mx, mz, 14, 15.0);
+  resolver._emitImpact(mx, 10.6, mz, 0.21, 1.95, 0xfff0a8, 0, 0);
+  resolver.pixel?.triggerFlash(0.42, 0xfff4d0);
+  resolver.audio?.playPerfectBrace();
+  resolver.audio?.playImpact(1.2, 'clash');
+  resolver.onCombatCallout?.('TITANIC CLASH!', 'Mutual 180,000-Ton Collision — +24 Core Boil!', '#ffe888');
+  return true;
+}
+
+/**
+ * Species-specific Clinch Pummel callout label (#10).
+ * @param {TitanFighter} actor
+ * @param {number} pummelIdx
+ */
+export function getSpeciesClinchPummelLabel(actor, pummelIdx) {
+  switch (actor.spec.id) {
+    case 'sandwich_tortoise':
+      return pummelIdx === 0 ? 'SNAPPER COLLAR-BITE!' : 'BRIOCHE CLAW RIB-GOUGE!';
+    case 'yogurt_yeti':
+      return pummelIdx === 0 ? 'CRYO-KNEE GUT-SMASH!' : 'GLACIER SHORT-HOOK!';
+    case 'boba_basilisk':
+      return pummelIdx === 0 ? 'TRIPLE-FANG NECK WRENCH!' : 'CAULDRON CROWN HEADBUTT!';
+    case 'melon_mint_mantis':
+      return pummelIdx === 0 ? 'RAPTORIAL THORAX SAW!' : 'MANDIBLE ACID-PUNCTURE!';
+  }
+}
+
+/**
+ * True Evade I-Frames during Directional Surge Dash (`heave`) and Retreating Backstep Strike (`backstep`).
+ * @param {TitanFighter} f
+ */
+export function isFighterEvading(f) {
+  if (!f.isAlive) return false;
+  if (f.phase === 'heave' && !f.heaveRecovering && f.phaseTime <= Math.max(0.24, f.phaseDur * 0.82)) {
+    return true;
+  }
+  if (f.currentMove?.id === 'backstep') {
+    if (f.phase === 'tell' || f.phase === 'commit') return true;
+    if (f.phase === 'active' && f.phaseTime <= f.phaseDur * 0.5) return true;
+  }
+  return false;
+}
+
+/**
+ * Reward a Just-Frame Dodge (`PERFECT EVADE!`) through an active enemy strike or projectile:
+ * zero damage, +18 Stamina, +18 Boil, 1.35s Counter-Riposte window, brief slow-mo beat & popup!
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} defender
+ * @param {TitanFighter} attacker
+ */
+export function triggerPerfectEvade(resolver, defender, attacker) {
+  const defAny = /** @type {any} */ (defender);
+  if (resolver.clockTime - (defAny._lastEvadeRewardAt || -9) < 0.28) return;
+  defAny._lastEvadeRewardAt = resolver.clockTime;
+  defAny.evadeCount = (defAny.evadeCount || 0) + 1;
+  defender.parryCount = (defender.parryCount || 0) + 1;
+  defender.stamina = Math.min(defender.spec.maxStamina, defender.stamina + 20);
+  defender.boil = clamp(defender.boil + 20 * TUNE.boilMul, 0, 100);
+  defender.riposteTimer = Math.max(defender.riposteTimer, 1.45);
+  defender.parryFlashTimer = Math.max(defender.parryFlashTimer, 0.36);
+  defender.lastEvent = 'PERFECT EVADE';
+  defender.lastEventTime = resolver.clockTime;
+  defender.hitSeq = (defender.hitSeq || 0) + 1;
+  defender.lastHitPopup = { dmg: 0, outcome: 'perfect_evade', mitPct: 100, lateMs: 0, relSigned: 0 };
+
+  resolver.hitSlowDur = 0.16;
+  resolver.hitSlowTimer = Math.max(resolver.hitSlowTimer, 0.16);
+  resolver.fx?.ring?.(defender.x, defender.z, 1.8, 10.5, 0x8ef8ff, 0.36);
+  resolver.fx?.clashHalo?.(defender.x, 9.5, defender.z, defender.yaw, 9.8, 0x9efaff);
+  resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.2);
+  resolver.pixel?.triggerFlash?.(0.18, 0xc8ffff);
+  resolver.audio?.playPerfectBrace?.();
+  resolver.onCombatCallout?.(
+    'PERFECT EVADE!',
+    `${defender.spec.name} Dodged ${attacker.spec.name} — Press [LMB/RMB] for Riposte!`,
+    '#8ef8ff'
+  );
+}
+
+/**
+ * Extra boil, stamina, spark & callout reward when an attacker lands a clean `WHIFF PUNISH!` on a missed attack's recovery.
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} attacker
+ * @param {TitanFighter} defender
+ */
+export function rewardWhiffPunish(resolver, attacker, defender) {
+  attacker.boil = clamp(attacker.boil + 14 * TUNE.boilMul, 0, 100);
+  attacker.stamina = Math.min(attacker.spec.maxStamina, attacker.stamina + 10);
+  const mx = (attacker.x + defender.x) * 0.5;
+  const mz = (attacker.z + defender.z) * 0.5;
+  resolver.fx?.clashHalo?.(mx, 10.4, mz, attacker.yaw, 10.8, 0xffdf72);
+  resolver.onCombatCallout?.(
+    'WHIFF PUNISH!',
+    `${attacker.spec.name} Punished ${defender.spec.name}'s Missed Attack (1.35x Crit)!`,
+    '#ffd85e'
+  );
+}

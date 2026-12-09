@@ -1,0 +1,786 @@
+// @ts-check
+/**
+ * Souls-Like 3-Way Culinary Kaiju Combat HUD (`src/ui/hud.js`).
+ * @typedef {import('../combat/fighter.js').TitanFighter} TitanFighter
+ */
+import { TUNE } from '../core/tune.js';
+import { syncPostMatchHud } from './hud-ko.js';
+import { HUD_MARKUP, queryHudElements } from './hud-template.js';
+import {
+  GLYPHS,
+  TITAN_CRESTS,
+  collectFighterStatusPills,
+  formatMatchClock,
+  hexToCss,
+  hexToRgba,
+  renderArmorChipsHtml,
+  renderBeamHintHtml,
+  renderClinchHintHtml,
+  renderControlsCardHtml,
+  renderMovesetGuideHtml,
+  renderStatusPillsHtml,
+  resolveCalloutCrestSvg,
+} from './hud-widgets.js';
+import { HudWorldOverlay } from './hud-world.js';
+
+const PHASES_4 = ['tell', 'commit', 'active', 'recovery'];
+const HUD_MODES = /** @type {const} */ (['tactical', 'minimal', 'cinema']);
+const HELP_PREF_KEY = 'kaiju-hud-manual-open-v1';
+
+export class BattleHud {
+  /** @param {HTMLElement} root @param {Record<string, any>} callbacks */
+  constructor(root, callbacks) {
+    this.root = root;
+    this.callbacks = callbacks;
+    this.helpVisible = true;
+    this._helpPinned = false;
+    this._autoCollapsedThisMatch = false;
+    this.drawerOpen = false;
+    /** @type {'tactical' | 'minimal' | 'cinema'} */
+    this.hudMode = 'tactical';
+    this._standoffTimer = 0;
+    this._koRevealTimer = 0;
+    this.koInspectArena = false;
+    this.koStatsCollapsed = false;
+
+    try {
+      const savedHelp = typeof localStorage !== 'undefined' ? localStorage.getItem(HELP_PREF_KEY) : null;
+      if (savedHelp === '0') {
+        this.helpVisible = false;
+        this._helpPinned = true;
+      }
+    } catch {
+      /* ignore */
+    }
+
+    /** @type {WeakMap<Element, Record<string, any>>} */
+    this._domCache = new WeakMap();
+    /** @type {KB.TitanId} */
+    this._currentPlayerId = 'sandwich_tortoise';
+
+    /** @type {Array<{ main: string, sub: string, color: string, crestSvg: string, ttl: number }>} */
+    this._callouts = [];
+    /** @type {Record<string, { val: number, hold: number }>} */
+    this._ghosts = {};
+    /** @type {Record<string, Record<string, boolean>>} */
+    this._armorPrev = { p: {}, r0: {}, r1: {}, r2: {} };
+    this._fpsFrames = 0;
+    this._fpsAcc = 0;
+    this._fpsText = '60 FPS';
+
+    this.root.innerHTML = HUD_MARKUP;
+    this.ui = queryHudElements(this.root);
+    this.world = new HudWorldOverlay({
+      floats: this.ui.floats,
+      flankEl: this.ui.flankEl,
+      flankArrow: this.ui.flankArrow,
+      flankText: this.ui.flankText,
+      overTags: this.ui.overTags,
+      aimReticle: this.ui.aimReticle,
+      aimReticleLbl: this.ui.aimReticleLbl,
+      edgeFlash: this.ui.edgeFlash,
+    });
+
+    this._syncInputPrompts(false);
+    this._syncHelpDisplay();
+    this._bindEvents();
+  }
+
+  /** @param {HTMLElement} el @param {string} key @param {any} val */
+  _changed(el, key, val) {
+    let rec = this._domCache.get(el);
+    if (!rec) {
+      rec = {};
+      this._domCache.set(el, rec);
+    }
+    if (rec[key] === val) return false;
+    rec[key] = val;
+    return true;
+  }
+
+  /** @param {HTMLElement} el @param {string} text */
+  _setText(el, text) {
+    if (this._changed(el, 't', text)) el.textContent = text;
+  }
+
+  /** @param {HTMLElement} el @param {string} html @param {string} sig */
+  _setHtml(el, html, sig) {
+    if (this._changed(el, 'h', sig)) el.innerHTML = html;
+  }
+
+  /** @param {HTMLElement} el @param {number} ratio0to1 */
+  _setScaleX(el, ratio0to1) {
+    const q = Math.max(0, Math.min(1000, Math.round(ratio0to1 * 1000)));
+    if (this._changed(el, 'sx', q)) {
+      el.style.transform = `scaleX(${(q * 0.001).toFixed(3)})`;
+    }
+  }
+
+  /** @param {HTMLElement} el @param {string} cls @param {boolean} on */
+  _setClass(el, cls, on) {
+    if (this._changed(el, `c_${cls}`, on)) el.classList.toggle(cls, on);
+  }
+
+  /** @param {HTMLElement} el @param {string} disp */
+  _setDisplay(el, disp) {
+    if (this._changed(el, 'd', disp)) el.style.display = disp;
+  }
+
+  /** @param {HTMLElement} el @param {string} prop @param {string} val */
+  _setCssVar(el, prop, val) {
+    if (this._changed(el, `v_${prop}`, val)) el.style.setProperty(prop, val);
+  }
+
+  /** @param {string} key @param {number} target @param {number} dt */
+  _stepGhost(key, target, dt) {
+    const clamped = Math.max(0, Math.min(1, target));
+    let g = this._ghosts[key];
+    if (!g) {
+      g = { val: clamped, hold: 0 };
+      this._ghosts[key] = g;
+      return clamped;
+    }
+    if (clamped >= g.val) {
+      g.val = clamped;
+      g.hold = 0;
+    } else {
+      if (g.val - clamped > 0.015 && g.hold <= 0) g.hold = 0.34;
+      if (g.hold > 0) g.hold = Math.max(0, g.hold - dt);
+      else g.val = Math.max(clamped, g.val - dt * 0.72);
+    }
+    return g.val;
+  }
+
+  _bindEvents() {
+    this.root.addEventListener('click', (e) => {
+      const targetEl = /** @type {HTMLElement} */ (e.target);
+      const bossCard = /** @type {HTMLElement | null} */ (targetEl.closest('.boss-card'));
+      if (bossCard && bossCard.dataset.rivalIdx !== undefined) {
+        this.callbacks.onSelectRivalIndex?.(Number(bossCard.dataset.rivalIdx));
+        return;
+      }
+      const btn = /** @type {HTMLElement | null} */ (targetEl.closest('button'));
+      if (!btn) return;
+      const koTitan = /** @type {KB.TitanId | undefined} */ (btn.dataset.koTitan);
+      if (koTitan) {
+        this.callbacks.onSelectTitan(koTitan);
+        return;
+      }
+      const titan = /** @type {KB.TitanId | undefined} */ (btn.dataset.titan);
+      if (titan) {
+        this.callbacks.onSelectTitan(titan);
+        return;
+      }
+      const act = btn.dataset.act;
+      if (act === 'tune') this.callbacks.onToggleTune();
+      else if (act === 'help') this.toggleHelp(true);
+      else if (act === 'drawer') {
+        this.drawerOpen = !this.drawerOpen;
+        this._setDisplay(this.ui.systemDrawer, this.drawerOpen ? 'flex' : 'none');
+        this._setClass(this.ui.btnDrawer, 'active', this.drawerOpen);
+      } else if (act === 'hud-mode') this.cycleHudMode();
+      else if (act === 'mute') this.callbacks.onToggleMute?.();
+      else if (act === 'pause') this.callbacks.onTogglePause?.();
+      else if (act === 'fps') this.callbacks.onToggleFps?.();
+      else if (act === 'lockon') this.callbacks.onToggleLockOn?.();
+      else if (act === 'cam-left') this.callbacks.onRotateCam?.(1);
+      else if (act === 'rival') this.callbacks.onCycleRival?.();
+      else if (act === 'mode') this.callbacks.onToggleMode?.();
+      else if (act === 'arena') this.callbacks.onCycleArena?.();
+      else if (act === 'dash') this.callbacks.onDash?.();
+      else if (act === 'brace') this.callbacks.onBrace?.();
+      else if (act === 'breath') this.callbacks.onBreath?.();
+      else if (act === 'grapple') this.callbacks.onGrapple?.();
+      else if (act === 'power') this.callbacks.onPowerMove?.();
+      else if (act === 'rematch') this.callbacks.onRematch();
+      else if (act === 'title') this.callbacks.onOpenTitle?.();
+      else if (act === 'ko-inspect') this.toggleKoInspect();
+      else if (act === 'ko-collapse') {
+        this.koStatsCollapsed = !this.koStatsCollapsed;
+      } else if (act === 'ko-next-arena') this.callbacks.onCycleArena?.();
+      else if (act === 'spec-ff') this.callbacks.onToggleFastForward?.();
+      else if (act === 'swap') {
+        const order = /** @type {KB.TitanId[]} */ ([
+          'sandwich_tortoise',
+          'yogurt_yeti',
+          'boba_basilisk',
+          'melon_mint_mantis',
+        ]);
+        const next = order[(order.indexOf(this._currentPlayerId) + 1) % order.length];
+        this.callbacks.onSelectTitan(next);
+      }
+    });
+  }
+
+  /** @param {boolean} isPad */
+  _syncInputPrompts(isPad) {
+    const sig = isPad ? 'pad' : 'kb';
+    if (!this._changed(this.root, 'input_mode', sig)) return;
+    const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+    const u = this.ui;
+    this._setHtml(u.controls, renderControlsCardHtml(isPad), sig);
+    this._setHtml(u.clinchHint, renderClinchHintHtml(isPad), sig);
+    this._setHtml(u.beamHint, renderBeamHintHtml(isPad), sig);
+    this._setText(u.kbdDash, g.dash);
+    this._setText(u.kbdBrace, g.brace);
+    this._setText(u.kbdBreath, g.breath);
+    this._setText(u.kbdGrapple, g.grapple);
+    this._setText(u.kbdPower, g.apex);
+  }
+
+  _syncHelpDisplay() {
+    this._setDisplay(this.ui.controls, this.helpVisible ? 'block' : 'none');
+    this._setDisplay(this.ui.btnManualPill, this.helpVisible ? 'none' : 'inline-flex');
+    this._setClass(this.ui.btnHelp, 'active', this.helpVisible);
+  }
+
+  /** @param {boolean} [userExplicit=false] */
+  toggleHelp(userExplicit = false) {
+    this.helpVisible = !this.helpVisible;
+    if (userExplicit) {
+      this._helpPinned = true;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(HELP_PREF_KEY, this.helpVisible ? '1' : '0');
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    this._syncHelpDisplay();
+  }
+
+  toggleKoInspect() {
+    this.koInspectArena = !this.koInspectArena;
+    return this.koInspectArena;
+  }
+
+  cycleHudMode() {
+    const nextIdx = (HUD_MODES.indexOf(this.hudMode) + 1) % HUD_MODES.length;
+    this.hudMode = HUD_MODES[nextIdx];
+    this._setClass(this.root, 'hud-minimal', this.hudMode === 'minimal');
+    this._setClass(this.root, 'hud-cinema', this.hudMode === 'cinema');
+    const labels = { tactical: '[F10] Tactical', minimal: '[F10] Minimal', cinema: '[F10] Cinema' };
+    this._setText(this.ui.btnHudMode, labels[this.hudMode]);
+  }
+
+  clearCallouts() {
+    this._callouts.length = 0;
+    this._autoCollapsedThisMatch = false;
+    this._koRevealTimer = 0;
+    this.world.reset();
+    this._renderCallouts();
+  }
+
+  /** @param {string} title @param {string} subtitle */
+  showStandoffBanner(title, subtitle) {
+    this._standoffTimer = 1.65;
+    this._setText(this.ui.standoffTitle, title);
+    this._setText(this.ui.standoffSub, subtitle);
+    this._setDisplay(this.ui.standoffBanner, 'block');
+    if (this._changed(this.ui.standoffBanner, 'op', '1')) {
+      this.ui.standoffBanner.style.opacity = '1';
+    }
+  }
+
+  /** @param {string} main @param {string} [sub=''] @param {string} [color='#ffe694'] */
+  showCallout(main, sub = '', color = '#ffe694') {
+    const crestSvg = resolveCalloutCrestSvg(main, sub, this._currentPlayerId);
+    if (this._callouts.length > 0 && this._callouts[0].main === main && this._callouts[0].sub === sub) {
+      this._callouts[0].ttl = 2.2;
+      this._callouts[0].color = color;
+    } else {
+      this._callouts.unshift({ main, sub, color, crestSvg, ttl: 2.2 });
+      if (this._callouts.length > 3) this._callouts.length = 3;
+    }
+    this._renderCallouts();
+  }
+
+  _renderCallouts() {
+    const slots = this.ui.calloutSlots;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const item = this._callouts[i];
+      if (!item) {
+        this._setDisplay(slot.box, 'none');
+        continue;
+      }
+      this._setDisplay(slot.box, 'block');
+      this._setHtml(slot.crest, item.crestSvg, item.crestSvg.slice(120, 160));
+      this._setDisplay(slot.crest, item.crestSvg ? 'inline-flex' : 'none');
+      this._setText(slot.main, item.main);
+      this._setText(slot.sub, item.sub);
+      if (this._changed(slot.main, 'col', item.color)) slot.main.style.color = item.color;
+      if (this._changed(slot.box, 'bcol', item.color)) slot.box.style.borderLeftColor = item.color;
+      const op = item.ttl < 0.35 ? (item.ttl / 0.35).toFixed(2) : i === 0 ? '1' : i === 1 ? '0.82' : '0.64';
+      if (this._changed(slot.box, 'op', op)) slot.box.style.opacity = op;
+    }
+  }
+
+  /** @param {string} title @param {string} subtitle @param {boolean} active */
+  setPowerBanner(title, subtitle, active) {
+    this._setClass(this.root, 'cine-active', active);
+    this._setText(this.ui.pmTitle, active ? title : '');
+    this._setText(this.ui.pmSub, active ? subtitle : '');
+  }
+
+  /** @param {TitanFighter} player @param {TitanFighter | TitanFighter[]} rivalsOrRival @param {import('../combat/clash.js').CombatResolver} resolver @param {number} dt @param {TitanFighter} [primaryRival] @param {Record<string, any>} [ctx] */
+  update(player, rivalsOrRival, resolver, dt, primaryRival, ctx) {
+    const u = this.ui;
+    this._currentPlayerId = player.spec.id;
+    const rivals = Array.isArray(rivalsOrRival) ? rivalsOrRival : [rivalsOrRival];
+    const lockedRival = primaryRival || rivals[0];
+    const isPad = Boolean(ctx?.input?.usingGamepad);
+    const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+    this._syncInputPrompts(isPad);
+
+    const scaleVal = (TUNE.hudScale || 1.0).toFixed(2);
+    this._setCssVar(this.root, '--hud-scale', scaleVal);
+    this._setClass(this.root, 'cb-mode', Boolean(TUNE.colorblindHud));
+
+    if (
+      this.helpVisible &&
+      !this._helpPinned &&
+      !this._autoCollapsedThisMatch &&
+      (ctx?.input?.combatInputCount || 0) >= 10
+    ) {
+      this._autoCollapsedThisMatch = true;
+      this.helpVisible = false;
+      this._syncHelpDisplay();
+    }
+
+    // Standoff Opening Title Card decay
+    if (this._standoffTimer > 0 && dt > 0) {
+      this._standoffTimer = Math.max(0, this._standoffTimer - dt);
+      if (this._standoffTimer <= 0) {
+        this._setDisplay(u.standoffBanner, 'none');
+      } else if (this._standoffTimer < 0.4) {
+        const op = (this._standoffTimer / 0.4).toFixed(2);
+        if (this._changed(u.standoffBanner, 'op', op)) u.standoffBanner.style.opacity = op;
+      }
+    }
+
+    const pTheme = hexToCss(player.spec.themeColor);
+    this._setCssVar(this.root, '--player-theme', pTheme);
+    this._setCssVar(this.root, '--player-accent', hexToCss(player.spec.accentColor));
+    this._setCssVar(this.root, '--player-glow', hexToRgba(player.spec.themeColor, 0.32));
+
+    for (let i = 0; i < u.titanButtons.length; i++) {
+      const el = u.titanButtons[i];
+      this._setClass(el, 'active', el.dataset.titan === player.spec.id);
+    }
+
+    // System Toolbar & FPS
+    const muted = Boolean(ctx?.audio?.muted);
+    const paused = Boolean(ctx?.paused);
+    const fpsVis = Boolean(ctx?.fpsVisible);
+    const is1v1 = rivals.length === 1;
+    if (u.btnMode) {
+      this._setText(u.btnMode, is1v1 ? '[B] 1v1 Duel' : '[B] 4-Way');
+      this._setClass(u.btnMode, 'active', is1v1);
+    }
+    this._setText(u.btnMute, muted ? '[M] Muted' : '[M] Audio');
+    this._setClass(u.btnMute, 'warn', muted);
+    this._setClass(u.btnPause, 'active', paused);
+    this._setClass(u.btnFps, 'active', fpsVis);
+    if (fpsVis && dt > 0.0001) {
+      this._fpsFrames++;
+      this._fpsAcc += dt;
+      if (this._fpsAcc >= 0.35) {
+        this._fpsText = `${Math.round(this._fpsFrames / this._fpsAcc)} FPS`;
+        this._fpsFrames = 0;
+        this._fpsAcc = 0;
+      }
+      this._setText(u.btnFps, `[G] ${this._fpsText}`);
+    } else if (!fpsVis) {
+      this._setText(u.btnFps, '[G] FPS');
+    }
+
+    // Arena Telemetry Bar
+    this._setText(u.arenaClock, formatMatchClock(resolver.clockTime));
+    let totalBlds = 0;
+    let destroyedBlds = 0;
+    if (ctx?.city) {
+      totalBlds = ctx.city.buildings.length;
+      for (let i = 0; i < totalBlds; i++) if (ctx.city.buildings[i].destroyed) destroyedBlds++;
+    }
+    const intactRatio = totalBlds > 0 ? (totalBlds - destroyedBlds) / totalBlds : 1;
+    this._setText(u.skylineLbl, `SKYLINE ${Math.round(intactRatio * 100)}%`);
+    this._setScaleX(u.skylineFill, intactRatio);
+
+    if (ctx?.camera) {
+      const deg = (((ctx.camera.yaw * 180) / Math.PI) % 360 + 360) % 360;
+      const qIdx = (Math.round((deg - 45) / 90) % 4 + 4) % 4;
+      this._setText(u.compassLbl, `CAM ${['NE', 'SE', 'SW', 'NW'][qIdx]}`);
+      const rotQuant = Math.round(deg / 5) * 5;
+      if (this._changed(u.compassDiamond, 'rot', rotQuant)) {
+        u.compassDiamond.style.transform = `rotate(${rotQuant}deg)`;
+      }
+    }
+    const lockedOn = ctx?.input ? ctx.input.lockedOn : false;
+    this._setText(u.btnAimMode, lockedOn ? `LOCKED [${g.lock}]` : `CURSOR [${g.lock}]`);
+    this._setClass(u.btnAimMode, 'unlocked', !lockedOn);
+
+    // Step Stacked Callouts
+    if (this._callouts.length > 0 && dt > 0) {
+      let changed = false;
+      for (let i = this._callouts.length - 1; i >= 0; i--) {
+        this._callouts[i].ttl -= dt;
+        if (this._callouts[i].ttl <= 0) {
+          this._callouts.splice(i, 1);
+          changed = true;
+        }
+      }
+      if (changed || this._callouts.some((c) => c.ttl < 0.36)) this._renderCallouts();
+    }
+
+    // Multi-Rival Boss HUD Cards
+    for (let i = 0; i < u.bossCards.length; i++) {
+      const bc = u.bossCards[i];
+      const rv = rivals[i];
+      if (!rv) {
+        this._setDisplay(bc.card, 'none');
+        continue;
+      }
+      this._setDisplay(bc.card, 'block');
+      this._setCssVar(bc.card, '--rival-theme', hexToCss(rv.spec.themeColor));
+      this._setHtml(bc.crest, TITAN_CRESTS[rv.spec.id] || '', rv.spec.id);
+
+      const isTarget = rv === lockedRival && rv.isAlive;
+      const isCompact = !isTarget && rv.phase !== 'toppled';
+      this._setClass(bc.card, 'targeted', isTarget);
+      this._setClass(bc.card, 'compact', isCompact);
+      this._setClass(bc.card, 'felled', !rv.isAlive);
+      this._setClass(bc.card, 'toppled', rv.isAlive && rv.phase === 'toppled');
+      this._setClass(bc.card, 'hit-recoil', rv.hitFlashTimer > 0);
+      this._setClass(bc.card, 'haz-butter', rv.inButter);
+      this._setClass(bc.card, 'haz-frost', rv.inFrost);
+      this._setClass(bc.card, 'haz-tapioca', rv.inTapioca);
+      this._setClass(bc.card, 'haz-mint', Boolean(rv.inMintAcid));
+
+      this._setText(bc.name, rv.spec.name.toUpperCase());
+      this._setText(bc.hpNum, `${Math.max(0, Math.ceil(rv.hp))}/${rv.spec.maxHp}`);
+      this._setText(bc.meta, `${rv.spec.heightMeters}m • ${(rv.spec.weightTons / 1000).toFixed(0)}kt • ${rv.spec.epithet}`);
+
+      const statusText = !rv.isAlive
+        ? 'FELLED'
+        : rv.phase === 'toppled'
+          ? `TOPPLED [${g.grapple}]`
+          : rv.boil >= 100
+            ? 'OVERBOIL!'
+            : isTarget
+              ? `TARGET [${g.target}]`
+              : rv.phase === 'clinch'
+                ? 'GRAPPLING'
+                : `[${g.target}] RIVAL`;
+      this._setText(bc.badge, statusText);
+
+      const hpRatio = Math.max(0, rv.hp / rv.spec.maxHp);
+      const balRatio = rv.isAlive ? Math.max(0, rv.balance / rv.spec.maxBalance) : 0;
+      const boilRatio = rv.isAlive ? Math.max(0, Math.min(1, rv.boil / 100)) : 0;
+      this._setScaleX(bc.hp, hpRatio);
+      this._setScaleX(bc.hpGhost, this._stepGhost(`${bc.key}_hp`, hpRatio, dt));
+      this._setScaleX(bc.bal, balRatio);
+      this._setScaleX(bc.balGhost, this._stepGhost(`${bc.key}_bal`, balRatio, dt));
+      this._setClass(bc.bal, 'danger', balRatio >= 0.8);
+      this._setScaleX(bc.boil, boilRatio);
+      this._setClass(bc.boil, 'maxed', rv.boil >= 100);
+      this._setClass(bc.boil, 'breath-ready', rv.boil >= 42 && rv.boil < 100);
+
+      const pills = collectFighterStatusPills(rv, true);
+      this._setDisplay(bc.status, !isCompact && pills.length ? 'flex' : 'none');
+      this._setHtml(bc.status, renderStatusPillsHtml(pills), pills.map((p) => p.label).join('|'));
+      this._renderArmor(bc.armor, rv.armorZones, this._armorPrev[bc.key]);
+    }
+
+    const toppledRival = player.isAlive
+      ? (lockedRival.isAlive && lockedRival.phase === 'toppled' ? lockedRival : null) ||
+        rivals.find((r) => r.isAlive && r.phase === 'toppled') ||
+        null
+      : null;
+    const livingRivalsCount = rivals.reduce((n, r) => n + (r.isAlive ? 1 : 0), 0);
+    const anyRivalAlive = livingRivalsCount > 0;
+    const totalLiving = (player.isAlive ? 1 : 0) + livingRivalsCount;
+    const apexReady = player.isAlive && anyRivalAlive && player.boil >= 100;
+    const showOpen = Boolean(toppledRival || apexReady);
+    this._setDisplay(u.openPrompt, showOpen ? 'block' : 'none');
+    if (toppledRival) {
+      const inRange = Math.hypot(toppledRival.x - player.x, toppledRival.z - player.z) <= 26.5;
+      const remRatio = toppledRival.phaseDur > 0 ? Math.max(0, 1 - toppledRival.phaseTime / toppledRival.phaseDur) : 1;
+      this._setText(
+        u.openText,
+        `${toppledRival.spec.name.toUpperCase()} TOPPLED — [${g.grapple}] ${player.spec.powerMoves.execution.name}!`
+      );
+      this._setText(u.openRange, inRange ? 'IN EXEC RANGE' : 'SURGE + EXEC');
+      this._setClass(u.openRange, 'far', !inRange);
+      this._setScaleX(u.openFill, remRatio);
+    } else if (apexReady) {
+      this._setText(u.openText, `OVERBOIL 100% READY — [${g.apex}] ${player.spec.powerMoves.apex.name}!`);
+      this._setText(u.openRange, 'APEX READY');
+      this._setClass(u.openRange, 'far', false);
+      this._setScaleX(u.openFill, 1);
+    }
+
+    // Breath Beam Clash Tug-of-War HUD
+    const beamActive = resolver.beamClashActive && Boolean(resolver.beamClashA && resolver.beamClashB);
+    this._setDisplay(u.beamHud, beamActive ? 'block' : 'none');
+    if (beamActive && resolver.beamClashA && resolver.beamClashB) {
+      const playerIsA = player === resolver.beamClashA;
+      const playerIsB = player === resolver.beamClashB;
+      const leftF = playerIsB ? resolver.beamClashB : resolver.beamClashA;
+      const rightF = playerIsB ? resolver.beamClashA : resolver.beamClashB;
+      const clampedBal = Math.max(0.04, Math.min(0.96, playerIsB ? 1 - resolver.beamClashBalance : resolver.beamClashBalance));
+
+      this._setCssVar(u.beamHud, '--clash-left', hexToCss(leftF.spec.themeColor));
+      this._setCssVar(u.beamHud, '--clash-right', hexToCss(rightF.spec.themeColor));
+      this._setText(u.beamLeft, leftF.spec.name.toUpperCase());
+      this._setText(u.beamRight, rightF.spec.name.toUpperCase());
+      this._setText(u.beamTitle, playerIsA || playerIsB ? `BEAM CLASH (${Math.round(clampedBal * 100)}%)` : 'RIVAL BEAM CLASH!');
+      this._setScaleX(u.beamFill, clampedBal);
+      const sparkPct = `${(clampedBal * 100).toFixed(1)}%`;
+      if (this._changed(u.beamSpark, 'l', sparkPct)) u.beamSpark.style.left = sparkPct;
+      this._setDisplay(u.beamHint, playerIsA || playerIsB ? 'block' : 'none');
+    }
+
+    const grappleOn = resolver.clinchActive || resolver.grappleFinisherActive;
+    const playerInGrapple =
+      grappleOn && (player === resolver.grapple.initiator || player === resolver.grapple.defender);
+    const specGrapple = !player.isAlive && grappleOn && Boolean(resolver.grapple.initiator && resolver.grapple.defender);
+    this._setDisplay(u.clinchHud, playerInGrapple || specGrapple ? 'block' : 'none');
+    if (playerInGrapple || specGrapple) {
+      const leftF = playerInGrapple ? player : /** @type {TitanFighter} */ (resolver.grapple.initiator);
+      const rightF = leftF === resolver.grapple.initiator ? resolver.grapple.defender : resolver.grapple.initiator;
+      if (rightF) {
+        this._setCssVar(u.clinchHud, '--clash-left', hexToCss(leftF.spec.themeColor));
+        this._setCssVar(u.clinchHud, '--clash-right', hexToCss(rightF.spec.themeColor));
+      }
+      const dom = leftF === resolver.grapple.initiator ? resolver.clinchLeverage : -resolver.clinchLeverage;
+      const ratio = Math.max(0.05, Math.min(0.95, 0.5 + dom * 0.48));
+      this._setScaleX(u.clinchFill, ratio);
+      this._setScaleX(u.clinchTimer, resolver.grappleFinisherActive ? 1 : Math.max(0, Math.min(1, resolver.grapple.timer / 4.0)));
+
+      const pCount = resolver.grapple.pummelActor === leftF ? resolver.grapple.pummelCount : 0;
+      this._setText(u.clinchPummels, pCount >= 3 ? 'MAUL ●●●!' : pCount === 2 ? 'MAUL ●●○' : pCount === 1 ? 'MAUL ●○○' : 'MAUL ○○○');
+      this._setClass(u.clinchPummels, 'hot', pCount >= 2);
+      this._setDisplay(u.clinchHint, playerInGrapple ? 'block' : 'none');
+
+      const rivalPummeling =
+        playerInGrapple && resolver.grapple.pummelActor && resolver.grapple.pummelActor !== player && resolver.grapple.pummelTimer > 0;
+      if (resolver.grappleFinisherActive) {
+        this._setText(u.clinchTitle, `GRAPPLE FINISHER // ${(resolver.grapple.finisherKind || 'grapple').toUpperCase()}!`);
+      } else if (specGrapple && rightF) {
+        this._setText(u.clinchTitle, `CLINCH // ${leftF.spec.name.toUpperCase()} vs. ${rightF.spec.name.toUpperCase()}`);
+      } else if (rivalPummeling) {
+        this._setText(u.clinchTitle, `RIVAL PUMMEL — PRESS [${g.brace}] TO REVERSE!`);
+      } else if (resolver.grapple.targetLandmark) {
+        this._setText(u.clinchTitle, `TOWER HURL IN RANGE — PRESS [${g.heavy}]!`);
+      } else {
+        this._setText(u.clinchTitle, `KAIJU CLINCH LEVERAGE (${Math.round(ratio * 100)}%)`);
+      }
+    }
+
+    // Transient Action-Window Micro-Prompt
+    let showTiming = false;
+    if (player.isAlive && !playerInGrapple && !beamActive) {
+      if (player.riposteTimer > 0 && player.canAct) {
+        showTiming = true;
+        this._setText(u.timingLabel, `COUNTER-RIPOSTE! [${g.light} / ${g.heavy}]`);
+        this._setScaleX(u.timingFill, Math.min(1, player.riposteTimer / 1.35));
+      } else if (player.currentMove?.id === 'heavy' && player.phase === 'tell' && ctx?.input?.heavyHeld && ctx.input.heavyHoldTime > 0.02) {
+        showTiming = true;
+        this._setText(u.timingLabel, 'CHARGING VAULT QUAKESLAM...');
+        this._setScaleX(u.timingFill, Math.min(1, ctx.input.heavyHoldTime / 0.2));
+      } else if (player.phase === 'recovery' && player.moveHitConfirmed && player.phaseTime < 0.45) {
+        showTiming = true;
+        this._setText(u.timingLabel, `HIT-CONFIRM! [${g.dash}] SURGE CANCEL`);
+        this._setScaleX(u.timingFill, Math.max(0, 1 - player.phaseTime / 0.45));
+      }
+    }
+    this._setDisplay(u.timingPrompt, showTiming ? 'block' : 'none');
+
+    const isCine = this.root.classList.contains('cine-active');
+    const brawlConcluded = totalLiving <= 1 && !isCine;
+    if (brawlConcluded) {
+      this._koRevealTimer += dt;
+    } else {
+      this._koRevealTimer = 0;
+      this.koInspectArena = false;
+    }
+    const revealThreshold = 1.85;
+    const showFinalModal = brawlConcluded && this._koRevealTimer >= revealThreshold;
+    const spectating = !player.isAlive && !showFinalModal && !isCine;
+    this._setClass(this.root, 'spectating', spectating);
+
+    this.world.update({
+      player,
+      rivals,
+      lockedRival,
+      pixel: ctx?.pixel,
+      input: ctx?.input,
+      cursorWorld: ctx?.cursorWorld,
+      minions: ctx?.minions,
+      grappleKey: g.grapple,
+      targetKey: g.target,
+      hidden: isCine || paused || showFinalModal || this.hudMode === 'cinema',
+      dt,
+    });
+
+    // Player Status Block
+    const shortArch = player.spec.archetype.split('//')[0].trim();
+    this._setHtml(u.playerCrest, TITAN_CRESTS[player.spec.id] || '', player.spec.id);
+    this._setText(u.playerName, player.spec.name.toUpperCase());
+    this._setText(u.playerArch, `${player.spec.heightMeters}m • ${(player.spec.weightTons / 1000).toFixed(0)}kt • ${shortArch}`);
+
+    const pHpRatio = Math.max(0, player.hp / player.spec.maxHp);
+    this._setClass(u.playerPanel, 'hit-recoil', player.hitFlashTimer > 0);
+    this._setClass(u.playerPanel, 'haz-butter', player.inButter);
+    this._setClass(u.playerPanel, 'haz-frost', player.inFrost);
+    this._setClass(u.playerPanel, 'haz-tapioca', player.inTapioca);
+    this._setClass(u.playerPanel, 'haz-mint', Boolean(player.inMintAcid));
+    this._setClass(
+      u.playerPanel,
+      'idle-fade',
+      this.hudMode === 'minimal' && player.phase === 'idle' && pHpRatio > 0.98 && !showOpen
+    );
+
+    const playerInBeamClash = resolver.beamClashActive && (player === resolver.beamClashA || player === resolver.beamClashB);
+    let tag = !player.isAlive ? 'FALLEN' : player.phase.toUpperCase();
+    if (player.isAlive) {
+      if (playerInBeamClash) tag = 'BEAM CLASH';
+      else if (playerInGrapple && resolver.grappleFinisherActive) tag = (resolver.grapple.finisherKind || 'GRAPPLE').toUpperCase();
+      else if (playerInGrapple && resolver.clinchActive) tag = 'CLINCH';
+      else if (player.riposteTimer > 0 && player.canAct) tag = 'RIPOSTE!';
+      else if (player.parryFlashTimer > 0 && player.phase === 'brace') tag = 'PARRY!';
+      else if (player.momentum >= 0.42 && player.canAct) tag = 'STAMPEDE!';
+      else if (player.currentPoise > 0) tag = 'POISE';
+      else if (player.phase === 'idle') tag = 'READY';
+    }
+    this._setText(u.playerPhase, tag);
+    this._setClass(u.playerPhase, 'poise', player.currentPoise > 0);
+
+    // Full-Width Active Move Name & 3-Hit Combo Chain Pips (Zero Truncation!)
+    const mv = player.currentMove;
+    this._setDisplay(u.playerMoveRow, mv ? 'flex' : 'none');
+    if (mv) {
+      this._setText(u.playerMoveName, mv.name);
+      const comboTxt =
+        mv.id === 'combo_finisher'
+          ? 'COMBO ●●●!'
+          : mv.id === 'light_2'
+            ? 'COMBO ●●○'
+            : mv.id === 'light'
+              ? 'COMBO ●○○'
+              : mv.poise > 0
+                ? `POISE ${mv.poise}`
+                : '';
+      this._setText(u.playerComboPips, comboTxt);
+    }
+
+    // 4-Phase Commitment Strip + Live Combo/Dash Cancel Sub-Zone Glow
+    const phIdx = PHASES_4.indexOf(player.phase);
+    const canChainNow =
+      Boolean(mv?.nextCombo || mv?.kind === 'light') &&
+      ((player.phase === 'active' && player.phaseTime >= player.phaseDur * 0.55) ||
+        (player.phase === 'recovery' && player.phaseTime <= 0.36));
+    const canHitDashNow = player.phase === 'recovery' && player.moveHitConfirmed && player.phaseTime <= 0.45;
+    this._setClass(u.phaseStrip, 'poise-active', player.currentPoise > 0);
+    this._setClass(u.phaseStrip, 'cancel-live', canChainNow || canHitDashNow);
+    for (let i = 0; i < 4; i++) {
+      const active = phIdx === i;
+      const done = phIdx > i;
+      this._setClass(u.phaseSegs[i], 'active', active);
+      this._setClass(u.phaseSegs[i], 'done', done);
+      this._setScaleX(u.phaseFills[i], done ? 1 : active && player.phaseDur > 0 ? Math.min(1, player.phaseTime / player.phaseDur) : 0);
+    }
+
+    // Player Core Meters
+    this._setScaleX(u.playerHp, pHpRatio);
+    this._setScaleX(u.playerHpGhost, this._stepGhost('p_hp', pHpRatio, dt));
+    this._setText(u.playerHpVal, `${Math.max(0, Math.ceil(player.hp))}`);
+    this._setClass(u.rowHp, 'low-vitality', player.isAlive && pHpRatio < 0.26);
+
+    const pStamRatio = Math.max(0, player.stamina / player.spec.maxStamina);
+    this._setScaleX(u.playerStam, pStamRatio);
+    this._setScaleX(u.playerStamGhost, this._stepGhost('p_stam', pStamRatio, dt));
+    this._setText(u.playerStamVal, `${Math.round(player.stamina)}`);
+    this._setClass(u.playerStam, 'delayed', player.staminaDelay > 0.05);
+    this._setClass(u.rowStam, 'rejected', player.rejectTimer > 0 && player.rejectKind === 'stamina');
+
+    const pBalRatio = Math.max(0, player.balance / player.spec.maxBalance);
+    this._setScaleX(u.playerBal, pBalRatio);
+    this._setScaleX(u.playerBalGhost, this._stepGhost('p_bal', pBalRatio, dt));
+    this._setText(u.playerBalVal, `${Math.round(pBalRatio * 100)}%`);
+    this._setClass(u.rowBal, 'high-posture', pBalRatio >= 0.72);
+
+    const pBoilRatio = Math.max(0, Math.min(1, player.boil / 100));
+    this._setScaleX(u.playerBoil, pBoilRatio);
+    this._setText(u.playerBoilVal, `${Math.floor(player.boil)}%`);
+    this._setClass(u.playerBoil, 'breath-ready', player.boil >= 42 && player.boil < 100);
+    this._setClass(u.playerBoil, 'maxed', player.boil >= 100);
+    this._setClass(u.rowBoil, 'rejected', player.rejectTimer > 0 && player.rejectKind === 'boil');
+
+    const showMom = player.momentum > 0.02 || Boolean(ctx?.input?.chargeHeld);
+    this._setDisplay(u.rowMom, showMom ? 'flex' : 'none');
+    if (showMom) {
+      this._setScaleX(u.playerMom, Math.min(1, player.momentum));
+      this._setText(u.playerMomVal, `${Math.round(player.momentum * 100)}%`);
+      this._setClass(u.playerMom, 'stampede-ready', player.momentum >= 0.42);
+    }
+
+    const pPills = collectFighterStatusPills(player, false);
+    this._setDisplay(u.playerStatus, pPills.length ? 'flex' : 'none');
+    this._setHtml(u.playerStatus, renderStatusPillsHtml(pPills), pPills.map((p) => p.label).join('|'));
+    this._renderArmor(u.playerArmor, player.armorZones, this._armorPrev.p);
+
+    // 5-Slot Progressive-Fill Tactical Ability Dock
+    const canDash = (player.canAct || canHitDashNow) && player.stamina >= player.spec.heaveCost;
+    this._setClass(u.btnDash, 'ready', canDash);
+    this._setClass(u.btnDash, 'disabled', !canDash);
+    this._setClass(u.btnBrace, 'ready', player.phase === 'brace' || player.riposteTimer > 0);
+    this._setClass(u.btnBrace, 'disabled', !player.canAct && player.phase !== 'clinch');
+
+    this._setScaleX(u.fillBreath, resolver.clinchActive ? 1 : Math.min(1, player.boil / 42));
+    this._setClass(u.btnBreath, 'ready', (player.boil >= 42 && player.canAct) || resolver.clinchActive);
+    this._setClass(u.btnBreath, 'disabled', player.boil < 42 && !resolver.clinchActive);
+
+    this._setClass(u.btnGrapple, 'ready', Boolean(toppledRival) || (player.canAct && player.stamina >= 12));
+    this._setClass(u.btnGrapple, 'gold', Boolean(toppledRival));
+    this._setText(u.lblGrapple, toppledRival ? 'EXEC!' : 'Grapple');
+
+    this._setScaleX(u.fillPower, showOpen ? 1 : pBoilRatio);
+    this._setClass(u.btnPower, 'active', showOpen);
+    this._setClass(u.btnPower, 'gold', showOpen);
+    this._setClass(u.btnPower, 'disabled', !showOpen);
+    this._setText(u.lblPower, toppledRival ? 'EXEC!' : apexReady ? 'APEX!' : 'Apex');
+
+    // Pause Overlay, Unveiled Spectator Bar & Split-Perimeter Victory/Defeat HUD
+    const showPause = paused && !showFinalModal && !isCine;
+    this._setClass(u.pauseOverlay, 'visible', showPause);
+    if (showPause) {
+      this._setHtml(u.pauseMoveset, renderMovesetGuideHtml(player.spec, isPad), `${player.spec.id}_${isPad ? 1 : 0}`);
+    }
+
+    syncPostMatchHud(this, {
+      player,
+      rivals,
+      lockedRival,
+      resolver,
+      city: ctx?.city,
+      brawlConcluded,
+      showFinalModal,
+      spectating,
+      paused,
+      fastForward: Boolean(ctx?.fastForward),
+      totalBlds,
+      destroyedBlds,
+      pHpRatio,
+    });
+  }
+
+  /** @param {HTMLElement} container @param {KB.ArmorZoneState[]} zones @param {Record<string, boolean>} prevBroken */
+  _renderArmor(container, zones, prevBroken) {
+    const sig = zones.map((z) => `${z.id}:${z.broken ? 0 : Math.ceil((z.hp / Math.max(1, z.maxHp)) * 20)}`).join('|');
+    if (!this._changed(container, 'sig', sig)) return;
+    container.innerHTML = renderArmorChipsHtml(zones, prevBroken);
+  }
+}
