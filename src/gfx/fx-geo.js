@@ -335,3 +335,239 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
   tg.colAttr.needsUpdate = true;
   tg.mesh.material.opacity = 0.54 + p * 0.34;
 }
+
+/**
+ * Build a 1-draw-call dual-sheath concentric plasma cylinder (`cylOuter` + `cylAura` merged with vertex brightness)
+ * oriented along `+Z` (`z = 0..1`) so `mesh.scale.z` equals `tubeLen`.
+ */
+function buildDualBeamSheathGeo() {
+  const segs = 12;
+  const layers = [
+    { r0: 0.84, r1: 1.92, bright: 1.0 },
+    { r0: 1.15, r1: 2.65, bright: 0.36 },
+  ];
+  const vertsPerLayer = (segs + 1) * 2;
+  const pos = new Float32Array(vertsPerLayer * layers.length * 3);
+  const col = new Float32Array(vertsPerLayer * layers.length * 3);
+  const idx = [];
+
+  for (let l = 0; l < layers.length; l++) {
+    const { r0, r1, bright } = layers[l];
+    const base = l * vertsPerLayer;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const v0 = base + i * 2;
+      const v1 = v0 + 1;
+      pos[v0 * 3] = ca * r0;
+      pos[v0 * 3 + 1] = sa * r0;
+      pos[v0 * 3 + 2] = 0;
+      pos[v1 * 3] = ca * r1;
+      pos[v1 * 3 + 1] = sa * r1;
+      pos[v1 * 3 + 2] = 1;
+      col[v0 * 3] = col[v0 * 3 + 1] = col[v0 * 3 + 2] = bright;
+      col[v1 * 3] = col[v1 * 3 + 1] = col[v1 * 3 + 2] = bright * 0.92;
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = base + i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+/**
+ * Merge a non-indexed or indexed sphere + shock-collar ring into a single vertex-colored `BufferGeometry`!
+ * @param {number} sphereR @param {number} ringInner @param {number} ringOuter @param {number} ringZ
+ * @param {number} sphereBright @param {number} ringBright
+ */
+function buildFlareWithCollarGeo(sphereR, ringInner, ringOuter, ringZ, sphereBright, ringBright) {
+  const rawS = new THREE.IcosahedronGeometry(sphereR, 1);
+  const sGeo = rawS.index ? rawS.toNonIndexed() : rawS;
+  const rawR = new THREE.RingGeometry(ringInner, ringOuter, 20);
+  const rGeo = rawR.index ? rawR.toNonIndexed() : rawR;
+  if (ringZ !== 0) rGeo.translate(0, 0, ringZ);
+  const sPos = sGeo.attributes.position.array;
+  const rPos = rGeo.attributes.position.array;
+  const total = sPos.length + rPos.length;
+  const pos = new Float32Array(total);
+  const col = new Float32Array(total);
+  pos.set(sPos, 0);
+  pos.set(rPos, sPos.length);
+  col.fill(sphereBright, 0, sPos.length);
+  col.fill(ringBright, sPos.length, total);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+let _sharedBeamGeos = null;
+function getSharedBeamGeos() {
+  if (!_sharedBeamGeos) {
+    const cylCore = new THREE.CylinderGeometry(0.78, 0.36, 1, 10, 1, false);
+    cylCore.translate(0, 0.5, 0);
+    cylCore.rotateX(Math.PI / 2);
+    _sharedBeamGeos = {
+      dualSheath: buildDualBeamSheathGeo(),
+      cylCore,
+      muzzleCore: new THREE.IcosahedronGeometry(0.82, 1),
+      muzzleRing: new THREE.RingGeometry(0.8, 1.0, 20),
+      impactCore: new THREE.IcosahedronGeometry(1.04, 1),
+      impactFlare: buildFlareWithCollarGeo(1.88, 1.88, 2.35, -0.15, 0.65, 1.05),
+    };
+  }
+  return _sharedBeamGeos;
+}
+
+/**
+ * Create a 6-draw-call counter-wound double-helix plasma beam assembly (supports primary & Hydra triple-head beams).
+ * @param {THREE.Scene} scene
+ * @param {THREE.BufferGeometry} helixGeo
+ * @param {number} outerHex
+ * @param {number} coreHex
+ */
+export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
+  const geos = getSharedBeamGeos();
+  const group = new THREE.Group();
+
+  const mOuter = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(outerHex).multiplyScalar(0.96),
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.46,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const mRing = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(outerHex).multiplyScalar(0.96),
+    transparent: true,
+    opacity: 0.48,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+  const mCore = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(coreHex).multiplyScalar(1.36),
+    toneMapped: false,
+  });
+  const mHelix = new THREE.MeshBasicMaterial({
+    color: coreHex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.68,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+
+  const outer = new THREE.Mesh(geos.dualSheath, mOuter);
+  const core = new THREE.Mesh(geos.cylCore, mCore);
+  const helix = new THREE.Mesh(helixGeo, mHelix);
+  const muzzle = new THREE.Mesh(geos.muzzleCore, mCore);
+  const muzzleRing = new THREE.Mesh(geos.muzzleRing, mRing);
+  const impactCore = new THREE.Mesh(geos.impactCore, mCore);
+  const impact = new THREE.Mesh(geos.impactFlare, mOuter);
+
+  for (const m of [outer, core, helix, muzzle, muzzleRing, impactCore, impact]) {
+    m.frustumCulled = false;
+  }
+  group.add(outer, core, helix, muzzle, muzzleRing, impactCore, impact);
+  group.visible = false;
+  scene.add(group);
+  return {
+    group,
+    outer,
+    core,
+    helix,
+    muzzle,
+    muzzleRing,
+    impactCore,
+    impact,
+    mOuter,
+    mRing,
+    mCore,
+    mHelix,
+    igniteT: -1,
+  };
+}
+
+/**
+ * Position, orient, pulse, and width-scale a plasma beam between `start` and `end`.
+ * @param {ReturnType<typeof createBeamGroup>} b
+ * @param {number} spinSeed
+ * @param {boolean} active
+ * @param {THREE.Vector3} [start]
+ * @param {THREE.Vector3} [end]
+ * @param {number} [pulseTime=0]
+ * @param {number} [outerHex]
+ * @param {number} [coreHex]
+ * @param {number} [widthScale=1]
+ */
+export function updateBeamGroup(b, spinSeed, active, start, end, pulseTime = 0, outerHex, coreHex, widthScale = 1) {
+  if (!b) return 0;
+  if (!active || !start || !end) {
+    b.group.visible = false;
+    b.igniteT = -1;
+    return 0;
+  }
+  if (!b.group.visible || b.igniteT < 0) {
+    b.igniteT = pulseTime;
+  }
+  if (outerHex !== undefined) {
+    b.mOuter.color.setHex(outerHex).multiplyScalar(0.96);
+    b.mRing.color.setHex(outerHex).multiplyScalar(0.96);
+  }
+  if (coreHex !== undefined) {
+    b.mCore.color.setHex(coreHex).multiplyScalar(1.36);
+    if (outerHex !== undefined) {
+      b.mHelix.color.setHex(outerHex).lerp(_c.setHex(coreHex), 0.58);
+    } else {
+      b.mHelix.color.setHex(coreHex);
+    }
+  }
+
+  const dist = Math.max(0.5, start.distanceTo(end));
+  const tubeLen = Math.max(0.35, dist - 0.28);
+  const distScale = Math.min(1.08, Math.max(0.58, 0.54 + dist * 0.022)) * widthScale;
+  const igniteAge = Math.max(0, pulseTime - b.igniteT);
+  const igniteSurge = igniteAge < 0.18 ? 1 + (1 - igniteAge / 0.18) * 0.22 : 1.0;
+
+  b.group.visible = true;
+  b.group.position.copy(start);
+  b.group.lookAt(end);
+
+  const throb = (1 + Math.sin(pulseTime * 26 + spinSeed * 1.7) * 0.075) * distScale * igniteSurge;
+  const auraThrob = (1 + Math.cos(pulseTime * 20 + spinSeed * 1.3) * 0.09) * distScale * igniteSurge;
+
+  b.outer.scale.set(throb, throb, tubeLen);
+  b.core.scale.set(throb * 0.92, throb * 0.92, tubeLen);
+  b.helix.scale.set(throb * 1.02, throb * 1.02, tubeLen);
+  b.helix.rotation.z = pulseTime * (spinSeed % 2 === 0 ? 11.5 : -11.5);
+
+  b.muzzle.scale.setScalar(0.96 * throb);
+  b.muzzle.rotation.z = -pulseTime * 9;
+  b.muzzleRing.position.set(0, 0, 0.34);
+  b.muzzleRing.scale.setScalar(1.65 * throb);
+  b.muzzleRing.rotation.z = pulseTime * 11;
+
+  const impZ = Math.max(0.32, dist - 0.45);
+  b.impactCore.position.set(0, 0, impZ);
+  b.impactCore.scale.setScalar(0.95 * throb);
+  b.impact.position.set(0, 0, impZ);
+  b.impact.scale.setScalar(0.98 * auraThrob);
+  b.impact.rotation.z = -pulseTime * 12;
+  return dist;
+}

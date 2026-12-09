@@ -295,6 +295,7 @@ export function stepEndgameAndAttribution(game) {
   for (let i = 0; i < game.activeRoster.length; i++) {
     const f = game.activeRoster[i];
     if (game._prevAlive[i] && !f.isAlive && !f.felledBy) {
+      /** @type {any} */
       let killer = null;
       let bestD = Infinity;
       for (const cand of game.activeRoster) {

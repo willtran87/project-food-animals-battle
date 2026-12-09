@@ -252,7 +252,7 @@ export function buildTapiocaBasiliskMinionRig() {
         tipHex: TAPIOCA_DRAKE_PAL.claw,
       });
     });
-    head.add(buildChar(b, true));
+    head.add(buildChar(b, false));
   }
 
   // Articulated probing mantis nymph antennae (`antennaL`, `antennaR`, zero glow sub-mesh!)
@@ -604,7 +604,7 @@ export function buildSproutMantisMinionRig() {
       });
     });
 
-    head.add(buildChar(b, true));
+    head.add(buildChar(b, false));
   }
 
   // Articulated probing mantis nymph antennae (`antennaL`, `antennaR`, zero glow sub-mesh!)
@@ -702,7 +702,7 @@ export function buildSproutMantisMinionRig() {
         tipHex: SPROUT_MANTIS_PAL.claw,
       });
     }
-    arm.add(buildChar(b, true));
+    arm.add(buildChar(b, false));
     return arm;
   };
   const armL = makeScytheArm(1);

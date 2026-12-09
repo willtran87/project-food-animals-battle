@@ -564,6 +564,7 @@ function makePair() {
   tortoise.resetAt(-12, 10, Math.PI);
   basilisk.resetAt(9, -4, -Math.PI * 0.5);
   basilisk.triggerTopple(5.0);
+  /** @type {TitanFighter | null} */
   let executedVictim = null;
   ai.update(yeti, [tortoise, basilisk], resolver, 1 / 60, (vic) => {
     executedVictim = vic;

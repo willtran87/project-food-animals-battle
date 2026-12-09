@@ -11,8 +11,10 @@ import * as THREE from 'three';
 import {
   buildDoubleHelixGeo,
   buildDualSlashArcGeo,
+  createBeamGroup,
   createClinchGaugeMesh,
   createTelegraphEntry,
+  updateBeamGroup,
   updateTelegraphBuffers,
 } from './fx-geo.js';
 
@@ -198,99 +200,22 @@ export class FxManager {
     ];
     this.clinchGauge = createClinchGaugeMesh(scene);
 
-    // 9. Counter-Wound Double-Helix Breath Beams + Beam-Clash Pressure Sphere (4 slots for 4-way free-for-all!)
+    // 9. Counter-Wound Double-Helix Breath Beams + Triple-Head Hydra Lateral Beams + Clash Sphere!
     this.helixGeo = buildDoubleHelixGeo();
     this.beams = [
-      this._makeBeamMesh(0xffa424, 0xfff5c0),
-      this._makeBeamMesh(0x52e2ff, 0xebffff),
-      this._makeBeamMesh(0xb668ff, 0xfff0d6),
-      this._makeBeamMesh(0x4ee878, 0xf2ffb8),
+      createBeamGroup(scene, this.helixGeo, 0xffa424, 0xfff5c0),
+      createBeamGroup(scene, this.helixGeo, 0x52e2ff, 0xebffff),
+      createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6),
+      createBeamGroup(scene, this.helixGeo, 0x4ee878, 0xf2ffb8),
+    ];
+    this.sideBeams = [
+      [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
+      [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
+      [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
+      [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
     ];
     this.clashSphere = this._makeClashSphere();
     this._beamWakeTick = 0;
-  }
-
-  /** @param {number} outerHex @param {number} coreHex */
-  _makeBeamMesh(outerHex, coreHex) {
-    const group = new THREE.Group();
-    // High-contrast 3-layer plasma torrent (FrontSide translucent outer mantle so inner core, helical coils, & monster detail read crisply!):
-    const cylAura = new THREE.CylinderGeometry(2.65, 1.15, 1, 12, 1, true);
-    cylAura.translate(0, 0.5, 0);
-    cylAura.rotateX(Math.PI / 2);
-    const cylOuter = new THREE.CylinderGeometry(1.92, 0.84, 1, 12, 1, true);
-    cylOuter.translate(0, 0.5, 0);
-    cylOuter.rotateX(Math.PI / 2);
-    const cylCore = new THREE.CylinderGeometry(0.78, 0.36, 1, 10, 1, false);
-    cylCore.translate(0, 0.5, 0);
-    cylCore.rotateX(Math.PI / 2);
-    const collarGeo = new THREE.RingGeometry(0.80, 1.0, 22);
-
-    const mAura = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(outerHex).multiplyScalar(0.82),
-      transparent: true,
-      opacity: 0.16,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
-      toneMapped: false,
-    });
-    const mOuter = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(outerHex).multiplyScalar(0.96),
-      transparent: true,
-      opacity: 0.44,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.FrontSide,
-      toneMapped: false,
-    });
-    const mCore = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(coreHex).multiplyScalar(1.36),
-      toneMapped: false,
-    });
-    const mHelix = new THREE.MeshBasicMaterial({
-      color: coreHex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.68,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
-
-    const aura = new THREE.Mesh(cylAura, mAura);
-    const outer = new THREE.Mesh(cylOuter, mOuter);
-    const core = new THREE.Mesh(cylCore, mCore);
-    const helix = new THREE.Mesh(this.helixGeo, mHelix);
-    const muzzle = new THREE.Mesh(new THREE.IcosahedronGeometry(0.82, 1), mCore);
-    const muzzleRing = new THREE.Mesh(collarGeo, mOuter);
-    const impactCore = new THREE.Mesh(new THREE.IcosahedronGeometry(1.04, 1), mCore);
-    const impact = new THREE.Mesh(new THREE.IcosahedronGeometry(1.88, 1), mOuter);
-    const impactRing = new THREE.Mesh(collarGeo, mHelix);
-
-    for (const m of [aura, outer, core, helix, muzzle, muzzleRing, impactCore, impact, impactRing]) {
-      m.frustumCulled = false;
-    }
-    group.add(aura, outer, core, helix, muzzle, muzzleRing, impactCore, impact, impactRing);
-    group.visible = false;
-    this.scene.add(group);
-    return {
-      group,
-      aura,
-      outer,
-      core,
-      helix,
-      muzzle,
-      muzzleRing,
-      impactCore,
-      impact,
-      impactRing,
-      mAura,
-      mOuter,
-      mCore,
-      mHelix,
-      igniteT: -1,
-    };
   }
 
   _makeClashSphere() {
@@ -365,6 +290,7 @@ export class FxManager {
     this.clinchGauge.visible = on;
     this.beams[0].group.visible = on;
     this.beams[1].group.visible = on;
+    this.sideBeams[2][0].group.visible = on;
     this.clashSphere.visible = on;
   }
 
@@ -703,66 +629,22 @@ export class FxManager {
    * @param {number} [pulseTime=0]
    * @param {number} [outerHex]
    * @param {number} [coreHex]
+   * @param {number} [widthScale=1]
+   * @param {0 | 1 | 2} [subIdx=0]
    */
-  setBeam(slot, active, start, end, pulseTime = 0, outerHex, coreHex) {
-    const b = this.beams[slot];
+  setBeam(slot, active, start, end, pulseTime = 0, outerHex, coreHex, widthScale = 1, subIdx = 0) {
+    const b = subIdx === 0 ? this.beams[slot] : this.sideBeams[slot]?.[subIdx - 1];
     if (!b) return;
     if (!active || !start || !end) {
-      b.group.visible = false;
-      b.igniteT = -1;
+      updateBeamGroup(b, slot * 3 + subIdx, false);
+      if (subIdx === 0 && this.sideBeams[slot]) {
+        updateBeamGroup(this.sideBeams[slot][0], slot * 3 + 1, false);
+        updateBeamGroup(this.sideBeams[slot][1], slot * 3 + 2, false);
+      }
       return;
     }
-    if (!b.group.visible || b.igniteT < 0) {
-      b.igniteT = pulseTime;
-    }
-    if (outerHex !== undefined) {
-      b.mOuter.color.setHex(outerHex).multiplyScalar(0.96);
-      b.mAura.color.setHex(outerHex).multiplyScalar(0.82);
-    }
-    if (coreHex !== undefined) {
-      b.mCore.color.setHex(coreHex).multiplyScalar(1.36);
-      if (outerHex !== undefined) {
-        b.mHelix.color.setHex(outerHex).lerp(_dummyC.setHex(coreHex), 0.58);
-      } else {
-        b.mHelix.color.setHex(coreHex);
-      }
-    }
-
-    const dist = Math.max(0.5, start.distanceTo(end));
-    const tubeLen = Math.max(0.35, dist - 0.28);
-    const distScale = Math.min(1.08, Math.max(0.58, 0.54 + dist * 0.022));
-    const igniteAge = Math.max(0, pulseTime - b.igniteT);
-    const igniteSurge = igniteAge < 0.18 ? 1 + (1 - igniteAge / 0.18) * 0.22 : 1.0;
-
-    b.group.visible = true;
-    b.group.position.copy(start);
-    b.group.lookAt(end);
-
-    const throb = (1 + Math.sin(pulseTime * 26) * 0.075) * distScale * igniteSurge;
-    const auraThrob = (1 + Math.cos(pulseTime * 20) * 0.09) * distScale * igniteSurge;
-
-    b.aura.scale.set(auraThrob, auraThrob, tubeLen);
-    b.outer.scale.set(throb, throb, tubeLen);
-    b.core.scale.set(throb * 0.92, throb * 0.92, tubeLen);
-    b.helix.scale.set(throb * 1.02, throb * 1.02, tubeLen);
-    b.helix.rotation.z = pulseTime * (slot % 2 === 0 ? 11.5 : -11.5);
-
-    b.muzzle.scale.setScalar(0.96 * throb);
-    b.muzzle.rotation.z = -pulseTime * 9;
-    b.muzzleRing.position.set(0, 0, 0.34);
-    b.muzzleRing.scale.setScalar(1.65 * throb);
-    b.muzzleRing.rotation.z = pulseTime * 11;
-
-    const impZ = Math.max(0.32, dist - 0.45);
-    b.impactCore.position.set(0, 0, impZ);
-    b.impactCore.scale.setScalar(0.95 * throb);
-    b.impact.position.set(0, 0, impZ);
-    b.impact.scale.setScalar(0.98 * auraThrob);
-    b.impact.rotation.y = pulseTime * 9;
-    b.impact.rotation.x = pulseTime * 6.5;
-    b.impactRing.position.set(0, 0, Math.max(0.28, impZ - 0.15));
-    b.impactRing.scale.setScalar(2.35 * auraThrob);
-    b.impactRing.rotation.z = -pulseTime * 12;
+    const dist = updateBeamGroup(b, slot * 3 + subIdx, true, start, end, pulseTime, outerHex, coreHex, widthScale);
+    const distScale = Math.min(1.08, Math.max(0.58, 0.54 + dist * 0.022)) * widthScale;
 
     // Controlled ground-scouring V-wake & crisp impact sparks (keeps helical coils & monster silhouettes legible!)
     this._beamWakeTick++;

@@ -622,6 +622,7 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     r.mesh.position.set(r.x, r.y, r.z);
     r.mesh.lookAt(r.x + r.vx, r.y + r.vy, r.z + r.vz);
 
+    /** @type {import('../combat/fighter.js').TitanFighter | null} */
     let hitTarget = null;
     for (const f of roster) {
       if (!f.isAlive || f.slot === r.ownerSlot) continue;
