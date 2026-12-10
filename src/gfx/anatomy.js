@@ -46,53 +46,59 @@ function evalLimbAnatomy(kind, u, ca, sa, side) {
   let flexW = 0;
 
   if (kind === 'upperArm') {
-    // 3-lobe Deltoid hood (anterior, lateral acromial, posterior heads) overhanging humeral head (u = 0.04..0.46)
-    const deltLobes = 1 + 0.16 * Math.cos(Math.atan2(ant, Math.max(0.05, lat + 0.3)) * 3);
-    const delt = bell(u, 0.2, 0.18) * Math.max(0, lat * 0.76 + 0.42) * 0.46 * deltLobes;
-    // Anterior Dual-Headed Biceps Brachii peak (u = 0.36..0.80)
-    const bicepSplit = 1 - 0.18 * Math.exp(-lat * lat * 28) * bell(u, 0.56, 0.16);
-    const bicep = bell(u, 0.56, 0.21) * Math.pow(Math.max(0, ant), 1.35) * (1 - Math.abs(lat) * 0.22) * bicepSplit * 0.48;
-    // Posterior Horseshoe Triceps (lateral & long heads + recessed tendon diamond, u = 0.22..0.76)
-    const tricepTendonFlat = bell(u, 0.68, 0.14) * Math.exp(-lat * lat * 10) * 0.46;
-    const tricep = bell(u, 0.44, 0.23) * Math.pow(Math.max(0, -ant), 1.3) * (1 - tricepTendonFlat) * 0.44;
-    // Deep bicipital sulcus grooves + deltoid V-insertion furrow
-    const bicipitalSulcus = bell(u, 0.54, 0.26) * Math.exp(-ant * ant * 8.5) * 0.18;
-    const deltInsertion = bell(u, 0.41, 0.065) * Math.max(0, lat * 0.8 + 0.2) * 0.15;
-    bulge = delt + bicep + tricep - bicipitalSulcus - deltInsertion;
-    groove = clamp((bicipitalSulcus + deltInsertion + tricepTendonFlat * 0.18) * 2.2, 0, 0.42);
-    flexW = clamp(bicep * 2.1 + delt * 1.35 + tricep * 1.45, 0, 0.92);
+    // 3-lobe Deltoid hood overhanging humeral head (u = 0.04..0.44) + lean supracondylar elbow tendon neck
+    const deltLobes = 1 + 0.2 * Math.cos(Math.atan2(ant, Math.max(0.05, lat + 0.3)) * 3);
+    const delt = bell(u, 0.19, 0.16) * Math.max(0, lat * 0.78 + 0.38) * 0.42 * deltLobes;
+    // Lean Dual-Headed Biceps Brachii peak (u = 0.34..0.74) tapering into tight distal bicipital tendon cord
+    const bicepSplit = 1 - 0.24 * Math.exp(-lat * lat * 30) * bell(u, 0.52, 0.15);
+    const bicep = bell(u, 0.52, 0.18) * Math.pow(Math.max(0, ant), 1.45) * (1 - Math.abs(lat) * 0.3) * bicepSplit * 0.42;
+    const distalTendonCord = smoother(clamp((u - 0.68) / 0.26, 0, 1)) * Math.exp(-lat * lat * 24) * Math.max(0, ant) * 0.12;
+    // Posterior Horseshoe Triceps + recessed flat tendon diamond (u = 0.20..0.74)
+    const tricepTendonFlat = bell(u, 0.68, 0.15) * Math.exp(-lat * lat * 11) * 0.54;
+    const tricep = bell(u, 0.4, 0.2) * Math.pow(Math.max(0, -ant), 1.35) * (1 - tricepTendonFlat) * 0.38;
+    // Deep bicipital/brachialis sulcus + distal supracondylar tendon-neck constriction!
+    const bicipitalSulcus = bell(u, 0.52, 0.28) * Math.exp(-ant * ant * 9.5) * 0.24;
+    const deltInsertion = bell(u, 0.39, 0.06) * Math.max(0, lat * 0.8 + 0.2) * 0.18;
+    const elbowNeckPinch = smoother(clamp((u - 0.68) / 0.26, 0, 1)) * (0.22 - 0.08 * Math.pow(Math.abs(lat), 2));
+    bulge = delt + bicep + tricep + distalTendonCord - bicipitalSulcus - deltInsertion - elbowNeckPinch;
+    groove = clamp((bicipitalSulcus + deltInsertion + tricepTendonFlat * 0.2 + elbowNeckPinch * 0.45) * 2.3, 0, 0.46);
+    flexW = clamp(bicep * 2.2 + delt * 1.4 + tricep * 1.5, 0, 0.92);
   } else if (kind === 'forearm') {
-    // Sweeping outer Brachioradialis crest wrapping elbow + Pronator/Flexor belly + 3 raised wrist tendon cords!
-    const brachio = bell(u, 0.26, 0.2) * Math.max(0, lat * 0.62 + ant * 0.62 + 0.28) * 0.44;
-    const flexor = bell(u, 0.34, 0.21) * Math.max(0, -ant * 0.72 - lat * 0.28 + 0.24) * 0.36;
-    const wristTaper = smoother(clamp((u - 0.54) / 0.38, 0, 1)) * 0.24;
-    const tendonCords = smoother(clamp((u - 0.48) / 0.4, 0, 1)) * Math.pow(Math.max(0, Math.cos(Math.atan2(ant, lat) * 4)), 2) * 0.09;
-    const extensorFurrow = bell(u, 0.44, 0.28) * Math.exp(-Math.pow(lat - 0.35, 2) * 10) * 0.12;
-    bulge = brachio + flexor + tendonCords - wristTaper - extensorFurrow;
-    groove = clamp(extensorFurrow * 2.4 + wristTaper * 0.45, 0, 0.38);
-    flexW = clamp((brachio + flexor) * 1.85, 0, 0.9);
+    // High proximal Brachioradialis/Flexor bellies constricting sharply into a sinewy, cord-fluted wrist!
+    const brachio = bell(u, 0.22, 0.17) * Math.max(0, lat * 0.64 + ant * 0.64 + 0.22) * 0.4;
+    const flexor = bell(u, 0.29, 0.18) * Math.max(0, -ant * 0.74 - lat * 0.26 + 0.2) * 0.32;
+    const wristTaper = smoother(clamp((u - 0.42) / 0.46, 0, 1)) * 0.34;
+    const tendonCords = smoother(clamp((u - 0.4) / 0.46, 0, 1)) * Math.pow(Math.max(0, Math.cos(Math.atan2(ant, lat) * 5)), 2.2) * 0.12;
+    const ulnarCrest = bell(u, 0.52, 0.34) * Math.exp(-Math.pow(lat + 0.65, 2) * 14) * Math.max(0, -ant) * 0.11;
+    const extensorFurrow = bell(u, 0.44, 0.3) * Math.exp(-Math.pow(lat - 0.35, 2) * 11) * 0.16;
+    bulge = brachio + flexor + tendonCords + ulnarCrest - wristTaper - extensorFurrow;
+    groove = clamp(extensorFurrow * 2.5 + wristTaper * 0.58, 0, 0.44);
+    flexW = clamp((brachio + flexor) * 1.95, 0, 0.9);
   } else if (kind === 'thigh') {
-    // Bold Vastus Lateralis sweep, low medial Teardrop Vastus Medialis, Rectus Femoris & split Hamstring cords
-    const vastLat = bell(u, 0.42, 0.26) * Math.pow(Math.max(0, lat * 0.82 + ant * 0.34), 1.25) * 0.46;
-    const vastMed = bell(u, 0.68, 0.17) * Math.pow(Math.max(0, -lat * 0.7 + ant * 0.64), 1.35) * 0.42;
-    const rectFem = bell(u, 0.4, 0.24) * Math.pow(Math.max(0, ant), 1.55) * 0.36;
-    const hamSplit = 1 - 0.44 * Math.exp(-lat * lat * 13);
-    const hamstrings = bell(u, 0.46, 0.26) * Math.pow(Math.max(0, -ant), 1.35) * hamSplit * 0.4;
-    const itBandGroove = bell(u, 0.5, 0.28) * Math.exp(-Math.pow(ant + 0.1, 2) * 10) * Math.max(0, lat) * 0.19;
-    const sartoriusGroove = bell(u, 0.5, 0.26) * Math.exp(-Math.pow(ant - 0.16, 2) * 10) * Math.max(0, -lat) * 0.15;
-    bulge = vastLat + vastMed + rectFem + hamstrings - itBandGroove - sartoriusGroove;
-    groove = clamp((itBandGroove + sartoriusGroove + (1 - hamSplit) * Math.max(0, -ant) * 0.22) * 2.1, 0, 0.42);
-    flexW = clamp((vastLat + vastMed + rectFem + hamstrings) * 1.45, 0, 0.92);
+    // Athletic swept Vastus Lateralis, teardrop Medialis, Rectus Femoris, deep IT-band & tight supra-patellar tendon neck!
+    const vastLat = bell(u, 0.38, 0.23) * Math.pow(Math.max(0, lat * 0.84 + ant * 0.32), 1.35) * 0.4;
+    const vastMed = bell(u, 0.64, 0.15) * Math.pow(Math.max(0, -lat * 0.72 + ant * 0.64), 1.45) * 0.36;
+    const rectFem = bell(u, 0.36, 0.22) * Math.pow(Math.max(0, ant), 1.65) * 0.32;
+    const hamSplit = 1 - 0.52 * Math.exp(-lat * lat * 15);
+    const hamstrings = bell(u, 0.44, 0.24) * Math.pow(Math.max(0, -ant), 1.4) * hamSplit * 0.35;
+    const itBandGroove = bell(u, 0.48, 0.3) * Math.exp(-Math.pow(ant + 0.08, 2) * 12) * Math.max(0, lat) * 0.24;
+    const sartoriusGroove = bell(u, 0.48, 0.28) * Math.exp(-Math.pow(ant - 0.16, 2) * 11) * Math.max(0, -lat) * 0.19;
+    const kneeTendonPinch = smoother(clamp((u - 0.7) / 0.25, 0, 1)) * (0.24 - 0.09 * Math.exp(-lat * lat * 20) * Math.max(0, ant));
+    bulge = vastLat + vastMed + rectFem + hamstrings - itBandGroove - sartoriusGroove - kneeTendonPinch;
+    groove = clamp((itBandGroove + sartoriusGroove + kneeTendonPinch * 0.45 + (1 - hamSplit) * Math.max(0, -ant) * 0.24) * 2.2, 0, 0.46);
+    flexW = clamp((vastLat + vastMed + rectFem + hamstrings) * 1.55, 0, 0.92);
   } else {
-    // Calf ('calf'): High dual-headed Gastrocnemius diamond + recessed cord-like Achilles tendon + Tibialis shin crest
-    const gastroSplit = 1 - 0.44 * Math.exp(-lat * lat * 15) * bell(u, 0.34, 0.19);
-    const gastroc = bell(u, 0.3, 0.19) * Math.pow(Math.max(0, -ant), 1.3) * gastroSplit * 0.48;
-    const tibialis = bell(u, 0.38, 0.24) * Math.pow(Math.max(0, ant * 0.86 + lat * 0.3), 1.65) * 0.28;
-    const achillesRecess = smoother(clamp((u - 0.52) / 0.36, 0, 1)) * Math.max(0, -ant) * (0.28 - 0.11 * Math.exp(-lat * lat * 26));
-    const shinSulcus = bell(u, 0.46, 0.3) * Math.exp(-Math.pow(ant - 0.12, 2) * 9.5) * 0.14;
-    bulge = gastroc + tibialis - achillesRecess - shinSulcus;
-    groove = clamp(shinSulcus * 2.3 + (1 - gastroSplit) * Math.max(0, -ant) * 0.38 + achillesRecess * 0.55, 0, 0.4);
-    flexW = clamp(gastroc * 1.85 + tibialis * 1.4, 0, 0.9);
+    // Calf ('calf'): High diamond Gastrocnemius + sharp anterior Tibial bone crest + deeply pinched cord-like Achilles tendon!
+    const gastroSplit = 1 - 0.52 * Math.exp(-lat * lat * 16) * bell(u, 0.28, 0.17);
+    const gastroc = bell(u, 0.27, 0.17) * Math.pow(Math.max(0, -ant), 1.35) * gastroSplit * 0.44;
+    const tibialis = bell(u, 0.34, 0.21) * Math.pow(Math.max(0, ant * 0.75 + lat * 0.42), 1.7) * 0.24;
+    const tibialBoneCrest = bell(u, 0.5, 0.34) * Math.exp(-Math.pow(lat + 0.08, 2) * 28) * Math.pow(Math.max(0, ant), 1.8) * 0.14;
+    const achillesCord = smoother(clamp((u - 0.46) / 0.44, 0, 1)) * Math.exp(-lat * lat * 32) * Math.max(0, -ant) * 0.16;
+    const anklePinch = smoother(clamp((u - 0.45) / 0.45, 0, 1)) * 0.34;
+    const shinSulcus = bell(u, 0.46, 0.32) * Math.exp(-Math.pow(ant - 0.12, 2) * 10.5) * 0.18;
+    bulge = gastroc + tibialis + tibialBoneCrest + achillesCord - anklePinch - shinSulcus;
+    groove = clamp(shinSulcus * 2.4 + (1 - gastroSplit) * Math.max(0, -ant) * 0.42 + (anklePinch - achillesCord) * 0.65, 0, 0.46);
+    flexW = clamp(gastroc * 1.95 + tibialis * 1.45, 0, 0.9);
   }
 
   return { bulge, groove, flexW };
@@ -133,8 +139,9 @@ export function pushMuscularLimb(b, opts) {
   const rSeg = opts.radialSegs ?? 22;
   const side = opts.side ?? 1;
   const mAmp = opts.muscleAmp ?? 1.0;
-  const sx = opts.sx ?? 1.0;
-  const sy = opts.sy ?? 1.0;
+  // Subtle athletic mediolateral streamlining (`0.90x` width vs `1.04x` depth) eliminates tubular sausage roundness!
+  const sx = (opts.sx ?? 1.0) * 0.9;
+  const sy = (opts.sy ?? 1.0) * 1.04;
   const tile = opts.tile ?? 2;
   const matClass = opts.matClass ?? 1;
 
@@ -263,22 +270,41 @@ export function evalTorsoMuscles(u, _ang, ca, sa, cfg = {}) {
   const abs = abBand * (0.22 + 0.36 * abRows) * (1 - lineaAlba * 0.86) * abK;
   const abCrease = abBand * ((1 - abRows) * 0.19 + lineaAlba * 0.22) * abK;
 
-  // 3. Macro-readable 4-tier Serratus Anterior & External Oblique interdigitating rib fingers!
-  const serMask = bell(u, 0.48, 0.21) * bell(sa, 0.24, 0.38) * Math.pow(absX, 1.55);
-  const serWave = 0.5 + 0.5 * Math.cos((u * 8.5 - sa * 2.8) * Math.PI);
-  const serRib = serMask * serWave * 0.42 * serK;
-  const serCrease = serMask * (1 - serWave) * 0.18 * serK;
+  // 3. Macro-readable 5-tier Serratus Anterior, Costal Rib Arch & Sculpted Oblique Waist Cinch!
+  const serMask = bell(u, 0.5, 0.21) * bell(sa, 0.22, 0.4) * Math.pow(absX, 1.45);
+  const serWave = 0.5 + 0.5 * Math.cos((u * 10.5 - sa * 2.8) * Math.PI);
+  const serRib = serMask * serWave * 0.46 * serK;
+  const serCrease = serMask * (1 - serWave) * 0.22 * serK;
+  const costalArch = bell(u, 0.47, 0.055) * Math.max(0, sa - 0.15) * bell(absX, 0.46, 0.22) * 0.18 * pecK;
+  const waistCut = bell(u, 0.22, 0.16) * (0.18 + 0.16 * Math.pow(absX, 1.5)) * (1 - Math.max(0, -sa) * 0.35);
 
-  // 4. Latissimus Dorsi V-wings + Trapezius yoke + Erector Spinae columns + deep central spinal furrow
-  const latStriation = 1 + 0.16 * Math.cos((u * 10 + absX * 5) * Math.PI * 0.5);
-  const latFlare = bell(u, 0.62, 0.23) * Math.pow(absX, 1.45) * Math.max(0, -sa + 0.22) * 0.52 * latStriation * latK;
-  const trapHood = bell(u, 0.86, 0.13) * Math.max(0, -sa + 0.12) * (1 - absX * 0.42) * 0.42 * latK;
-  const spineFurrow = Math.exp(-ca * ca * 22) * Math.max(0, -sa - 0.38) * bell(u, 0.5, 0.35) * 0.34 * latK;
-  const erector = bell(absX, 0.28, 0.14) * Math.max(0, -sa - 0.34) * bell(u, 0.45, 0.32) * 0.36 * latK;
+  // 4. Latissimus Dorsi V-wings + Clavicular/Scapular Wing Ridges + Spinous-Process Vertebral Knobs
+  const latStriation = 1 + 0.18 * Math.cos((u * 11 + absX * 5) * Math.PI * 0.5);
+  const latFlare = bell(u, 0.66, 0.21) * Math.pow(absX, 1.4) * Math.max(0, -sa + 0.22) * 0.56 * latStriation * latK;
+  const scapulaRidge = bell(u, 0.72, 0.13) * bell(absX, 0.46, 0.12) * Math.max(0, -sa - 0.22) * 0.24 * latK;
+  const trapHood = bell(u, 0.88, 0.12) * Math.max(0, -sa + 0.12) * (1 - absX * 0.42) * 0.4 * latK;
+  const spineFurrow = Math.exp(-ca * ca * 24) * Math.max(0, -sa - 0.36) * bell(u, 0.5, 0.36) * 0.38 * latK;
+  const spinousKnobs =
+    Math.exp(-ca * ca * 70) * Math.max(0, -sa - 0.58) * bell(u, 0.52, 0.34) * Math.pow(Math.max(0, Math.cos(u * Math.PI * 14)), 2) * 0.2 * latK;
+  const erector = bell(absX, 0.26, 0.13) * Math.max(0, -sa - 0.34) * bell(u, 0.46, 0.32) * 0.34 * latK;
 
-  const dr = pecSlab + abs + serRib + latFlare + trapHood + erector - underPecFold - abCrease - serCrease - spineFurrow;
-  const groove = clamp((underPecFold + abCrease + serCrease + spineFurrow + sternalCleft * pecSlab * 0.7) * 1.9, 0, 0.44);
-  const flex = clamp(pecSlab * 1.45 + abs * 1.35 + latFlare * 1.25 + serRib * 1.3 + trapHood, 0, 0.92);
+  const dr =
+    pecSlab +
+    abs +
+    serRib +
+    costalArch +
+    latFlare +
+    scapulaRidge +
+    trapHood +
+    erector +
+    spinousKnobs -
+    underPecFold -
+    abCrease -
+    serCrease -
+    spineFurrow -
+    waistCut;
+  const groove = clamp((underPecFold + abCrease + serCrease + spineFurrow + waistCut * 0.45 + sternalCleft * pecSlab * 0.75) * 1.95, 0, 0.48);
+  const flex = clamp(pecSlab * 1.45 + abs * 1.35 + latFlare * 1.25 + serRib * 1.3 + trapHood + scapulaRidge, 0, 0.92);
 
   return { dr, groove, flex: flex > 0.03 ? 1.0 + flex : 0 };
 }

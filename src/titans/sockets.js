@@ -39,19 +39,20 @@ export function addJointBulb(b, opts) {
       const phi = (u - 0.5) * Math.PI;
       const ring = Math.cos(phi);
       const sp = Math.sin(phi);
-      // Recessed internal anatomical condyle (seals ±105° joint rotations internally WITHOUT protruding as an action-figure ball!)
-      const streamline = 0.74 + 0.05 * Math.abs(sp);
-      // Anatomical bony/tendon landmarks: posterior olecranon/calcaneal spur, anterior patellar ridge, collateral tendon grooves
-      const olecranon = (kind === 'elbow' || kind === 'ankle') && sa < -0.25 ? Math.pow(-sa - 0.25, 1.5) * 0.26 * ring : 0;
-      const patella = (kind === 'knee' || kind === 'shoulder') && sa > 0.25 ? Math.pow(sa - 0.25, 1.5) * 0.16 * ring : 0;
-      const collateralGroove = Math.exp(-sa * sa * 10) * Math.pow(Math.abs(ca), 1.6) * 0.1 * ring;
-      // Dermal flexion wrinkle rings + subtle muscle fiber fluting
-      const wrinkle = 0.025 * Math.cos(u * Math.PI * 5) * ring;
-      const tendonFlute = ruff * 0.4 * Math.cos(ang * 6) * ring;
-      const radScale = streamline + olecranon + patella - collateralGroove + wrinkle + tendonFlute;
+      // Lean, angular anatomical condyle (`0.58x` core vs old `0.74x` ball — seals ±105° pivots with ZERO puffy joint spheres!)
+      const streamline = 0.58 + 0.06 * Math.abs(sp);
+      // Crisp bony/tendon landmarks: posterior olecranon/calcaneal spur, anterior patellar shield, lateral/medial condyle ridges
+      const olecranon = (kind === 'elbow' || kind === 'ankle') && sa < -0.22 ? Math.pow(-sa - 0.22, 1.45) * 0.31 * ring : 0;
+      const patella = (kind === 'knee' || kind === 'shoulder') && sa > 0.22 ? Math.pow(sa - 0.22, 1.45) * 0.21 * ring : 0;
+      const condyleKnob = (kind === 'knee' || kind === 'elbow' || kind === 'ankle') ? Math.pow(Math.abs(ca), 3.2) * Math.exp(-sa * sa * 6) * 0.11 * ring : 0;
+      const collateralGroove = Math.exp(-Math.pow(sa - 0.18, 2) * 12) * Math.pow(Math.abs(ca), 1.4) * 0.13 * ring;
+      // Dermal flexion wrinkle rings + subtle tendon cord fluting
+      const wrinkle = 0.025 * Math.cos(u * Math.PI * 6) * ring;
+      const tendonFlute = ruff * 0.45 * Math.cos(ang * 6) * ring;
+      const radScale = streamline + olecranon + patella + condyleKnob - collateralGroove + wrinkle + tendonFlute;
 
       const x = ox + ca * ring * opts.rx * radScale;
-      const y = oy + sp * opts.ry * 0.92;
+      const y = oy + sp * opts.ry * 0.94;
       const z = oz + sa * ring * opts.rz * radScale;
       const creaseAo = clamp(collateralGroove * 2.4 - wrinkle * 2.2, 0, 0.28);
       const shadeT = clamp((sp + 1) * 0.5 - creaseAo * 0.55 + patella * 0.35, 0, 1);

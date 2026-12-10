@@ -34,6 +34,7 @@ import {
   advanceCompartmentStage,
   breakCompartmentStory,
   crushCompartmentAtY,
+  getCellCollisionTopY,
   getCellStandingTopY,
   initBuildingCompartments,
   resetBuildingCompartments,
@@ -252,6 +253,11 @@ export class CityArena {
     return getCellStandingTopY(bld, cell);
   }
 
+  /** @param {KB.Building} bld @param {KB.BuildingCompartment} cell */
+  getCellCollisionTopY(bld, cell) {
+    return getCellCollisionTopY(bld, cell);
+  }
+
   /**
    * @param {KB.Building} bld @param {KB.BuildingCompartment} cell
    * @param {number} yCrush @param {number} dirX @param {number} dirZ
@@ -336,22 +342,23 @@ export class CityArena {
         }
         touched.sort((a, b) => a.d2 - b.d2);
 
-        const maxBreak = structDamage >= 110 ? 2 : 1;
+        const canFullBreach = forceTier >= bld.tier || structDamage >= 110;
+        const maxBreak = canFullBreach ? touched.length : 2;
         const limit = Math.min(maxBreak, touched.length);
         for (let i = 0; i < limit; i++) {
           const cell = touched[i].cell;
-          if (cell.stage >= 3 || cell.cooldown > 0) continue;
-          cell.cooldown = structDamage >= 110 ? 0.24 : 0.18;
+          if (cell.stage >= 3 || (!canFullBreach && cell.cooldown > 0)) continue;
+          cell.cooldown = canFullBreach ? 0.04 : 0.18;
           const plen = Math.hypot(cell.x - body.x, cell.z - body.z) || 1;
           const ndx = (cell.x - body.x) / plen;
           const ndz = (cell.z - body.z) / plen;
 
-          if (structDamage >= 110) {
+          if (canFullBreach) {
             const res = crushCompartmentAtY(bld, cell, 0, ndx, ndz, this.debris, this.fx);
             if (res.newlyBroken || res.stage3Breached) breachedBuilding = bld;
           } else {
             const nextStage = /** @type {1|2|3} */ (
-              Math.min(3, cell.stage + (forceTier > bld.tier || structDamage >= 55 ? 2 : 1))
+              Math.min(3, cell.stage + (structDamage >= 55 ? 2 : 1))
             );
             if (advanceCompartmentStage(bld, cell, nextStage, ndx, ndz, this.debris, this.fx, i * 0.18)) {
               breachedBuilding = bld;
@@ -360,9 +367,9 @@ export class CityArena {
         }
       }
 
-      // 3. Push body out of any compartments that are still standing (`getCellStandingTopY > 1.8`)
+      // 3. Push body out of any compartments whose structural columns are still intact (`getCellCollisionTopY > 1.8`)
       for (const cell of cells) {
-        if (getCellStandingTopY(bld, cell) <= 1.8) continue;
+        if (getCellCollisionTopY(bld, cell) <= 1.8) continue;
         const cx = clamp(body.x, cell.x - cell.hw, cell.x + cell.hw);
         const cz = clamp(body.z, cell.z - cell.hd, cell.z + cell.hd);
         const dx = body.x - cx;

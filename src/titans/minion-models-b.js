@@ -78,14 +78,13 @@ export function buildTapiocaBasiliskMinionRig() {
     });
   };
 
-  // 1. QUADRUPEDAL TARO-PURPLE DRAKE BODY + SIMPLE BOBA-CUP SADDLE (`world y up to ~10.8u` at straw tip)
+  // 1. TALL-STRIDING LITHE TARO-PURPLE DRAKE BODY + VOLCANIC DORSAL CARAPACE
   const body = new THREE.Group();
-  body.position.set(0, 3.05, 0);
+  body.position.set(0, 3.82, 0);
   root.add(body);
   {
     const b = new Builder(TAPIOCA_DRAKE_PAL);
 
-    // Sleek muscular low-slung lizard torso with ribbed milk-tea cream belly
     pushLoftedOrganism(
       b,
       15,
@@ -93,10 +92,11 @@ export function buildTapiocaBasiliskMinionRig() {
       (u, ang, ca, sa) => {
         const z = -2.85 + u * 5.75;
         const swell = Math.sin(Math.pow(clamp(u, 0.02, 0.98), 0.85) * Math.PI);
-        const flank = 0.09 * Math.cos(ang * 4) * swell;
-        const rib = sa < -0.18 ? 0.08 * Math.cos(u * Math.PI * 11) : 0;
-        const rx = 2.15 * (0.52 + 0.55 * swell) + flank;
-        const ry = 1.48 * (0.52 + 0.54 * swell) + rib;
+        const waistPinch = Math.sin(clamp(u * 1.6, 0, 1) * Math.PI) * 0.18 * (1 - u);
+        const flank = 0.07 * Math.cos(ang * 4) * swell;
+        const rib = sa < -0.18 ? 0.07 * Math.cos(u * Math.PI * 12) : 0;
+        const rx = 1.64 * (0.52 + 0.54 * swell) - waistPinch + flank;
+        const ry = 1.24 * (0.52 + 0.54 * swell) + rib;
         const y = sa * ry;
         const isBelly = sa < -0.22;
         const col = isBelly
@@ -107,16 +107,14 @@ export function buildTapiocaBasiliskMinionRig() {
       { tile: 2, matClass: 1 }
     );
 
-    // Embedded dark tapioca-pearl dermal gland blisters along shoulders, flanks, and hips
     b.sym((s) => {
-      addPearl(b, s * 1.82, 0.58, 1.55, 0.34, s, 0.4, 0.2);
-      addPearl(b, s * 1.98, 0.42, 0.35, 0.31, s, 0.3, 0);
-      addPearl(b, s * 1.85, 0.52, -1.35, 0.33, s, 0.4, -0.2);
-      addPearl(b, s * 1.52, 0.85, -2.05, 0.27, s, 0.6, -0.3);
+      addPearl(b, s * 1.42, 0.52, 1.55, 0.28, s, 0.4, 0.2);
+      addPearl(b, s * 1.52, 0.38, 0.35, 0.25, s, 0.3, 0);
+      addPearl(b, s * 1.42, 0.48, -1.35, 0.26, s, 0.4, -0.2);
+      addPearl(b, s * 1.18, 0.78, -2.05, 0.22, s, 0.6, -0.3);
     });
 
-    // Tapered Organic Volcanic Taro-Root Dorsal Carapace Hump & Swept Neural Spine-Horn (ZERO flared boba cup or vertical straw!)
-    const cy = 1.18;
+    const cy = 1.05;
     const cz = -0.22;
     pushLoftedOrganism(
       b,
@@ -125,8 +123,8 @@ export function buildTapiocaBasiliskMinionRig() {
       (u, ang, ca, sa) => {
         const y = cy + u * 2.15;
         const crag = 1 + 0.08 * Math.cos(ang * 5);
-        const rx = lerp(1.68, 0.88, Math.pow(u, 0.85)) * crag;
-        const rz = lerp(2.15, 1.12, Math.pow(u, 0.85)) * crag;
+        const rx = lerp(1.38, 0.74, Math.pow(u, 0.85)) * crag;
+        const rz = lerp(1.88, 0.98, Math.pow(u, 0.85)) * crag;
         const isFissure = Math.cos(ang * 5) < -0.76 && u > 0.25 && u < 0.88;
         const col = isFissure
           ? TAPIOCA_DRAKE_PAL.straw
@@ -135,48 +133,46 @@ export function buildTapiocaBasiliskMinionRig() {
       },
       { tile: 2, matClass: 1 }
     );
-    // 4 inward-curving golden dragon-osteoderm ribs + vascular neck siphon!
     b.sym((s) => {
       for (const rzOff of [0.82, -0.82]) {
         pushCurvedHorn(b, {
           pts: [
-            [s * 1.56, cy - 0.15, cz + rzOff * 1.35],
-            [s * 1.24, cy + 0.95, cz + rzOff * 1.05],
-            [s * 0.88, cy + 2.05, cz + rzOff * 0.72 - 0.18],
+            [s * 1.28, cy - 0.15, cz + rzOff * 1.2],
+            [s * 1.02, cy + 0.95, cz + rzOff * 0.92],
+            [s * 0.74, cy + 2.05, cz + rzOff * 0.64 - 0.18],
           ],
-          r0: 0.24,
-          r1: 0.09,
+          r0: 0.22,
+          r1: 0.08,
           baseHex: TAPIOCA_DRAKE_PAL.tanRim,
           tipHex: TAPIOCA_DRAKE_PAL.goldFin,
         });
       }
       pushVascularVein(b, {
         pts: [
-          [s * 0.88, cy + 0.42, cz + 1.05],
-          [s * 1.05, 1.05, 1.38],
-          [s * 0.58, 0.92, 2.38],
+          [s * 0.74, cy + 0.42, cz + 0.95],
+          [s * 0.88, 1.02, 1.32],
+          [s * 0.52, 0.88, 2.32],
         ],
-        r0: 0.21,
-        r1: 0.12,
+        r0: 0.19,
+        r1: 0.11,
         baseHex: TAPIOCA_DRAKE_PAL.taroDeep,
         pulseHex: TAPIOCA_DRAKE_PAL.straw,
         glow: 1.05,
       });
     });
-    // Flush obsidian boba-pearl osteoderms + Swept-Back Curved Taro-Chitin Neural Dorsal Horn!
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      addPearl(b, Math.cos(a) * 1.42, cy + 0.52 + (i % 2) * 0.24, cz + Math.sin(a) * 1.72, 0.25, Math.cos(a), 0.25, Math.sin(a));
+      addPearl(b, Math.cos(a) * 1.18, cy + 0.52 + (i % 2) * 0.24, cz + Math.sin(a) * 1.48, 0.22, Math.cos(a), 0.25, Math.sin(a));
     }
-    b.flex(2.68).gball('straw', 1.18, 0.76, 1, 0, cy + 2.08, cz - 0.2, 0.86, 0.42, 1.08).flex(0);
+    b.flex(2.68).gball('straw', 1.12, 0.66, 1, 0, cy + 2.08, cz - 0.2, 0.82, 0.42, 1.05).flex(0);
     pushCurvedHorn(b, {
       pts: [
         [0, cy + 1.85, cz + 0.08],
-        [0, cy + 4.15, cz - 0.52],
-        [0, cy + 6.32, cz - 1.48],
+        [0, cy + 4.35, cz - 0.55],
+        [0, cy + 6.75, cz - 1.55],
       ],
-      r0: 0.54,
-      r1: 0.14,
+      r0: 0.48,
+      r1: 0.13,
       baseHex: TAPIOCA_DRAKE_PAL.taroDeep,
       tipHex: TAPIOCA_DRAKE_PAL.taroLight,
       keel: 0.42,
@@ -310,44 +306,44 @@ export function buildTapiocaBasiliskMinionRig() {
   muzzleAnchor.position.set(0, 1.38, 3.35);
   head.add(muzzleAnchor);
 
-  // 3. FOUR QUADRUPEDAL PEARL-STUDDED DRAKE LEGS (`legFL`, `legFR`, `legBL`, `legBR`)
+  // 3. FOUR TALL, SINEWY RAPTOR-DRAKE LEGS (`legFL`, `legFR`, `legBL`, `legBR`)
   /** @param {1 | -1} side @param {boolean} isFront */
   const makeDrakeLeg = (side, isFront) => {
     const leg = new THREE.Group();
-    leg.position.set(side * (isFront ? 1.88 : 1.82), -0.35, isFront ? 1.68 : -1.72);
+    leg.position.set(side * (isFront ? 1.52 : 1.46), -0.35, isFront ? 1.68 : -1.72);
     body.add(leg);
     const b = new Builder(TAPIOCA_DRAKE_PAL);
-    addJointBulb(b, { rx: 0.88, ry: 0.84, rz: 0.88, topHex: TAPIOCA_DRAKE_PAL.taroBright, botHex: TAPIOCA_DRAKE_PAL.taroDeep, tile: 2, matClass: 1 });
+    addJointBulb(b, { rx: 0.74, ry: 0.74, rz: 0.74, topHex: TAPIOCA_DRAKE_PAL.taroBright, botHex: TAPIOCA_DRAKE_PAL.taroDeep, tile: 2, matClass: 1 });
     pushMuscularLimb(b, {
       kind: isFront ? 'upperArm' : 'thigh',
       side,
       pts: [
         [0, 0.05, 0],
-        [side * 0.52, -1.18, isFront ? 0.25 : -0.22],
-        [side * 0.46, -2.38, isFront ? 0.45 : 0.08],
+        [side * 0.42, -1.55, isFront ? 0.25 : -0.22],
+        [side * 0.38, -3.14, isFront ? 0.42 : 0.08],
       ],
-      r0: 0.84,
-      r1: 0.68,
-      muscleAmp: 1.2,
+      r0: 0.68,
+      r1: 0.52,
+      muscleAmp: 1.24,
       sulcusColor: TAPIOCA_DRAKE_PAL.taroDeep,
       color: (u) => lerpHex(TAPIOCA_DRAKE_PAL.taroBright, TAPIOCA_DRAKE_PAL.taroDeep, u * 0.55),
       tile: 2,
       matClass: 1,
     });
-    addPearl(b, side * 0.74, -0.78, isFront ? 0.22 : -0.15, 0.24);
-    const fz = isFront ? 0.62 : 0.24;
-    b.ball('taroMid', 0.78, 2, side * 0.46, -2.4, fz, 0.96, 0.38, 1.16);
+    addPearl(b, side * 0.58, -0.95, isFront ? 0.2 : -0.15, 0.2);
+    const fz = isFront ? 0.58 : 0.22;
+    b.ball('taroMid', 0.66, 2, side * 0.38, -3.16, fz, 0.94, 0.38, 1.16);
     for (let c = -1; c <= 1; c++) {
-      const cx = side * 0.46 + c * 0.4;
-      const cz = (isFront ? 1.18 : 0.8) + (c === 0 ? 0.14 : 0);
-      b.ball('taroLight', 0.22, 1, cx, -2.42, cz);
+      const cx = side * 0.38 + c * 0.34;
+      const cz = (isFront ? 1.1 : 0.74) + (c === 0 ? 0.14 : 0);
+      b.ball('taroLight', 0.19, 1, cx, -3.18, cz);
       pushCurvedHorn(b, {
         pts: [
-          [cx, -2.38, cz + 0.05],
-          [cx + c * 0.08, -2.52, cz + 0.44],
-          [cx + c * 0.14, -2.66, cz + 0.78],
+          [cx, -3.14, cz + 0.05],
+          [cx + c * 0.07, -3.28, cz + 0.4],
+          [cx + c * 0.12, -3.42, cz + 0.72],
         ],
-        r0: 0.22,
+        r0: 0.19,
         r1: 0.05,
         baseHex: TAPIOCA_DRAKE_PAL.creamShade,
         tipHex: TAPIOCA_DRAKE_PAL.claw,
@@ -402,7 +398,7 @@ export function buildTapiocaBasiliskMinionRig() {
     material: mat,
     shadowMesh,
     muzzleAnchor,
-    baseBodyY: 3.05,
+    baseBodyY: 3.82,
     organs: { tongue, hoodL, hoodR },
     joints: {
       body,
@@ -448,14 +444,13 @@ export function buildSproutMantisMinionRig() {
   /** @param {Builder} b @param {{ x:number, y:number, z:number, len:number, wid:number, rx?:number, ry?:number, rz?:number }} o */
   const addSproutLeaf = (b, o) => pushBotanicalLeaf(b, SPROUT_MANTIS_PAL, o);
 
-  // 1. THORAX & WHOLE UNCUT NETTED HONEYDEW-MELON RIND ABDOMEN (WINGLESS BACK!)
+  // 1. WHIP-LEAN THORAX & SLEEK UNCUT NETTED HONEYDEW-MELON RIND ABDOMEN (WINGLESS BACK!)
   const body = new THREE.Group();
-  body.position.set(0, 3.35, 0);
+  body.position.set(0, 4.25, 0);
   root.add(body);
   {
     const b = new Builder(SPROUT_MANTIS_PAL);
 
-    // Central chitin thorax hub (`z = -0.6..+1.8`)
     pushLoftedOrganism(
       b,
       10,
@@ -464,27 +459,26 @@ export function buildSproutMantisMinionRig() {
         const z = -0.75 + u * 2.55;
         const y = -0.35 + u * 1.15;
         const swell = Math.sin(u * Math.PI);
-        const rx = 1.25 + swell * 0.35;
-        const ry = 1.05 + swell * 0.28;
+        const rx = 0.96 + swell * 0.26;
+        const ry = 0.86 + swell * 0.22;
         const col = sa < -0.2 ? SPROUT_MANTIS_PAL.melonFlesh : lerpHex(SPROUT_MANTIS_PAL.rindMid, SPROUT_MANTIS_PAL.limeBright, u);
         return { x: ca * rx, y: y + sa * ry, z, color: col };
       },
       { tile: 2, matClass: 1 }
     );
 
-    // Slender peristaltic mantis prothorax stalk rising forward (`y = +0.8..+3.85`, WINGLESS dorsal back!)
     pushSweptTube(
       b,
       [
         [0, 0.72, 1.15],
-        [0, 2.25, 1.48],
-        [0, 3.78, 1.72],
+        [0, 2.65, 1.48],
+        [0, 4.48, 1.72],
       ],
-      (u) => 1.02 - u * 0.16 + Math.sin(u * Math.PI) * 0.14,
+      (u) => 0.78 - u * 0.14 + Math.sin(u * Math.PI) * 0.12,
       {
         tubularSegs: 12,
         radialSegs: 14,
-        ribFreq: 5,
+        ribFreq: 6,
         ribAmp: 0.04,
         color: (_u, sa) => (sa > 0.3 ? SPROUT_MANTIS_PAL.melonFlesh : SPROUT_MANTIS_PAL.limeBright),
         tile: 2,
@@ -493,21 +487,19 @@ export function buildSproutMantisMinionRig() {
       }
     );
 
-    // Single small sprouting mint leaf on each shoulder (instead of full dorsal elytra wings!)
     b.sym((s) => {
       addSproutLeaf(b, {
-        x: s * 1.05,
-        y: 3.45,
+        x: s * 0.88,
+        y: 4.15,
         z: 1.55,
         len: 1.55,
-        wid: 0.62,
+        wid: 0.58,
         rx: -0.35,
         ry: s * 0.35,
         rz: -s * 0.92,
       });
     });
 
-    // Constricted Insectoid Wasp-Waist Petiole (`z = -0.35..-1.15`, true 3-tagma insect separation!)
     pushSweptTube(
       b,
       [
@@ -515,7 +507,7 @@ export function buildSproutMantisMinionRig() {
         [0, 0.28, -0.78],
         [0, 0.52, -1.18],
       ],
-      (u) => 0.48 + 0.16 * Math.cos(u * Math.PI * 2),
+      (u) => 0.36 + 0.12 * Math.cos(u * Math.PI * 2),
       {
         tubularSegs: 7,
         radialSegs: 10,
@@ -528,17 +520,16 @@ export function buildSproutMantisMinionRig() {
       }
     );
 
-    // Whole UNCUT Rounded Netted Honeydew-Melon Rind Abdomen (`z = -0.95..-4.95`, NO sliced open golden seed cavity!)
     pushLoftedOrganism(
       b,
       15,
       20,
       (u, ang, ca, sa) => {
         const z = -0.92 - u * 4.05;
-        const liftY = 0.32 + Math.sin(u * Math.PI * 0.85) * 1.22;
+        const liftY = 0.32 + Math.sin(u * Math.PI * 0.85) * 1.15;
         const swell = Math.sin(Math.pow(clamp(u, 0.02, 0.98), 0.72) * Math.PI);
-        const rx = (0.35 + 1.75 * swell);
-        const ry = (0.32 + 1.62 * swell);
+        const rx = 0.28 + 1.28 * swell;
+        const ry = 0.26 + 1.18 * swell;
         const isTopPlate = sa > 0.28;
         const isCrescentSeam = sa > 0.08 && sa <= 0.28;
         const net = Math.abs(Math.sin(u * 22 + ang * 3)) < 0.18 || Math.abs(Math.sin(u * 18 - ang * 3)) < 0.18;
@@ -553,27 +544,26 @@ export function buildSproutMantisMinionRig() {
       },
       { tile: 15, matClass: 7 }
     );
-    // Pulsing Dorsal Honeydew-Nectar Heart Vessel running down the honeydew gaster midline!
     pushVascularVein(b, {
       pts: [
-        [0, 1.38, -1.25],
-        [0, 2.88, -2.55],
-        [0, 2.32, -3.95],
+        [0, 1.18, -1.25],
+        [0, 2.38, -2.55],
+        [0, 1.92, -3.95],
       ],
-      r0: 0.24,
-      r1: 0.12,
+      r0: 0.2,
+      r1: 0.1,
       baseHex: SPROUT_MANTIS_PAL.mintDeep,
       pulseHex: SPROUT_MANTIS_PAL.boilCore,
       glow: 0.95,
     });
-    b.gball('boilCore', 1.15, 0.42, 1, 0, 1.55, -2.65, 3.55, 0.35, 3.25);
+    b.gball('boilCore', 1.05, 0.36, 1, 0, 1.35, -2.65, 2.85, 0.32, 2.95);
 
     body.add(buildChar(b, true));
   }
 
-  // 2. TRIANGULAR MANTIS NYMPH HEAD + BIG JADE COMPOUND EYES + ONLY 2 SPROUTING MINT LEAVES (`world y ≈ 10.9u`)
+  // 2. TRIANGULAR MANTIS NYMPH HEAD + JADE COMPOUND EYES + 2 SPROUTING MINT LEAVES
   const head = new THREE.Group();
-  head.position.set(0, 4.15, 1.82);
+  head.position.set(0, 4.82, 1.82);
   body.add(head);
   {
     const b = new Builder(SPROUT_MANTIS_PAL);
@@ -664,11 +654,11 @@ export function buildSproutMantisMinionRig() {
   muzzleAnchor.position.set(0, 0.12, 1.15);
   head.add(muzzleAnchor);
 
-  // 3. SHORTER, SIMPLER SERRATED LIME-MELON RAPTORIAL FOREBLADES (`armL`, `armR`)
+  // 3. SERRATED LIME-MELON RAPTORIAL FOREBLADES (`armL`, `armR`)
   /** @param {1 | -1} side */
   const makeScytheArm = (side) => {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.98, 3.35, 1.68);
+    arm.position.set(side * 0.84, 3.98, 1.68);
     body.add(arm);
     const b = new Builder(SPROUT_MANTIS_PAL);
     addJointBulb(b, { rx: 0.56, ry: 0.56, rz: 0.56, topHex: SPROUT_MANTIS_PAL.limeLight, botHex: SPROUT_MANTIS_PAL.rindMid, tile: 2, matClass: 1 });
@@ -723,25 +713,24 @@ export function buildSproutMantisMinionRig() {
   const armL = makeScytheArm(1);
   const armR = makeScytheArm(-1);
 
-  // 4. FOUR SPINDLY WALKING MANTIS STRIDER LEGS (`legFL`, `legFR`, `legBL`, `legBR`, planted cleanly at `world y = 0`)
+  // 4. FOUR LONG WHIP-LEAN WALKING MANTIS STRIDER LEGS (`legFL`, `legFR`, `legBL`, `legBR`)
   /** @param {1 | -1} side @param {boolean} isFront */
   const makeStriderLeg = (side, isFront) => {
     const leg = new THREE.Group();
-    leg.position.set(side * (isFront ? 1.15 : 1.28), -0.15, isFront ? 0.85 : -0.65);
+    leg.position.set(side * (isFront ? 0.96 : 1.08), -0.15, isFront ? 0.85 : -0.65);
     body.add(leg);
     const b = new Builder(SPROUT_MANTIS_PAL);
-    addJointBulb(b, { rx: 0.52, ry: 0.5, rz: 0.52, topHex: SPROUT_MANTIS_PAL.limeBright, botHex: SPROUT_MANTIS_PAL.rindDeep, tile: 2, matClass: 1 });
-    // Carinated hexagonal chitin insect femur -> tibia -> tarsus touching street `y = -3.22` (world `y = 0`)
+    addJointBulb(b, { rx: 0.44, ry: 0.44, rz: 0.44, topHex: SPROUT_MANTIS_PAL.limeBright, botHex: SPROUT_MANTIS_PAL.rindDeep, tile: 2, matClass: 1 });
     pushInsectExoskeletonLimb(b, {
       pts: [
         [0, 0, 0],
-        [side * 1.48, 0.85, isFront ? 0.55 : -0.55],
-        [side * 2.05, -1.65, isFront ? 0.92 : -0.92],
+        [side * 1.48, 0.95, isFront ? 0.55 : -0.55],
+        [side * 2.08, -2.05, isFront ? 0.92 : -0.92],
       ],
-      r0: 0.44,
-      r1: 0.32,
+      r0: 0.38,
+      r1: 0.26,
       side,
-      sx: 0.76,
+      sx: 0.72,
       sy: 1.18,
       rindDeepHex: SPROUT_MANTIS_PAL.rindDeep,
       rindBrightHex: SPROUT_MANTIS_PAL.limeBright,
@@ -751,14 +740,14 @@ export function buildSproutMantisMinionRig() {
     });
     pushInsectExoskeletonLimb(b, {
       pts: [
-        [side * 2.05, -1.65, isFront ? 0.92 : -0.92],
-        [side * 2.15, -2.42, isFront ? 1.06 : -0.98],
-        [side * 2.22, -3.14, isFront ? 1.18 : -1.05],
+        [side * 2.08, -2.05, isFront ? 0.92 : -0.92],
+        [side * 2.18, -3.05, isFront ? 1.06 : -0.98],
+        [side * 2.25, -3.96, isFront ? 1.18 : -1.05],
       ],
-      r0: 0.3,
-      r1: 0.16,
+      r0: 0.25,
+      r1: 0.14,
       side,
-      sx: 0.74,
+      sx: 0.7,
       sy: 1.12,
       rindDeepHex: SPROUT_MANTIS_PAL.rindMid,
       rindBrightHex: SPROUT_MANTIS_PAL.limeLight,
@@ -767,11 +756,11 @@ export function buildSproutMantisMinionRig() {
     });
     pushCurvedHorn(b, {
       pts: [
-        [side * 2.2, -3.02, isFront ? 1.18 : -1.05],
-        [side * 2.28, -3.14, isFront ? 1.42 : -0.82],
-        [side * 2.36, -3.22, isFront ? 1.64 : -0.62],
+        [side * 2.22, -3.84, isFront ? 1.18 : -1.05],
+        [side * 2.3, -3.96, isFront ? 1.42 : -0.82],
+        [side * 2.38, -4.06, isFront ? 1.64 : -0.62],
       ],
-      r0: 0.18,
+      r0: 0.16,
       r1: 0.04,
       baseHex: SPROUT_MANTIS_PAL.limeBright,
       tipHex: SPROUT_MANTIS_PAL.claw,
@@ -791,7 +780,7 @@ export function buildSproutMantisMinionRig() {
     material: mat,
     shadowMesh,
     muzzleAnchor,
-    baseBodyY: 3.35,
+    baseBodyY: 4.25,
     organs: { mandibleL, mandibleR, antennaL, antennaR },
     joints: {
       body,

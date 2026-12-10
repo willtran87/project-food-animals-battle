@@ -114,8 +114,12 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
   // Smooth distance-blended engagement stride (`0.94x` agile pocket footwork inside 18*S -> `1.04x` open approach at 28*S, zero speed cliff!)
   const distRamp = clamp((rivalDist - 18.0 * TITAN_SCALE) / (10.0 * TITAN_SCALE), 0, 1);
   const footsiesMul = !isCharging ? 0.94 + distRamp * 0.10 : 1.0;
+  if ((fa.buildingCrunchDragTimer || 0) > 0) {
+    fa.buildingCrunchDragTimer = Math.max(0, fa.buildingCrunchDragTimer - dt);
+  }
+  const crunchMul = (fa.buildingCrunchDragTimer || 0) > 0 ? (fa.buildingCrunchDragMul || 0.9) : 1.0;
   const cruiseSpd = charge ? f.spec.chargeSpeed * (inCombatRange ? 0.92 : 1.0) : f.spec.walkSpeed * 1.32;
-  const maxSpd = (isBrace ? f.spec.walkSpeed * 0.44 : isCharging ? cruiseSpd * momentumBoost : f.spec.walkSpeed * strafeMul * footsiesMul) * spdMul;
+  const maxSpd = (isBrace ? f.spec.walkSpeed * 0.44 : isCharging ? cruiseSpd * momentumBoost : f.spec.walkSpeed * strafeMul * footsiesMul) * spdMul * crunchMul;
 
   // Asymmetric responsive damping: crisp stop friction (`18.5`) when releasing WASD, `19.5` claw-dig reversal grip, `14.5` launch accel!
   const accelRate = (wishMag < 0.12 ? 18.5 : isReversing ? 19.5 : 14.5) * TUNE.moveAccel;
@@ -314,7 +318,7 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
       f.vz = Math.cos(f.yaw) * runSpd;
     } else if (mv && mv.kind === 'apex_starter' && cProg >= 0.5 && !mv.leapHeight) {
       let stopMul = 1;
-      if (f._hasRivalTarget && Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) <= 9.85 * TITAN_SCALE) stopMul = 0.12;
+      if (f._hasRivalTarget && Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) <= 8.95 * TITAN_SCALE) stopMul = 0.12;
       const stalk = mv.lungeSpeed * ((cProg - 0.5) / 0.5) * 0.45 * stopMul * (TUNE.moveSpeedMul || 1.0);
       f.vx = Math.sin(f.yaw) * stalk;
       f.vz = Math.cos(f.yaw) * stalk;
@@ -352,7 +356,7 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
         if (f._hasRivalTarget && mv.kind !== 'breath') {
           const rDist = Math.hypot(f.rivalX - f.x, f.rivalZ - f.z);
           const isTail = f.spec.id === 'sandwich_tortoise' && mv.id === 'heavy';
-          const wantStop = (mv.kind === 'clinch_attempt' ? 9.8 : isTail ? 11.4 : 9.9) * TITAN_SCALE;
+          const wantStop = (mv.kind === 'clinch_attempt' ? 8.85 : isTail ? 10.6 : 8.95) * TITAN_SCALE;
           if (rDist <= wantStop) stopMul = 0.1;
         }
         const scaleMul =

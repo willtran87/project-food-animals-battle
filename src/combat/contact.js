@@ -70,8 +70,8 @@ export function stepStickyContactWeld(resolver, fighters, dt) {
     const d = Math.hypot(dx, dz) || 0.01;
     const nx = dx / d;
     const nz = dz / d;
-    const wantSep = 9.95 * TITAN_SCALE;
-    if (d > wantSep - 0.45 && d < 11.8 * TITAN_SCALE) {
+    const wantSep = 9.15 * TITAN_SCALE;
+    if (d > wantSep - 0.45 && d < 11.4 * TITAN_SCALE) {
       def.x = lerp(def.x, atk.x + nx * wantSep, clamp(dt * 30, 0, 1));
       def.z = lerp(def.z, atk.z + nz * wantSep, clamp(dt * 30, 0, 1));
     }
@@ -292,7 +292,7 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
     actor.x += sinY * rushSpd * dt;
     actor.z += cosY * rushSpd * dt;
     actor.y = Math.sin(k * Math.PI) * 2.4;
-    const sep = lerp(grapple.entryFinisherSep || 10.2 * TITAN_SCALE, 9.75 * TITAN_SCALE, k);
+    const sep = lerp(grapple.entryFinisherSep || 9.45 * TITAN_SCALE, 9.15 * TITAN_SCALE, k);
     victim.x = actor.x + sinY * sep;
     victim.z = actor.z + cosY * sep;
     victim.y = Math.sin(k * Math.PI * 0.65) * 4.2;
@@ -310,8 +310,8 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       R.city?.resolveBody(body, 3, 210);
       victim.x = body.x;
       victim.z = body.z;
-      actor.x = victim.x - sinY * (9.85 * TITAN_SCALE);
-      actor.z = victim.z - cosY * (9.85 * TITAN_SCALE);
+      actor.x = victim.x - sinY * (9.25 * TITAN_SCALE);
+      actor.z = victim.z - cosY * (9.25 * TITAN_SCALE);
 
       victim.receiveHit({
         damage: Math.round(142 * bonus),
@@ -397,7 +397,7 @@ export function stepMaulFinisher(grapple, actor, victim, p, dt) {
   const cosY = Math.cos(yaw);
   actor.yaw = yaw;
   victim.yaw = yaw + Math.PI - wrench * 0.85;
-  const maulSep = lerp(grapple.entryFinisherSep || 10.2 * TITAN_SCALE, 10.05 * TITAN_SCALE, clamp(p * 5, 0, 1));
+  const maulSep = lerp(grapple.entryFinisherSep || 9.45 * TITAN_SCALE, 9.35 * TITAN_SCALE, clamp(p * 5, 0, 1));
   victim.x = actor.x + sinY * maulSep;
   victim.z = actor.z + cosY * maulSep;
   victim.y = 0;
@@ -465,7 +465,7 @@ export function stepShoveFinisher(grapple, actor, victim, p, dt) {
   const cosY = Math.cos(grapple.throwStartYaw);
   if (p < 0.36) {
     const cp = p / 0.36;
-    const sep = lerp(grapple.entryFinisherSep || 10.2 * TITAN_SCALE, 9.85 * TITAN_SCALE, cp);
+    const sep = lerp(grapple.entryFinisherSep || 9.45 * TITAN_SCALE, 9.15 * TITAN_SCALE, cp);
     victim.x = actor.x + sinY * sep;
     victim.z = actor.z + cosY * sep;
   } else if (grapple.finisherStage === 0) {
@@ -525,15 +525,15 @@ function buildOrientedHullSpheres(f, scale, out) {
   const rBase = f.spec.radius * scale;
   out[0].x = f.x;
   out[0].z = f.z;
-  out[0].r = rBase * 0.9;
-  const fwdOff = (isTort ? 2.15 : isBas || isMantis ? 2.05 : 1.95) * TITAN_SCALE * scale;
+  out[0].r = rBase * 0.84;
+  const fwdOff = (isTort ? 1.55 : isBas || isMantis ? 1.48 : 1.42) * TITAN_SCALE * scale;
   out[1].x = f.x + sy * fwdOff;
   out[1].z = f.z + cy * fwdOff;
-  out[1].r = rBase * (isTort ? 0.64 : isBas || isMantis ? 0.66 : 0.68);
-  const backOff = (isTort ? 3.55 : isBas ? 2.65 : isMantis ? 2.85 : 1.65) * TITAN_SCALE * scale;
+  out[1].r = rBase * 0.72;
+  const backOff = (isTort ? 2.45 : isBas ? 1.75 : isMantis ? 1.65 : 1.15) * TITAN_SCALE * scale;
   out[2].x = f.x - sy * backOff;
   out[2].z = f.z - cy * backOff;
-  out[2].r = rBase * (isTort ? 0.88 : isBas ? 0.84 : isMantis ? 0.82 : 0.78);
+  out[2].r = rBase * (isTort ? 0.78 : isBas ? 0.68 : isMantis ? 0.66 : 0.64);
 }
 
 const _hullA = [

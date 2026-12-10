@@ -1,21 +1,5 @@
 // @ts-check
-/**
- * Comprehensive Unit Audit for All 13 Advanced Combat Upgrades (`tests/tactics.test.mjs`).
- * Verifies:
- *  1. Branching Combo Routes (`L -> H` Launcher vs. `L -> L -> H` Finisher) + Retreating Back-Step Strikes (`Back + Atk`).
- *  2. Late-Tell Feint / Dash-Cancel (`[Space]` during `tell` windup before `commit`).
- *  3. Smart Soft-Lock & Directional Crowd-Pivot Mid-Combo (`WASD` snaps combo follow-up to flanking rival).
- *  4. Wake-Up Getup Options After Topple (`wakeup_roar` Shockwave vs. Rolling Surge Escape + Wakeup Armor).
- *  5. Weaponized Architecture & Hurled Vehicles/Debris (`[F]` outside grab range rips up prop & hurls projectile).
- *  6. True Building Wall-Splats (`knockSpeed >= 14.5` into facade) & Toppling Skyscraper Avalanches.
- *  7. Cross-Culinary Elemental Hazard Reactions (`butter+frost` Thermal Flash-Shatter, `butter+tapioca` Brulee Root, `frost+mint_acid` Cryo-Mint Brine).
- *  8. Permanent Moveset Consequences on Anatomy Breaks (shell rage boil, scythe speed/arc shift, cracked cauldron spread).
- *  9. Species-Signature Defensive Actions (Tortoise 360° Shell Reflect, Yeti Cryo-Catch Freeze, Hydra Boil Siphon, Mantis Flash-Step Flank).
- * 10. Species-Specific Clinch Pummels & Double Collateral Third-Party Clinch Crash.
- * 11. Companion Minion Tag-Team Sync-Pounce & Emergency Low-HP Culinary Devour.
- * 12. Archetype AI Personalities & Anti-Dogpile Threat Budget.
- * 13. Off-Screen Incoming Attack Warning Chevrons & Armor-State Status Pills.
- */
+/** Unit audit for advanced combat counterplay, navigation, hit envelopes, and building breach (`tests/tactics.test.mjs`). */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { TITAN_SPECS } from '../src/titans/specs.js';
@@ -695,6 +679,55 @@ function makeRoster() {
     Math.hypot(t.x - settledX, t.z - settledZ) < 0.01,
     'Turning 360° beside a skyscraper in neutral locomotion must cause 0.00u head/shoulder snag pushout'
   );
+
+  // G. Zero Invisible-Wall Contact (Front / Flank / Rear Light & Grapple) + Effortless Tier-2 & Tier-3 Building Breach!
+  for (const defYaw of [Math.PI, Math.PI * 0.5, 0]) {
+    for (const moveId of ['light', 'clinch_attempt']) {
+      resolver.reset();
+      t.resetAt(0, 0, 0);
+      y.resetAt(0, 15.5, defYaw);
+      // Walk into natural physical body contact first (ensures no invisible wall pushes attacker beyond attack/grapple reach!)
+      for (let k = 0; k < 40; k++) {
+        t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+        resolver.update([t, y], 1 / 60);
+      }
+      const touchDist = Math.hypot(y.x - t.x, y.z - t.z);
+      assert.ok(touchDist < 13.8, `Physical body touch must not hit an invisible 18u wall (dist=${touchDist.toFixed(2)}u, defYaw=${defYaw.toFixed(2)})`);
+      const hpPre = y.hp;
+      assert.equal(t.startMove(moveId, 0), true);
+      let connected = false;
+      for (let k = 0; k < 80; k++) {
+        resolver.update([t, y], 1 / 60);
+        t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+        y.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: defYaw, charge: false });
+        if (moveId === 'clinch_attempt' ? resolver.grapple.active : y.hp < hpPre) {
+          connected = true;
+          break;
+        }
+      }
+      assert.equal(connected, true, `${moveId} from physical contact must reliably connect against defYaw=${defYaw.toFixed(2)}`);
+    }
+  }
+
+  // Normal walking plows straight through Tier-2 buildings; sustained forward walk breaches Tier-3 skyscrapers with zero ghost-wall!
+  const tier2Bld = navCity.buildings.find((bld) => bld.tier === 2 && !bld.destroyed);
+  assert.ok(tier2Bld, 'Expected Tier-2 building');
+  t.resetAt(tier2Bld.x, tier2Bld.z - tier2Bld.d * 0.5 - 3.5, 0);
+  const startZ2 = t.z;
+  for (let k = 0; k < 75; k++) {
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+    navRes0.update([t], 1 / 60);
+  }
+  assert.ok(t.z > tier2Bld.z + 1.5 && t.z - startZ2 > 11.0, `Walking Titan must plow straight through Tier-2 building effortlessly (z=${t.z.toFixed(2)} vs bldZ=${tier2Bld.z.toFixed(2)})`);
+
+  const tier3Breach = navCity.buildings.find((bld) => bld.tier === 3 && !bld.destroyed);
+  assert.ok(tier3Breach, 'Expected Tier-3 skyscraper for sustained breach');
+  t.resetAt(tier3Breach.x, tier3Breach.z - tier3Breach.d * 0.5 - 3.2, 0);
+  for (let k = 0; k < 95; k++) {
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+    navRes0.update([t], 1 / 60);
+  }
+  assert.ok(t.z > tier3Breach.z + 1.0, `Sustained forward walk (>=0.16s) must breach Tier-3 skyscraper with zero ghost-wall stalling (z=${t.z.toFixed(2)} vs bldZ=${tier3Breach.z.toFixed(2)})`);
 }
 
 console.log('All Slow, Weighty, Skill-Rewarding Combat & 1v1 Audits verified in tactics.test.mjs!');

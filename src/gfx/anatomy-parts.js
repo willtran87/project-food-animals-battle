@@ -257,24 +257,24 @@ export function buildForkedTongue(buildChar, pal, scale, tongueHex) {
  */
 export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring) {
   const lettuceSkirt = new THREE.Group();
-  lettuceSkirt.position.set(0, 3.4, -3.8);
+  lettuceSkirt.position.set(0, 3.9, -3.45);
   {
     const lb = new Builder(PAL);
     lb.sym((s) => {
       pushSweptTube(
         lb,
         [
-          [s * 3.7, -2.8, 0.3],
-          [s * 5.05, -0.95, -0.25],
-          [s * 4.85, 0.95, -0.68],
-          [s * 5.15, 2.95, -0.35],
+          [s * 2.95, -2.9, 0.3],
+          [s * 3.85, -0.95, -0.25],
+          [s * 3.72, 1.05, -0.62],
+          [s * 3.95, 3.25, -0.35],
         ],
-        (u) => 0.82 + Math.sin(u * Math.PI * 6) * 0.25,
+        (u) => 0.72 + Math.sin(u * Math.PI * 6) * 0.22,
         {
           tubularSegs: 16,
           radialSegs: 8,
-          sx: 1.5,
-          sy: 0.4,
+          sx: 1.45,
+          sy: 0.38,
           color: (u) => lerpHex(PAL.lettuceDark, PAL.lettuce, 0.35 + 0.65 * Math.abs(Math.sin(u * 9))),
           tile: 5,
           matClass: 4,
@@ -285,13 +285,13 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
     pushSweptTube(
       lb,
       [
-        [-3.8, 3.75, -0.6],
-        [-1.3, 4.55, -0.95],
-        [1.3, 4.45, -0.9],
-        [3.8, 3.75, -0.6],
+        [-3.0, 4.05, -0.55],
+        [-1.0, 4.85, -0.88],
+        [1.0, 4.78, -0.85],
+        [3.0, 4.05, -0.55],
       ],
-      (u) => 0.78 + Math.sin(u * Math.PI * 5) * 0.24,
-      { tubularSegs: 14, radialSegs: 8, sx: 1.35, sy: 0.4, color: PAL.lettuce, tile: 5, matClass: 4, flex: 0.35 }
+      (u) => 0.68 + Math.sin(u * Math.PI * 5) * 0.2,
+      { tubularSegs: 14, radialSegs: 8, sx: 1.35, sy: 0.38, color: PAL.lettuce, tile: 5, matClass: 4, flex: 0.35 }
     );
     lettuceSkirt.add(buildChar(lb, false));
     torso.add(lettuceSkirt);
@@ -299,14 +299,14 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   }
 
   const cheeseDrips = new THREE.Group();
-  cheeseDrips.position.set(0, 2.8, -4.6);
+  cheeseDrips.position.set(0, 3.2, -4.18);
   {
     const cb = new Builder(PAL);
     for (const [dx, dy, dz, len] of [
-      [-4.0, -1.1, 0.4, 1.85],
-      [4.1, -0.75, 0.3, 2.05],
-      [-2.5, -2.85, 0.6, 1.65],
-      [2.35, -2.75, 0.5, 1.75],
+      [-3.15, -1.1, 0.4, 1.85],
+      [3.2, -0.75, 0.3, 2.05],
+      [-1.95, -2.85, 0.6, 1.65],
+      [1.88, -2.75, 0.5, 1.75],
     ]) {
       pushSweptTube(
         cb,
@@ -335,19 +335,19 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
     deckGlows.push(/** @type {THREE.Mesh} */ (gm.userData.glow));
   }
 
-  // BREAKABLE ZONE 1: Vaulted, Split-Top Seeded Artisan Brioche Tortoise Carapace Dome (`carapace`, ZERO `rbox` slabs!)
+  // BREAKABLE ZONE 1: Sleek Shield-Vaulted, Split-Top Seeded Artisan Brioche Tortoise Carapace (`carapace`)
   const carapaceIntact = new THREE.Group();
   {
     const b = new Builder(PAL);
     pushArtisanLoafDome(b, {
       x: 0,
-      y: 3.62,
-      z: -5.65,
-      w: 8.95,
-      h: 7.95,
-      d: 1.48,
+      y: 4.12,
+      z: -5.22,
+      w: 6.95,
+      h: 8.55,
+      d: 1.38,
       rx: Math.PI - 0.14,
-      dome: 0.82,
+      dome: 0.78,
       scallopAmp: 0.065,
       splitTop: true,
       crustHex: PAL.crust,
@@ -356,36 +356,35 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
       crownHex: PAL.crown,
     });
     const seedCoords = [
-      [-2.4, 5.7], [2.5, 5.6], [-2.9, 3.6], [2.9, 3.8], [-2.1, 1.6], [2.2, 1.7],
-      [0, 6.05], [0, 1.4], [-1.3, 4.7], [1.4, 2.5],
+      [-1.85, 6.2], [1.92, 6.1], [-2.25, 4.1], [2.25, 4.25], [-1.65, 1.9], [1.72, 2.0],
+      [0, 6.55], [0, 1.65], [-1.05, 5.1], [1.12, 2.8],
     ];
     for (const [sx, sy] of seedCoords) {
-      b.ball('seed', 0.22, 0, sx, sy, -6.92 - (sy - 3.6) * 0.14, 1.35, 0.72, 0.62);
+      b.ball('seed', 0.2, 0, sx, sy, -6.38 - (sy - 4.1) * 0.14, 1.35, 0.72, 0.62);
     }
-    // Heat-slumped, scalloped golden Butter Medallion + radial simmering butter veins!
     pushOrganicButterPat(b, {
       x: 0,
-      y: 3.88,
-      z: -7.02,
-      r: 1.75,
-      thick: 0.78,
+      y: 4.35,
+      z: -6.48,
+      r: 1.48,
+      thick: 0.72,
       rx: -Math.PI * 0.5 - 0.14,
       ry: 0.35,
       butterHex: PAL.butter,
       richHex: PAL.cheese,
     });
     pushVascularVein(b, {
-      pts: [[0.35, 3.55, -7.05], [1.35, 2.35, -6.92], [2.15, 1.25, -6.55]],
-      r0: 0.36,
-      r1: 0.18,
+      pts: [[0.3, 4.05, -6.5], [1.1, 2.75, -6.38], [1.75, 1.55, -6.02]],
+      r0: 0.32,
+      r1: 0.16,
       baseHex: PAL.cheese,
       pulseHex: PAL.butter,
       glow: 1.25,
     });
     pushVascularVein(b, {
-      pts: [[-0.35, 3.5, -7.02], [-1.28, 2.25, -6.88], [-1.95, 1.15, -6.48]],
-      r0: 0.34,
-      r1: 0.16,
+      pts: [[-0.3, 4.0, -6.48], [-1.05, 2.65, -6.34], [-1.65, 1.45, -5.98]],
+      r0: 0.3,
+      r1: 0.15,
       baseHex: PAL.cheese,
       pulseHex: PAL.butter,
       glow: 1.25,
@@ -397,23 +396,22 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const carapaceDamaged = new THREE.Group();
   {
     const b = new Builder(PAL);
-    // Jagged charred sourdough fracture fissures leaking glowing molten butter (zero `rbox` / `gbox`!)
     pushSweptTube(
       b,
-      [[-2.5, 3.3, -6.82], [-0.4, 4.6, -6.96], [2.1, 5.7, -6.78]],
-      (u) => 0.34 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
+      [[-1.95, 3.7, -6.3], [-0.35, 5.0, -6.44], [1.7, 6.1, -6.28]],
+      (u) => 0.32 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
       { tubularSegs: 9, radialSegs: 7, color: PAL.charCrumb, tile: 1, matClass: 5 }
     );
     pushSweptTube(
       b,
-      [[-1.8, 3.6, -6.75], [0.5, 2.8, -6.74], [2.5, 1.8, -6.52]],
-      (u) => 0.3 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
+      [[-1.45, 4.0, -6.24], [0.4, 3.1, -6.22], [1.95, 2.05, -6.02]],
+      (u) => 0.28 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
       { tubularSegs: 9, radialSegs: 7, color: PAL.charCrumb, tile: 1, matClass: 5 }
     );
     pushVascularVein(b, {
-      pts: [[-2.1, 3.5, -6.88], [-0.4, 4.6, -7.02], [1.8, 5.5, -6.84]],
-      r0: 0.24,
-      r1: 0.16,
+      pts: [[-1.7, 3.9, -6.36], [-0.35, 5.0, -6.48], [1.45, 5.9, -6.32]],
+      r0: 0.22,
+      r1: 0.14,
       baseHex: PAL.boilSeam,
       pulseHex: PAL.butter,
       glow: 1.65,
@@ -426,14 +424,13 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const carapaceBroken = new THREE.Group();
   {
     const b = new Builder(PAL);
-    // Torn blistered crumb crater + ragged crust rim shards + exposed bubbling molten-cheddar boiler core!
     pushArtisanLoafDome(b, {
       x: 0,
-      y: 3.6,
-      z: -5.55,
-      w: 7.8,
-      h: 6.8,
-      d: 0.85,
+      y: 4.1,
+      z: -5.12,
+      w: 6.1,
+      h: 7.35,
+      d: 0.8,
       rx: Math.PI - 0.14,
       dome: 0.22,
       scallopAmp: 0.12,
@@ -441,77 +438,73 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
       toastHex: PAL.crust,
       crumbHex: PAL.charCrumb,
     });
-    for (const [sx, sy, rot] of [[-2.85, 5.2, 0.25], [2.75, 1.9, -0.3], [-2.5, 1.8, 0.4]]) {
+    for (const [sx, sy, rot] of [[-2.15, 5.6, 0.25], [2.1, 2.2, -0.3], [-1.95, 2.1, 0.4]]) {
       pushOrganicScute(b, {
         x: sx,
         y: sy,
-        z: -5.85,
-        w: 2.5,
-        h: 2.9,
-        d: 1.15,
+        z: -5.42,
+        w: 2.0,
+        h: 2.8,
+        d: 1.05,
         rz: rot,
         baseHex: PAL.charCrumb,
         ridgeHex: PAL.crust,
       });
     }
-    b.flex(2.85).gball('cheese', 1.6, 2.45, 2, 0, 3.6, -5.95, 1.02, 0.92, 0.35).flex(0);
+    b.flex(2.85).gball('cheese', 1.5, 2.05, 2, 0, 4.1, -5.52, 0.88, 1.02, 0.35).flex(0);
     carapaceBroken.add(buildChar(b, false));
   }
   carapaceBroken.visible = false;
   torso.add(carapaceBroken);
 
-  // BREAKABLE ZONE 2: Living Heirloom-Tomato & Toasted-Brioche Neural Horn Crest (`spire`, ZERO human toothpicks or paper flags!)
+  // BREAKABLE ZONE 2: Living Heirloom-Tomato & Toasted-Brioche Neural Horn Crest (`spire`)
   const spireIntact = new THREE.Group();
   {
     const b = new Builder(PAL);
-    // Fused brioche-keratin dorsal saddle overlapping `torso` cleanly (`0.000u` attachment gap!)
     pushOrganicScute(b, {
       x: 0,
-      y: 6.35,
-      z: -3.65,
-      w: 2.95,
+      y: 7.05,
+      z: -3.25,
+      w: 2.45,
       h: 2.25,
-      d: 3.15,
+      d: 2.85,
       rx: 0.28,
-      keel: 0.44,
+      keel: 0.46,
       baseHex: PAL.crust,
       ridgeHex: PAL.toast,
     });
-    // Sweeping central toasted-brioche & molten-butter neural ridge horn
     pushCurvedHorn(b, {
       pts: [
-        [0, 6.45, -4.45],
-        [0, 8.65, -5.28],
-        [0, 10.75, -6.18],
+        [0, 7.15, -4.05],
+        [0, 9.45, -4.88],
+        [0, 11.65, -5.85],
       ],
-      r0: 1.24,
-      r1: 0.22,
+      r0: 1.08,
+      r1: 0.18,
       baseHex: PAL.crust,
       tipHex: PAL.crown,
-      keel: 0.42,
+      keel: 0.44,
     });
     b.sym((s) => {
       pushCurvedHorn(b, {
         pts: [
-          [s * 1.18, 6.25, -4.35],
-          [s * 1.72, 7.65, -5.05],
-          [s * 2.08, 8.95, -5.75],
+          [s * 0.98, 6.95, -3.95],
+          [s * 1.48, 8.45, -4.65],
+          [s * 1.82, 9.85, -5.35],
         ],
-        r0: 0.72,
-        r1: 0.14,
+        r0: 0.62,
+        r1: 0.12,
         baseHex: PAL.shellRim,
         tipHex: PAL.toast,
-        keel: 0.36,
+        keel: 0.38,
       });
-      // Living Heirloom-Tomato Bio-Calyx Lobes flanking the neural crest
-      b.ball('tomato', 0.92, 1, s * 0.78, 7.35, -4.95, 0.85, 1.15, 0.95);
+      b.ball('tomato', 0.82, 1, s * 0.68, 8.05, -4.55, 0.82, 1.15, 0.92);
     });
-    b.gball('butter', 1.35, 0.68, 1, 0, 7.15, -4.85, 1.15, 0.75, 1.05);
+    b.gball('butter', 1.25, 0.62, 1, 0, 7.85, -4.45, 1.05, 0.72, 0.98);
     spireIntact.add(buildChar(b, false));
 
-    // Spring-actuated Crisp Romaine Dorsal Frond Plume growing naturally behind the neural horn!
     const frondPivot = new THREE.Group();
-    frondPivot.position.set(0, 8.85, -5.45);
+    frondPivot.position.set(0, 9.65, -5.05);
     const fb = new Builder(PAL);
     for (const [fx, fy] of [
       [0, 0.25],
@@ -548,8 +541,8 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   {
     const b = new Builder(PAL);
     pushCurvedHorn(b, {
-      pts: [[0.08, 7.2, -4.85], [0.22, 8.2, -5.25], [0.32, 9.1, -5.58]],
-      r0: 0.36,
+      pts: [[0.08, 7.9, -4.45], [0.22, 8.95, -4.85], [0.32, 9.9, -5.22]],
+      r0: 0.34,
       r1: 0.09,
       baseHex: PAL.charCrumb,
       tipHex: PAL.boilSeam,
@@ -564,16 +557,16 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
     const b = new Builder(PAL);
     pushOrganicScute(b, {
       x: 0,
-      y: 6.35,
-      z: -3.65,
-      w: 2.65,
+      y: 7.05,
+      z: -3.25,
+      w: 2.25,
       h: 1.65,
-      d: 2.75,
+      d: 2.45,
       rx: 0.28,
       baseHex: PAL.charCrumb,
       ridgeHex: PAL.crust,
     });
-    b.gball('butter', 1.45, 0.62, 1, 0, 6.85, -4.65);
+    b.gball('butter', 1.35, 0.58, 1, 0, 7.55, -4.25);
     spireBroken.add(buildChar(b, false));
   }
   spireBroken.visible = false;

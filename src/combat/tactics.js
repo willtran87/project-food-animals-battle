@@ -735,15 +735,7 @@ export function triggerPerfectEvade(resolver, defender, attacker) {
 export function getMoveHitEnvelope(attacker, mv) {
   const isTailWhip =
     (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk') && mv.id === 'heavy';
-  const reach = mv.leapHeight
-    ? mv.range + 2.5
-    : (isTailWhip
-        ? 13.4
-        : mv.kind === 'clinch_attempt'
-          ? 10.85
-          : mv.kind === 'heavy' || mv.kind === 'apex_starter' || mv.id === 'charge_smash'
-            ? 11.35
-            : 10.95) * TITAN_SCALE;
+  const reach = mv.leapHeight ? mv.range + 2.5 : mv.range;
   const effArc = mv.arc * getAnatomyBreakMods(attacker).arcMul;
   return { reach, effArc, halfArc: effArc * 0.5, isTailWhip };
 }

@@ -80,9 +80,9 @@ export function buildMelonMintMantisRig() {
     b.ball('seedCream', r * 0.56, 0, x, y + r * 0.08, z - r * 0.22, 0.8, 0.55, 1.2);
   };
 
-  // 1. LOFTED HONEYDEW-CHITIN METATHORAX PELVIS (Tall, ultra-wide insectoid strider stance!)
+  // 1. WHIP-LEAN HONEYDEW-CHITIN METATHORAX PELVIS
   const pelvis = new THREE.Group();
-  pelvis.position.set(0, 7.42, 0);
+  pelvis.position.set(0, 8.88, 0);
   root.add(pelvis);
   {
     const b = new Builder(PAL);
@@ -91,11 +91,11 @@ export function buildMelonMintMantisRig() {
       13,
       20,
       (u, ang, ca, sa) => {
-        const y = -1.42 + u * 3.02;
+        const y = -1.45 + u * 3.25;
         const swell = Math.sin(u * Math.PI);
-        const plate = 0.09 * Math.cos(ang * 6) * swell;
-        const rx = 2.74 + swell * 0.38 + plate;
-        const rz = 2.32 + swell * 0.36 + plate;
+        const plate = 0.07 * Math.cos(ang * 6) * swell;
+        const rx = 2.02 + swell * 0.28 + plate;
+        const rz = 1.76 + swell * 0.26 + plate;
         const isBelly = sa > 0.42;
         const col = isBelly
           ? lerpHex(PAL.limeLight, PAL.melonFlesh, clamp(sa, 0, 1))
@@ -105,76 +105,74 @@ export function buildMelonMintMantisRig() {
       { tile: 15, matClass: 4 }
     );
     b.sym((s) => {
-      addMintLeaf(b, { x: s * 2.48, y: 0.65, z: -0.65, len: 2.1, wid: 0.95, rx: -0.65, ry: s * 0.55, rz: -s * 0.72 });
+      addMintLeaf(b, { x: s * 1.92, y: 0.68, z: -0.55, len: 2.05, wid: 0.86, rx: -0.65, ry: s * 0.55, rz: -s * 0.72 });
     });
     pelvis.add(buildChar(b, true));
   }
 
-  // 2. LONG WIDE-STANCED CARINATED MANTIS STRIDER HIND LEGS (`L1 = 3.86`, `L2 = 3.52`, `footH = 0.88`)
-  const L1 = 3.86;
-  const L2 = 3.52;
+  // 2. ULTRA-TALL, WHIP-LEAN CARINATED MANTIS STRIDER HIND LEGS (`L1 = 4.84`, `L2 = 4.52`, `footH = 0.88`)
+  const L1 = 4.84;
+  const L2 = 4.52;
   const footH = 0.88;
 
   /** @param {1 | -1} side */
   const makeLeg = (side) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 2.42, -0.34, 0.06);
+    hip.position.set(side * 1.96, -0.34, 0.06);
     pelvis.add(hip);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.24, ry: 1.2, rz: 1.24, topHex: PAL.limeBright, botHex: PAL.rindDeep, kind: 'hip', tile: 15, matClass: 4 });
-      // Carinated, hexagonal-plated Praying-Mantis Exoskeleton Strider Femur (distinct from mammalian muscle thighs!)
+      addJointBulb(b, { rx: 1.02, ry: 1.02, rz: 1.02, topHex: PAL.limeBright, botHex: PAL.rindDeep, kind: 'hip', tile: 15, matClass: 4 });
       pushInsectExoskeletonLimb(b, {
         pts: [
           [0, 0.1, 0],
-          [side * 0.24, -L1 * 0.48, 0.14],
-          [side * 0.06, -L1 - 0.12, 0.05],
+          [side * 0.22, -L1 * 0.48, 0.14],
+          [side * 0.05, -L1 - 0.12, 0.05],
         ],
-        r0: 1.18,
-        r1: 0.96,
+        r0: 0.94,
+        r1: 0.72,
         side,
-        sx: 0.76,
+        sx: 0.72,
         sy: 1.22,
         rindDeepHex: PAL.rindDeep,
         rindBrightHex: PAL.limeBright,
         membraneHex: PAL.melonCore,
         spineTipHex: PAL.claw,
-        spines: 3,
+        spines: 4,
       });
       hip.add(buildChar(b, false));
     }
 
     const knee = new THREE.Group();
-    knee.position.set(side * 0.06, -L1, 0.05);
+    knee.position.set(side * 0.05, -L1, 0.05);
     hip.add(knee);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.06, ry: 1.02, rz: 1.1, topHex: PAL.limeLight, botHex: PAL.rindMid, kind: 'knee', tile: 15, matClass: 4 });
-      // Slender, razor-keeled Insectoid Tibia with dual tibial spurs!
+      addJointBulb(b, { rx: 0.88, ry: 0.88, rz: 0.92, topHex: PAL.limeLight, botHex: PAL.rindMid, kind: 'knee', tile: 15, matClass: 4 });
       pushInsectExoskeletonLimb(b, {
         pts: [
           [0, 0.05, 0],
           [0, -L2 * 0.52, -0.05],
           [0, -L2 - 0.1, 0.08],
         ],
-        r0: 0.98,
-        r1: 0.88,
+        r0: 0.78,
+        r1: 0.62,
         side,
-        sx: 0.72,
+        sx: 0.68,
         sy: 1.18,
         rindDeepHex: PAL.rindMid,
         rindBrightHex: PAL.limeLight,
         membraneHex: PAL.melonCore,
         spineTipHex: PAL.claw,
-        spines: 2,
+        spines: 3,
       });
       pushCurvedHorn(b, {
         pts: [
-          [side * 0.16, -0.48, 0.78],
-          [side * 0.18, -0.16, 1.28],
-          [side * 0.2, 0.22, 1.68],
+          [side * 0.14, -0.48, 0.62],
+          [side * 0.16, -0.16, 1.12],
+          [side * 0.18, 0.22, 1.52],
         ],
-        r0: 0.3,
+        r0: 0.26,
         baseHex: PAL.limeBright,
         tipHex: PAL.melonCore,
       });
@@ -186,11 +184,11 @@ export function buildMelonMintMantisRig() {
     knee.add(ankle);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.32, ry: 0.82, rz: 1.36, topHex: PAL.limeBright, botHex: PAL.rindDeep, ruffAmp: 0.05, tile: 2, matClass: 1 });
+      addJointBulb(b, { rx: 1.04, ry: 0.74, rz: 1.08, topHex: PAL.limeBright, botHex: PAL.rindDeep, ruffAmp: 0.05, kind: 'ankle', tile: 2, matClass: 1 });
       pushAnatomicalFoot(b, {
         footH,
-        width: 2.7,
-        length: 3.38,
+        width: 2.38,
+        length: 3.18,
         toes: 3,
         skinTopHex: PAL.rindMid,
         skinPadHex: PAL.limeLight,
@@ -204,16 +202,16 @@ export function buildMelonMintMantisRig() {
   const legL = makeLeg(1);
   const legR = makeLeg(-1);
 
-  // 3. 5-LINK SLICED HONEYDEW-MELON WEDGE ABDOMEN ("MELON-GROVE GASTER", `tail1..tail5`)
+  // 3. SLEEK TAPERED 5-LINK HONEYDEW-MELON WEDGE ABDOMEN (`tail1..tail5`)
   /** @type {THREE.Group[]} */
   const tails = [];
   const tailLens = [2.15, 2.1, 1.95, 1.75, 1.65];
-  const tailWidths = [2.25, 2.68, 2.48, 1.92, 1.24];
-  const tailHeights = [1.82, 2.18, 2.04, 1.62, 1.04];
+  const tailWidths = [1.78, 2.12, 1.94, 1.48, 0.96];
+  const tailHeights = [1.46, 1.74, 1.62, 1.28, 0.82];
   for (let i = 0; i < 5; i++) {
     const seg = new THREE.Group();
     if (i === 0) {
-      seg.position.set(0, 0.05, -2.05);
+      seg.position.set(0, 0.05, -1.65);
       seg.rotation.x = 0.14;
       pelvis.add(seg);
     } else {
@@ -314,9 +312,9 @@ export function buildMelonMintMantisRig() {
     tails[1].add(seedOvules);
   }
 
-  // 4. CONSTRICTED INSECTOID WASP-WAIST PETIOLE (`lowerSpine`) & DIAMOND-PRONOTUM PRAYING-MANTIS PROTHORAX (`torso`)
+  // 4. RAZOR-NARROW INSECTOID WASP-WAIST PETIOLE (`lowerSpine`) & TALL PRAYING-MANTIS PROTHORAX SPIRE (`torso`)
   const lowerSpine = new THREE.Group();
-  lowerSpine.position.set(0, 1.18, 0);
+  lowerSpine.position.set(0, 1.38, 0);
   pelvis.add(lowerSpine);
   {
     const b = new Builder(PAL);
@@ -325,16 +323,15 @@ export function buildMelonMintMantisRig() {
       12,
       20,
       (u, ang, ca, sa) => {
-        const y = -0.55 + u * 2.52;
-        // Authentic constricted insect wasp-waist petiole!
-        const waistPinch = Math.sin(u * Math.PI) * 0.85;
-        const segRib = 0.08 * Math.sin(u * Math.PI * 7) + 0.05 * Math.cos(ang * 6);
-        const isMembrane = Math.abs(Math.sin(u * Math.PI * 7)) < 0.2;
+        const y = -0.6 + u * 2.95;
+        const waistPinch = Math.sin(u * Math.PI) * 0.72;
+        const segRib = 0.07 * Math.sin(u * Math.PI * 8) + 0.04 * Math.cos(ang * 6);
+        const isMembrane = Math.abs(Math.sin(u * Math.PI * 8)) < 0.2;
         const isBelly = sa > 0.38;
         return {
-          x: ca * (2.52 - waistPinch + u * 0.24 + segRib),
+          x: ca * (1.84 - waistPinch + u * 0.18 + segRib),
           y,
-          z: sa * (2.12 - waistPinch * 0.65 + u * 0.2 + segRib),
+          z: sa * (1.58 - waistPinch * 0.55 + u * 0.16 + segRib),
           color: isMembrane ? PAL.melonCore : isBelly ? PAL.melonFlesh : lerpHex(PAL.rindMid, PAL.limeBright, clamp(u * 0.72 + 0.2, 0, 1)),
           flex: isMembrane ? 2.75 : 1.3,
         };
@@ -348,7 +345,7 @@ export function buildMelonMintMantisRig() {
   const deckGlows = [];
 
   const torso = new THREE.Group();
-  torso.position.set(0, 1.58, 0);
+  torso.position.set(0, 1.96, 0);
   lowerSpine.add(torso);
   {
     const b = new Builder(PAL);
@@ -357,24 +354,22 @@ export function buildMelonMintMantisRig() {
       26,
       30,
       (u, ang, ca, sa) => {
-        const y = -0.48 + u * 7.12;
-        // Slender praying-mantis prothorax stalk flaring sharply into a diamond emerald-rind pronotum shield at u ≈ 0.72!
-        const stalkNarrow = 2.28 + u * 0.38;
-        const diamondPronotum = Math.exp(-Math.pow((u - 0.72) / 0.19, 2)) * 2.08;
-        const lateralCarina = Math.pow(Math.abs(ca), 2.2) * 0.34 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI);
-        const keel = sa > 0.32 ? Math.pow(sa - 0.32, 1.25) * 0.88 * Math.sin(clamp(u, 0.06, 0.95) * Math.PI) : 0;
-        const sternite = sa > 0.36 ? 0.14 * Math.sin(u * Math.PI * 9) : 0;
-        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 0.92, abAmp: 0.88, serratusAmp: 1.32, latAmp: 1.05 });
+        const y = -0.52 + u * 8.12;
+        const stalkNarrow = 1.66 + u * 0.28;
+        const diamondPronotum = Math.exp(-Math.pow((u - 0.75) / 0.17, 2)) * 1.72;
+        const lateralCarina = Math.pow(Math.abs(ca), 2.2) * 0.32 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI);
+        const keel = sa > 0.32 ? Math.pow(sa - 0.32, 1.25) * 0.74 * Math.sin(clamp(u, 0.06, 0.95) * Math.PI) : 0;
+        const sternite = sa > 0.36 ? 0.12 * Math.sin(u * Math.PI * 11) : 0;
+        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 0.88, abAmp: 0.85, serratusAmp: 1.35, latAmp: 1.05 });
 
-        const rx = stalkNarrow + diamondPronotum + lateralCarina + mus.dr * 0.52;
-        const rz = 2.18 + diamondPronotum * 0.42 + keel + sternite + mus.dr * 0.58;
+        const rx = stalkNarrow + diamondPronotum + lateralCarina + mus.dr * 0.44;
+        const rz = 1.72 + diamondPronotum * 0.36 + keel + sternite + mus.dr * 0.48;
         let color = lerpHex(PAL.rindDeep, PAL.limeBright, clamp(u * 0.58 + (sa < 0 ? 0.18 : 0.28), 0, 1));
         let flex = mus.flex;
         if (Math.abs(ca) > 0.88) {
-          // Sharp emerald-mint lateral pronotum shield margin!
           color = PAL.mintBright;
         } else if (sa > 0.38) {
-          const pleuronMembrane = Math.abs(Math.sin(u * Math.PI * 9)) < 0.17;
+          const pleuronMembrane = Math.abs(Math.sin(u * Math.PI * 11)) < 0.17;
           color = pleuronMembrane
             ? PAL.melonCore
             : lerpHex(PAL.limeLight, PAL.melonCore, clamp((sa - 0.38) * 1.65 - mus.groove * 0.8, 0, 1));
@@ -382,20 +377,19 @@ export function buildMelonMintMantisRig() {
         } else if (mus.groove > 0.03) {
           color = lerpHex(color, PAL.rindDeep, clamp(mus.groove * 1.8, 0, 0.72));
         }
-        return { x: ca * rx, y, z: sa * rz + u * 0.46, color, flex };
+        return { x: ca * rx, y, z: sa * rz + u * 0.44, color, flex };
       },
       { tile: 15, matClass: 4 }
     );
 
-    // Chitinous Netted-Honeydew Prothorax Sternite Crest & Jade Pectoral Core (NO jewelry torus collar ring!)
     b.sym((s) => {
       pushOrganicScute(b, {
-        x: s * 1.48,
-        y: 5.28,
-        z: 2.82,
-        w: 1.65,
-        h: 0.88,
-        d: 0.82,
+        x: s * 1.22,
+        y: 5.95,
+        z: 2.28,
+        w: 1.38,
+        h: 0.84,
+        d: 0.72,
         ry: -s * 0.38,
         rz: -s * 0.26,
         keel: 0.38,
@@ -403,26 +397,24 @@ export function buildMelonMintMantisRig() {
         ridgeHex: PAL.limeBright,
       });
     });
-    b.ball('rindDeep', 0.86, 1, 0, 4.78, 3.45);
-    b.gball('eyeJade', 1.65, 0.64, 1, 0, 4.78, 3.68, 0.92, 1.18, 0.72);
+    b.ball('rindDeep', 0.72, 1, 0, 5.45, 2.75);
+    b.gball('eyeJade', 1.55, 0.54, 1, 0, 5.45, 2.95, 0.88, 1.15, 0.68);
     torso.add(buildChar(b, true));
 
-    // Spring-Mounted Layered Mint-Leaf Shoulder Epaulettes (canon Tier-4 shoulder foliage!)
     for (const side of /** @type {const} */ ([1, -1])) {
       const ep = new THREE.Group();
-      ep.position.set(side * 3.85, 5.55, 0.85);
+      ep.position.set(side * 3.12, 6.25, 0.72);
       const eb = new Builder(PAL);
-      addMintLeaf(eb, { x: 0, y: 0.1, z: 0.15, len: 3.35, wid: 1.48, rx: 0.35, ry: side * 0.38, rz: -side * 1.18, dew: true });
-      addMintLeaf(eb, { x: -side * 0.25, y: 0.35, z: -0.55, len: 2.85, wid: 1.28, rx: -0.38, ry: side * 0.52, rz: -side * 0.92 });
+      addMintLeaf(eb, { x: 0, y: 0.1, z: 0.15, len: 3.15, wid: 1.35, rx: 0.35, ry: side * 0.38, rz: -side * 1.18, dew: true });
+      addMintLeaf(eb, { x: -side * 0.22, y: 0.35, z: -0.5, len: 2.65, wid: 1.18, rx: -0.38, ry: side * 0.52, rz: -side * 0.92 });
       ep.add(buildChar(eb, false));
       torso.add(ep);
       regSpring(ep, 74, 6.4, 0.04, 0.34);
     }
 
-    // 3 Sequential Citrus-Mint Overboil Core Seams (`deckGlows`)
     for (let i = 0; i < 3; i++) {
       const gb = new Builder(PAL);
-      gb.gball('boilCore', 1.88, 0.72, 1, 0, 2.15 + i * 1.68, 3.22 + i * 0.14, 1.75, 0.4, 0.44);
+      gb.gball('boilCore', 1.75, 0.62, 1, 0, 2.35 + i * 1.85, 2.55 + i * 0.12, 1.48, 0.36, 0.4);
       const gm = buildChar(gb, false);
       gm.visible = false;
       torso.add(gm);
@@ -430,9 +422,9 @@ export function buildMelonMintMantisRig() {
     }
   }
 
-  // 5. BREAKABLE ZONE 2 (`wings`): ISOMETRIC-HERO MINT-LEAF DORSAL ELYTRA WINGS (`wingL` & `wingR` flutter pivots)
+  // 5. BREAKABLE ZONE 2 (`wings`): MINT-LEAF DORSAL ELYTRA WINGS
   const wingsPivot = new THREE.Group();
-  wingsPivot.position.set(0, 4.45, -1.95);
+  wingsPivot.position.set(0, 5.05, -1.52);
   torso.add(wingsPivot);
 
   const wingsIntact = new THREE.Group();
@@ -530,8 +522,8 @@ export function buildMelonMintMantisRig() {
   wingsBroken.visible = false;
   wingsPivot.add(wingsBroken);
 
-  // 6. AUTHENTIC CARINATED CHITIN RAPTORIAL FORELEGS (Coxa + Spiny Raptorial Femur + Jackknife Honeydew Scythe — ZERO mammalian shoulder balls!)
-  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.1, 0.65], [1, 0.08, 0.1], 0.72, 0.95);
+  // 6. LONG, WHIP-LEAN CARINATED CHITIN RAPTORIAL FORELEGS
+  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.95, 0.55], [1, 0.08, 0.1], 0.72, 0.85);
   /** @type {THREE.Group[]} */
   const scytheIntactList = [];
   /** @type {THREE.Group[]} */
@@ -542,39 +534,38 @@ export function buildMelonMintMantisRig() {
   /** @param {1 | -1} side */
   const makeArm = (side) => {
     const clavicle = new THREE.Group();
-    clavicle.position.set(side * Math.max(3.52, Math.abs(shoulderSocketL[0])), 5.18, 0.88);
+    clavicle.position.set(side * Math.max(2.82, Math.abs(shoulderSocketL[0])), 6.02, 0.78);
     torso.add(clavicle);
 
     const shoulder = new THREE.Group();
     clavicle.add(shoulder);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.12, ry: 1.08, rz: 1.12, topHex: PAL.limeBright, botHex: PAL.rindDeep, kind: 'shoulder', tile: 15, matClass: 4 });
-      // Elongated Hexagonal Chitin Mantis Raptorial Coxa!
+      addJointBulb(b, { rx: 0.94, ry: 0.94, rz: 0.94, topHex: PAL.limeBright, botHex: PAL.rindDeep, kind: 'shoulder', tile: 15, matClass: 4 });
       pushInsectExoskeletonLimb(b, {
         pts: [
           [0, 0.08, 0],
-          [side * 0.36, -1.86, 0.18],
-          [side * 0.44, -3.74, 0.24],
+          [side * 0.34, -2.16, 0.18],
+          [side * 0.4, -4.32, 0.24],
         ],
-        r0: 1.14,
-        r1: 0.98,
+        r0: 0.94,
+        r1: 0.76,
         side,
-        sx: 0.72,
+        sx: 0.68,
         sy: 1.28,
         rindDeepHex: PAL.rindDeep,
         rindBrightHex: PAL.limeBright,
         membraneHex: PAL.melonCore,
         spineTipHex: PAL.claw,
-        spines: 3,
+        spines: 4,
       });
       pushCurvedHorn(b, {
         pts: [
-          [side * 0.92, -1.42, -0.1],
-          [side * 1.38, -1.68, -0.32],
-          [side * 1.74, -2.02, -0.58],
+          [side * 0.78, -1.55, -0.1],
+          [side * 1.18, -1.85, -0.32],
+          [side * 1.52, -2.22, -0.58],
         ],
-        r0: 0.32,
+        r0: 0.28,
         baseHex: PAL.mintMid,
         tipHex: PAL.mintBright,
       });
@@ -582,28 +573,27 @@ export function buildMelonMintMantisRig() {
     }
 
     const forearm = new THREE.Group();
-    forearm.position.set(side * 0.44, -3.72, 0.24);
+    forearm.position.set(side * 0.4, -4.28, 0.24);
     shoulder.add(forearm);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.02, ry: 0.98, rz: 1.06, topHex: PAL.limeLight, botHex: PAL.rindDeep, kind: 'elbow', tile: 15, matClass: 4 });
-      // Flattened Blade-Keeled Mantis Raptorial Femur with femoral brush & catch-spines!
+      addJointBulb(b, { rx: 0.86, ry: 0.86, rz: 0.9, topHex: PAL.limeLight, botHex: PAL.rindDeep, kind: 'elbow', tile: 15, matClass: 4 });
       pushInsectExoskeletonLimb(b, {
         pts: [
           [0, 0.05, 0],
-          [side * 0.08, -1.75, 0.28],
-          [0, -3.48, 0.46],
+          [side * 0.08, -2.02, 0.28],
+          [0, -4.02, 0.46],
         ],
-        r0: 1.16,
-        r1: 1.02,
+        r0: 0.96,
+        r1: 0.78,
         side,
-        sx: 0.68,
+        sx: 0.65,
         sy: 1.32,
         rindDeepHex: PAL.rindMid,
         rindBrightHex: PAL.limeLight,
         membraneHex: PAL.melonCore,
         spineTipHex: PAL.claw,
-        spines: 4,
+        spines: 5,
       });
       forearm.add(buildChar(b, false));
 
@@ -615,10 +605,10 @@ export function buildMelonMintMantisRig() {
 
     const { hand, clawBank } = buildArticulatedClawHand(buildChar, PAL, {
       side,
-      pos: [0, -3.45, 0.46],
-      palmRx: 1.38,
-      palmRy: 1.06,
-      palmRz: 1.4,
+      pos: [0, -3.96, 0.46],
+      palmRx: 1.16,
+      palmRy: 0.92,
+      palmRz: 1.2,
       topHex: PAL.limeBright,
       botHex: PAL.rindDeep,
       thumbBaseHex: PAL.mintMid,
@@ -626,7 +616,7 @@ export function buildMelonMintMantisRig() {
       clawTipHex: PAL.claw,
       fingers: 3,
       fingerSpread: 0.78,
-      clawLen: 1.82,
+      clawLen: 1.92,
       clawZ: -0.02,
       bankPos: [0, -0.28, 0.5],
     });
@@ -637,13 +627,13 @@ export function buildMelonMintMantisRig() {
   const armL = makeArm(1);
   const armR = makeArm(-1);
 
-  // 7. MANTIS PROTHORAX NECK, TRIANGULAR COMPOUND-EYE SKULL, PINCER MANDIBLES, ANTENNAE & 5-LEAF MINT CROWN
+  // 7. MANTIS PROTHORAX NECK, TRIANGULAR COMPOUND-EYE SKULL, PINCER MANDIBLES & 5-LEAF MINT CROWN
   const neck1 = new THREE.Group();
-  neck1.position.set(0, 6.32, 1.24);
+  neck1.position.set(0, 7.18, 1.08);
   torso.add(neck1);
   {
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: 1.56, ry: 1.36, rz: 1.56, topHex: PAL.limeBright, botHex: PAL.melonFlesh, ruffAmp: 0.06 });
+    addJointBulb(b, { rx: 1.32, ry: 1.22, rz: 1.32, topHex: PAL.limeBright, botHex: PAL.melonFlesh, ruffAmp: 0.06, kind: 'neck' });
     pushSweptTube(
       b,
       [
@@ -908,16 +898,16 @@ export function buildMelonMintMantisRig() {
   };
 
   const anchors = {
-    torsoCore: mkAnchor(torso, 0, 3.35, 0.08),
-    chest: mkAnchor(torso, 0, 3.35, 3.36),
-    collarL: mkAnchor(torso, 2.92, 5.82, 2.38),
-    collarR: mkAnchor(torso, -2.92, 5.82, 2.38),
-    shoulderL: mkAnchor(torso, 3.76, 5.15, 2.28),
-    shoulderR: mkAnchor(torso, -3.76, 5.15, 2.28),
-    ribL: mkAnchor(torso, 3.58, 2.55, 2.38),
-    ribR: mkAnchor(torso, -3.58, 2.55, 2.38),
-    backRimL: mkAnchor(torso, 4.18, 3.6, 0.22),
-    backRimR: mkAnchor(torso, -4.18, 3.6, 0.22),
+    torsoCore: mkAnchor(torso, 0, 3.9, 0.08),
+    chest: mkAnchor(torso, 0, 3.85, 2.58),
+    collarL: mkAnchor(torso, 2.25, 6.62, 1.95),
+    collarR: mkAnchor(torso, -2.25, 6.62, 1.95),
+    shoulderL: mkAnchor(torso, 2.88, 5.95, 1.85),
+    shoulderR: mkAnchor(torso, -2.88, 5.95, 1.85),
+    ribL: mkAnchor(torso, 2.55, 2.95, 1.95),
+    ribR: mkAnchor(torso, -2.55, 2.95, 1.95),
+    backRimL: mkAnchor(torso, 3.05, 4.05, 0.18),
+    backRimR: mkAnchor(torso, -3.05, 4.05, 0.18),
     wristL: mkAnchor(armL.hand, 0, 0.15, 0.25),
     wristR: mkAnchor(armR.hand, 0, 0.15, 0.25),
     chin: mkAnchor(head, 0, 0.35, 2.42),
@@ -935,17 +925,17 @@ export function buildMelonMintMantisRig() {
     springs,
     anchors,
     ikSpec: {
-      hipY: 7.42,
-      hipOffsetL: [2.42, -0.34, 0.06],
-      hipOffsetR: [-2.42, -0.34, 0.06],
-      homeL: [3.42, 0, 0.32],
-      homeR: [-3.42, 0, 0.32],
+      hipY: 8.88,
+      hipOffsetL: [1.96, -0.34, 0.06],
+      hipOffsetR: [-1.96, -0.34, 0.06],
+      homeL: [2.96, 0, 0.32],
+      homeR: [-2.96, 0, 0.32],
       L1,
       L2,
       footH,
-      strideLen: 7.1,
-      stepHeight: 2.65,
-      swayAmp: 0.56,
+      strideLen: 7.85,
+      stepHeight: 2.85,
+      swayAmp: 0.58,
     },
     joints: {
       pelvis,

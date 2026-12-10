@@ -50,6 +50,7 @@ export function createGaitState(fighter) {
     feet: [makeFoot(hL, 0), makeFoot(hR, 1)],
     nextLead: 0,
     hipSwayX: 0,
+    contrapposto: 0,
     stanceArcY: 0,
     fwdVel: 0,
     strafeVel: 0,
@@ -86,6 +87,7 @@ export function snapGaitFeet(fighter) {
     f.anklePitch = 0;
   }
   g.hipSwayX = 0;
+  g.contrapposto = 0;
   g.stanceArcY = 0;
   g.fwdVel = 0;
   g.strafeVel = 0;
@@ -214,7 +216,7 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
         0.58,
         1.6
       );
-      g.landingVel -= 9.6 * weight;
+      g.landingVel -= 11.2 * weight;
       if (onFootstep) onFootstep(f.wx, f.wz, weight);
     } else {
       const hProg = smoother(f.t);
@@ -223,8 +225,12 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       f.wyaw = f.fromYaw + angleDiff(f.fromYaw, f.toYaw) * hProg;
 
       const rigScale = rig.root?.scale?.y || 1;
-      const liftBell = Math.sin(Math.pow(f.t, 0.72) * Math.PI);
-      f.wy = liftBell * ik.stepHeight * rigScale * clamp(0.72 + speed * 0.032 + momentum * 0.24 + strafeRatio * 0.14, 0.72, 1.46);
+      // Asymmetric 190,000-ton gravity stomp curve: deliberate muscular lift (0..0.58) -> accelerating gravity drop (0.58..1.0)!
+      const liftBell =
+        f.t < 0.58
+          ? Math.sin((f.t / 0.58) * Math.PI * 0.5)
+          : Math.max(0, 1 - Math.pow((f.t - 0.58) / 0.42, 2.05));
+      f.wy = liftBell * ik.stepHeight * rigScale * clamp(0.76 + speed * 0.032 + momentum * 0.24 + strafeRatio * 0.14, 0.76, 1.48);
       // Authentic 3-stage Kaiju foot articulation: plantar toe push-off -> dorsiflexed mid-swing -> heel-strike touchdown roll!
       if (f.t < 0.28) {
         f.anklePitch = -Math.sin((f.t / 0.28) * Math.PI) * 0.32;
@@ -277,9 +283,9 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
 
   const isGrappling = fighter.phase === 'clinch' || fighter.phase === 'grapple';
   const allowOverlapStep =
-    (speed > 11.8 || turnSpeed > 1.35 || (isGrappling && (speed > 4.2 || turnSpeed > 0.75))) &&
+    (speed > 11.8 || turnSpeed > 1.35 || (isGrappling && (speed > 3.2 || turnSpeed > 0.55))) &&
     steppingCount === 1 &&
-    minStepProg > 0.46;
+    minStepProg > 0.44;
 
   if ((steppingCount === 0 || allowOverlapStep) && fighter.phase !== 'toppled') {
     let pick = /** @type {typeof g.feet[0] | null} */ (null);
@@ -299,8 +305,8 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       const distErr = Math.hypot(idealX - f.wx, idealZ - f.wz);
       const yawErr = Math.abs(angleDiff(f.wyaw, fighter.yaw));
 
-      const triggerDist = (isGrappling ? 0.68 : speed > 16 ? 0.94 : speed > 0.5 ? 1.08 : turnSpeed > 0.55 ? 0.92 : 1.72) * rigScale;
-      const yawTrig = isGrappling ? 0.18 : turnSpeed > 0.65 ? 0.21 : 0.29;
+      const triggerDist = (isGrappling ? 0.54 : speed > 16 ? 0.94 : speed > 0.5 ? 1.08 : turnSpeed > 0.55 ? 0.92 : 1.72) * rigScale;
+      const yawTrig = isGrappling ? 0.14 : turnSpeed > 0.65 ? 0.21 : 0.29;
       const score = distErr / triggerDist + yawErr / yawTrig + (f.idx === g.nextLead ? 0.16 : 0);
       if ((distErr > triggerDist || yawErr > yawTrig || distErr > 2.6 * rigScale) && score > worstScore) {
         worstScore = score;
@@ -341,9 +347,11 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
   const springForce = -84 * g.landingSquash - 12.0 * g.landingVel;
   g.landingVel += springForce * dt;
   g.landingSquash = clamp(g.landingSquash + g.landingVel * dt, -1.45, 0.45);
-  // Shift pelvis weight firmly over the planted support column while the opposite leg swings!
-  const swayGain = steppingCount > 0 ? 1.08 + clamp(speed * 0.01, 0, 0.18) : 0.35;
+  // Shift pelvis weight firmly over the planted support column + vertebrate contrapposto tilt while opposite leg swings!
+  const swayGain = steppingCount > 0 ? 1.22 + clamp(speed * 0.012, 0, 0.22) : 0.35;
   g.hipSwayX = damp(g.hipSwayX, stanceBias * ik.swayAmp * swayGain, 11.5, dt);
+  const wantContra = steppingCount > 0 ? stanceBias * Math.sin(minStepProg * Math.PI) : 0;
+  g.contrapposto = damp(g.contrapposto || 0, wantContra, 12.0, dt);
 }
 
 /**
@@ -355,7 +363,17 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
 export function clampPelvisForPlantedReach(fighter) {
   const rig = fighter.rig;
   const g = fighter._gait;
-  if (!rig?.ikSpec || !g || fighter.cinePose || fighter.phase !== 'idle' || (fighter.y || 0) > 0.05) return;
+  if (
+    !rig?.ikSpec ||
+    !g ||
+    fighter.cinePose ||
+    fighter.phase === 'toppled' ||
+    fighter.phase === 'grapple' ||
+    fighter.phase === 'power_victim' ||
+    (fighter.y || 0) > 0.05
+  ) {
+    return;
+  }
 
   const J = rig.joints;
   const ik = rig.ikSpec;

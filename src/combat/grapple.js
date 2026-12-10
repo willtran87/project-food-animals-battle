@@ -6,7 +6,7 @@ import { TITAN_SCALE } from '../titans/defeat.js';
 import { getSpeciesClinchPummelLabel } from './tactics.js';
 import { braceOrCounterReverseClinch, crushAirborneVictim, emit3DClinchAnchorFx, emitRegripSlamFx, resolveBodyContact as solveBodyContact, startBreathBlastFinisher, stepBreathBlastFinisher, stepBulldozerSlamFinisher, stepMaulFinisher, stepShoveFinisher, surgeDriveClinch } from './contact.js';
 
-const LOCKED_SEP = 10.22 * TITAN_SCALE;
+const LOCKED_SEP = 9.85 * TITAN_SCALE;
 
 export class GrappleController {
   /** @param {import('./clash.js').CombatResolver} resolver */
@@ -146,7 +146,7 @@ export class GrappleController {
     this.axisYaw = rawDist > 0.05 ? Math.atan2(dx, dz) : attacker.yaw;
     this.midX = (attacker.x + defender.x) * 0.5;
     this.midZ = (attacker.z + defender.z) * 0.5;
-    this._lockSep = clamp(rawDist || LOCKED_SEP, 9.75 * TITAN_SCALE, 12.8 * TITAN_SCALE);
+    this._lockSep = clamp(rawDist || LOCKED_SEP, 9.65 * TITAN_SCALE, 10.85 * TITAN_SCALE);
     this._defWrenchOff = angleDiff(wrapAngle(this.axisYaw + Math.PI), defender.yaw);
     const sinY = Math.sin(this.axisYaw);
     const cosY = Math.cos(this.axisYaw);
@@ -337,7 +337,7 @@ export class GrappleController {
     this.targetLandmark = null;
 
     actor.phase = 'grapple';
-    this.entryFinisherSep = clamp(Math.hypot(victim.x - actor.x, victim.z - actor.z) || LOCKED_SEP, 9.4 * TITAN_SCALE, 11.2 * TITAN_SCALE);
+    this.entryFinisherSep = clamp(Math.hypot(victim.x - actor.x, victim.z - actor.z) || LOCKED_SEP, 9.25 * TITAN_SCALE, 10.65 * TITAN_SCALE);
     this.pivotVx = this.velX * 0.35;
     this.pivotVz = this.velZ * 0.35;
     actor.vx = actor.vz = victim.vx = victim.vz = 0;
@@ -639,8 +639,8 @@ export class GrappleController {
     def.angVel = wrapAngle(def.yaw - prevDyaw) * invDt;
 
     const axialPushSpd = this.velX * nSin + this.velZ * nCos;
-    init._clinchSkidding = axialPushSpd < -6.2;
-    def._clinchSkidding = axialPushSpd > 6.2;
+    init._clinchSkidding = axialPushSpd < -15.5;
+    def._clinchSkidding = axialPushSpd > 15.5;
 
     init.contactStrain = 1.0;
     def.contactStrain = 1.0;
