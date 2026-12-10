@@ -59,64 +59,64 @@ export function sample3DBodySpheres(fighter, out = []) {
     const cy = Math.cos(fighter?.yaw || 0);
     const rx = cy;
     const rz = -sy;
-    out[0] = { x: fighter.x, y: y0 + 6.8 * S, z: fighter.z, r: 3.3 * S, tag: 'pelvis', isArm: false };
-    out[1] = { x: fighter.x + rx * 2.5 * S, y: y0 + 4.5 * S, z: fighter.z + rz * 2.5 * S, r: 1.9 * S, tag: 'thighL', isArm: false };
-    out[2] = { x: fighter.x - rx * 2.5 * S, y: y0 + 4.5 * S, z: fighter.z - rz * 2.5 * S, r: 1.9 * S, tag: 'thighR', isArm: false };
-    out[3] = { x: fighter.x + sy * 1.3 * S, y: y0 + 10.4 * S, z: fighter.z + cy * 1.3 * S, r: 3.35 * S, tag: 'chest', isArm: false };
-    out[4] = { x: fighter.x - sy * (isTort ? 3.8 : 1.3) * S, y: y0 + 9.5 * S, z: fighter.z - cy * (isTort ? 3.8 : 1.3) * S, r: (isTort ? 3.65 : 3.2) * S, tag: 'dorsalLower', isArm: false };
-    out[5] = { x: fighter.x - sy * (isTort ? 4.0 : 1.5) * S, y: y0 + 12.2 * S, z: fighter.z - cy * (isTort ? 4.0 : 1.5) * S, r: (isTort ? 3.65 : 3.25) * S, tag: 'dorsalUpper', isArm: false };
-    out[6] = { x: fighter.x - sy * (isTort ? 5.2 : 1.6) * S, y: y0 + 16.0 * S, z: fighter.z - cy * (isTort ? 5.2 : 1.6) * S, r: 2.1 * S, tag: 'dorsalCrown', isArm: false };
-    out[7] = { x: fighter.x + sy * 2.5 * S, y: y0 + 14.2 * S, z: fighter.z + cy * 2.5 * S, r: 2.15 * S, tag: 'headSnout', isArm: false };
-    out[8] = { x: fighter.x - sy * 5.2 * S, y: y0 + 5.5 * S, z: fighter.z - cy * 5.2 * S, r: 1.5 * S, tag: 'tailMid', isArm: false };
-    out[9] = { x: fighter.x - sy * (isTort ? 10.5 : -1.5) * S, y: y0 + (isTort ? 4.5 : 17.2) * S, z: fighter.z - cy * (isTort ? 10.5 : -1.5) * S, r: 1.75 * S, tag: isTort ? 'tailMace' : 'horns', isArm: false };
-    out[10] = { x: fighter.x + (rx * 4.2 + sy * 1.8) * S, y: y0 + 10.5 * S, z: fighter.z + (rz * 4.2 + cy * 1.8) * S, r: 1.55 * S, tag: 'forearmL', isArm: true };
-    out[11] = { x: fighter.x + (-rx * 4.2 + sy * 1.8) * S, y: y0 + 10.5 * S, z: fighter.z + (-rz * 4.2 + cy * 1.8) * S, r: 1.55 * S, tag: 'forearmR', isArm: true };
+    out[0] = { x: fighter.x, y: y0 + 8.3 * S, z: fighter.z, r: 2.48 * S, tag: 'pelvis', isArm: false };
+    out[1] = { x: fighter.x + rx * 2.1 * S, y: y0 + 5.2 * S, z: fighter.z + rz * 2.1 * S, r: 1.56 * S, tag: 'thighL', isArm: false };
+    out[2] = { x: fighter.x - rx * 2.1 * S, y: y0 + 5.2 * S, z: fighter.z - rz * 2.1 * S, r: 1.56 * S, tag: 'thighR', isArm: false };
+    out[3] = { x: fighter.x + sy * 1.15 * S, y: y0 + 12.6 * S, z: fighter.z + cy * 1.15 * S, r: 2.68 * S, tag: 'chest', isArm: false };
+    out[4] = { x: fighter.x - sy * (isTort ? 3.15 : 1.15) * S, y: y0 + 11.4 * S, z: fighter.z - cy * (isTort ? 3.15 : 1.15) * S, r: (isTort ? 2.88 : 2.52) * S, tag: 'dorsalLower', isArm: false };
+    out[5] = { x: fighter.x - sy * (isTort ? 3.38 : 1.25) * S, y: y0 + 14.8 * S, z: fighter.z - cy * (isTort ? 3.38 : 1.25) * S, r: (isTort ? 2.84 : 2.58) * S, tag: 'dorsalUpper', isArm: false };
+    out[6] = { x: fighter.x - sy * (isTort ? 4.45 : 1.35) * S, y: y0 + 18.6 * S, z: fighter.z - cy * (isTort ? 4.45 : 1.35) * S, r: 1.88 * S, tag: 'dorsalCrown', isArm: false };
+    out[7] = { x: fighter.x + sy * 2.35 * S, y: y0 + 17.2 * S, z: fighter.z + cy * 2.35 * S, r: 1.92 * S, tag: 'headSnout', isArm: false };
+    out[8] = { x: fighter.x - sy * 4.6 * S, y: y0 + 6.8 * S, z: fighter.z - cy * 4.6 * S, r: 1.32 * S, tag: 'tailMid', isArm: false };
+    out[9] = { x: fighter.x - sy * (isTort ? 9.8 : -1.4) * S, y: y0 + (isTort ? 5.6 : 20.2) * S, z: fighter.z - cy * (isTort ? 9.8 : -1.4) * S, r: 1.54 * S, tag: isTort ? 'tailMace' : 'horns', isArm: false };
+    out[10] = { x: fighter.x + (rx * 3.5 + sy * 1.5) * S, y: y0 + 12.5 * S, z: fighter.z + (rz * 3.5 + cy * 1.5) * S, r: 1.32 * S, tag: 'forearmL', isArm: true };
+    out[11] = { x: fighter.x + (-rx * 3.5 + sy * 1.5) * S, y: y0 + 12.5 * S, z: fighter.z + (-rz * 3.5 + cy * 1.5) * S, r: 1.32 * S, tag: 'forearmR', isArm: true };
     return out;
   }
 
   rig.root.updateMatrixWorld(true);
 
-  setJointSphere(out, 0, J.pelvis, 0, 0.35, 0.05, 3.25, 'pelvis');
-  setJointSphere(out, 1, J.hipL || J.pelvis, 0.15, -1.65, 0.15, 1.92, 'thighL');
-  setJointSphere(out, 2, J.hipR || J.pelvis, -0.15, -1.65, 0.15, 1.92, 'thighR');
-  setJointSphere(out, 3, J.torso, 0, 3.2, 0.95, 3.35, 'chest');
+  setJointSphere(out, 0, J.pelvis, 0, 0.35, 0.05, 2.48, 'pelvis');
+  setJointSphere(out, 1, J.hipL || J.pelvis, 0.15, -1.95, 0.15, 1.56, 'thighL');
+  setJointSphere(out, 2, J.hipR || J.pelvis, -0.15, -1.95, 0.15, 1.56, 'thighR');
+  setJointSphere(out, 3, J.torso, 0, 3.65, 1.08, 2.74, 'chest');
 
   if (isTort) {
-    // Full 3-decker club sandwich depth (`z = -2.65..-7.35u`) + pimento-olive dorsal skewer mast (`y = +10.9u`)!
-    setJointSphere(out, 4, J.torso, 0, 2.05, -3.75, 3.65, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 4.95, -4.05, 3.65, 'dorsalUpper');
-    setJointSphere(out, 6, J.torso, 0, 8.75, -5.45, 2.05, 'dorsalCrown');
-    setJointSphere(out, 7, J.head, 0, 1.05, 1.45, 2.15, 'headSnout');
-    setJointSphere(out, 8, J.tail2 || J.pelvis, 0, 0, -1.3, 1.55, 'tailMid');
-    setJointSphere(out, 9, J.tail5 || J.pelvis, 0, 0.12, -2.55, 1.82, 'tailMace');
+    // Lean shield-proportioned 3-decker brioche carapace + pimento-olive dorsal skewer mast!
+    setJointSphere(out, 4, J.torso, 0, 1.85, -3.15, 2.88, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 5.15, -3.38, 2.84, 'dorsalUpper');
+    setJointSphere(out, 6, J.torso, 0, 8.85, -4.45, 1.78, 'dorsalCrown');
+    setJointSphere(out, 7, J.head, 0, 1.05, 1.38, 1.88, 'headSnout');
+    setJointSphere(out, 8, J.tail2 || J.pelvis, 0, 0, -1.3, 1.32, 'tailMid');
+    setJointSphere(out, 9, J.tail5 || J.pelvis, 0, 0.12, -2.55, 1.58, 'tailMace');
   } else if (isBas) {
-    // Boba Basilisk: Dorsal Boba Tea Cauldron (`cauldron`) + ALL THREE Hydra Heads (`headL`, `head`, `headR`) + 5-link Pearl Tail!
-    setJointSphere(out, 4, J.torso, 0, 2.85, -3.15, 3.12, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 6.15, -4.25, 2.78, 'dorsalUpper');
-    setJointSphere(out, 6, J.headL || J.head, 0, 0.95, 1.15, 1.78, 'headLeft');
-    setJointSphere(out, 7, J.head, 0, 1.12, 1.35, 2.05, 'headSnout');
-    setJointSphere(out, 8, J.tail3 || J.pelvis, 0, 0.05, -1.1, 1.48, 'tailMid');
-    setJointSphere(out, 9, J.headR || J.head, 0, 0.95, 1.15, 1.78, 'headRight');
+    // Boba Basilisk: Tapered Volcanic Taro Caldera + ALL THREE Hydra Heads (`headL`, `head`, `headR`) + Pearl Tail!
+    setJointSphere(out, 4, J.torso, 0, 2.95, -2.55, 2.45, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 6.05, -3.35, 2.24, 'dorsalUpper');
+    setJointSphere(out, 6, J.headL || J.head, 0, 0.95, 1.15, 1.58, 'headLeft');
+    setJointSphere(out, 7, J.head, 0, 1.12, 1.35, 1.82, 'headSnout');
+    setJointSphere(out, 8, J.tail3 || J.pelvis, 0, 0.05, -1.1, 1.26, 'tailMid');
+    setJointSphere(out, 9, J.headR || J.head, 0, 0.95, 1.15, 1.58, 'headRight');
   } else if (isMantis) {
-    // Melon Mint Mantis: Dorsal Mint-Leaf Elytra Wings, Sliced Honeydew-Melon Gaster (`tail2/tail4`), Compound-Eye Skull & 5-Leaf Mint Crown!
-    setJointSphere(out, 4, J.torso, 0, 2.95, -2.55, 2.92, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 5.55, -3.45, 2.72, 'dorsalUpper');
-    setJointSphere(out, 6, J.head, 0, 3.45, 0.65, 1.82, 'dorsalCrown');
-    setJointSphere(out, 7, J.head, 0, 1.15, 1.25, 2.08, 'headSnout');
-    setJointSphere(out, 8, J.tail2 || J.pelvis, 0, 0.25, -1.15, 2.15, 'tailMid');
-    setJointSphere(out, 9, J.tail4 || J.pelvis, 0, 0.18, -1.25, 1.65, 'melonGaster');
+    // Melon Mint Mantis: Dorsal Mint-Leaf Elytra Wings, Sleek Honeydew-Melon Gaster (`tail2/tail4`), Compound-Eye Skull & Crown!
+    setJointSphere(out, 4, J.torso, 0, 3.15, -2.15, 2.28, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 5.85, -2.85, 2.15, 'dorsalUpper');
+    setJointSphere(out, 6, J.head, 0, 3.45, 0.65, 1.58, 'dorsalCrown');
+    setJointSphere(out, 7, J.head, 0, 1.15, 1.22, 1.78, 'headSnout');
+    setJointSphere(out, 8, J.tail2 || J.pelvis, 0, 0.25, -1.15, 1.76, 'tailMid');
+    setJointSphere(out, 9, J.tail4 || J.pelvis, 0, 0.18, -1.25, 1.42, 'melonGaster');
   } else {
-    // Silverback snow-mane, dorsal Parfait Glacier Chalice (`crown`), skull & `5.5u` Twin Parfait-Spoon Horns!
-    setJointSphere(out, 4, J.torso, 0, 2.45, -1.15, 3.2, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 5.25, -1.35, 3.3, 'dorsalUpper');
-    setJointSphere(out, 6, J.torso, 0, 8.55, -1.55, 2.35, 'dorsalCrown');
-    setJointSphere(out, 7, J.head, 0, 1.55, 1.18, 2.25, 'headSnout');
-    setJointSphere(out, 8, J.pelvis, 0, 0.15, -1.95, 1.45, 'tailMid');
-    setJointSphere(out, 9, J.head, 0, 4.15, 0.78, 1.72, 'horns');
+    // Silverback snow-mane, streamlined dorsal Parfait Glacier Chalice (`crown`), skull & Twin Parfait-Spoon Horns!
+    setJointSphere(out, 4, J.torso, 0, 2.75, -1.05, 2.52, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 5.65, -1.22, 2.58, 'dorsalUpper');
+    setJointSphere(out, 6, J.torso, 0, 8.85, -1.35, 1.92, 'dorsalCrown');
+    setJointSphere(out, 7, J.head, 0, 1.55, 1.28, 2.02, 'headSnout');
+    setJointSphere(out, 8, J.pelvis, 0, 0.15, -1.65, 1.24, 'tailMid');
+    setJointSphere(out, 9, J.head, 0, 4.15, 0.78, 1.48, 'horns');
   }
 
-  setJointSphere(out, 10, J.forearmL || J.torso, 0, -1.35, 0.25, 1.55, 'forearmL', true);
-  setJointSphere(out, 11, J.forearmR || J.torso, 0, -1.35, 0.25, 1.55, 'forearmR', true);
+  setJointSphere(out, 10, J.forearmL || J.torso, 0, -1.55, 0.22, 1.32, 'forearmL', true);
+  setJointSphere(out, 11, J.forearmR || J.torso, 0, -1.55, 0.22, 1.32, 'forearmR', true);
 
   const rigScale = rig.root.scale?.y || 1;
   if (rigScale !== 1) {
@@ -181,10 +181,21 @@ export function enforce3DPairClearance(a, b) {
     a.phase === 'grapple' ||
     b.phase === 'grapple' ||
     !!(a.cinePose?.gripPartner || a.cinePose?.punchPartner || b.cinePose?.gripPartner || b.cinePose?.punchPartner);
-  const count = intentionalGrip ? 10 : 12;
+  const neutralGrounded =
+    !intentionalGrip &&
+    !a.cinePose &&
+    !b.cinePose &&
+    (a.y || 0) < 0.85 &&
+    (b.y || 0) < 0.85 &&
+    a.phase !== 'toppled' &&
+    b.phase !== 'toppled';
+  const count = intentionalGrip || neutralGrounded ? 10 : 12;
+  const aIsBas = a.spec?.id === 'boba_basilisk';
+  const bIsBas = b.spec?.id === 'boba_basilisk';
 
+  const maxIter = a.cinePose || b.cinePose ? 6 : 4;
   let peakPen = 0;
-  for (let iter = 0; iter < 4; iter++) {
+  for (let iter = 0; iter < maxIter; iter++) {
     sample3DBodySpheres(a, _spA);
     sample3DBodySpheres(b, _spB);
 
@@ -192,8 +203,10 @@ export function enforce3DPairClearance(a, b) {
     let ny = 0;
 
     for (let i = 0; i < count; i++) {
+      if (neutralGrounded && (i === 8 || (i === 9 && !aIsBas))) continue;
       const sa = _spA[i];
       for (let j = 0; j < count; j++) {
+        if (neutralGrounded && (j === 8 || (j === 9 && !bIsBas))) continue;
         const sb = _spB[j];
         const dx = sb.x - sa.x;
         const dy = sb.y - sa.y;
@@ -215,8 +228,9 @@ export function enforce3DPairClearance(a, b) {
 
     const aAir = (a.y || 0) > (b.y || 0) + 1.6;
     const bAir = (b.y || 0) > (a.y || 0) + 1.6;
+    const upperSignY = bAir ? ny : -ny;
 
-    if ((aAir || bAir) && Math.abs(ny) > 0.34) {
+    if ((aAir || bAir) && upperSignY > 0.34) {
       const upper = bAir ? b : a;
       const lower = bAir ? a : b;
       const rdx = upper.x - lower.x;
@@ -224,7 +238,7 @@ export function enforce3DPairClearance(a, b) {
       const rLen = Math.hypot(rdx, rdz) || 1;
       const outX = rdx / rLen;
       const outZ = rdz / rLen;
-      upper.y = Math.max(0, (upper.y || 0) + Math.abs(ny) * worstPen * 1.04);
+      upper.y = Math.max(0, (upper.y || 0) + upperSignY * worstPen * 1.04);
       const hPush = Math.sqrt(Math.max(0, 1 - ny * ny)) * worstPen * 1.04;
       upper.x += outX * hPush;
       upper.z += outZ * hPush;
@@ -393,7 +407,14 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   const isNavMode =
     !crushAll &&
     !isFalling &&
-    (fighter.phase === 'idle' || fighter.phase === 'brace' || fighter.phase === 'heave' || fighter.phase === 'tell');
+    fighter.phase !== 'toppled' &&
+    fighter.phase !== 'grapple' &&
+    fighter.phase !== 'power_victim' &&
+    !fighter.cinePose;
+  const getSolidTopY = (/** @type {any} */ bld, /** @type {any} */ cell) =>
+    typeof city.getCellCollisionTopY === 'function'
+      ? city.getCellCollisionTopY(bld, cell)
+      : city.getCellStandingTopY(bld, cell);
 
   let crushed = 0;
   let breached = 0;
@@ -462,7 +483,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
     if (hitMap.size > 0) {
       const cands = Array.from(hitMap.values()).sort((a, b) => a.d2 - b.d2);
-      const maxBreak = crushAll ? cands.length : isNavMode ? 8 : isFalling ? 4 : structDamage >= 110 ? 3 : 2;
+      const maxBreak = crushAll || isNavMode ? cands.length : isFalling ? 6 : structDamage >= 110 ? 6 : 4;
       const limit = Math.min(maxBreak, cands.length);
 
       for (let i = 0; i < limit; i++) {
@@ -535,7 +556,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
         for (const cell of bld.cells || []) {
           if (crushedCells.has(cell)) continue;
-          const topY = city.getCellStandingTopY(bld, cell);
+          const topY = getSolidTopY(bld, cell);
           if (topY <= 1.2 || navY - navR >= topY - 0.25) continue;
           const cx = Math.max(cell.x - cell.hw, Math.min(cell.x + cell.hw, fighter.x));
           const cz = Math.max(cell.z - cell.hd, Math.min(cell.z + cell.hd, fighter.z));
@@ -577,7 +598,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
         const cells = bld.cells || [];
         for (const cell of cells) {
           if (crushedCells.has(cell)) continue;
-          const topY = city.getCellStandingTopY(bld, cell);
+          const topY = getSolidTopY(bld, cell);
           if (topY <= 1.2) continue;
 
           for (let i = 0; i < 13; i++) {
@@ -646,7 +667,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
     for (const cell of bld.cells || []) {
       if (crushedCells.has(cell)) continue;
-      const topY = city.getCellStandingTopY(bld, cell);
+      const topY = getSolidTopY(bld, cell);
       if (topY <= 1.2) continue;
       for (let i = 0; i < 10; i++) {
         const s = _spCity[i];

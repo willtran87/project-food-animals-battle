@@ -1,15 +1,5 @@
 // @ts-check
-/**
- * Compartmentalized 4-Story Partial Building Collapse & Lit 3D Architectural Debris (`src/world/city-debris.js`).
- *  - Partitions each building into fine horizontal bays (`3x3` to `6x1`) x `4` vertical story tiers
- *    (`0..25%`, `25..50%`, `50..75%`, `75..100%+` -> 36 to 48 discrete 3D compartments per building!).
- *  - Localized punch-outs & slow overhang cascades (~3.2–4.8s): punching out a mid-level bay immediately
- *    gouges a 3D hole at fist height, then unsupported upper stories groan, lean outward around a fracture
- *    hinge, and topple sequentially story-by-story while unhit bays remain standing with exposed steel & floors.
- *  - 2-draw-call `WORLD_TOON` 3D Debris Manager: 240 rebar-studded fractured concrete/brick/glass chunks +
- *    110 buckled steel I-beam girders that tumble, bounce, pile into 3D angled rubble mounds, and get kicked
- *    aside dynamically when Titans charge or slam across debris-strewn streets.
- */
+/** Compartmentalized 4-story partial building collapse & 2-draw-call lit 3D architectural debris (`src/world/city-debris.js`). */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { clamp } from '../core/util.js';
@@ -607,16 +597,29 @@ export function getCellStandingTopY(bld, cell) {
 }
 
 /**
- * Direct 3D physical crush of compartment `cell` down to elevation `yCrush` by a 60,000-ton Titan hull!
- * Breaks stories `storyIdx..3` AND drives their collapse progress `st.p` immediately ahead of `yCrush`
- * so descending suplex/throw/slam/topple models cave the building stories in real time with zero polygon ghosting!
- *
+ * Solid horizontal collision height (`0..bld.h`) of compartment `cell`.
+ * Once ground/lower stories fracture (`falling === true`), crumbling masonry yields zero ghost-wall pushback
+ * so Titans stride cleanly through collapsing bays while upper overhangs cascade visually around them.
  * @param {KB.Building} bld
  * @param {KB.BuildingCompartment} cell
- * @param {number} yCrush
- * @param {number} dirX @param {number} dirZ
- * @param {CityDebrisManager} debris
- * @param {import('../gfx/fx.js').FxManager} fx
+ * @returns {number}
+ */
+export function getCellCollisionTopY(bld, cell) {
+  const tiers = cell.tiers;
+  if (!tiers) return cell.stage >= 3 ? 0 : bld.h;
+  if (tiers[0].falling && tiers[1].falling) return 0;
+  for (let s = 3; s >= 0; s--) {
+    if (!tiers[s].falling) {
+      return bld.h * (s === 3 ? 1.0 : s === 2 ? 0.76 : s === 1 ? 0.5 : 0.25);
+    }
+  }
+  return 0;
+}
+
+/**
+ * @param {KB.Building} bld @param {KB.BuildingCompartment} cell
+ * @param {number} yCrush @param {number} dirX @param {number} dirZ
+ * @param {CityDebrisManager} debris @param {import('../gfx/fx.js').FxManager} fx
  * @returns {{ newlyBroken: boolean, stage3Breached: boolean }}
  */
 export function crushCompartmentAtY(bld, cell, yCrush, dirX, dirZ, debris, fx) {

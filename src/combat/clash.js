@@ -465,7 +465,11 @@ export class CombatResolver {
 
     const toDefYaw = Math.atan2(dx, dz);
     const offAngle = Math.abs(angleDiff(attacker.yaw, toDefYaw));
-    const effHalfArc = defender.phase === 'clinch' ? halfArc + 0.48 : halfArc;
+    // Close-quarters body-overlap catch: inside true physical body-hug range (`< 9.2 * TITAN_SCALE = 13.6u`,
+    // well below the outer telegraph edge `0.92 * reach >= 15.4u`), account for the defender's physical 3D chest width
+    // so point-blank strikes and `[F]` grapples never slip past a rival pressed right against your shoulder!
+    const closeBodyK = clamp((9.2 * TITAN_SCALE - dist) / (3.4 * TITAN_SCALE), 0, 1);
+    const effHalfArc = (defender.phase === 'clinch' ? halfArc + 0.48 : halfArc) + closeBodyK * 0.62;
     if (offAngle > effHalfArc) {
       if (mv.leapHeight) attacker._hitMask |= defBit;
       triggerHeavyWhiffQuake(this, attacker);
@@ -533,8 +537,8 @@ export class CombatResolver {
 
     // 4. Seat attacker flush in limb-reach & pin striking hand via Arm IK
     if (!mv.leapHeight && !isTailWhip && defender.phase !== 'clinch' && defender.phase !== 'grapple') {
-      if (dist > 10.25 * TITAN_SCALE) {
-        const seatDist = Math.max(10.15 * TITAN_SCALE, dist - 0.36);
+      if (dist > 9.35 * TITAN_SCALE) {
+        const seatDist = Math.max(9.25 * TITAN_SCALE, dist - 0.72);
         attacker.x = defender.x - nx * seatDist;
         attacker.z = defender.z - nz * seatDist;
       }

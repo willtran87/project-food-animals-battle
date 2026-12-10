@@ -454,13 +454,30 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
   const isStaggerFall = knockSpeed > 2.4 || (f.recoilTimer || 0) > 0.05 || (f.contactWeldTimer || 0) > 0;
   const isActiveStrike = f.phase === 'active' && !!f.currentMove && f.currentMove.kind !== 'breath';
 
-  let forceTier = moveSpeed > 1.8 ? 1 : 0;
-  if (isToppling || knockSpeed > 5.8 || (f.recoilTimer || 0) > 0.12 || (isActiveStrike && (f.currentMove?.buildingTier || 1) >= 3)) {
-    forceTier = 3;
-  } else if (f.phase === 'heave' || moveSpeed > f.spec.walkSpeed * 1.12 || f.momentum > 0.25 || isStaggerFall || isActiveStrike) {
-    forceTier = 2;
-  }
   const fa = /** @type {any} */ (f);
+  const preVx = f.vx;
+  const preVz = f.vz;
+  const isCommittedAttack = (f.phase === 'active' || f.phase === 'commit') && !!f.currentMove && f.currentMove.kind !== 'breath';
+  const sustainedWallBreach = (fa._tier3PushTimer || 0) >= 0.16;
+
+  // 190,000-ton Kaiju stride physics:
+  //  - Normal walking (`moveSpeed > 1.4`) plows effortlessly through all Tier-1 & Tier-2 buildings (`forceTier = 2`).
+  //  - Sprinting, Surge Dashing (`heave`), committed attacks, knockback, toppling, or pushing head-on into a tower
+  //    for `>= 0.16s` (`sustainedWallBreach`) upgrades to `forceTier = 3` and shears straight through Tier-3 skyscrapers!
+  let forceTier = moveSpeed > 1.4 ? 2 : 0;
+  if (
+    isToppling ||
+    knockSpeed > 5.8 ||
+    (f.recoilTimer || 0) > 0.12 ||
+    isStaggerFall ||
+    f.phase === 'heave' ||
+    f.momentum >= 0.20 ||
+    moveSpeed > f.spec.walkSpeed * 1.12 ||
+    isCommittedAttack ||
+    sustainedWallBreach
+  ) {
+    forceTier = 3;
+  }
   if (f.phase === 'idle' && (f.momentum >= 0.35 || moveSpeed > f.spec.walkSpeed * 1.2) && (fa.sprintVaultTimer || 0) <= 0 && (f.y || 0) <= 0.1) {
     const pX = f.x + (f.vx / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
     const pZ = f.z + (f.vz / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
@@ -499,7 +516,18 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
       dirX,
       dirZ,
     });
-    if (res.crushed > 0) demolished = res.hitBuilding;
+    if (res.crushed > 0) {
+      demolished = res.hitBuilding;
+      if ((fa._tier3PushTimer || 0) >= 0.16) fa._tier3PushTimer = 0.28;
+    }
+    const shiftLen = Math.hypot(res.shiftX, res.shiftZ);
+    const intoWallSpd = shiftLen > 0.004 ? -(preVx * (res.shiftX / shiftLen) + preVz * (res.shiftZ / shiftLen)) : 0;
+    const pushedAgainstWall = shiftLen > 0.008 && moveSpeed > 2.0 && intoWallSpd > Math.max(1.6, moveSpeed * 0.52);
+    if (pushedAgainstWall) {
+      fa._tier3PushTimer = Math.min(0.45, (fa._tier3PushTimer || 0) + 1 / 60);
+    } else if (res.crushed === 0) {
+      fa._tier3PushTimer = Math.max(0, (fa._tier3PushTimer || 0) - 2.0 / 60);
+    }
     checkFighterBuildingWallSplat(resolver, f, knockSpeed, res.shiftX, res.shiftZ, res.hitBuilding);
   } else {
     const body = { x: f.x, z: f.z, radius: f.spec.radius };
@@ -515,9 +543,9 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     resolver.audio?.playBuildingCrunch?.(demolished.tier === 3 ? 1.0 : 0.75, true);
     resolver.audio?.playCollapse(demolished.tier === 3 ? 0.85 : 0.52);
     resolver.fx?.dustPlume?.(f.x + Math.sin(f.yaw) * 3.0, f.z + Math.cos(f.yaw) * 3.0, demolished.tier === 3 ? 10 : 6, 10.5);
-    if (f.phase === 'heave' && demolished.tier >= 3) {
-      f.hitstopTimer = Math.max(f.hitstopTimer || 0, 0.024 * TUNE.hitstopMul);
-    }
+    // Brief weighty masonry-crunch stride drag (`0.91x` Tier-1/2, `0.84x` Tier-3) instead of jarring hitstop stutter!
+    fa.buildingCrunchDragTimer = Math.max(fa.buildingCrunchDragTimer || 0, demolished.tier >= 3 ? 0.18 : 0.12);
+    fa.buildingCrunchDragMul = demolished.tier >= 3 ? 0.84 : 0.91;
     if (f.isAlive && knockSpeed > 9 && demolished.tier >= 2 && (f.wallSplatTimer || 0) <= 0.05) {
       const bonus = demolished.tier === 3 ? 85 : 35;
       f.hp = Math.max(1, f.hp - bonus);

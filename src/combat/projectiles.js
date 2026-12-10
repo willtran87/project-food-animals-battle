@@ -488,7 +488,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
       const tdz = t.z - _vStartS.z;
       const td = Math.hypot(tdx, tdz);
       if (td > 1.5 && td <= beamLen + 6 && Math.abs(angleDiff(caster.yaw, Math.atan2(tdx, tdz))) < 0.44) {
-        const wantY = (t.phase === 'toppled' ? 6.8 : 10.4) * TITAN_SCALE + (t.y || 0);
+        const wantY = (t.phase === 'toppled' ? 6.8 : 11.6) * TITAN_SCALE + (t.y || 0);
         const slope = (wantY - _vStartS.y) / td;
         aimEndY = clamp(_vStartS.y + slope * beamLen, 2.4, 18.5 * TITAN_SCALE);
         break;
@@ -741,7 +741,7 @@ export function syncLiveBeamsPostAnim(resolver, fighters) {
       const tdz = t.z - _vStartS.z;
       const td = Math.hypot(tdx, tdz);
       if (td > 1.5 && td <= beamLen + 6 && Math.abs(angleDiff(f.yaw, Math.atan2(tdx, tdz))) < 0.44) {
-        const wantY = (t.phase === 'toppled' ? 6.8 : 10.4) * TITAN_SCALE + (t.y || 0);
+        const wantY = (t.phase === 'toppled' ? 6.8 : 11.6) * TITAN_SCALE + (t.y || 0);
         aimEndY = clamp(_vStartS.y + ((wantY - _vStartS.y) / td) * beamLen, 2.4, 18.5 * TITAN_SCALE);
         break;
       }

@@ -265,15 +265,16 @@ export function pushGlandBlister(b, o) {
  * }} o
  */
 export function pushInsectExoskeletonLimb(b, o) {
-  const sx = o.sx ?? 0.78;
-  const sy = o.sy ?? 1.18;
+  const sx = o.sx ?? 0.68;
+  const sy = o.sy ?? 1.14;
   pushSweptTube(
     b,
     o.pts,
     (u) => {
-      const env = 1 + 0.22 * Math.sin(Math.pow(clamp(u, 0.02, 0.98), 0.75) * Math.PI);
-      const plateStep = 1 - 0.08 * Math.exp(-Math.pow((u - 0.12) / 0.05, 2)) - 0.08 * Math.exp(-Math.pow((u - 0.88) / 0.05, 2));
-      return lerp(o.r0, o.r1, u) * env * plateStep;
+      // Whip-lean carinated arthropod femur/tibia: subtle proximal motor-muscle swell tapering sharply toward distal joint!
+      const proximalMotor = 0.94 + 0.16 * Math.exp(-Math.pow((u - 0.26) / 0.19, 2)) - 0.18 * Math.pow(u, 1.35);
+      const plateStep = 1 - 0.1 * Math.exp(-Math.pow((u - 0.11) / 0.045, 2)) - 0.1 * Math.exp(-Math.pow((u - 0.89) / 0.045, 2));
+      return lerp(o.r0, o.r1, u) * proximalMotor * plateStep;
     },
     {
       tubularSegs: 15,
@@ -329,16 +330,16 @@ export function pushInsectExoskeletonLimb(b, o) {
  */
 export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL, regSpring) {
   const crownIntact = new THREE.Group();
-  crownIntact.position.set(0, 6.45, -1.55);
+  crownIntact.position.set(0, 7.15, -1.32);
   {
     const b = new Builder(PAL);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       pushHexCrystal(b, {
-        x: Math.sin(a) * 2.88,
-        y: 0.75,
-        z: Math.cos(a) * 2.68,
-        r: 1.02,
+        x: Math.sin(a) * 2.28,
+        y: 0.72,
+        z: Math.cos(a) * 2.15,
+        r: 0.84,
         len: 3.05,
         rx: Math.cos(a) * 0.28,
         rz: -Math.sin(a) * 0.28,
@@ -354,8 +355,8 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       16,
       24,
       (u, ang, ca, sa) => {
-        const y = 0.4 + u * 3.85;
-        const rBase = (1 - Math.pow(u, 1.32)) * 3.15;
+        const y = 0.38 + u * 4.05;
+        const rBase = (1 - Math.pow(u, 1.32)) * 2.48;
         const flute = 1 + 0.16 * Math.sin(ang * 6 + u * 10);
         return {
           x: ca * rBase * flute,
@@ -373,36 +374,35 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       pushSweptTube(
         sb,
         [
-          [Math.cos(a0) * 0.72, 3.65, Math.sin(a0) * 0.72],
-          [Math.cos(a0 + 0.5) * 1.92, 2.35, Math.sin(a0 + 0.5) * 1.92],
-          [Math.cos(a0 + 0.95) * 2.85, 0.85, Math.sin(a0 + 0.95) * 2.85],
+          [Math.cos(a0) * 0.56, 3.75, Math.sin(a0) * 0.56],
+          [Math.cos(a0 + 0.5) * 1.52, 2.35, Math.sin(a0 + 0.5) * 1.52],
+          [Math.cos(a0 + 0.95) * 2.24, 0.85, Math.sin(a0 + 0.95) * 2.24],
         ],
-        (u) => 0.36 - u * 0.08,
-        { tubularSegs: 10, radialSegs: 7, sx: 1.4, sy: 0.52, color: PAL.compote, tile: 11, matClass: 2, flex: 2.55 }
+        (u) => 0.3 - u * 0.08,
+        { tubularSegs: 10, radialSegs: 7, sx: 1.35, sy: 0.5, color: PAL.compote, tile: 11, matClass: 2, flex: 2.55 }
       );
     }
 
-    // Natural Curved Frozen Berry-Glaze & Cryo-Quartz Dorsal Horns (replaces human Pirouline wafer-stick props!)
     pushCurvedHorn(sb, {
       pts: [
-        [0, 3.15, 0.05],
-        [0.12, 4.55, -0.35],
-        [0.05, 5.75, -0.95],
+        [0, 3.25, 0.05],
+        [0.12, 4.75, -0.35],
+        [0.05, 6.05, -0.95],
       ],
-      r0: 0.96,
-      r1: 0.16,
+      r0: 0.82,
+      r1: 0.14,
       baseHex: PAL.furBright,
       tipHex: PAL.compote,
-      keel: 0.34,
+      keel: 0.36,
       tile: 10,
       matClass: 6,
     });
     sb.sym((s) => {
       pushHexCrystal(sb, {
-        x: s * 1.42,
-        y: 3.45,
-        z: -0.45,
-        r: 0.88,
+        x: s * 1.18,
+        y: 3.55,
+        z: -0.42,
+        r: 0.74,
         len: 3.45,
         rx: -0.26,
         rz: -s * 0.34,
@@ -412,12 +412,12 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       });
       pushCurvedHorn(sb, {
         pts: [
-          [s * 1.65, 1.85, 0.35],
-          [s * 2.35, 2.95, -0.15],
-          [s * 2.75, 4.15, -0.75],
+          [s * 1.35, 1.85, 0.32],
+          [s * 1.95, 3.05, -0.15],
+          [s * 2.32, 4.35, -0.75],
         ],
-        r0: 0.64,
-        r1: 0.12,
+        r0: 0.54,
+        r1: 0.11,
         baseHex: PAL.furCream,
         tipHex: PAL.ice,
         tile: 10,
@@ -431,32 +431,32 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
   regSpring(crownIntact, 76, 8.0, 0.025, 0.28);
 
   const crownDamaged = new THREE.Group();
-  crownDamaged.position.set(0, 6.45, -1.55);
+  crownDamaged.position.set(0, 7.15, -1.32);
   {
     const b = new Builder(PAL);
     pushVascularVein(b, {
-      pts: [[-1.6, 2.1, 1.35], [0, 2.45, 1.58], [1.65, 2.8, 1.32]],
-      r0: 0.24,
-      r1: 0.14,
+      pts: [[-1.32, 2.1, 1.15], [0, 2.45, 1.34], [1.35, 2.8, 1.12]],
+      r0: 0.22,
+      r1: 0.13,
       baseHex: PAL.compote,
       pulseHex: PAL.strawberry,
       glow: 1.45,
     });
-    pushHexCrystal(b, { x: -1.9, y: 1.8, z: 1.2, r: 0.62, len: 2.1, rx: 0.4, rz: 0.5, baseHex: PAL.iceDark, tipHex: PAL.ice });
+    pushHexCrystal(b, { x: -1.52, y: 1.8, z: 1.0, r: 0.54, len: 2.1, rx: 0.4, rz: 0.5, baseHex: PAL.iceDark, tipHex: PAL.ice });
     crownDamaged.add(buildChar(b, false));
   }
   crownDamaged.visible = false;
   torso.add(crownDamaged);
 
   const crownBroken = new THREE.Group();
-  crownBroken.position.set(0, 6.45, -1.55);
+  crownBroken.position.set(0, 7.15, -1.32);
   {
     const b = new Builder(PAL);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      pushHexCrystal(b, { x: Math.sin(a) * 2.55, y: 0.4, z: Math.cos(a) * 2.35, r: 0.85, len: 1.45, baseHex: PAL.iceDark, tipHex: PAL.ice });
+      pushHexCrystal(b, { x: Math.sin(a) * 2.05, y: 0.4, z: Math.cos(a) * 1.92, r: 0.72, len: 1.45, baseHex: PAL.iceDark, tipHex: PAL.ice });
     }
-    b.ball('compote', 1.65, 1, 0, 0.72, 0, 1.1, 0.45, 0.98);
+    b.ball('compote', 1.38, 1, 0, 0.72, 0, 1.08, 0.45, 0.96);
     crownBroken.add(buildChar(b, false));
   }
   crownBroken.visible = false;

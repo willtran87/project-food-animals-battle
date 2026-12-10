@@ -212,12 +212,12 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
     P.browPitch = 0.42;
 
     if (mv.kind !== 'breath' && !mv.leapHeight && mv.id !== 'wakeup_roar' && mv.id !== 'backstep') {
-      P.pelvisY -= isWindup ? 0.54 * smoother(windT) : fighter.phase === 'active' ? 0.56 : 0.54 * heavySettle(pNorm, whiffLagHold);
+      P.pelvisY -= isWindup ? 0.64 * smoother(windT) : fighter.phase === 'active' ? 0.68 : 0.62 * heavySettle(pNorm, whiffLagHold);
       P.pelvisZ += isWindup
-        ? -1.85 * smoother(windT)
+        ? -2.02 * smoother(windT)
         : fighter.phase === 'active'
-          ? lerp(-1.35, 1.68, snapWhip(pNorm, 0)) + over * 0.8
-          : 1.12 * heavySettle(pNorm, whiffLagHold);
+          ? lerp(-1.45, 1.82, snapWhip(pNorm, 0)) + over * 0.88
+          : 1.24 * heavySettle(pNorm, whiffLagHold);
     }
 
     // A. DEDICATED WAKE-UP SHOCKWAVE ROAR (`wakeup_roar`)
@@ -383,12 +383,16 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
         P.clawLCurl = isTortoise ? -0.58 : 0.94;
         P.jawOpen = 0.58 * w0;
       } else if (fighter.phase === 'active') {
-        const w0 = snapWhip(pNorm, 0.0);
-        const w1 = snapWhip(pNorm, 0.1);
-        const w2 = snapWhip(pNorm, 0.2);
+        // Proximal-to-distal whip chain: pelvis (0.00) -> spine (0.06) -> torso (0.11) -> shoulder/clavicle (0.16) -> forearm/weapon (0.24)
+        const wHip = snapWhip(pNorm, 0.0);
+        const w0 = snapWhip(pNorm, 0.06);
+        const wTorso = snapWhip(pNorm, 0.11);
+        const w1 = snapWhip(pNorm, 0.16);
+        const w2 = snapWhip(pNorm, 0.24);
         P.pelvisY -= 0.92;
+        P.pelvisYaw = lerp(0.28, -0.34, wHip);
         P.spineYaw = lerp(0.68, -0.76, w0);
-        P.torsoYaw = lerp(isBasilisk ? 0.62 : 1.14, isBasilisk ? -0.68 : -1.28, w0) - over;
+        P.torsoYaw = lerp(isBasilisk ? 0.62 : 1.14, isBasilisk ? -0.68 : -1.28, wTorso) - over;
         P.torsoPitch = 0.38;
         if (isTortoise) {
           P.neck1Pitch = 0.34;
@@ -493,12 +497,16 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
         P.clawRCurl = isTortoise ? -0.58 : 0.94;
         P.jawOpen = 0.56 * wSpine;
       } else if (fighter.phase === 'active') {
-        const w0 = snapWhip(pNorm, 0.0);
-        const w1 = snapWhip(pNorm, 0.1);
-        const w2 = snapWhip(pNorm, 0.2);
+        // Proximal-to-distal whip chain: pelvis (0.00) -> spine (0.06) -> torso (0.11) -> shoulder/clavicle (0.16) -> forearm/weapon (0.24)
+        const wHip = snapWhip(pNorm, 0.0);
+        const w0 = snapWhip(pNorm, 0.06);
+        const wTorso = snapWhip(pNorm, 0.11);
+        const w1 = snapWhip(pNorm, 0.16);
+        const w2 = snapWhip(pNorm, 0.24);
         P.pelvisY -= 0.9;
+        P.pelvisYaw = lerp(-0.28, 0.34, wHip);
         P.spineYaw = lerp(isBasilisk ? -0.38 : -0.68, isBasilisk ? 0.44 : 0.76, w0);
-        P.torsoYaw = lerp(isBasilisk ? -0.58 : -1.12, isBasilisk ? 0.68 : 1.28, w0) + over;
+        P.torsoYaw = lerp(isBasilisk ? -0.58 : -1.12, isBasilisk ? 0.68 : 1.28, wTorso) + over;
         P.torsoPitch = 0.38;
         if (isTortoise) {
           P.neck1Pitch = 0.34;
