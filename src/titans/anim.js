@@ -286,7 +286,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
         : (fighter.contactStrain || 0) * 0.055;
   act.crushZ = damp(act.crushZ || 0, inCrush, 18, safeDt);
   const invSq = 1 / Math.sqrt(Math.max(0.74, act.squashY));
-  const chestBase = invSq * (1 + breathDeep * 0.052);
+  const chestBase = invSq * (1 + breathDeep * 0.068);
   J.torso.scale.set(chestBase * (1 + act.crushZ * 0.8), act.squashY, chestBase * (1 - act.crushZ));
 
   if (J.neck1) {

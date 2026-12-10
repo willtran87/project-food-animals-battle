@@ -15,6 +15,9 @@ import { clamp } from '../core/util.js';
 import { ARENA_BUILDING_LAYOUT } from './city-arch.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { ArenaSetpieceManager } from './arena-setpieces.js';
+import { ATOLL_ARENA_SPEC } from './proving-ground.js';
+import { COASTAL_PORT_SPEC, HATCHERY_SPEC, STRAIT_BRIDGE_SPEC } from './campaign-arenas-a.js';
+import { ASH_RAILYARD_SPEC, GREEN_ARK_GATES_SPEC, SLAUGHTERHOUSE_SPEC } from './campaign-arenas-b.js';
 
 /** @type {KB.ArenaId[]} */
 export const ARENA_ORDER = ['downtown_bayfront', 'harbor_pier', 'eden_domes', 'lantern_market'];
@@ -306,6 +309,13 @@ export const ARENA_SPECS = {
     heliBodyKey: 'pagodaGold',
     buildings: LANTERN_BUILDINGS,
   },
+  atoll_proving_ground: ATOLL_ARENA_SPEC,
+  coastal_agro_port: COASTAL_PORT_SPEC,
+  subterranean_hatchery: HATCHERY_SPEC,
+  dmz_strait_bridge: STRAIT_BRIDGE_SPEC,
+  capital_processing_citadel: SLAUGHTERHOUSE_SPEC,
+  wasteland_ark_railyard: ASH_RAILYARD_SPEC,
+  green_ark_blastgates: GREEN_ARK_GATES_SPEC,
 };
 
 /**
@@ -331,6 +341,12 @@ export function isArenaWaterZone(arenaId, x, z) {
     if (ax < 5.8 || az < 5.8) return false;
     if (Math.abs(ax - 27.5) < 11.2 && Math.abs(az - 27.5) < 11.2) return false;
     return true;
+  }
+  if (arenaId === 'coastal_agro_port') {
+    return z > 37.5;
+  }
+  if (arenaId === 'dmz_strait_bridge') {
+    return Math.abs(x) > 24.5;
   }
   return false;
 }

@@ -11,6 +11,8 @@
  *  - Clinch Wrestling, Beam Clashes, Perfect-Brace Counter-Ripostes, Momentum Stampedes & Overboil Apex Power Moves.
  */
 import { TUNE } from '../core/tune.js';
+import { angleDiff } from '../core/util.js';
+import { TITAN_SCALE } from '../titans/defeat.js';
 import { ARENA_SPECS } from '../world/arenas.js';
 import { resolveSmartComboYaw, shouldTriggerBackstepStrike } from './tactics.js';
 
@@ -20,11 +22,15 @@ import { resolveSmartComboYaw, shouldTriggerBackstepStrike } from './tactics.js'
  */
 export function processPlayerCombatCommands(game) {
   const p = game.player;
-  if (!p.isAlive || !game.rivals.some((/** @type {any} */ rv) => rv.isAlive)) return;
+  if (!p.isAlive || (!game.rivals.some((/** @type {any} */ rv) => rv.isAlive) && !game.campaign?.allowSoloCombat)) return;
 
-  // Companion Minion Assist / Emergency Culinary Feast (`[T]`)
+  // Companion Minion Assist / Emergency Culinary Feast (`[T]` — or Herd Shield & Pack Sync-Pounce in Courses 5–7!)
   if (game.input.consume('assist')) {
-    game.minions.commandCompanion(p, game.rival, game.resolver, false);
+    if (game.campaign?.active && game.campaign.collarSevered) {
+      game.campaign.triggerHerdShieldRally();
+    } else {
+      game.minions.commandCompanion(p, game.rival, game.resolver, false);
+    }
   }
 
   if (game.resolver.beamClashActive && (p === game.resolver.beamClashA || p === game.resolver.beamClashB)) {
@@ -54,7 +60,7 @@ export function processPlayerCombatCommands(game) {
   }
   if (p.phase === 'grapple') return;
 
-  const aimYaw = game._getPlayerAimYaw();
+  const aimYaw = game._getPlayerAimYaw(true);
   const { wishX, wishZ } = game._getPlayerWishXZ();
 
   // #4 Wake-Up Getup Options when Player is Toppled (`> 1.05s`): [Space] = Rolling Escape, [LMB/RMB] = Armored Getup Shockwave Roar!
@@ -127,8 +133,21 @@ export function processPlayerCombatCommands(game) {
     if (prevPhase !== 'idle') game.fx.ring(p.x, p.z, 1.4, 8.6, 0xffe885, 0.28);
   }
 
-  // 3. Perfect-Brace & Perfect-Evade Counter-Riposte (also cancels straight out of Surge Dash!)
+  // 3. Perfect-Brace & Perfect-Evade Counter Punishes: [LMB/RMB] Counter-Riposte OR [F] Counter-Clinch Grab!
   if (p.riposteTimer > 0 && (p.canAct || p.phase === 'heave')) {
+    if (game.input.consume('clinch', false)) {
+      game.input.consume('clinch', true);
+      game.input.consume('power_exec', true);
+      p.updateBraceInput(false, false, game.resolver.clockTime);
+      p.riposteTimer = 0;
+      p.heaveRecovering = false;
+      if (p.startMove('clinch_attempt', aimYaw, true)) {
+        p.phaseDur *= 0.55;
+        game.audio.playRoar(p.spec.id, 0.92);
+        game.hud.showCallout('COUNTER-CLINCH!', 'Seized Staggered Rival!', '#ffd86b');
+        return;
+      }
+    }
     if (game.input.consume('light', false) || game.input.consume('heavy', false)) {
       game.input.consume('light', true);
       game.input.consume('heavy', true);
@@ -202,13 +221,17 @@ export function processPlayerCombatCommands(game) {
         if (wantFinisher) game.input.consume('heavy', true);
         // #11 Automatic Companion Minion Sync-Pounce when player unleashes `combo_finisher` or `launcher`!
         if (p.currentMove?.id === 'combo_finisher' || p.currentMove?.id === 'launcher') {
-          game.minions.commandCompanion(p, game.rival, null, false);
+          if (game.campaign?.active && game.campaign.collarSevered) {
+            game.campaign.triggerPackSyncPounce();
+          } else {
+            game.minions.commandCompanion(p, game.rival, null, false);
+          }
         }
         return;
       }
     }
 
-    if (p.phase === 'recovery' && p.moveHitConfirmed && game.input.consume('heave', false)) {
+    if (p.phase === 'recovery' && game.input.consume('heave', false)) {
       if (p.tryHitConfirmDash(wishX, wishZ)) {
         game.input.consume('heave', true);
         return;
@@ -217,8 +240,8 @@ export function processPlayerCombatCommands(game) {
     return;
   }
 
-  // 4. Momentum Run-Up Stampede
-  if (p.momentum >= 0.42 && (game.input.consume('light', false) || game.input.consume('heavy', false))) {
+  // 4. Momentum Run-Up Stampede (only when Sprint is intentionally held — never hijacks standing/feathered WASD jabs!)
+  if (game.input.chargeHeld && p.momentum >= 0.55 && (game.input.consume('light', false) || game.input.consume('heavy', false))) {
     if (p.tryChargeSmash(aimYaw)) {
       game.input.consume('light', true);
       game.input.consume('heavy', true);
@@ -236,9 +259,9 @@ export function processPlayerCombatCommands(game) {
     }
   }
 
-  // 6. Block-Crossing Surge Dash ([Space])
+  // 6. In-Pocket Tactical Sidestep ([Space]) or Block-Crossing Surge Dash ([C]+[Space] / far range)
   if (game.input.consume('heave')) {
-    if (p.startHeave(wishX, wishZ)) return;
+    if (p.startHeave(wishX, wishZ, Boolean(game.input.chargeHeld))) return;
   }
 
   // 7. Signature Breath Beam ([E] at 42+ Boil)
@@ -249,23 +272,35 @@ export function processPlayerCombatCommands(game) {
     }
   }
 
-  // 8. #5 Weaponized Architecture Grab/Hurl, Contextual Arena Setpiece Trigger, OR Kaiju Clinch Grapple ([F])
+  // 8. #5 Kaiju Clinch Grapple ([F] prioritized whenever a rival is within grab pocket!), Weaponized Prop Grab/Hurl, OR Setpiece Trigger
   if (game.input.consume('clinch')) {
     game.input.consume('power_exec', true);
     const holdingProp = game.resolver.weapons.hasHeldWeapon(p);
-    const rivalInGrab = game.rivals.some((/** @type {any} */ rv) => rv.isAlive && Math.hypot(rv.x - p.x, rv.z - p.z) < 19.5);
-    if (!holdingProp && !rivalInGrab && game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
+    if (holdingProp && game.resolver.weapons.hurlHeldProp(game.resolver, p, aimYaw)) {
+      return;
+    }
+    const rivalInGrab = game.rivals.some((/** @type {any} */ rv) => {
+      if (!rv.isAlive) return false;
+      const d = Math.hypot(rv.x - p.x, rv.z - p.z);
+      if (d <= 14.0 * TITAN_SCALE) return true;
+      return d <= 20.5 * TITAN_SCALE && Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.25;
+    });
+    if (rivalInGrab) {
+      const hadMomentum = p.momentum >= 0.35;
+      if (p.startMove('clinch_attempt', aimYaw)) {
+        /** @type {any} */ (p)._momentumGrabBoost = hadMomentum ? 1.15 : 1.0;
+        return;
+      }
+    }
+    if (game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
       return;
     }
     if (game.resolver.weapons.tryGrabOrHurlProp(game.resolver, p, game.rivals, aimYaw)) {
       return;
     }
-    if (!rivalInGrab && game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
-      return;
-    }
     const hadMomentum = p.momentum >= 0.35;
     if (p.startMove('clinch_attempt', aimYaw)) {
-      if (hadMomentum) p.phaseDur *= 0.48;
+      /** @type {any} */ (p)._momentumGrabBoost = hadMomentum ? 1.15 : 1.0;
       return;
     }
   }
@@ -281,11 +316,8 @@ export function processPlayerCombatCommands(game) {
     if (p.startMove('heavy', aimYaw)) return;
   }
 
-  // 10. Light Physical 3-Hit Combo Starter or Retreating Back-Step Strike ([LMB] / [J])
+  // 10. Light Physical 3-Hit Combo Starter ([LMB] / [J] — never hijacked by retreating backstep!)
   if (game.input.consume('light')) {
-    if (shouldTriggerBackstepStrike(p, wishX, wishZ, aimYaw) && p.startMove('backstep', aimYaw)) {
-      return;
-    }
     if (p.startMove('light', aimYaw)) return;
   }
 }
@@ -315,7 +347,7 @@ export function stepEndgameAndAttribution(game) {
   }
 
   const livingNow = game.activeRoster.filter((/** @type {any} */ f) => f.isAlive);
-  if (livingNow.length <= 1 && !game.powerDirector.active && !game._endgameCuePlayed) {
+  if (!game.campaign?.active && livingNow.length <= 1 && !game.powerDirector.active && !game._endgameCuePlayed) {
     game._endgameCuePlayed = true;
     if (livingNow[0]) game.audio.playRoar(livingNow[0].spec.id, 0.92);
     if (game.player.isAlive && livingNow.length === 1) game.audio.playVictoryFanfare();
@@ -375,8 +407,132 @@ export function serializeBattleState(game) {
     buildings: { intact: intactBuildings, destroyed: destroyedBuildings },
     hazards: activeHazards,
     player: serializeFighter(game.player),
-    rival: serializeFighter(game.rival),
+    rival: game.rival ? serializeFighter(game.rival) : serializeFighter(game.player),
     rivals: game.rivals.map(serializeFighter),
     minions: game.minions.serialize(),
+    campaign: game.campaign?.serialize() || null,
+  };
+}
+
+/**
+ * Resolve player aim yaw via 3D Rival Silhouette Ray-Snap + Close-Quarters Soft Melee Magnetism (`<= 26°`).
+ * @param {any} game
+ * @param {boolean} [forAttack=false]
+ */
+export function resolvePlayerAimYaw(game, forAttack = false) {
+  const p = game.player;
+  const r = game.rival;
+  if (!game.input.lockedOn || !r) {
+    let rawYaw = p.yaw;
+    let snappedRival = null;
+    if (game.input.hasMouse) {
+      const pick = game.pixel.screenToRivalOrGround(game.input.mouseNdcX, game.input.mouseNdcY, game.rivals, game._cursorWorld);
+      snappedRival = pick.hitRival;
+      if (pick.ok) {
+        const dx = game._cursorWorld.x - p.x;
+        const dz = game._cursorWorld.z - p.z;
+        if (dx * dx + dz * dz > 1.0) {
+          rawYaw = Math.atan2(dx, dz);
+        }
+      }
+    } else {
+      const { wishX, wishZ } = game._getPlayerWishXZ();
+      if (Math.hypot(wishX, wishZ) > 0.15) {
+        rawYaw = Math.atan2(wishX, wishZ);
+      }
+    }
+    if (snappedRival) {
+      game.rival = snappedRival;
+      p._preferredTarget = snappedRival;
+      return Math.atan2(snappedRival.x - p.x, snappedRival.z - p.z);
+    }
+    if (forAttack) {
+      let bestErr = 0.46;
+      let bestYaw = rawYaw;
+      for (const rv of game.rivals) {
+        if (!rv || !rv.isAlive) continue;
+        const d = Math.hypot(rv.x - p.x, rv.z - p.z);
+        if (d > 29.5) continue;
+        const ry = Math.atan2(rv.x - p.x, rv.z - p.z);
+        const err = Math.abs(angleDiff(rawYaw, ry));
+        if (err < bestErr) {
+          bestErr = err;
+          bestYaw = ry;
+        }
+      }
+      return bestYaw;
+    }
+    return rawYaw;
+  }
+  return Math.atan2(r.x - p.x, r.z - p.z);
+}
+
+/** @param {any} game */
+export function installDebugBattleHook(game) {
+  /** @type {any} */ (window).render_game_to_text = () => JSON.stringify(game.toStateObject());
+  /** @type {any} */ (window).__battle = {
+    game,
+    hold(on = true) {
+      if (on) game.titleMenu.close();
+      game.held = !!on;
+    },
+    openTitleMenu() {
+      game.titleMenu.open(game.player.spec.id, game.city.arenaId, game.battleMode, game.rival?.spec.id || null);
+    },
+    /** @param {KB.BattleMode} mode @param {KB.TitanId} [rivalId] */
+    setMode(mode, rivalId) {
+      game.setBattleMode(mode, rivalId);
+      game.pixel.render(game.scene, 1 / 60);
+    },
+    /** @param {KB.ArenaId} arenaId */
+    selectArena(arenaId) {
+      game.selectArena(arenaId);
+      game.pixel.render(game.scene, 1 / 60);
+    },
+    step(dt = 1 / 60, n = 1, draw = true) {
+      game.titleMenu.close();
+      for (let i = 0; i < n; i++) {
+        if (game.campaign.active && !game.campaign.comic.isOpen) game.campaign.update(dt);
+        if (!game.campaign.comic.isOpen) game.stepSimulation(dt);
+        if (n > 1) game.pixel.flash = Math.max(0, game.pixel.flash - dt * 3.8);
+      }
+      if (draw) game.pixel.render(game.scene, dt);
+    },
+    startCampaign(skipIntro = false, courseNum = 1) {
+      game.titleMenu.close();
+      game.campaign.startCourse(courseNum, skipIntro);
+      game.pixel.render(game.scene, 1 / 60);
+    },
+    /** @param {number} ms */
+    advance(ms) {
+      this.step(1 / 60, Math.max(1, Math.round(ms / (1000 / 60))), true);
+    },
+    /** @param {KB.TitanId} id */
+    selectTitan(id) {
+      game.selectPlayerTitan(id);
+      game.pixel.render(game.scene, 1 / 60);
+    },
+    reset() {
+      game.resetMatch();
+      game.pixel.render(game.scene, 1 / 60);
+    },
+    forceToppleRival() {
+      game.rival.x = game.player.x + Math.sin(game.player.yaw) * 16.8;
+      game.rival.z = game.player.z + Math.cos(game.player.yaw) * 16.8;
+      game.rival.triggerTopple(5.0);
+      for (const other of game.rivals) {
+        if (other !== game.rival && Math.hypot(other.x - game.rival.x, other.z - game.rival.z) < 16) {
+          other.x = 24.0;
+          other.z = 0;
+        }
+      }
+    },
+    fillPlayerBoil() {
+      game.player.boil = 100;
+    },
+    /** @param {'execution'|'apex'|'landmark'|'beam_win'} [key='execution'] */
+    triggerPowerMove(key = 'execution') {
+      game.powerDirector.start(game.player, game.rival, key, game.city.findNearestIntactBuilding(game.rival.x, game.rival.z, 44));
+    },
   };
 }

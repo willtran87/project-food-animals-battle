@@ -22,10 +22,10 @@ const TACTICAL_MOVES = {
       id: 'launcher',
       name: 'Brioche Upper-Jaw Sky-Scoop',
       kind: 'heavy',
-      tell: 0.46,
-      commit: 0.44,
-      active: 0.35,
-      recovery: 1.04,
+      tell: 0.30,
+      commit: 0.28,
+      active: 0.36,
+      recovery: 0.70,
       staminaCost: 19,
       boilGain: 23,
       damage: 196,
@@ -33,8 +33,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 66,
       poise: 68,
       range: 18.8,
-      arc: 1.56,
-      lungeSpeed: 17.5,
+      arc: 1.32,
+      lungeSpeed: 14.8,
       knockback: 24.0,
       hitstop: 0.24,
       buildingTier: 3,
@@ -45,10 +45,10 @@ const TACTICAL_MOVES = {
       id: 'backstep',
       name: 'Retreating Cheddar Tail-Snap',
       kind: 'light',
-      tell: 0.32,
-      commit: 0.30,
-      active: 0.32,
-      recovery: 0.74,
+      tell: 0.22,
+      commit: 0.20,
+      active: 0.33,
+      recovery: 0.56,
       staminaCost: 16,
       boilGain: 18,
       damage: 146,
@@ -56,8 +56,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 42,
       poise: 54,
       range: 19.4,
-      arc: 1.85,
-      lungeSpeed: -16.5,
+      arc: 1.54,
+      lungeSpeed: -15.5,
       knockback: 21.5,
       hitstop: 0.195,
       buildingTier: 2,
@@ -94,10 +94,10 @@ const TACTICAL_MOVES = {
       id: 'launcher',
       name: 'Avalanche Double-Palm Sky-Toss',
       kind: 'heavy',
-      tell: 0.44,
-      commit: 0.42,
-      active: 0.34,
-      recovery: 1.00,
+      tell: 0.29,
+      commit: 0.27,
+      active: 0.35,
+      recovery: 0.68,
       staminaCost: 19,
       boilGain: 23,
       damage: 204,
@@ -105,8 +105,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 68,
       poise: 66,
       range: 19.2,
-      arc: 1.58,
-      lungeSpeed: 18.5,
+      arc: 1.34,
+      lungeSpeed: 15.6,
       knockback: 25.0,
       hitstop: 0.245,
       buildingTier: 3,
@@ -117,10 +117,10 @@ const TACTICAL_MOVES = {
       id: 'backstep',
       name: 'Back-Vaulting Frost Backfist',
       kind: 'light',
-      tell: 0.30,
-      commit: 0.28,
-      active: 0.31,
-      recovery: 0.70,
+      tell: 0.21,
+      commit: 0.20,
+      active: 0.32,
+      recovery: 0.54,
       staminaCost: 15,
       boilGain: 18,
       damage: 152,
@@ -128,8 +128,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 44,
       poise: 52,
       range: 19.0,
-      arc: 1.72,
-      lungeSpeed: -18.0,
+      arc: 1.46,
+      lungeSpeed: -16.8,
       knockback: 22.0,
       hitstop: 0.195,
       buildingTier: 2,
@@ -166,10 +166,10 @@ const TACTICAL_MOVES = {
       id: 'launcher',
       name: 'Tri-Head Coiling Upper-Fang Sweep',
       kind: 'heavy',
-      tell: 0.45,
-      commit: 0.43,
-      active: 0.35,
-      recovery: 1.02,
+      tell: 0.30,
+      commit: 0.27,
+      active: 0.36,
+      recovery: 0.68,
       staminaCost: 19,
       boilGain: 24,
       damage: 200,
@@ -177,8 +177,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 67,
       poise: 66,
       range: 19.6,
-      arc: 1.66,
-      lungeSpeed: 18.0,
+      arc: 1.38,
+      lungeSpeed: 15.2,
       knockback: 24.5,
       hitstop: 0.242,
       buildingTier: 3,
@@ -189,10 +189,10 @@ const TACTICAL_MOVES = {
       id: 'backstep',
       name: 'Evasive Pearl-Whip Retreat',
       kind: 'light',
-      tell: 0.31,
-      commit: 0.29,
-      active: 0.32,
-      recovery: 0.72,
+      tell: 0.21,
+      commit: 0.20,
+      active: 0.33,
+      recovery: 0.55,
       staminaCost: 16,
       boilGain: 19,
       damage: 148,
@@ -200,8 +200,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 43,
       poise: 52,
       range: 19.8,
-      arc: 1.88,
-      lungeSpeed: -17.5,
+      arc: 1.56,
+      lungeSpeed: -16.2,
       knockback: 22.0,
       hitstop: 0.195,
       buildingTier: 2,
@@ -238,10 +238,10 @@ const TACTICAL_MOVES = {
       id: 'launcher',
       name: 'Raptorial Rising Crescent Reap',
       kind: 'heavy',
-      tell: 0.42,
-      commit: 0.40,
-      active: 0.33,
-      recovery: 0.96,
+      tell: 0.28,
+      commit: 0.26,
+      active: 0.34,
+      recovery: 0.64,
       staminaCost: 18,
       boilGain: 23,
       damage: 206,
@@ -249,8 +249,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 66,
       poise: 62,
       range: 19.5,
-      arc: 1.62,
-      lungeSpeed: 19.2,
+      arc: 1.36,
+      lungeSpeed: 16.2,
       knockback: 24.5,
       hitstop: 0.24,
       buildingTier: 3,
@@ -261,10 +261,10 @@ const TACTICAL_MOVES = {
       id: 'backstep',
       name: 'Wing-Flick Back-Step Scythe Slash',
       kind: 'light',
-      tell: 0.28,
-      commit: 0.26,
-      active: 0.30,
-      recovery: 0.68,
+      tell: 0.20,
+      commit: 0.19,
+      active: 0.31,
+      recovery: 0.52,
       staminaCost: 14,
       boilGain: 19,
       damage: 154,
@@ -272,8 +272,8 @@ const TACTICAL_MOVES = {
       balanceDamage: 42,
       poise: 48,
       range: 19.6,
-      arc: 1.76,
-      lungeSpeed: -19.0,
+      arc: 1.48,
+      lungeSpeed: -17.5,
       knockback: 21.5,
       hitstop: 0.19,
       buildingTier: 2,
@@ -373,7 +373,7 @@ export function stepFighterTacticalState(f, resolver, dt) {
 
 /**
  * #2 Late-Tell Feint / Dash-Cancel (`[Space]` during `tell` phase before `commit` locks in!).
- * Spends 18 Stamina to abort a telegraphed heavy/light windup into an immediate Surge Dash.
+ * Spends only 12 Stamina to abort a telegraphed heavy/light windup into an immediate Tactical Sidestep or Surge Dash.
  * @param {TitanFighter} f
  * @param {number} wishX
  * @param {number} wishZ
@@ -381,7 +381,7 @@ export function stepFighterTacticalState(f, resolver, dt) {
 export function tryTellFeintDash(f, wishX, wishZ) {
   if (!f.isAlive || f.phase !== 'tell' || !f.currentMove) return false;
   if (f.currentMove.isPowerStarter) return false;
-  const cost = 18;
+  const cost = 12;
   if (f.stamina < cost) {
     f.rejectKind = 'stamina';
     f.rejectTimer = 0.45;
@@ -389,9 +389,11 @@ export function tryTellFeintDash(f, wishX, wishZ) {
   }
   f.phase = 'idle';
   f.currentMove = null;
-  // Refund difference so startHeave charges exact 18 stamina total
-  f.stamina = Math.min(f.spec.maxStamina, f.stamina + Math.max(0, f.spec.heaveCost - cost));
-  return f.startHeave(wishX, wishZ);
+  const preStam = f.stamina;
+  f.stamina = Math.max(f.stamina, f.spec.heaveCost);
+  const ok = f.startHeave(wishX, wishZ);
+  if (ok) f.stamina = Math.max(0, preStam - cost);
+  return ok;
 }
 
 /**
@@ -413,7 +415,7 @@ export function tryToppleWakeupOption(f, kind, wishX, wishZ) {
     f.stamina = Math.max(f.stamina, f.spec.heaveCost);
     const dx = Math.hypot(wishX, wishZ) > 0.15 ? wishX : -Math.sin(f.yaw);
     const dz = Math.hypot(wishX, wishZ) > 0.15 ? wishZ : -Math.cos(f.yaw);
-    return f.startHeave(dx, dz);
+    return f.startHeave(dx, dz, true);
   }
   f.stamina = Math.max(f.stamina, 12);
   return f.startMove('wakeup_roar', f.yaw, true);
@@ -462,7 +464,7 @@ export function shouldTriggerBackstepStrike(player, wishX, wishZ, aimYaw) {
   const mag = Math.hypot(wishX, wishZ);
   if (mag < 0.55 || !player.canAct) return false;
   const wishYaw = Math.atan2(wishX, wishZ);
-  return Math.abs(angleDiff(wishYaw, aimYaw)) > 2.06;
+  return Math.abs(angleDiff(wishYaw, aimYaw)) > 2.44;
 }
 
 /**
@@ -644,7 +646,7 @@ export function checkMutualStrikeClash(resolver, f0, f1) {
   resolver.fx?.spawnScar?.(mx, mz, yaw0to1, 8.8, 'crater');
   resolver.fx?.clashHalo?.(mx, 10.6, mz, yaw0to1, 13.5, 0xffe89c);
   resolver.fx?.dustPlume?.(mx, mz, 14, 15.0);
-  resolver._emitImpact(mx, 10.6, mz, 0.21, 1.95, 0xfff0a8, 0, 0);
+  resolver._emitImpact(mx, 10.6, mz, 0.21, 1.95, 0xfff0a8, 0, 0, f0, f1);
   resolver.pixel?.triggerFlash(0.42, 0xfff4d0);
   resolver.audio?.playPerfectBrace();
   resolver.audio?.playImpact(1.2, 'clash');
@@ -708,8 +710,10 @@ export function triggerPerfectEvade(resolver, defender, attacker) {
   defender.hitSeq = (defender.hitSeq || 0) + 1;
   defender.lastHitPopup = { dmg: 0, outcome: 'perfect_evade', mitPct: 100, lateMs: 0, relSigned: 0 };
 
-  resolver.hitSlowDur = 0.16;
-  resolver.hitSlowTimer = Math.max(resolver.hitSlowTimer, 0.16);
+  if (!resolver.hasPlayerContext || resolver.isPlayerParticipant(defender, attacker)) {
+    resolver.hitSlowDur = 0.14;
+    resolver.hitSlowTimer = Math.max(resolver.hitSlowTimer, 0.14);
+  }
   resolver.fx?.ring?.(defender.x, defender.z, 1.8, 10.5, 0x8ef8ff, 0.36);
   resolver.fx?.clashHalo?.(defender.x, 9.5, defender.z, defender.yaw, 9.8, 0x9efaff);
   resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.2);
@@ -723,7 +727,30 @@ export function triggerPerfectEvade(resolver, defender, attacker) {
 }
 
 /**
- * Extra boil, stamina, spark & callout reward when an attacker lands a clean `WHIFF PUNISH!` on a missed attack's recovery.
+ * Shared 1:1 geometric hit-envelope (`reach` and `halfArc` with zero invisible phantom cone padding!)
+ * used identically by `_checkMeleeStrike` and 3D ground telegraphs so stepping 1 pixel outside a telegraph always dodges!
+ * @param {TitanFighter} attacker
+ * @param {KB.MoveSpec} mv
+ */
+export function getMoveHitEnvelope(attacker, mv) {
+  const isTailWhip =
+    (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk') && mv.id === 'heavy';
+  const reach = mv.leapHeight
+    ? mv.range + 2.5
+    : (isTailWhip
+        ? 13.4
+        : mv.kind === 'clinch_attempt'
+          ? 10.85
+          : mv.kind === 'heavy' || mv.kind === 'apex_starter' || mv.id === 'charge_smash'
+            ? 11.35
+            : 10.95) * TITAN_SCALE;
+  const effArc = mv.arc * getAnatomyBreakMods(attacker).arcMul;
+  return { reach, effArc, halfArc: effArc * 0.5, isTailWhip };
+}
+
+/**
+ * Extra boil, stamina, clash halo & callout reward when an attacker lands a `COUNTER-HIT!` stuffing an enemy wind-up,
+ * or a `WHIFF PUNISH!` on a missed attack's recovery.
  * @param {CombatResolver} resolver
  * @param {TitanFighter} attacker
  * @param {TitanFighter} defender
@@ -736,7 +763,29 @@ export function rewardWhiffPunish(resolver, attacker, defender) {
   resolver.fx?.clashHalo?.(mx, 10.4, mz, attacker.yaw, 10.8, 0xffdf72);
   resolver.onCombatCallout?.(
     'WHIFF PUNISH!',
-    `${attacker.spec.name} Punished ${defender.spec.name}'s Missed Attack (1.35x Crit)!`,
+    `${attacker.spec.name} Punished ${defender.spec.name}'s Missed Swing (1.35x Crit)!`,
     '#ffd85e'
   );
+}
+
+/**
+ * Reward reading & stuffing an opponent's wind-up (`interrupted`, `grab_stuffed`, or `throat_backfire`).
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} attacker
+ * @param {TitanFighter} defender
+ * @param {string} outcome
+ */
+export function rewardCounterHit(resolver, attacker, defender, outcome) {
+  attacker.boil = clamp(attacker.boil + 14 * TUNE.boilMul, 0, 100);
+  attacker.stamina = Math.min(attacker.spec.maxStamina, attacker.stamina + 8);
+  const mx = (attacker.x + defender.x) * 0.5;
+  const mz = (attacker.z + defender.z) * 0.5;
+  resolver.fx?.clashHalo?.(mx, 10.8, mz, attacker.yaw, 11.6, 0xff9a52);
+  if (outcome === 'interrupted') {
+    resolver.onCombatCallout?.(
+      'COUNTER-HIT!',
+      `${attacker.spec.name} Stuffed ${defender.spec.name}'s Wind-Up (1.28x Crit)!`,
+      '#ffb45c'
+    );
+  }
 }

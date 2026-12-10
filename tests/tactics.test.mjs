@@ -26,6 +26,7 @@ import { KaijuRivalAI } from '../src/combat/ai.js';
 import { MinionManager } from '../src/combat/minions.js';
 import {
   getAnatomyBreakMods,
+  getMoveHitEnvelope,
   resolveSmartComboYaw,
   shouldTriggerBackstepStrike,
 } from '../src/combat/tactics.js';
@@ -449,6 +450,251 @@ function makeRoster() {
     minorChip: true,
   });
   assert.equal(t.hitFlashTimer, 0, 'Minor companion minion chip must never obscure Titan telegraph/parry glints with hitFlash');
+}
+
+// 16: Deliberate Pacing, 1:1 Honest Hit-Cones, 520ms Commit Lock, In-Pocket Tactical Sidestep, Startup Counter-Hits & AI Turn-Taking
+{
+  const { t, y, b, m } = makeRoster();
+
+  // A. Exact 1:1 Hit-Cone-to-Telegraph Parity (zero +0.25 rad phantom cone padding!)
+  const env = getMoveHitEnvelope(t, t.spec.moves.light);
+  let lastTeleR = 0;
+  let lastTeleArc = 0;
+  const mockFx = /** @type {any} */ ({
+    setTelegraph: (_slot, active, _x, _z, _yaw, r, _kind, _prog, arc) => {
+      if (active) {
+        lastTeleR = r;
+        lastTeleArc = arc;
+      }
+    },
+    spawnScar: () => {},
+    ring: () => {},
+    dustPlume: () => {},
+    slashArc: () => {},
+    burst: () => {},
+    clashHalo: () => {},
+    setBeam: () => {},
+    setClashSphere: () => {},
+  });
+  const resolver = new CombatResolver({ fx: mockFx });
+
+  t.resetAt(0, 0, 0);
+  y.resetAt(0, 20, Math.PI);
+  t.startMove('light', 0);
+  resolver.update([t, y], 1 / 60);
+  assert.ok(Math.abs(lastTeleR - env.reach) < 1e-6 && Math.abs(lastTeleArc - env.effArc) < 1e-6, '3D ground telegraph must match 1:1 getMoveHitEnvelope reach & arc');
+
+  // Standing 0.04 rad OUTSIDE `env.halfArc` at strike distance must take ZERO hits (no invisible +0.25 rad phantom hit cone!)
+  const standD = env.reach * 0.92;
+  const outAng = env.halfArc + 0.04;
+  t.resetAt(0, 0, 0);
+  y.resetAt(Math.sin(outAng) * standD, Math.cos(outAng) * standD, Math.PI);
+  const yHpOut = y.hp;
+  t.startMove('light', 0);
+  t.phase = 'active';
+  t.phaseTime = t.phaseDur * 0.5;
+  resolver.update([t, y], 1 / 60);
+  assert.equal(y.hp, yHpOut, 'Defender standing 0.04 rad outside telegraph cone must evade cleanly with zero phantom hitbox padding');
+
+  // Standing 0.04 rad INSIDE `env.halfArc` at the same distance MUST connect!
+  const inAng = env.halfArc - 0.04;
+  t.resetAt(0, 0, 0);
+  y.resetAt(Math.sin(inAng) * standD, Math.cos(inAng) * standD, Math.PI);
+  t.startMove('light', 0);
+  t.phase = 'active';
+  t.phaseTime = t.phaseDur * 0.5;
+  resolver.update([t, y], 1 / 60);
+  assert.ok(y.hp < yHpOut, 'Defender standing inside telegraph cone must be struck');
+
+  // B. 360ms Hard 0%-Tracking Commit Lock (including Grapple Pounces!) & Zero Magnetic `gapBoost` Vacuuming
+  y.resetAt(0, 0, 0);
+  y.startMove('clinch_attempt', 0);
+  y.phase = 'commit';
+  y.phaseTime = Math.max(0, y.phaseDur - 0.34); // 340ms before active (inside 360ms Commit Lock)!
+  const lockedGrabYaw = y.yaw;
+  for (let i = 0; i < 16; i++) {
+    y.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI * 0.5, charge: false });
+    if (y.phase !== 'commit') break;
+  }
+  assert.equal(y.yaw, lockedGrabYaw, 'Grapple pounce rotation must stay 0%-tracking locked across the full 360ms Commit Lock Window');
+
+  // Zero magnetic `gapBoost` vacuuming: swinging `light` with a distant rival ahead travels the EXACT same physical lunge as empty air & whiffs out-of-range!
+  t.resetAt(0, 0, 0);
+  t._hasRivalTarget = false;
+  t.startMove('light', 0);
+  while (/** @type {string} */ (t.phase) !== 'recovery' && /** @type {string} */ (t.phase) !== 'idle') {
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+  }
+  const emptyAirLungeZ = t.z;
+
+  t.resetAt(0, 0, 0);
+  y.resetAt(0, 29.5, Math.PI);
+  t.rivalX = y.x;
+  t.rivalZ = y.z;
+  t._hasRivalTarget = true;
+  t.startMove('light', 0);
+  while (/** @type {string} */ (t.phase) !== 'recovery' && /** @type {string} */ (t.phase) !== 'idle') {
+    resolver.update([t, y], 1 / 60);
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+  }
+  assert.ok(Math.abs(t.z - emptyAirLungeZ) < 0.05, `Target ahead must add 0.00u of magnetic gapBoost homing (${t.z.toFixed(2)} vs ${emptyAirLungeZ.toFixed(2)})`);
+  assert.equal(y.hp, y.spec.maxHp, 'Out-of-range light swing must honestly whiff without vacuuming onto distant defender');
+
+  // C. Two-Gear Engagement Stride (no involuntary Auto-Cruise < 27.5 * TITAN_SCALE) & 14-Stamina In-Pocket Tactical Sidestep!
+  t.resetAt(0, 0, 0);
+  t.rivalX = 0;
+  t.rivalZ = 16.0;
+  t._hasRivalTarget = true;
+  for (let i = 0; i < 45; i++) {
+    t.update({ dt: 1 / 60, wishX: 1, wishZ: 0, targetYaw: 0, charge: false });
+  }
+  assert.equal(/** @type {any} */ (t).autoCruiseTimer, 0, 'Close-range combat footsies must suppress involuntary Auto-Cruise');
+  assert.ok(Math.hypot(t.vx, t.vz) > t.spec.walkSpeed * 0.86 && Math.hypot(t.vx, t.vz) < t.spec.walkSpeed * 0.99, 'Close-range footsies walk speed must stay responsive yet grounded (~0.94x)');
+
+  t.resetAt(0, 0, 0);
+  t.stamina = 80;
+  t.rivalX = 0;
+  t.rivalZ = 13.0;
+  t._hasRivalTarget = true;
+  assert.equal(t.startHeave(1, 0, false), true, 'In-pocket [Space] must trigger Tactical Sidestep');
+  assert.equal(t.stamina, 66, 'In-pocket Tactical Sidestep must cost only 14 Stamina');
+  while (t.phase === 'heave') {
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+  }
+  assert.ok(t.x > 4.5 && t.x < 10.5, `In-pocket Tactical Sidestep must cover ~6-8u onto flank without overshooting (x=${t.x.toFixed(2)}u)`);
+
+  // D. Universal 1.28x Startup `COUNTER-HIT!` & Asymmetric 1.42x Whiff Recovery Lag!
+  y.resetAt(0, 0, 0);
+  const idleHit = y.receiveHit({
+    damage: 100,
+    armorDamage: 30,
+    balanceDamage: 30,
+    knockX: 0,
+    knockZ: 6,
+    attackerX: 10, // flank angle (unarmored on Yeti!)
+    attackerZ: 0,
+    clockTime: 10.0,
+  });
+  y.resetAt(0, 0, 0);
+  y.startMove('heavy', 0);
+  assert.equal(y.phase, 'tell');
+  const counterHit = y.receiveHit({
+    damage: 100,
+    armorDamage: 30,
+    balanceDamage: 30,
+    knockX: 0,
+    knockZ: 6,
+    attackerX: 10,
+    attackerZ: 0,
+    clockTime: 11.0,
+  });
+  assert.equal(counterHit.outcome, 'interrupted');
+  assert.equal(y.lastEvent, 'COUNTER-HIT!');
+  assert.equal(counterHit.finalDamage, Math.round(idleHit.finalDamage * 1.28), 'Stuffing a rival tell windup must deal 1.28x Counter-Hit damage');
+  assert.ok(y.recoilTimer >= 0.5 && y.phaseDur >= 1.0, 'Counter-stuffed attacker must suffer 1.05s staggered crumple');
+
+  // Asymmetric Whiff Recovery: whiffed `heavy` recovery lasts 1.42x longer than hit-confirmed `heavy` recovery & blocks early guard-cancel!
+  t.resetAt(0, 0, 0);
+  t.startMove('heavy', 0);
+  t.phase = 'active';
+  t.moveHitConfirmed = true;
+  t.phaseTime = t.phaseDur;
+  t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+  const hitRecovDur = t.phaseDur;
+
+  t.resetAt(0, 0, 0);
+  t.startMove('heavy', 0);
+  t.phase = 'active';
+  t.moveHitConfirmed = false;
+  t.phaseTime = t.phaseDur;
+  t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
+  const whiffRecovDur = t.phaseDur;
+  assert.ok(Math.abs(whiffRecovDur / hitRecovDur - 1.42) < 0.02, `Whiffed recovery must be 1.42x hit-confirmed recovery (${whiffRecovDur.toFixed(2)} vs ${hitRecovDur.toFixed(2)})`);
+  t.phaseTime = whiffRecovDur * 0.45;
+  t.updateBraceInput(true, true, 15.0);
+  assert.equal(t.phase, 'recovery', 'Whiffed attacker must not be able to guard-cancel during the first 68% of whiff recovery');
+
+  // E. AI 320ms Human Reaction Delay & Tell-Inclusive Multi-Titan Anti-Dogpile Hold!
+  const ai1 = new KaijuRivalAI(101);
+  t.resetAt(0, 0, 0);
+  y.resetAt(0, 14, Math.PI);
+  t.startMove('heavy', 0);
+  t.phaseTime = 0.08; // Only 80ms into tell (< 320ms human reaction threshold!)
+  ai1.thinkTimer = 0;
+  ai1.update(y, [t], resolver, 1 / 60, () => false);
+  assert.notEqual(y.phase, 'brace', 'AI must not frame-1 input-read and parry an 80ms-old player windup');
+
+  // Multi-AI Anti-Dogpile: when Yeti is in `tell` targeting Tortoise, Basilisk holds off starting a simultaneous melee windup on Tortoise!
+  const ai2 = new KaijuRivalAI(202);
+  t.resetAt(0, 0, 0);
+  y.resetAt(0, 15, Math.PI);
+  m.resetAt(15, 0, -Math.PI * 0.5);
+  y._preferredTarget = t;
+  y.startMove('heavy', Math.PI); // Yeti is in `tell`!
+  assert.equal(y.phase, 'tell');
+  m._preferredTarget = t;
+  ai2.target = t;
+  ai2.targetTimer = 5.0;
+  ai2.thinkTimer = 0;
+  ai2.update(m, [t, y], resolver, 1 / 60, () => false);
+  assert.equal(m.phase, 'idle', 'Second AI must hold off attacking while another AI is already winding up (`tell`) on the same target');
+
+  // F. Fluid Combat & Smooth Navigation Audit:
+  //  1) Off-screen AI-vs-AI hitstop NEVER freezes the Player Titan!
+  //  2) Stamina-taxed Whiff Recovery Dodge-Cancel (`>= 50%` recovery) + Frame-1 `heaveRecovering` action flow!
+  //  3) Rotating 360° next to an intact Tier-3 tower causes 0.000u limb/head snag displacement!
+  t.resetAt(0, 40, 0);
+  y.resetAt(-30, -30, 0);
+  b.resetAt(-30, -18, Math.PI);
+  resolver.hasPlayerContext = true;
+  resolver.playerSlot = t.slot;
+  y.startMove('heavy', 0);
+  y.phase = 'active';
+  y.phaseTime = y.phaseDur * 0.5;
+  const allFrozen = resolver.update([t, y, b], 1 / 60);
+  assert.equal(allFrozen, false, 'AI-vs-AI collision across the arena must NOT globally freeze the simulation');
+  assert.ok(y.hitstopTimer > 0 && b.hitstopTimer > 0, 'Striking AI pair must experience crisp local per-fighter hitstop');
+  assert.equal(t.hitstopTimer, 0, 'Uninvolved player Titan must experience 0ms of off-screen AI hitstop');
+  assert.equal(resolver.hitSlowTimer, 0, 'AI-vs-AI impacts must NOT trigger global camera slow-mo on the player');
+
+  // Whiff recovery stamina-taxed dodge-cancel (`< 50%` locked out, `>= 50%` allowed at +4 stamina tax)
+  t.resetAt(0, 0, 0);
+  t.stamina = 80;
+  t.startMove('heavy', 0);
+  t.phase = 'recovery';
+  t.moveHitConfirmed = false;
+  t.phaseDur = 0.90 * 1.42;
+  t.phaseTime = t.phaseDur * 0.30;
+  assert.equal(t.tryHitConfirmDash(1, 0), false, 'Early whiff recovery (<50%) must stay open to punishment');
+  t.phaseTime = t.phaseDur * 0.55;
+  assert.equal(t.tryHitConfirmDash(1, 0), true, 'Back half of whiff recovery (>=50%) must allow stamina-taxed dodge-cancel');
+  assert.equal(t.phase, 'heave');
+
+  // Frame-1 `heaveRecovering` cancel into attack (`canAct === true` during post-dash settle!)
+  t.heaveRecovering = true;
+  t.phaseTime = 0.01;
+  assert.equal(t.canAct, true, 'Post-dash heaveRecovering must allow frame-1 attack/guard/grapple flow');
+  assert.equal(t.startMove('light', 0), true);
+
+  // Single-cylinder smooth navigation hull: rotating 360° while standing flush beside a Tier-3 tower causes 0.000u snag shift!
+  const navScene = new THREE.Scene();
+  const navCity = new CityArena(navScene, mockFx);
+  const tower = navCity.buildings.find((bld) => bld.tier === 3 && !bld.destroyed);
+  assert.ok(tower);
+  const navClearX = tower.x - tower.w * 0.5 - t.spec.radius * 0.82;
+  t.resetAt(navClearX, tower.z, 0);
+  const navRes0 = new CombatResolver({ city: navCity, fx: mockFx });
+  navRes0.update([t], 1 / 60);
+  const settledX = t.x;
+  const settledZ = t.z;
+  for (let step = 1; step <= 12; step++) {
+    t.yaw = (step / 12) * Math.PI * 2;
+    navRes0.update([t], 1 / 60);
+  }
+  assert.ok(
+    Math.hypot(t.x - settledX, t.z - settledZ) < 0.01,
+    'Turning 360° beside a skyscraper in neutral locomotion must cause 0.00u head/shoulder snag pushout'
+  );
 }
 
 console.log('All Slow, Weighty, Skill-Rewarding Combat & 1v1 Audits verified in tactics.test.mjs!');

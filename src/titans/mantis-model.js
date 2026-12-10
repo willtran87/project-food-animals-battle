@@ -1,23 +1,11 @@
 // @ts-check
-/**
- * Isometric-Optimized High-Detail 100% Organic & Culinary 3D Rig for Titan 04:
- * Melon Mint Mantis ("Melon-Grove Reaper") — The Gigan Scythe Duelist.
- *  - Upright praying-mantis posture: netted honeydew-rind pelvis, analytical-IK spiny strider hind legs,
- *    segmented prothorax chest with spring-mounted Mint-Leaf Shoulder Epaulettes, and 5-link Sliced
- *    Honeydew-Melon Wedge Gaster (`tail1..tail5`) studded with 3D golden melon seeds & mint plumes.
- *  - Raptorial forelimbs (`clavicle->shoulder->forearm->hand->claw`) armed with breakable Serrated
- *    Honeydew-Melon Scythe Blades (`scythes`, 3-stage intact/damaged/broken) and breakable articulated
- *    Mint-Leaf Dorsal Elytra Wings (`wings`, `wingL`/`wingR` flutter pivots).
- *  - Triangular mantis skull with giant glossy emerald-jade compound eyes, pincer mandibles (`jaw`),
- *    twin sweeping spring-mounted antennae, and a 5-leaf serrated Mint-Grove Crown.
- */
+/** Isometric-Optimized 100% Organic & Culinary 3D Rig for Titan 04: Melon Mint Mantis ("Melon-Grove Reaper"). */
 import * as THREE from 'three';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import {
   evalTorsoMuscles,
   pushAnatomicalFoot,
   pushCurvedHorn,
-  pushMuscularLimb,
   pushOrganicScute,
 } from '../gfx/anatomy.js';
 import {
@@ -54,7 +42,7 @@ const PAL = {
 import { TITAN_SCALE } from './defeat.js';
 
 export function buildMelonMintMantisRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.28 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.66 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -92,9 +80,9 @@ export function buildMelonMintMantisRig() {
     b.ball('seedCream', r * 0.56, 0, x, y + r * 0.08, z - r * 0.22, 0.8, 0.55, 1.2);
   };
 
-  // 1. LOFTED HONEYDEW-CHITIN PELVIS
+  // 1. LOFTED HONEYDEW-CHITIN METATHORAX PELVIS (Tall, ultra-wide insectoid strider stance!)
   const pelvis = new THREE.Group();
-  pelvis.position.set(0, 7.22, 0);
+  pelvis.position.set(0, 7.42, 0);
   root.add(pelvis);
   {
     const b = new Builder(PAL);
@@ -106,8 +94,8 @@ export function buildMelonMintMantisRig() {
         const y = -1.42 + u * 3.02;
         const swell = Math.sin(u * Math.PI);
         const plate = 0.09 * Math.cos(ang * 6) * swell;
-        const rx = 2.86 + swell * 0.42 + plate;
-        const rz = 2.38 + swell * 0.38 + plate;
+        const rx = 2.74 + swell * 0.38 + plate;
+        const rz = 2.32 + swell * 0.36 + plate;
         const isBelly = sa > 0.42;
         const col = isBelly
           ? lerpHex(PAL.limeLight, PAL.melonFlesh, clamp(sa, 0, 1))
@@ -117,14 +105,14 @@ export function buildMelonMintMantisRig() {
       { tile: 15, matClass: 4 }
     );
     b.sym((s) => {
-      addMintLeaf(b, { x: s * 2.55, y: 0.65, z: -0.65, len: 2.1, wid: 0.95, rx: -0.65, ry: s * 0.55, rz: -s * 0.72 });
+      addMintLeaf(b, { x: s * 2.48, y: 0.65, z: -0.65, len: 2.1, wid: 0.95, rx: -0.65, ry: s * 0.55, rz: -s * 0.72 });
     });
     pelvis.add(buildChar(b, true));
   }
 
-  // 2. 3-SEGMENT ANALYTICAL-IK SPINY MANTIS STRIDER HIND LEGS (`L1 = 3.70`, `L2 = 3.40`, `footH = 0.88`)
-  const L1 = 3.7;
-  const L2 = 3.4;
+  // 2. LONG WIDE-STANCED CARINATED MANTIS STRIDER HIND LEGS (`L1 = 3.86`, `L2 = 3.52`, `footH = 0.88`)
+  const L1 = 3.86;
+  const L2 = 3.52;
   const footH = 0.88;
 
   /** @param {1 | -1} side */
@@ -310,6 +298,22 @@ export function buildMelonMintMantisRig() {
     tails.push(seg);
   }
 
+  // Articulated Quivering Golden Honeydew Seed-Ovule Cluster (`seedOvules`) inside the open nectar gaster cleft!
+  const seedOvules = new THREE.Group();
+  seedOvules.position.set(0, 1.38, -1.05);
+  {
+    const ob = new Builder(PAL);
+    ob.flex(2.88);
+    for (let sIdx = 0; sIdx < 6; sIdx++) {
+      const side = sIdx % 2 === 0 ? 1 : -1;
+      const row = Math.floor(sIdx / 2);
+      addMelonSeed(ob, side * (0.42 + row * 0.14), 0.12 - row * 0.04, -row * 0.48, 0.28, side * 0.48);
+    }
+    ob.flex(0);
+    seedOvules.add(buildChar(ob, false));
+    tails[1].add(seedOvules);
+  }
+
   // 4. CONSTRICTED INSECTOID WASP-WAIST PETIOLE (`lowerSpine`) & DIAMOND-PRONOTUM PRAYING-MANTIS PROTHORAX (`torso`)
   const lowerSpine = new THREE.Group();
   lowerSpine.position.set(0, 1.18, 0);
@@ -383,8 +387,22 @@ export function buildMelonMintMantisRig() {
       { tile: 15, matClass: 4 }
     );
 
-    // Chitinous Emerald Pectoral Crest & Honeydew Collar Gem
-    b.torus('mintMid', 3.18, 0.3, 0, 5.55, 0.85, Math.PI / 2 + 0.2, 0, 0, 18);
+    // Chitinous Netted-Honeydew Prothorax Sternite Crest & Jade Pectoral Core (NO jewelry torus collar ring!)
+    b.sym((s) => {
+      pushOrganicScute(b, {
+        x: s * 1.48,
+        y: 5.28,
+        z: 2.82,
+        w: 1.65,
+        h: 0.88,
+        d: 0.82,
+        ry: -s * 0.38,
+        rz: -s * 0.26,
+        keel: 0.38,
+        baseHex: PAL.rindDeep,
+        ridgeHex: PAL.limeBright,
+      });
+    });
     b.ball('rindDeep', 0.86, 1, 0, 4.78, 3.45);
     b.gball('eyeJade', 1.65, 0.64, 1, 0, 4.78, 3.68, 0.92, 1.18, 0.72);
     torso.add(buildChar(b, true));
@@ -478,7 +496,16 @@ export function buildMelonMintMantisRig() {
   const wingsDamaged = new THREE.Group();
   {
     const db = new Builder(PAL);
-    db.sym((s) => db.gbox('acidSap', 1.85, 0.34, 4.2, 0.42, s * 2.15, 0.15, -2.65, -0.65, s * 0.34, -s * 0.36));
+    db.sym((s) =>
+      pushVascularVein(db, {
+        pts: [[s * 1.65, 1.35, -1.45], [s * 2.18, 0.15, -2.65], [s * 2.52, -1.05, -3.65]],
+        r0: 0.22,
+        r1: 0.12,
+        baseHex: PAL.mintBright,
+        pulseHex: PAL.acidSap,
+        glow: 1.85,
+      })
+    );
     wingsDamaged.add(buildChar(db, false));
   }
   wingsDamaged.visible = false;
@@ -487,10 +514,15 @@ export function buildMelonMintMantisRig() {
   const wingsBroken = new THREE.Group();
   {
     const bb = new Builder(PAL);
-    addJointBulb(bb, { x: 0, y: 0.15, z: 0.45, rx: 2.25, ry: 1.32, rz: 1.75, topHex: PAL.mintMid, botHex: PAL.rindDeep, ruffAmp: 0.06, tile: 5, matClass: 5 });
+    addJointBulb(bb, { x: 0, y: 0.15, z: 0.45, rx: 2.25, ry: 1.32, rz: 1.75, topHex: PAL.mintMid, botHex: PAL.rindDeep, tile: 5, matClass: 5 });
     bb.sym((s) => {
-      bb.cone('mintDeep', 0.72, 2.35, 5, s * 1.65, 0.35, -0.95, -0.92, s * 0.35, -s * 0.48);
-      bb.cone('limeBright', 0.52, 1.75, 5, s * 2.35, -0.1, -0.75, -1.05, s * 0.48, -s * 0.62);
+      pushCurvedHorn(bb, {
+        pts: [[s * 1.25, 0.45, -0.35], [s * 1.75, 0.25, -1.15], [s * 2.15, -0.05, -1.95]],
+        r0: 0.56,
+        r1: 0.12,
+        baseHex: PAL.mintDeep,
+        tipHex: PAL.limeBright,
+      });
       bb.gball('acidSap', 1.6, 0.44, 1, s * 1.85, 0.1, -1.65);
     });
     wingsBroken.add(buildChar(bb, false));
@@ -498,8 +530,8 @@ export function buildMelonMintMantisRig() {
   wingsBroken.visible = false;
   wingsPivot.add(wingsBroken);
 
-  // 6. RAPTORIAL SCYTHE FORELIMBS & BREAKABLE ZONE 1 (`scythes`: SERRATED HONEYDEW SCYTHE BLADES)
-  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.1, 0.65], [1, 0.08, 0.1], 0.72, 0.48);
+  // 6. AUTHENTIC CARINATED CHITIN RAPTORIAL FORELEGS (Coxa + Spiny Raptorial Femur + Jackknife Honeydew Scythe — ZERO mammalian shoulder balls!)
+  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.1, 0.65], [1, 0.08, 0.1], 0.72, 0.95);
   /** @type {THREE.Group[]} */
   const scytheIntactList = [];
   /** @type {THREE.Group[]} */
@@ -510,37 +542,39 @@ export function buildMelonMintMantisRig() {
   /** @param {1 | -1} side */
   const makeArm = (side) => {
     const clavicle = new THREE.Group();
-    clavicle.position.set(side * Math.max(4.24, Math.abs(shoulderSocketL[0])), 5.2, 0.74);
+    clavicle.position.set(side * Math.max(3.52, Math.abs(shoulderSocketL[0])), 5.18, 0.88);
     torso.add(clavicle);
 
     const shoulder = new THREE.Group();
     clavicle.add(shoulder);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.68, ry: 1.62, rz: 1.68, topHex: PAL.limeBright, botHex: PAL.rindDeep, ruffAmp: 0.09, tile: 2, matClass: 1 });
-      pushMuscularLimb(b, {
-        kind: 'upperArm',
-        side,
+      addJointBulb(b, { rx: 1.12, ry: 1.08, rz: 1.12, topHex: PAL.limeBright, botHex: PAL.rindDeep, kind: 'shoulder', tile: 15, matClass: 4 });
+      // Elongated Hexagonal Chitin Mantis Raptorial Coxa!
+      pushInsectExoskeletonLimb(b, {
         pts: [
-          [0, 0, 0],
-          [side * 0.44, -1.88, 0.14],
-          [side * 0.54, -3.76, 0.22],
+          [0, 0.08, 0],
+          [side * 0.36, -1.86, 0.18],
+          [side * 0.44, -3.74, 0.24],
         ],
-        r0: 1.4,
-        r1: 1.24,
-        muscleAmp: 1.26,
-        sulcusColor: PAL.rindDeep,
-        color: (_u, sa) => (sa > 0.45 ? PAL.melonFlesh : lerpHex(PAL.rindMid, PAL.limeBright, clamp(sa * 0.4 + 0.55, 0, 1))),
-        tile: 2,
-        matClass: 1,
+        r0: 1.14,
+        r1: 0.98,
+        side,
+        sx: 0.72,
+        sy: 1.28,
+        rindDeepHex: PAL.rindDeep,
+        rindBrightHex: PAL.limeBright,
+        membraneHex: PAL.melonCore,
+        spineTipHex: PAL.claw,
+        spines: 3,
       });
       pushCurvedHorn(b, {
         pts: [
-          [side * 1.12, -1.42, -0.1],
-          [side * 1.58, -1.68, -0.32],
-          [side * 1.98, -2.02, -0.58],
+          [side * 0.92, -1.42, -0.1],
+          [side * 1.38, -1.68, -0.32],
+          [side * 1.74, -2.02, -0.58],
         ],
-        r0: 0.36,
+        r0: 0.32,
         baseHex: PAL.mintMid,
         tipHex: PAL.mintBright,
       });
@@ -548,40 +582,29 @@ export function buildMelonMintMantisRig() {
     }
 
     const forearm = new THREE.Group();
-    forearm.position.set(side * 0.54, -3.74, 0.22);
+    forearm.position.set(side * 0.44, -3.72, 0.24);
     shoulder.add(forearm);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.42, ry: 1.3, rz: 1.44, topHex: PAL.limeLight, botHex: PAL.rindDeep, ruffAmp: 0.07, tile: 2, matClass: 1 });
-      pushMuscularLimb(b, {
-        kind: 'forearm',
-        side,
+      addJointBulb(b, { rx: 1.02, ry: 0.98, rz: 1.06, topHex: PAL.limeLight, botHex: PAL.rindDeep, kind: 'elbow', tile: 15, matClass: 4 });
+      // Flattened Blade-Keeled Mantis Raptorial Femur with femoral brush & catch-spines!
+      pushInsectExoskeletonLimb(b, {
         pts: [
           [0, 0.05, 0],
-          [side * 0.1, -1.75, 0.26],
+          [side * 0.08, -1.75, 0.28],
           [0, -3.48, 0.46],
         ],
-        r0: 1.32,
-        r1: 1.22,
-        muscleAmp: 1.32,
-        sulcusColor: PAL.rindDeep,
-        color: (_u, sa) => (sa > 0.38 ? PAL.limeLight : PAL.rindMid),
-        tile: 2,
-        matClass: 1,
+        r0: 1.16,
+        r1: 1.02,
+        side,
+        sx: 0.68,
+        sy: 1.32,
+        rindDeepHex: PAL.rindMid,
+        rindBrightHex: PAL.limeLight,
+        membraneHex: PAL.melonCore,
+        spineTipHex: PAL.claw,
+        spines: 4,
       });
-      for (let sp = 0; sp < 3; sp++) {
-        const sy = -0.95 - sp * 0.88;
-        pushCurvedHorn(b, {
-          pts: [
-            [-side * 0.28, sy, -0.78],
-            [-side * 0.36, sy - 0.18, -1.28],
-            [-side * 0.42, sy - 0.42, -1.68],
-          ],
-          r0: 0.24,
-          baseHex: PAL.limeBright,
-          tipHex: PAL.claw,
-        });
-      }
       forearm.add(buildChar(b, false));
 
       const { scIn, scDm, scBr } = buildMantisScytheMeshes(forearm, buildChar, PAL, side);
@@ -912,17 +935,17 @@ export function buildMelonMintMantisRig() {
     springs,
     anchors,
     ikSpec: {
-      hipY: 7.22,
+      hipY: 7.42,
       hipOffsetL: [2.42, -0.34, 0.06],
       hipOffsetR: [-2.42, -0.34, 0.06],
-      homeL: [2.84, 0, 0.32],
-      homeR: [-2.84, 0, 0.32],
+      homeL: [3.42, 0, 0.32],
+      homeR: [-3.42, 0, 0.32],
       L1,
       L2,
       footH,
-      strideLen: 6.9,
-      stepHeight: 2.5,
-      swayAmp: 0.62,
+      strideLen: 7.1,
+      stepHeight: 2.65,
+      swayAmp: 0.56,
     },
     joints: {
       pelvis,
@@ -973,6 +996,7 @@ export function buildMelonMintMantisRig() {
       hindwingL,
       hindwingR,
       gasterSegs: tails,
+      seedOvules,
     },
     muzzleAnchor,
     deckGlows,

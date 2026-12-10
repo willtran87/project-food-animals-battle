@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { mulberry32 } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
+import { populateProvingGroundProps } from './proving-ground.js';
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
@@ -46,7 +47,16 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
   /** @type {Array<Array<{x:number, z:number, yaw:number, hex:number, scale?:number, motion?:'lineX'|'lineZ'|'orbit', spd?:number, span?:number, phase?:number, orbitR?:number}>>} */
   const buckets = [[], [], [], []];
 
-  if (aid === 'harbor_pier') {
+  const isCampMilitary =
+    aid === 'atoll_proving_ground' ||
+    aid === 'coastal_agro_port' ||
+    aid === 'dmz_strait_bridge' ||
+    aid === 'capital_processing_citadel' ||
+    aid === 'wasteland_ark_railyard' ||
+    aid === 'green_ark_blastgates';
+  if (isCampMilitary) {
+    populateProvingGroundProps(buckets, carHexes);
+  } else if (aid === 'harbor_pier') {
     // Tier 0: Working Mast Forklifts (12 live shuttling + 16 parked at cargo bays)
     for (let i = 0; i < 6; i++) {
       const lx = i < 3 ? -12.5 - i * 11.0 : 9.5 + (i - 3) * 4.2;
@@ -83,7 +93,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       buckets[2].push({ x: -16.2, z: nz, yaw: 0.8, hex: 0xffffff });
       buckets[3].push({ x: 16.4, z: nz, yaw: 0, hex: 0xffffff });
     }
-  } else if (aid === 'eden_domes') {
+  } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
     // Tier 0: 14 Autonomous 6-Wheel Bio-Rovers orbiting the marble sanctuary rings + parked lab rovers!
     for (let i = 0; i < 14; i++) {
       const orbitR = i < 6 ? 26.2 : i < 11 ? 35.2 : 47.5;
@@ -368,7 +378,15 @@ function _buildBiomePropGeometries(aid, treeHex) {
   const b2 = new Builder(ARENA_PAL);
   const b3 = new Builder(ARENA_PAL);
 
-  if (aid === 'harbor_pier') {
+  if (
+    aid === 'harbor_pier' ||
+    aid === 'atoll_proving_ground' ||
+    aid === 'coastal_agro_port' ||
+    aid === 'dmz_strait_bridge' ||
+    aid === 'capital_processing_citadel' ||
+    aid === 'wasteland_ark_railyard' ||
+    aid === 'green_ark_blastgates'
+  ) {
     // 0: Port Mast Forklift
     b0.rbox(0xffffff, 1.15, 0.75, 1.75, 0, 0.44, -0.15, 0.14);
     b0.box('steel', 0.96, 0.88, 0.96, 0, 1.1, -0.15);
@@ -390,7 +408,7 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b3.box('wood', 1.35, 1.25, 1.35, -0.35, 0.63, 0);
     b3.box('craneYellow', 1.85, 0.72, 0.28, 0.25, 0.45, 0.85);
     b3.cyl('hullDark', 0.28, 0.36, 0.95, 8, 0.85, 0.48, -0.35);
-  } else if (aid === 'eden_domes') {
+  } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
     // 0: 6-Wheel Autonomous Bio-Rover
     b0.rbox(0xffffff, 1.4, 0.5, 2.1, 0, 0.44, 0, 0.16);
     b0.ball('domeGlass', 0.66, 1, 0, 0.86, 0.1, 1, 0.78, 1.28);

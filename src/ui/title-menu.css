@@ -785,7 +785,8 @@
 }
 
 /* Hide 1v1 Rival sub-pills cleanly during 4-Way Brawl so the setup ribbon stays sleek! */
-.title-rival-picker.disabled {
+.title-rival-picker.disabled,
+.title-arena-group.disabled {
   display: none;
 }
 .title-rival-chips {

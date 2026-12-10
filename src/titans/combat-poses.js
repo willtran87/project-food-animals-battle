@@ -88,22 +88,25 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
     const pFlash = smoother(clamp((fighter.parryFlashTimer || 0) / 0.24, 0, 1));
     P.wantSquashY = 0.92 - pFlash * 0.04;
     if (isTortoise) {
-      P.pelvisY -= 1.45 + pFlash * 0.4;
+      // Armored Snapping-Turtle Shell Bunker + Defensive Neck-Retraction beneath the Toasted-Brioche Nuchal Hood!
+      P.pelvisY -= 1.52 + pFlash * 0.42;
       P.pelvisYaw = 0.72 + pFlash * 0.24;
-      P.spinePitch = 0.22 + pFlash * 0.1;
+      P.spinePitch = 0.24 + pFlash * 0.1;
       P.spineYaw = 0.12 + pFlash * 0.04;
-      P.torsoPitch = 0.28 + pFlash * 0.12;
+      P.torsoPitch = 0.3 + pFlash * 0.12;
       P.torsoYaw = 0.16 + pFlash * 0.05;
-      P.clavLYaw = 0.32;
-      P.armLPitch = -0.95 - pFlash * 0.25;
-      P.armRPitch = -0.82;
-      P.foreLPitch = -0.85;
-      P.foreRPitch = -0.85;
-      P.clawLCurl = 0.65;
-      P.clawRCurl = 0.65;
-      P.neck1Yaw = -0.52 - pFlash * 0.22;
-      P.neck2Yaw = -0.54 - pFlash * 0.2;
-      P.headPitch = 0.24;
+      P.clavLYaw = 0.34;
+      P.armLPitch = -0.98 - pFlash * 0.25;
+      P.armRPitch = -0.86;
+      P.foreLPitch = -0.92;
+      P.foreRPitch = -0.92;
+      P.clawLCurl = 0.72;
+      P.clawRCurl = 0.72;
+      P.neck1Pitch = -0.36 - pFlash * 0.14;
+      P.neck2Pitch = 0.26 + pFlash * 0.1;
+      P.neck1Yaw = -0.48 - pFlash * 0.2;
+      P.neck2Yaw = -0.5 - pFlash * 0.18;
+      P.headPitch = 0.28;
     } else if (isMantis) {
       // Praying-Mantis X-Scissor Blade Wall
       P.pelvisY -= 1.24 + pFlash * 0.36;
@@ -201,18 +204,20 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
 
   if (mv && (fighter.phase === 'tell' || fighter.phase === 'commit' || fighter.phase === 'active' || fighter.phase === 'recovery')) {
     const isWindup = fighter.phase === 'tell' || fighter.phase === 'commit';
-    const windT = fighter.phase === 'tell' ? pNorm * 0.86 : 0.86 + Math.min(1, pNorm / 0.78) * 0.14;
-    const apexTremor = fighter.phase === 'commit' ? Math.sin(t * 38) * 0.055 * pNorm : 0;
+    // Deep coil during `tell` (`0 -> 0.90`), followed by a taut Apex Suspension Hold (`0.90 -> 1.0`) during `commit`!
+    const windT = fighter.phase === 'tell' ? pNorm * 0.9 : 0.9 + Math.min(1, pNorm / 0.65) * 0.1;
+    const apexTremor = fighter.phase === 'commit' ? Math.sin(t * 36) * 0.072 * (0.35 + pNorm * 0.65) : 0;
     const over = fighter.phase === 'active' ? impactOvershoot(pNorm) : 0;
-    P.browPitch = 0.38;
+    const whiffLagHold = fighter.moveHitConfirmed ? 0.38 : 0.56;
+    P.browPitch = 0.42;
 
     if (mv.kind !== 'breath' && !mv.leapHeight && mv.id !== 'wakeup_roar' && mv.id !== 'backstep') {
-      P.pelvisY -= isWindup ? 0.38 * smoother(windT) : fighter.phase === 'active' ? 0.5 : 0.42 * heavySettle(pNorm, 0.38);
+      P.pelvisY -= isWindup ? 0.54 * smoother(windT) : fighter.phase === 'active' ? 0.56 : 0.54 * heavySettle(pNorm, whiffLagHold);
       P.pelvisZ += isWindup
-        ? -1.45 * smoother(windT)
+        ? -1.85 * smoother(windT)
         : fighter.phase === 'active'
-          ? lerp(-1.1, 1.62, snapWhip(pNorm, 0)) + over * 0.8
-          : 0.98 * heavySettle(pNorm, 0.38);
+          ? lerp(-1.35, 1.68, snapWhip(pNorm, 0)) + over * 0.8
+          : 1.12 * heavySettle(pNorm, whiffLagHold);
     }
 
     // A. DEDICATED WAKE-UP SHOCKWAVE ROAR (`wakeup_roar`)
@@ -744,24 +749,24 @@ export function applyReactionOrCombatPose(fighter, ctx, P) {
       return;
     }
 
-    // K. CLINCH GRAPPLE REACH (`clinch_attempt`)
+    // K. CLINCH GRAPPLE REACH (`clinch_attempt` — Wide Open Bear-Hug Pounce Telegraph!)
     if (mv.kind === 'clinch_attempt') {
       const w = isWindup ? smoother(windT) : 1;
-      P.pelvisY -= (isWindup ? 1.82 : 1.15) * w;
-      P.wantSquashY = isWindup ? 1 - 0.12 * w : 1.04;
-      P.spinePitch = 0.32 * w;
-      P.torsoPitch = 0.46 * w + apexTremor;
-      P.clavLYaw = (isWindup ? 0.44 : -0.38) * w;
-      P.clavRYaw = (isWindup ? -0.44 : 0.38) * w;
-      P.armLPitch = -1.62 * w + apexTremor;
-      P.armRPitch = -1.62 * w + apexTremor;
-      P.armLRoll = isWindup ? 1.24 * w : -0.36;
-      P.armRRoll = isWindup ? -1.24 * w : 0.36;
-      P.handLPitch = -0.62 * w;
-      P.handRPitch = -0.62 * w;
-      P.clawLCurl = isWindup ? -0.65 : 0.94;
-      P.clawRCurl = isWindup ? -0.65 : 0.94;
-      P.jawOpen = isWindup ? 0.88 * w : 0.65;
+      P.pelvisY -= (isWindup ? 2.04 : 1.18) * w;
+      P.wantSquashY = isWindup ? 1 - 0.15 * w : 1.05;
+      P.spinePitch = (isWindup ? 0.24 : 0.38) * w;
+      P.torsoPitch = (isWindup ? 0.34 : 0.52) * w + apexTremor;
+      P.clavLYaw = (isWindup ? 0.62 : -0.42) * w;
+      P.clavRYaw = (isWindup ? -0.62 : 0.42) * w;
+      P.armLPitch = (isWindup ? -1.86 : -1.56) * w + apexTremor;
+      P.armRPitch = (isWindup ? -1.86 : -1.56) * w + apexTremor;
+      P.armLRoll = isWindup ? 1.48 * w : -0.38;
+      P.armRRoll = isWindup ? -1.48 * w : 0.38;
+      P.handLPitch = -0.68 * w;
+      P.handRPitch = -0.68 * w;
+      P.clawLCurl = isWindup ? -0.78 : 0.96;
+      P.clawRCurl = isWindup ? -0.78 : 0.96;
+      P.jawOpen = isWindup ? 0.96 * w : 0.68;
       return;
     }
   } else if (knockSpeed > 6.5) {

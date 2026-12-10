@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three';
 import { Builder, createToonMaterial } from '../gfx/build.js';
-import { pushCurvedHorn, pushMuscularLimb } from '../gfx/anatomy.js';
+import { pushCurvedHorn, pushMuscularLimb, pushOrganicScute } from '../gfx/anatomy.js';
 import { buildForkedTongue, pushBotanicalLeaf } from '../gfx/anatomy-parts.js';
 import { pushGlandBlister, pushInsectExoskeletonLimb, pushVascularVein } from '../gfx/culinary-sculpt.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
@@ -39,7 +39,7 @@ const TAPIOCA_DRAKE_PAL = {
   bobaRuby: 0x6e1d4a,
   straw: 0xc672ff,
   strawBore: 0x240938,
-  goldFin: 0xeca846,
+  goldFin: 0xd98e3e,
   claw: 0xf8efd9,
   eye: 0xffca3e,
   pupil: 0x17091c,
@@ -50,7 +50,7 @@ const TAPIOCA_DRAKE_PAL = {
  * Build the half-size (`~10.8u` / `~48m`) **single-headed** quadrupedal **Tapioca Basilisk** lesser-form rig.
  */
 export function buildTapiocaBasiliskMinionRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xca68ff, charFlag: 0.35 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xca68ff, charFlag: 0.36 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -115,37 +115,36 @@ export function buildTapiocaBasiliskMinionRig() {
       addPearl(b, s * 1.52, 0.85, -2.05, 0.27, s, 0.6, -0.3);
     });
 
-    // Ribbed Organic Taro-Gourd Bio-Calyx Saddle grown out of dorsal spine (`z = -0.25`, NO overflowing cheese-foam dome!)
-    const cy = 1.35;
-    const cz = -0.25;
+    // Tapered Organic Volcanic Taro-Root Dorsal Carapace Hump & Swept Neural Spine-Horn (ZERO flared boba cup or vertical straw!)
+    const cy = 1.18;
+    const cz = -0.22;
     pushLoftedOrganism(
       b,
       11,
       18,
       (u, ang, ca, sa) => {
-        const y = cy + u * 2.66;
-        const flute = 1 + 0.055 * Math.cos(ang * 8) * Math.sin(u * Math.PI);
-        const rad = lerp(1.34, 1.66, Math.pow(u, 0.78)) * flute;
-        const col =
-          u < 0.16
-            ? TAPIOCA_DRAKE_PAL.taroDeep
-            : u > 0.88
-              ? TAPIOCA_DRAKE_PAL.cream
-              : lerpHex(TAPIOCA_DRAKE_PAL.taroMid, TAPIOCA_DRAKE_PAL.cupTea, u);
-        return { x: ca * rad, y, z: cz + sa * rad, color: col, flex: u > 0.35 ? 2.72 : 1.4 };
+        const y = cy + u * 2.15;
+        const crag = 1 + 0.08 * Math.cos(ang * 5);
+        const rx = lerp(1.68, 0.88, Math.pow(u, 0.85)) * crag;
+        const rz = lerp(2.15, 1.12, Math.pow(u, 0.85)) * crag;
+        const isFissure = Math.cos(ang * 5) < -0.76 && u > 0.25 && u < 0.88;
+        const col = isFissure
+          ? TAPIOCA_DRAKE_PAL.straw
+          : lerpHex(TAPIOCA_DRAKE_PAL.taroDeep, TAPIOCA_DRAKE_PAL.taroMid, clamp(u * 0.8 + 0.15, 0, 1));
+        return { x: ca * rx, y, z: cz + sa * rz - u * 0.2, color: col, flex: isFissure ? 2.6 : 1.4 };
       },
-      { tile: 6, matClass: 2 }
+      { tile: 2, matClass: 1 }
     );
-    // 4 curved golden dragon-cartilage buttress ribs anchoring the taro bio-calyx into the drake's back + vascular neck siphon!
+    // 4 inward-curving golden dragon-osteoderm ribs + vascular neck siphon!
     b.sym((s) => {
-      for (const rzOff of [0.85, -0.85]) {
+      for (const rzOff of [0.82, -0.82]) {
         pushCurvedHorn(b, {
           pts: [
-            [s * 1.72, cy - 0.35, cz + rzOff * 1.15],
-            [s * 1.62, cy + 0.85, cz + rzOff * 0.95],
-            [s * 1.56, cy + 2.15, cz + rzOff * 0.82],
+            [s * 1.56, cy - 0.15, cz + rzOff * 1.35],
+            [s * 1.24, cy + 0.95, cz + rzOff * 1.05],
+            [s * 0.88, cy + 2.05, cz + rzOff * 0.72 - 0.18],
           ],
-          r0: 0.22,
+          r0: 0.24,
           r1: 0.09,
           baseHex: TAPIOCA_DRAKE_PAL.tanRim,
           tipHex: TAPIOCA_DRAKE_PAL.goldFin,
@@ -153,8 +152,8 @@ export function buildTapiocaBasiliskMinionRig() {
       }
       pushVascularVein(b, {
         pts: [
-          [s * 0.95, cy + 0.42, cz + 1.05],
-          [s * 1.12, 1.05, 1.38],
+          [s * 0.88, cy + 0.42, cz + 1.05],
+          [s * 1.05, 1.05, 1.38],
           [s * 0.58, 0.92, 2.38],
         ],
         r0: 0.21,
@@ -164,18 +163,24 @@ export function buildTapiocaBasiliskMinionRig() {
         glow: 1.05,
       });
     });
-    // Settled dark tapioca boba pearls embedded around lower calyx wall + glowing taro boil core
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      addPearl(b, Math.cos(a) * 1.38, cy + 0.52 + (i % 2) * 0.28, cz + Math.sin(a) * 1.38, 0.26, Math.cos(a), 0.2, Math.sin(a));
+    // Flush obsidian boba-pearl osteoderms + Swept-Back Curved Taro-Chitin Neural Dorsal Horn!
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addPearl(b, Math.cos(a) * 1.42, cy + 0.52 + (i % 2) * 0.24, cz + Math.sin(a) * 1.72, 0.25, Math.cos(a), 0.25, Math.sin(a));
     }
-    b.flex(2.72).gcyl('straw', 1.2, 1.62, 1.54, 0.28, 14, 0, cy + 2.08, cz).flex(0);
-    b.torus('tanRim', 1.68, 0.19, 0, cy + 2.72, cz, Math.PI * 0.5, 0, 0, 14);
-
-    // Single straight purple Boba Drinking Straw rising to world `y ≈ 10.65u` (~0.49x Taro Hydra's ~21.8u!)
-    b.flex(2.68).cyl('straw', 0.38, 0.38, 3.65, 10, 0.18, cy + 4.42, cz - 0.12, -0.1, 0, 0.08).flex(0);
-    b.torus('cupGlass', 0.37, 0.07, 0.04, cy + 6.22, cz - 0.3, Math.PI * 0.5 - 0.1, 0, 0.08, 10);
-    b.cyl('strawBore', 0.25, 0.25, 0.24, 8, 0.04, cy + 6.22, cz - 0.3, -0.1, 0, 0.08);
+    b.flex(2.68).gball('straw', 1.18, 0.76, 1, 0, cy + 2.08, cz - 0.2, 0.86, 0.42, 1.08).flex(0);
+    pushCurvedHorn(b, {
+      pts: [
+        [0, cy + 1.85, cz + 0.08],
+        [0, cy + 4.15, cz - 0.52],
+        [0, cy + 6.32, cz - 1.48],
+      ],
+      r0: 0.54,
+      r1: 0.14,
+      baseHex: TAPIOCA_DRAKE_PAL.taroDeep,
+      tipHex: TAPIOCA_DRAKE_PAL.taroLight,
+      keel: 0.42,
+    });
 
     body.add(buildChar(b, true));
   }
@@ -184,6 +189,8 @@ export function buildTapiocaBasiliskMinionRig() {
   const head = new THREE.Group();
   head.position.set(0, 0.88, 2.55);
   body.add(head);
+  const hoodL = new THREE.Group();
+  const hoodR = new THREE.Group();
   {
     const b = new Builder(TAPIOCA_DRAKE_PAL);
     addJointBulb(b, { rx: 1.08, ry: 1.02, rz: 1.12, topHex: TAPIOCA_DRAKE_PAL.taroMid, botHex: TAPIOCA_DRAKE_PAL.cream, tile: 2, matClass: 1 });
@@ -214,9 +221,15 @@ export function buildTapiocaBasiliskMinionRig() {
       }
     );
 
-    // Single central purple Boba-Straw Forehead Horn + curved amber-gold dorsal head fins + curved cheek frill spikes
-    b.cyl('straw', 0.3, 0.34, 1.55, 9, 0, 2.68, 1.95, 0.38, 0, 0);
-    b.torus('cupGlass', 0.3, 0.06, 0, 3.38, 2.23, Math.PI * 0.5 + 0.38, 0, 0, 9);
+    // Single central Curved Taro-Siphon Forehead Horn + caramel-cartilage dorsal head fins + curved cheek frill spikes
+    pushCurvedHorn(b, {
+      pts: [[0, 1.98, 1.72], [0, 2.72, 2.05], [0, 3.42, 2.28]],
+      r0: 0.34,
+      r1: 0.10,
+      baseHex: TAPIOCA_DRAKE_PAL.taroMid,
+      tipHex: TAPIOCA_DRAKE_PAL.taroLight,
+      keel: 0.32,
+    });
     pushCurvedHorn(b, {
       pts: [[0, 2.15, 1.32], [0, 2.65, 1.08], [0, 3.08, 0.72]],
       r0: 0.24,
@@ -234,18 +247,6 @@ export function buildTapiocaBasiliskMinionRig() {
       b.gball('eye', 1.45, 0.32, 1, s * 0.88, 1.86, 2.25, 0.8, 0.95, 1.05);
       b.ball('pupil', 0.17, 1, s * 1.02, 1.86, 2.34, 0.42, 1.08, 0.65);
       pushCurvedHorn(b, {
-        pts: [[s * 0.88, 1.58, 1.55], [s * 1.25, 1.65, 1.32], [s * 1.58, 1.76, 1.02]],
-        r0: 0.21,
-        baseHex: TAPIOCA_DRAKE_PAL.creamShade,
-        tipHex: TAPIOCA_DRAKE_PAL.cream,
-      });
-      pushCurvedHorn(b, {
-        pts: [[s * 0.82, 1.25, 1.35], [s * 1.15, 1.28, 1.12], [s * 1.42, 1.35, 0.85]],
-        r0: 0.17,
-        baseHex: TAPIOCA_DRAKE_PAL.creamShade,
-        tipHex: TAPIOCA_DRAKE_PAL.cream,
-      });
-      pushCurvedHorn(b, {
         pts: [[s * 0.46, 1.28, 3.05], [s * 0.48, 1.05, 3.08], [s * 0.45, 0.82, 3.02]],
         r0: 0.15,
         baseHex: TAPIOCA_DRAKE_PAL.creamShade,
@@ -253,26 +254,39 @@ export function buildTapiocaBasiliskMinionRig() {
       });
     });
     head.add(buildChar(b, false));
-  }
 
-  // Articulated probing mantis nymph antennae (`antennaL`, `antennaR`, zero glow sub-mesh!)
-  const antennaL = new THREE.Group();
-  const antennaR = new THREE.Group();
-  for (const [s, antNode] of /** @type {const} */ ([[1, antennaL], [-1, antennaR]])) {
-    antNode.position.set(s * 0.36, 1.22, 0.62);
-    const ab = new Builder(SPROUT_MANTIS_PAL);
-    pushSweptTube(
-      ab,
-      [
-        [0, 0, 0],
-        [s * 0.48, 0.92, 0.38],
-        [s * 1.08, 1.54, 0.12],
-      ],
-      (u) => (1 - u * 0.72) * 0.12,
-      { tubularSegs: 8, radialSegs: 6, color: SPROUT_MANTIS_PAL.rindDeep, tile: 15, matClass: 7 }
-    );
-    antNode.add(buildChar(ab, false));
-    head.add(antNode);
+    // Articulated Flaring Cheek Gill-Frills (`hoodL`, `hoodR` — flare wide on threat coils & pounces!)
+    for (const [s, hNode] of /** @type {const} */ ([[1, hoodL], [-1, hoodR]])) {
+      hNode.position.set(s * 0.85, 1.45, 1.48);
+      const hb = new Builder(TAPIOCA_DRAKE_PAL);
+      pushOrganicScute(hb, {
+        x: s * 0.32,
+        y: 0.04,
+        z: -0.28,
+        w: 0.72,
+        h: 0.96,
+        d: 0.32,
+        ry: s * 0.88,
+        rz: -s * 0.25,
+        keel: 0.38,
+        baseHex: TAPIOCA_DRAKE_PAL.taroMid,
+        ridgeHex: TAPIOCA_DRAKE_PAL.goldFin,
+      });
+      pushCurvedHorn(hb, {
+        pts: [[0, 0.12, 0.05], [s * 0.42, 0.2, -0.18], [s * 0.78, 0.32, -0.48]],
+        r0: 0.2,
+        baseHex: TAPIOCA_DRAKE_PAL.creamShade,
+        tipHex: TAPIOCA_DRAKE_PAL.cream,
+      });
+      pushCurvedHorn(hb, {
+        pts: [[0, -0.18, -0.1], [s * 0.36, -0.15, -0.32], [s * 0.64, -0.08, -0.58]],
+        r0: 0.16,
+        baseHex: TAPIOCA_DRAKE_PAL.creamShade,
+        tipHex: TAPIOCA_DRAKE_PAL.cream,
+      });
+      hNode.add(buildChar(hb, false));
+      head.add(hNode);
+    }
   }
 
   const jaw = new THREE.Group();
@@ -389,7 +403,7 @@ export function buildTapiocaBasiliskMinionRig() {
     shadowMesh,
     muzzleAnchor,
     baseBodyY: 3.05,
-    organs: { tongue },
+    organs: { tongue, hoodL, hoodR },
     joints: {
       body,
       head,
@@ -423,7 +437,7 @@ const SPROUT_MANTIS_PAL = {
  * (2 sprouting head leaves + whole uncut netted honeydew-melon abdomen!).
  */
 export function buildSproutMantisMinionRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.28 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.64 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -658,22 +672,23 @@ export function buildSproutMantisMinionRig() {
     body.add(arm);
     const b = new Builder(SPROUT_MANTIS_PAL);
     addJointBulb(b, { rx: 0.56, ry: 0.56, rz: 0.56, topHex: SPROUT_MANTIS_PAL.limeLight, botHex: SPROUT_MANTIS_PAL.rindMid, tile: 2, matClass: 1 });
-    // Muscular raptorial coxa/femur reaching forward & down
-    pushMuscularLimb(b, {
-      kind: 'forearm',
-      side,
+    // Carinated hexagonal chitin raptorial coxa/femur (replaces mammalian muscle tube!)
+    pushInsectExoskeletonLimb(b, {
       pts: [
         [0, 0, 0],
         [side * 0.65, -1.05, 1.15],
         [side * 0.52, -0.35, 2.35],
       ],
-      r0: 0.52,
-      r1: 0.44,
-      muscleAmp: 1.28,
-      sulcusColor: SPROUT_MANTIS_PAL.rindDeep,
-      color: SPROUT_MANTIS_PAL.limeBright,
-      tile: 2,
-      matClass: 1,
+      r0: 0.5,
+      r1: 0.42,
+      side,
+      sx: 0.7,
+      sy: 1.26,
+      rindDeepHex: SPROUT_MANTIS_PAL.rindDeep,
+      rindBrightHex: SPROUT_MANTIS_PAL.limeBright,
+      membraneHex: SPROUT_MANTIS_PAL.melonFlesh,
+      spineTipHex: SPROUT_MANTIS_PAL.claw,
+      spines: 3,
     });
     // Shorter juvenile lime-melon rind scythe blade folded neatly forward
     pushLoftedOrganism(

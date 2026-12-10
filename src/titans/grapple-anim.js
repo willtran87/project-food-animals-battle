@@ -428,13 +428,21 @@ export function applyCoupledGrapplePose(fighter, isTortoise, P) {
   }
 
   if (mode === 'breath_vic') {
-    const recoil = p >= 0.16 ? smoother(clamp((p - 0.16) / 0.2, 0, 1)) : 0;
+    const recoil = p >= 0.14 ? smoother(clamp((p - 0.14) / 0.22, 0, 1)) : 0;
     P.pelvisY -= 1.35 + recoil * 0.25;
     P.wantSquashY = 0.92;
     P.spinePitch = -0.08 * recoil;
     P.torsoPitch = -0.08 - 0.14 * recoil;
     P.headPitch = -0.22 * recoil;
     P.headYaw = 0;
+    P.armLPitch = -0.82 + 0.18 * recoil;
+    P.armRPitch = -0.82 + 0.18 * recoil;
+    P.armLRoll = 0.86 * recoil;
+    P.armRRoll = -0.86 * recoil;
+    P.foreLPitch = -0.42;
+    P.foreRPitch = -0.42;
+    P.clawLCurl = -0.42 * recoil;
+    P.clawRCurl = -0.42 * recoil;
     P.jawOpen = 0.88;
     return;
   }

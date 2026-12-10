@@ -1,13 +1,5 @@
 // @ts-check
-/**
- * Isometric-Optimized High-Detail 100% Organic & Culinary 3D Rig for Titan 03: Boba Basilisk ("Taro Hydra").
- *  - Semi-upright King-Ghidorah posture: lofted taro-violet dragon pelvis, ribbed milk-tea cream plastron chest,
- *    golden royal pearl collar, 5-link pearl-studded fin-tail, planted-IK hind legs, and coupled-IK dragon foreclaws.
- *  - Three independent articulated serpentine necks & dragon skulls (`neck1/2->head->jaw`, `neckL1/2->headL->jawL`,
- *    `neckR1/2->headR->jawR`), each crowned with a hollow beveled purple Boba-Straw horn & swept golden fin-frills.
- *  - Isometric-hero Dorsal Boba Tea Cauldron (`cauldron`) with translucent taro milk tea, settled tapioca pearls,
- *    dripping cheese-foam dome, giant angled drinking-straw spire, and 3-stage progressive zone damage (`pearls` & `cauldron`).
- */
+/** Isometric-Optimized 100% Organic & Culinary 3D Rig for Titan 03: Boba Basilisk ("Taro Hydra"). */
 import * as THREE from 'three';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import {
@@ -15,6 +7,7 @@ import {
   evalTorsoMuscles,
   pushAnatomicalFoot,
   pushCurvedHorn,
+  pushJawMasseter,
   pushMuscularLimb,
   pushOrganicScute,
 } from '../gfx/anatomy.js';
@@ -46,8 +39,8 @@ const PAL = {
   straw: 0xc46eff,
   strawDark: 0x6c28a8,
   strawBore: 0x210833,
-  goldFin: 0xeba644,
-  goldDark: 0xa8681e,
+  goldFin: 0xd98e3e,
+  goldDark: 0x8f521c,
   claw: 0xf7eed8,
   clawBase: 0xb89e7d,
   boilCore: 0xe99eff,
@@ -60,7 +53,7 @@ const PAL = {
 import { TITAN_SCALE } from './defeat.js';
 
 export function buildBobaBasiliskRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xc864ff, charFlag: 0.35 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xc864ff, charFlag: 0.34 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -89,9 +82,9 @@ export function buildBobaBasiliskRig() {
   const addBobaPearl = pushBobaPearl;
   const addStrawHorn = pushStrawHorn;
 
-  // 1. LOFTED TARO DRAGON PELVIS & TAPIOCA OSTEODERMS
+  // 1. TALL DIGITIGRADE WYRM PELVIS & EMBEDDED TAPIOCA GLAND BLISTERS
   const pelvis = new THREE.Group();
-  pelvis.position.set(0, 7.15, 0);
+  pelvis.position.set(0, 7.58, 0);
   root.add(pelvis);
   {
     const b = new Builder(PAL);
@@ -103,8 +96,8 @@ export function buildBobaBasiliskRig() {
         const y = -1.48 + u * 3.12;
         const swell = Math.sin(u * Math.PI);
         const ridge = 0.1 * Math.cos(ang * 6) * swell;
-        const rx = 3.08 + swell * 0.48 + ridge;
-        const rz = 2.52 + swell * 0.44 + ridge;
+        const rx = 2.96 + swell * 0.44 + ridge;
+        const rz = 2.56 + swell * 0.46 + ridge;
         const isBelly = sa > 0.42;
         const hideCol = lerpHex(PAL.taroDeep, PAL.taroBright, clamp(u * 0.65 + 0.25 - sa * 0.15, 0, 1));
         return {
@@ -117,43 +110,42 @@ export function buildBobaBasiliskRig() {
       { tile: 2, matClass: 1 }
     );
     b.sym((s) => {
-      addBobaPearl(b, s * 2.95, 0.35, -0.55, 0.62);
-      addBobaPearl(b, s * 2.45, -0.25, -1.65, 0.54);
+      pushGlandBlister(b, { x: s * 2.86, y: 0.35, z: -0.55, nx: s, ny: 0.2, nz: -0.2, r: 0.56, rimHex: PAL.taroDeep, sacHex: PAL.bobaRuby, coreHex: PAL.boba });
+      pushGlandBlister(b, { x: s * 2.38, y: -0.25, z: -1.62, nx: s * 0.8, ny: 0.1, nz: -0.5, r: 0.48, rimHex: PAL.taroDeep, sacHex: PAL.bobaRuby, coreHex: PAL.boba });
     });
     pelvis.add(buildChar(b, true));
   }
 
-  // 2. 3-SEGMENT ANALYTICAL-IK DRAGON PILLAR HIND LEGS (`L1 = 3.68`, `L2 = 3.37`, `footH = 0.9`)
-  const L1 = 3.68;
-  const L2 = 3.37;
-  const footH = 0.9;
+  // 2. TALL DIGITIGRADE WYRM HIND LEGS (`L1 = 3.88`, `L2 = 3.56`, `footH = 0.92`)
+  const L1 = 3.88;
+  const L2 = 3.56;
+  const footH = 0.92;
 
   /** @param {1 | -1} side */
   const makeLeg = (side) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 2.5, -0.35, 0.06);
+    hip.position.set(side * 2.46, -0.35, 0.06);
     pelvis.add(hip);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.56, ry: 1.44, rz: 1.56, topHex: PAL.taroBright, botHex: PAL.taroDeep, ruffAmp: 0.08, tile: 2, matClass: 1 });
+      addJointBulb(b, { rx: 1.44, ry: 1.34, rz: 1.44, topHex: PAL.taroBright, botHex: PAL.taroDeep, kind: 'hip', tile: 2, matClass: 1 });
       pushMuscularLimb(b, {
         kind: 'thigh',
         side,
         pts: [
           [0, 0.1, 0],
-          [side * 0.14, -L1 * 0.5, 0.14],
-          [side * 0.06, -L1 - 0.12, 0.05],
+          [side * 0.18, -L1 * 0.48, 0.22],
+          [side * 0.08, -L1 - 0.12, 0.05],
         ],
         r0: 1.56,
-        r1: 1.36,
-        muscleAmp: 1.18,
+        r1: 1.32,
+        muscleAmp: 1.24,
         sulcusColor: PAL.taroDeep,
         color: (u, sa) => (sa > 0.5 ? PAL.creamShade : lerpHex(PAL.taroDeep, PAL.taroBright, clamp(0.65 - u * 0.25, 0, 1))),
         tile: 2,
         matClass: 1,
       });
-      addBobaPearl(b, side * 1.46, -1.45, 0.25, 0.56);
-      addBobaPearl(b, side * 1.34, -2.45, -0.2, 0.46);
+      pushGlandBlister(b, { x: side * 1.42, y: -1.45, z: 0.25, nx: side, ny: 0.1, nz: 0.2, r: 0.48, rimHex: PAL.taroDeep, sacHex: PAL.bobaRuby, coreHex: PAL.boba });
       hip.add(buildChar(b, false));
     }
 
@@ -389,16 +381,30 @@ export function buildBobaBasiliskRig() {
       });
     });
 
-    // Royal Golden Hydra Collar Band & Embedded Obsidian Boba-Gland Pendant
-    b.torus('goldFin', 3.45, 0.32, 0, 5.45, 0.78, Math.PI / 2 + 0.18, 0, 0, 20);
+    // Organic Caramel-Cartilage Pectoral Sternum Crest & Flush Obsidian Boba-Pearl Organ (NO metallic torus necklace!)
+    b.sym((s) => {
+      pushOrganicScute(b, {
+        x: s * 1.55,
+        y: 5.15,
+        z: 3.12,
+        w: 1.75,
+        h: 0.92,
+        d: 0.88,
+        ry: -s * 0.42,
+        rz: -s * 0.22,
+        keel: 0.36,
+        baseHex: PAL.taroDeep,
+        ridgeHex: PAL.goldFin,
+      });
+    });
     pushGlandBlister(b, {
       x: 0,
-      y: 4.75,
-      z: 3.72,
+      y: 4.78,
+      z: 3.62,
       nx: 0,
       ny: 0.1,
       nz: 1,
-      r: 0.76,
+      r: 0.72,
       rimHex: PAL.goldFin,
       sacHex: PAL.bobaRuby,
       coreHex: PAL.boba,
@@ -478,32 +484,32 @@ export function buildBobaBasiliskRig() {
   cauldronPivot.rotation.x = -0.36;
   torso.add(cauldronPivot);
 
-  const { cauldron, cauldronFoam, strawOrgan } = buildBasiliskCauldronMeshes(cauldronPivot, buildChar, PAL);
+  const { cauldron, cauldronFoam, strawOrgan, cauldronPearls } = buildBasiliskCauldronMeshes(cauldronPivot, buildChar, PAL);
 
-  // 6. 3-JOINT DRAGON FORELIMBS & ARTICULATED 4-TALON HANDS (Exact World-Space Arm-IK Surface-Normal Ready!)
-  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.05, 0.6], [1, 0.08, 0.1], 0.72, 0.52);
+  // 6. COMPACT RAPTORIAL DRAGON FORELIMBS (Tucked tightly to keeled dragon ribcage — ZERO protruding shoulder balls!)
+  const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.05, 0.6], [1, 0.08, 0.1], 0.72, 1.05);
 
   /** @param {1 | -1} side */
   const makeArm = (side) => {
     const clavicle = new THREE.Group();
-    clavicle.position.set(side * Math.max(4.32, Math.abs(shoulderSocketL[0])), 5.18, 0.72);
+    clavicle.position.set(side * Math.max(3.62, Math.abs(shoulderSocketL[0])), 5.08, 0.86);
     torso.add(clavicle);
 
     const shoulder = new THREE.Group();
     clavicle.add(shoulder);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.56, ry: 1.48, rz: 1.56, topHex: PAL.taroBright, botHex: PAL.taroDeep, kind: 'shoulder', tile: 2, matClass: 1 });
+      addJointBulb(b, { rx: 1.24, ry: 1.18, rz: 1.24, topHex: PAL.taroBright, botHex: PAL.taroDeep, kind: 'shoulder', tile: 2, matClass: 1 });
       pushMuscularLimb(b, {
         kind: 'upperArm',
         side,
         pts: [
           [0, 0, 0],
-          [side * 0.46, -1.88, 0.12],
-          [side * 0.56, -3.78, 0.2],
+          [side * 0.36, -1.78, 0.16],
+          [side * 0.42, -3.55, 0.24],
         ],
-        r0: 1.58,
-        r1: 1.38,
+        r0: 1.36,
+        r1: 1.16,
         muscleAmp: 1.22,
         sulcusColor: PAL.taroDeep,
         color: (_u, sa) => lerpHex(PAL.taroDeep, PAL.taroBright, clamp(sa * 0.42 + 0.55, 0, 1)),
@@ -512,11 +518,11 @@ export function buildBobaBasiliskRig() {
       });
       pushCurvedHorn(b, {
         pts: [
-          [side * 1.22, -1.35, -0.12],
-          [side * 1.75, -1.65, -0.45],
-          [side * 2.18, -1.98, -0.85],
+          [side * 1.05, -1.35, -0.12],
+          [side * 1.52, -1.65, -0.45],
+          [side * 1.92, -1.98, -0.85],
         ],
-        r0: 0.42,
+        r0: 0.36,
         baseHex: PAL.goldDark,
         tipHex: PAL.goldFin,
       });
@@ -524,36 +530,35 @@ export function buildBobaBasiliskRig() {
     }
 
     const forearm = new THREE.Group();
-    forearm.position.set(side * 0.56, -3.75, 0.2);
+    forearm.position.set(side * 0.42, -3.52, 0.24);
     shoulder.add(forearm);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.46, ry: 1.32, rz: 1.46, topHex: PAL.taroMid, botHex: PAL.taroDeep, ruffAmp: 0.07, tile: 2, matClass: 1 });
+      addJointBulb(b, { rx: 1.14, ry: 1.06, rz: 1.14, topHex: PAL.taroMid, botHex: PAL.taroDeep, kind: 'elbow', tile: 2, matClass: 1 });
       pushMuscularLimb(b, {
         kind: 'forearm',
         side,
         pts: [
           [0, 0.05, 0],
-          [side * 0.1, -1.75, 0.26],
-          [0, -3.48, 0.46],
+          [side * 0.08, -1.68, 0.28],
+          [0, -3.35, 0.48],
         ],
-        r0: 1.38,
-        r1: 1.22,
-        muscleAmp: 1.2,
+        r0: 1.2,
+        r1: 1.02,
+        muscleAmp: 1.24,
         sulcusColor: PAL.taroDeep,
         color: (u, sa) => lerpHex(PAL.taroDeep, PAL.taroMid, clamp(0.62 + sa * 0.3 - u * 0.18, 0, 1)),
         tile: 2,
         matClass: 1,
       });
-      addBobaPearl(b, side * 1.28, -1.35, 0.32, 0.52);
-      addBobaPearl(b, side * 1.18, -2.35, 0.45, 0.46);
+      pushGlandBlister(b, { x: side * 1.06, y: -1.45, z: 0.34, nx: side, ny: 0.1, nz: 0.3, r: 0.42, rimHex: PAL.taroDeep, sacHex: PAL.bobaRuby, coreHex: PAL.boba });
       pushCurvedHorn(b, {
         pts: [
-          [side * 0.78, -0.82, -0.62],
-          [side * 1.12, -1.08, -1.12],
-          [side * 1.36, -1.42, -1.58],
+          [side * 0.68, -0.82, -0.58],
+          [side * 1.02, -1.08, -1.08],
+          [side * 1.24, -1.42, -1.52],
         ],
-        r0: 0.34,
+        r0: 0.32,
         baseHex: PAL.goldDark,
         tipHex: PAL.goldFin,
       });
@@ -562,10 +567,10 @@ export function buildBobaBasiliskRig() {
 
     const { hand, clawBank } = buildArticulatedClawHand(buildChar, PAL, {
       side,
-      pos: [0, -3.45, 0.46],
-      palmRx: 1.5,
-      palmRy: 1.12,
-      palmRz: 1.5,
+      pos: [0, -3.3, 0.48],
+      palmRx: 1.32,
+      palmRy: 1.02,
+      palmRz: 1.34,
       topHex: PAL.taroMid,
       botHex: PAL.taroDeep,
       thumbBaseHex: PAL.taroDeep,
@@ -600,8 +605,8 @@ export function buildBobaBasiliskRig() {
    * @param {boolean} isCenter
    */
   const makeHydraHeadChain = (ox, oy, oz, baseYaw, basePitch, scale, isCenter) => {
-    const n1Len = 2.25 * scale;
-    const n2Len = 2.05 * scale;
+    const n1Len = 2.42 * scale;
+    const n2Len = 2.18 * scale;
 
     const n1 = new THREE.Group();
     n1.position.set(ox, oy, oz);
@@ -609,7 +614,7 @@ export function buildBobaBasiliskRig() {
     torso.add(n1);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.72 * scale, ry: 1.48 * scale, rz: 1.72 * scale, topHex: PAL.taroBright, botHex: PAL.creamShade, ruffAmp: 0.07 });
+      addJointBulb(b, { rx: 1.54 * scale, ry: 1.36 * scale, rz: 1.54 * scale, topHex: PAL.taroBright, botHex: PAL.creamShade, kind: 'neck' });
       pushSweptTube(
         b,
         [
@@ -744,6 +749,16 @@ export function buildBobaBasiliskRig() {
           baseHex: PAL.clawBase,
           tipHex: PAL.claw,
         });
+      });
+      pushJawMasseter(b, {
+        x: 1.38 * scale,
+        y: 0.65 * scale,
+        z: 0.25 * scale,
+        rx: 0.56 * scale,
+        ry: 0.68 * scale,
+        rz: 0.78 * scale,
+        topHex: PAL.taroBright,
+        sulcusHex: PAL.taroDeep,
       });
       hd.add(buildChar(b, isCenter));
 
@@ -952,17 +967,17 @@ export function buildBobaBasiliskRig() {
     springs,
     anchors,
     ikSpec: {
-      hipY: 7.15,
-      hipOffsetL: [2.5, -0.35, 0.06],
-      hipOffsetR: [-2.5, -0.35, 0.06],
-      homeL: [2.92, 0, 0.32],
-      homeR: [-2.92, 0, 0.32],
+      hipY: 7.58,
+      hipOffsetL: [2.46, -0.35, 0.06],
+      hipOffsetR: [-2.46, -0.35, 0.06],
+      homeL: [3.08, 0, 0.34],
+      homeR: [-3.08, 0, 0.34],
       L1,
       L2,
       footH,
-      strideLen: 6.5,
-      stepHeight: 2.35,
-      swayAmp: 0.65,
+      strideLen: 6.7,
+      stepHeight: 2.55,
+      swayAmp: 0.58,
     },
     joints: {
       pelvis,
@@ -1018,6 +1033,7 @@ export function buildBobaBasiliskRig() {
       venomSacs: venomSacList,
       cauldronFoam,
       strawOrgan,
+      cauldronPearls,
     },
     muzzleAnchor: centerHead.muz,
     muzzleAnchorL: leftHead.muz,

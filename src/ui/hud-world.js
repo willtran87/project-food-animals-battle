@@ -177,8 +177,11 @@ export class HudWorldOverlay {
         cls = 'dmg-float pop-crit';
         break;
       case 'grab_stuffed':
+        text = `${info.dmg}! GRAB STUFFED`;
+        cls = 'dmg-float pop-crit';
+        break;
       case 'interrupted':
-        text = `${info.dmg} INTERRUPT!`;
+        text = `${info.dmg}! COUNTER!`;
         cls = 'dmg-float pop-crit';
         break;
       case 'armored':
@@ -286,29 +289,34 @@ export class HudWorldOverlay {
       if (onScreen) {
         this.els.aimReticle.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0)`;
         this.els.aimReticle.classList.toggle('cursor-mode', !lockedOn);
+        const rivalDist = Math.hypot(lockedRival.x - player.x, lockedRival.z - player.z);
         const rivalWindingUp =
-          lockedOn &&
+          lockedRival.isAlive &&
           (lockedRival.phase === 'tell' || lockedRival.phase === 'commit') &&
           Boolean(lockedRival.currentMove) &&
-          cursorDist <= 28.5 &&
+          rivalDist <= 30.5 &&
           Math.abs(angleDiff(lockedRival.yaw, Math.atan2(player.x - lockedRival.x, player.z - lockedRival.z))) <= 1.05;
         const isGrabTell = rivalWindingUp && lockedRival.currentMove?.kind === 'clinch_attempt';
-        this.els.aimReticle.classList.toggle('exec-mode', lockedOn && (lockedRival.phase === 'toppled' || rivalWindingUp));
-        this.els.aimReticle.classList.toggle('out-of-range', !lockedOn && cursorDist > 21.5);
-        const lbl = !lockedOn
-          ? cursorDist <= 21.5
-            ? `AIM ${Math.round(cursorDist)}m`
-            : `RANGED ${Math.round(cursorDist)}m`
-          : lockedRival.phase === 'toppled'
-            ? `EXEC [${grappleKey}]`
-            : isGrabTell
-              ? 'GRAB! DODGE [SPACE]'
-              : rivalWindingUp && lockedRival.phase === 'commit'
-                ? 'PARRY [SHIFT] / DODGE!'
-                : rivalWindingUp
-                  ? 'TELEGRAPH!'
-                  : lockedRival.phase === 'recovery' && !lockedRival.moveHitConfirmed
-                    ? 'WHIFF! PUNISH!'
+        const rivalOpen =
+          lockedRival.isAlive &&
+          rivalDist <= 28.0 &&
+          ((lockedRival.recoilTimer || 0) > 0.1 || (lockedRival.phase === 'recovery' && !lockedRival.moveHitConfirmed));
+        this.els.aimReticle.classList.toggle('exec-mode', lockedRival.phase === 'toppled' || rivalWindingUp || rivalOpen);
+        this.els.aimReticle.classList.toggle('out-of-range', !lockedOn && cursorDist > 21.5 && !rivalWindingUp);
+        const lbl = lockedRival.phase === 'toppled' && rivalDist <= 28.0
+          ? `EXEC [${grappleKey}]`
+          : isGrabTell
+            ? 'GRAB! SIDESTEP [SPACE]'
+            : rivalWindingUp && lockedRival.phase === 'commit'
+              ? 'LOCKED — PARRY [SHIFT] / DODGE!'
+              : rivalWindingUp
+                ? 'WINDUP — STEP / COUNTER!'
+                : rivalOpen
+                  ? 'OPEN — PUNISH!'
+                  : !lockedOn
+                    ? cursorDist <= 21.5
+                      ? `AIM ${Math.round(cursorDist)}m`
+                      : `RANGED ${Math.round(cursorDist)}m`
                     : 'LOCK';
         if (this.els.aimReticleLbl.textContent !== lbl) this.els.aimReticleLbl.textContent = lbl;
       }
@@ -331,9 +339,15 @@ export class HudWorldOverlay {
         tagUi.root.style.display = 'none';
       } else {
         const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
-        tagUi.root.style.display = vis ? 'block' : 'none';
-        if (vis) {
-          tagUi.root.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0)`;
+        const W = pixel.W || 1280;
+        const H = pixel.H || 720;
+        const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 46 || this._pt.y > H - 46;
+        tagUi.root.style.display = 'block';
+        if (vis || clampedOffscreen) {
+          const sx = clampedOffscreen ? Math.max(68, Math.min(W - 68, Math.round(this._pt.x))) : Math.round(this._pt.x);
+          const sy = clampedOffscreen ? Math.max(64, Math.min(H - 64, Math.round(this._pt.y))) : Math.round(this._pt.y);
+          tagUi.root.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+          tagUi.root.style.opacity = clampedOffscreen ? '0.82' : '1';
           const rvDist = Math.hypot(player.x - rv.x, player.z - rv.z);
           const rvAimed =
             player.isAlive &&
@@ -341,9 +355,13 @@ export class HudWorldOverlay {
             rvDist <= 28.5 &&
             Math.abs(angleDiff(rv.yaw, Math.atan2(player.x - rv.x, player.z - rv.z))) <= 1.05;
           const rvCommit = rvAimed && rv.phase === 'commit';
+          const rvTell = rvAimed && rv.phase === 'tell';
           const rvGrab = rvAimed && (rv.phase === 'tell' || rv.phase === 'commit') && rv.currentMove?.kind === 'clinch_attempt';
-          const rvWhiff = player.isAlive && rvDist <= 26.0 && rv.phase === 'recovery' && !rv.moveHitConfirmed;
-          tagUi.root.classList.toggle('toppled', rv.phase === 'toppled' || rvCommit || rvGrab);
+          const rvWhiff =
+            player.isAlive &&
+            rvDist <= 26.5 &&
+            ((rv.recoilTimer || 0) > 0.1 || (rv.phase === 'recovery' && !rv.moveHitConfirmed));
+          tagUi.root.classList.toggle('toppled', rv.phase === 'toppled' || rvCommit || rvGrab || rvTell);
           const shortName = rv.spec.name.split(' ')[0].toUpperCase();
           const txt = !player.isAlive
             ? rv.phase === 'toppled'
@@ -352,14 +370,16 @@ export class HudWorldOverlay {
             : rv.phase === 'toppled'
               ? `EXEC [${grappleKey}]!`
               : rvGrab
-                ? `${shortName} // GRAB! DODGE`
+                ? `${shortName} // GRAB! SIDESTEP`
                 : rvCommit
                   ? `${shortName} // PARRY / DODGE!`
-                  : rvWhiff
-                    ? `${shortName} // WHIFF! PUNISH!`
-                    : lockedOn
-                      ? `[${targetKey}] ${shortName}`
-                      : shortName;
+                  : rvTell
+                    ? `${shortName} // WINDUP!`
+                    : rvWhiff
+                      ? `${shortName} // OPEN! PUNISH!`
+                      : lockedOn
+                        ? `[${targetKey}] ${shortName}`
+                        : shortName;
           if (tagUi.lbl.textContent !== txt) tagUi.lbl.textContent = txt;
           tagUi.fill.style.transform = `scaleX(${Math.max(0, rv.hp / rv.spec.maxHp).toFixed(3)})`;
         }

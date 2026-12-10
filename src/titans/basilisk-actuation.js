@@ -55,34 +55,39 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
     }
   }
 
-  // Distinct 3-Brain Hydra Personalities!
-  //  - Left Head ("Rabid Viper"): twitchier 3.85 Hz micro-darts, periodic aggressive mini-snaps, deeper brow scowl!
-  //  - Right Head ("Cunning Stalker"): smooth inquisitive head-roll tilts (±0.22 rad), wider lateral scans, sideways curiosity glances!
+  // Distinct 3-Brain Hydra Personalities + Occasional Idle Sibling-Squabble Nip!
+  //  - Left Head ("Rabid Viper"): twitchier 3.85 Hz micro-darts, aggressive mini-snaps, and irritable nips toward Right Head!
+  //  - Right Head ("Cunning Stalker"): smooth inquisitive head-roll tilts (±0.22 rad), lateral scans, and coy dodges from Left Head!
   //  - Center Head ("Regal Sovereign"): composed alpha carriage handled on `J.neck1..head`.
   const wL = Math.sin(t * 3.85 + 0.9);
   const snapPulseL = Math.max(0, Math.sin(t * 2.35 + 1.4) - 0.84) * 3.6;
   const wR = Math.sin(t * 2.15 + 2.7);
   const curiousGlanceR = Math.max(0, Math.sin(t * 1.35 + 0.4) - 0.82) * 1.8;
+  const squabbleCycle = (t * 0.19 + (fighter.slot || 0) * 0.43) % 1.0;
+  const squabble =
+    fighter.phase === 'idle' && !fighter.cinePose && speed < 1.5 && squabbleCycle > 0.78
+      ? Math.sin(((squabbleCycle - 0.78) / 0.22) * Math.PI)
+      : 0;
 
-  let nL1P = 0.12 - sprint * 0.22 + wL * 0.07;
-  let nL1Y = 0.48 + gazeYaw * 0.36 + wL * 0.095;
+  let nL1P = 0.12 - sprint * 0.22 + wL * 0.07 + squabble * 0.08;
+  let nL1Y = 0.48 + gazeYaw * 0.36 + wL * 0.095 - squabble * 0.24;
   let nL2P = 0.06 + gazePitch * 0.4 - sprint * 0.14 - wL * 0.06;
-  let nL2Y = 0.12 + gazeYaw * 0.38 - wL * 0.07;
+  let nL2Y = 0.12 + gazeYaw * 0.38 - wL * 0.07 - squabble * 0.18;
   let hLP = -0.04 + gazePitch * 0.45 + Math.cos(t * 4.4 + 0.7) * 0.06 - snapPulseL * 0.12;
-  let hLY = -0.18 + gazeYaw * 0.24 + Math.sin(t * 5.2) * 0.05;
-  let hLR = -0.08 + wL * 0.08;
-  let jawL = 0.18 + Math.max(0, wL) * 0.18 + snapPulseL * 0.52 + sprint * 0.24;
-  let browL = 0.24 + snapPulseL * 0.25 + sprint * 0.22;
+  let hLY = -0.18 + gazeYaw * 0.24 + Math.sin(t * 5.2) * 0.05 - squabble * 0.34;
+  let hLR = -0.08 + wL * 0.08 + squabble * 0.18;
+  let jawL = 0.18 + Math.max(0, wL) * 0.18 + snapPulseL * 0.52 + squabble * 0.56 + sprint * 0.24;
+  let browL = 0.24 + snapPulseL * 0.25 + squabble * 0.24 + sprint * 0.22;
 
-  let nR1P = 0.06 - sprint * 0.22 + wR * 0.05;
-  let nR1Y = -0.5 + gazeYaw * 0.36 + wR * 0.11 + curiousGlanceR * 0.14;
+  let nR1P = 0.06 - sprint * 0.22 + wR * 0.05 - squabble * 0.1;
+  let nR1Y = -0.5 + gazeYaw * 0.36 + wR * 0.11 + curiousGlanceR * 0.14 - squabble * 0.18;
   let nR2P = 0.02 + gazePitch * 0.4 - sprint * 0.14 - wR * 0.04;
   let nR2Y = -0.14 + gazeYaw * 0.38 - wR * 0.08 + curiousGlanceR * 0.18;
   let hRP = -0.06 + gazePitch * 0.45 + Math.cos(t * 2.45 + 2.2) * 0.05;
-  let hRY = 0.18 + gazeYaw * 0.22 + curiousGlanceR * 0.24;
-  let hRR = Math.sin(t * 1.95 + 1.1) * 0.22 * (1 - sprint * 0.6);
-  let jawR = 0.1 + Math.max(0, wR) * 0.12 + sprint * 0.24;
-  let browR = 0.06 + sprint * 0.22;
+  let hRY = 0.18 + gazeYaw * 0.22 + curiousGlanceR * 0.24 - squabble * 0.22;
+  let hRR = Math.sin(t * 1.95 + 1.1) * 0.22 * (1 - sprint * 0.6) + squabble * 0.28;
+  let jawR = 0.1 + Math.max(0, wR) * 0.12 + squabble * 0.28 + sprint * 0.24;
+  let browR = 0.06 + squabble * 0.16 + sprint * 0.22;
 
   if (fighter.cinePose) {
     const isVic = fighter.phase === 'power_victim';

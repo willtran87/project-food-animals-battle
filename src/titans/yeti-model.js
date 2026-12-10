@@ -17,6 +17,7 @@ import {
   pushAnatomicalFoot,
   pushCurvedHorn,
   pushHexCrystal,
+  pushJawMasseter,
   pushMuscularLimb,
 } from '../gfx/anatomy.js';
 import { buildArticulatedClawHand } from '../gfx/anatomy-parts.js';
@@ -50,7 +51,7 @@ const PAL = {
 import { TITAN_SCALE } from './defeat.js';
 
 export function buildYogurtYetiRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x52e4ff, charFlag: 0.25 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x52e4ff, charFlag: 0.18 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -76,9 +77,9 @@ export function buildYogurtYetiRig() {
     });
   };
 
-  // 1. LOFTED SILVERBACK PELVIS & FROST BELT
+  // 1. STOCKY SILVERBACK PELVIS & SHAGGY GLACIER-FUR HAUNCH LOCKS (No costume belt torus!)
   const pelvis = new THREE.Group();
-  pelvis.position.set(0, 7.15, 0);
+  pelvis.position.set(0, 6.75, 0);
   root.add(pelvis);
   {
     const b = new Builder(PAL);
@@ -87,11 +88,11 @@ export function buildYogurtYetiRig() {
       14,
       20,
       (u, ang, ca, sa) => {
-        const y = -1.45 + u * 3.1;
+        const y = -1.42 + u * 3.05;
         const swell = Math.sin(u * Math.PI);
-        const tuft = 0.13 * Math.cos(ang * 7) * swell;
-        const rx = 3.1 + swell * 0.5 + tuft;
-        const rz = 2.52 + swell * 0.44 + tuft;
+        const tuft = 0.16 * Math.cos(ang * 8) * swell;
+        const rx = 3.22 + swell * 0.56 + tuft;
+        const rz = 2.62 + swell * 0.48 + tuft;
         return {
           x: ca * rx,
           y,
@@ -101,51 +102,52 @@ export function buildYogurtYetiRig() {
       },
       { tile: 10, matClass: 6 }
     );
-
-    b.torus('goldTrim', 3.12, 0.38, 0, 0.95, 0.05, Math.PI / 2, 0, 0, 18);
-    b.gball('iceCore', 1.65, 0.78, 1, 0, 0.95, 2.9, 1.08, 1.08, 0.45);
+    // Shaggy overhanging silverback haunch fur locks & frosted groin ice-spur (organic ape anatomy!)
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
-      b.cone(
-        i % 2 === 0 ? 'ice' : 'furShadow',
-        0.5,
-        1.72,
-        5,
-        Math.sin(a) * 3.2,
-        -0.2,
-        Math.cos(a) * 2.7,
-        Math.PI + Math.cos(a) * 0.14,
-        0,
-        -Math.sin(a) * 0.14
-      );
+      const sx = Math.sin(a);
+      const cz = Math.cos(a);
+      pushCurvedHorn(b, {
+        pts: [
+          [sx * 2.95, 0.65, cz * 2.45],
+          [sx * 3.38, -0.15, cz * 2.78],
+          [sx * 3.18, -1.05, cz * 2.62],
+        ],
+        r0: 0.54,
+        r1: 0.12,
+        baseHex: PAL.furCream,
+        tipHex: i % 3 === 0 ? PAL.ice : PAL.furShadow,
+        tile: 10,
+        matClass: 6,
+      });
     }
     pelvis.add(buildChar(b, true));
   }
 
-  // 2. 3-SEGMENT ANALYTICAL-IK FROST-PILLAR LEGS (`L1 = 3.7`, `L2 = 3.4`, `footH = 0.9`)
-  const L1 = 3.7;
-  const L2 = 3.4;
+  // 2. STOCKY BOWED SILVERBACK GORILLA HIND LEGS (`L1 = 3.45`, `L2 = 3.12`, `footH = 0.9`)
+  const L1 = 3.64;
+  const L2 = 3.36;
   const footH = 0.9;
 
   /** @param {1 | -1} side */
   const makeLeg = (side) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 2.48, -0.35, 0.05);
+    hip.position.set(side * 2.72, -0.35, 0.05);
     pelvis.add(hip);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.58, ry: 1.46, rz: 1.58, topHex: PAL.furCream, botHex: PAL.furShadow, ruffAmp: 0.11, tile: 10, matClass: 6 });
+      addJointBulb(b, { rx: 1.52, ry: 1.4, rz: 1.52, topHex: PAL.furCream, botHex: PAL.furShadow, kind: 'hip', tile: 10, matClass: 6 });
       pushMuscularLimb(b, {
         kind: 'thigh',
         side,
         pts: [
           [0, 0.1, 0],
-          [side * 0.15, -L1 * 0.5, 0.16],
-          [side * 0.06, -L1 - 0.12, 0.05],
+          [side * 0.26, -L1 * 0.5, 0.18],
+          [side * 0.08, -L1 - 0.12, 0.05],
         ],
-        r0: 1.62,
-        r1: 1.4,
-        muscleAmp: 1.24,
+        r0: 1.72,
+        r1: 1.46,
+        muscleAmp: 1.32,
         sulcusColor: PAL.furDeep,
         color: (u, sa) => lerpHex(PAL.furShadow, PAL.furBright, clamp(sa * 0.42 + 0.6 - u * 0.18, 0, 1)),
         tile: 10,
@@ -289,15 +291,19 @@ export function buildYogurtYetiRig() {
         const y = -0.45 + u * 7.18;
         const latFlare = Math.sin(clamp(u * 0.95, 0.05, 0.95) * Math.PI);
         // Extreme V-taper Silverback Gorilla silhouette + towering nuchal/trapezius glacier mountain fusing into the dorsal chalice!
-        const silverbackHunch = sa < 0 ? Math.pow(-sa, 1.35) * 1.55 * latFlare : 0;
-        const nuchalMountain = u > 0.62 && sa < 0.08 ? Math.pow((u - 0.62) / 0.38, 1.15) * 1.35 * (1 - Math.abs(ca) * 0.45) : 0;
-        const furLock = (sa < 0.35 ? 0.17 : 0.05) * Math.cos(ang * 10 + u * 6) * latFlare;
-        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 1.52, abAmp: 1.35, serratusAmp: 1.32, latAmp: 1.48 });
+        const silverbackHunch = sa < 0 ? Math.pow(-sa, 1.35) * 1.72 * latFlare : 0;
+        const nuchalMountain = u > 0.6 && sa < 0.08 ? Math.pow((u - 0.6) / 0.4, 1.15) * 1.52 * (1 - Math.abs(ca) * 0.45) : 0;
+        const furLock = (sa < 0.35 ? 0.18 : 0.05) * Math.cos(ang * 10 + u * 6) * latFlare;
+        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 1.65, abAmp: 1.35, serratusAmp: 1.42, latAmp: 1.62 });
+        // Recessed Cryo-Thoracic Sternum Cavity revealing the beating 2-chamber Frost-Heart & inflating Cryo-Lungs!
+        const heartCavity = sa > 0.58 && u > 0.46 && u < 0.74 ? Math.exp(-ca * ca * 11) * Math.sin(((u - 0.46) / 0.28) * Math.PI) * 0.72 : 0;
 
-        const rx = 3.52 + latFlare * 1.78 + furLock + mus.dr * 0.8;
-        const rz = 2.82 + latFlare * 0.84 + silverbackHunch + nuchalMountain + furLock + mus.dr * 0.9;
+        const rx = 3.65 + latFlare * 2.02 + furLock + mus.dr * 0.85;
+        const rz = 2.86 + latFlare * 0.88 + silverbackHunch + nuchalMountain + furLock + mus.dr * 0.92 - heartCavity;
         let color = lerpHex(PAL.furShadow, PAL.furBright, clamp(u * 0.55 + (sa < 0 ? 0.38 : 0.1), 0, 1));
-        if (sa > 0.38 && u > 0.12 && u < 0.82 && Math.abs(ca) < 0.82) {
+        if (heartCavity > 0.18) {
+          color = lerpHex(PAL.skinBlue, PAL.iceDark, 0.65);
+        } else if (sa > 0.38 && u > 0.12 && u < 0.82 && Math.abs(ca) < 0.82) {
           color = lerpHex(PAL.skinBlue, PAL.furDeep, clamp(0.45 - mus.groove * 1.6 + Math.max(0, mus.dr) * 0.45, 0, 0.78));
         } else if (u > 0.72 && sa < -0.25) {
           // Seamless berry-swirled frozen yogurt transition into dorsal Parfait Glacier Chalice!
@@ -343,7 +349,7 @@ export function buildYogurtYetiRig() {
       });
     });
 
-    // Top-readable Silverback Snow-Mane Shoulder Cape & Embedded Dermal Cryo-Berry Glands!
+    // Top-readable Whipped-Yogurt Silverback Snow-Mane & Berry-Glaze Cryo-Spines (NO random shoulder berry pimples!)
     b.sym((s) => {
       for (let k = 0; k < 4; k++) {
         pushSweptTube(
@@ -353,56 +359,31 @@ export function buildYogurtYetiRig() {
             [s * (2.42 + k * 1.08), 5.38 - k * 0.38, 2.75 - k * 1.05],
             [s * (2.2 + k * 1.04), 4.35 - k * 0.38, 2.45 - k * 1.15],
           ],
-          (u) => (1 - u * 0.72) * 0.76,
+          (u) => (1 - u * 0.72) * 0.78,
           { tubularSegs: 8, radialSegs: 8, color: k % 2 === 0 ? PAL.furBright : PAL.furCream, tile: 10, matClass: 6 }
         );
       }
-      pushGlandBlister(b, {
-        x: s * 2.45,
-        y: 5.92,
-        z: 2.78,
-        nx: s * 0.4,
-        ny: 0.6,
-        nz: 0.7,
-        r: 0.78,
-        rimHex: PAL.furShadow,
-        sacHex: PAL.berry,
-        coreHex: PAL.iceCore,
-      });
-      pushGlandBlister(b, {
-        x: s * 3.55,
-        y: 5.45,
-        z: 2.25,
-        nx: s * 0.6,
-        ny: 0.5,
-        nz: 0.6,
-        r: 0.74,
-        rimHex: PAL.leaf,
-        sacHex: PAL.strawberry,
-        coreHex: PAL.strawHeart,
-      });
-
-      pushHexCrystal(b, { x: s * 4.48, y: 6.75, z: -0.75, r: 0.92, len: 3.35, rx: -0.28, rz: -s * 0.42, baseHex: PAL.iceDark, tipHex: PAL.ice });
-      pushHexCrystal(b, { x: s * 3.32, y: 7.25, z: -1.88, r: 0.76, len: 2.75, rx: -0.38, rz: -s * 0.26, baseHex: PAL.ice, tipHex: PAL.iceCore, glow: 1.5 });
+      pushHexCrystal(b, { x: s * 4.48, y: 6.75, z: -0.75, r: 0.92, len: 3.35, rx: -0.28, rz: -s * 0.42, baseHex: PAL.compote, tipHex: PAL.ice });
+      pushHexCrystal(b, { x: s * 3.32, y: 7.25, z: -1.88, r: 0.76, len: 2.75, rx: -0.38, rz: -s * 0.26, baseHex: PAL.ice, tipHex: PAL.iceCore, glow: 1.4 });
     });
 
     torso.add(buildChar(b, true));
 
-    // Dual Expanding Frosted Cryo-Lung Lobes (`lungL`, `lungR`) flanking the Beating Cryo-Heart (`heartOrgan`)!
+    // Dual Expanding Frosted Cryo-Lung Lobes (`lungL`, `lungR`) seated cleanly INSIDE the recessed Cryo-Ribcage around `heartOrgan`!
     for (const [s, lNode] of /** @type {const} */ ([[1, lungL], [-1, lungR]])) {
-      lNode.position.set(s * 0.96, 3.88, 3.38);
+      lNode.position.set(s * 0.98, 3.92, 3.08);
       const lb = new Builder(PAL);
-      lb.flex(2.76).ball('ice', 0.68, 1, 0, 0, 0, 0.82, 1.38, 0.56).flex(0);
+      lb.flex(2.82).ball('ice', 0.78, 2, 0, 0, 0, 0.84, 1.38, 0.56).flex(0);
       lNode.add(buildChar(lb, false));
       torso.add(lNode);
     }
 
-    heartOrgan.position.set(0, 3.88, 3.62);
+    heartOrgan.position.set(0, 3.92, 3.58);
     const hb = new Builder(PAL);
-    hb.flex(2.9);
-    hb.ball('compote', 0.94, 2, 0, 0, 0, 0.92, 1.18, 0.68);
-    hb.gball('iceCore', 2.05, 0.76, 2, -0.22, 0.14, 0.1, 0.78, 1.05, 0.62);
-    hb.gball('iceCore', 1.9, 0.68, 2, 0.24, -0.1, 0.1, 0.74, 0.96, 0.58);
+    hb.flex(2.92);
+    hb.ball('compote', 1.06, 2, 0, 0, 0, 0.96, 1.22, 0.74);
+    hb.gball('iceCore', 2.1, 0.84, 2, -0.24, 0.16, 0.12, 0.8, 1.08, 0.64);
+    hb.gball('compote', 1.75, 0.74, 2, 0.26, -0.12, 0.12, 0.78, 0.98, 0.6);
     hb.flex(0);
     heartOrgan.add(buildChar(hb, false));
     torso.add(heartOrgan);
@@ -422,8 +403,8 @@ export function buildYogurtYetiRig() {
   // BREAKABLE ZONE 2: Fused Dorsal Glacier Parfait Chalice (`crown`)
   const crown = buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL, regSpring);
 
-  // 4. MASSIVE 3-JOINT SILVERBACK ARMS, ARTICULATED CLENCHING FISTS & CRYO-CRYSTAL GAUNTLETS
-  const shoulderAnchorL = measureSurfaceSocket(torso, [0, 5.2, 0.6], [1, 0.1, 0.1], 0.72, 0.55);
+  // 4. LONG APE-PROPORTIONED SILVERBACK ARMS, RECESSED SHOULDER SLEEVES & ORGANIC CRYO-CRYSTAL GAUNTLETS
+  const shoulderAnchorL = measureSurfaceSocket(torso, [0, 5.2, 0.6], [1, 0.1, 0.1], 0.72, 0.88);
   /** @type {THREE.Group[]} */
   const gauntletMeshesIntact = [];
   /** @type {THREE.Group[]} */
@@ -434,25 +415,25 @@ export function buildYogurtYetiRig() {
   /** @param {1 | -1} side */
   const makeArm = (side) => {
     const clavicle = new THREE.Group();
-    clavicle.position.set(side * Math.max(4.45, Math.abs(shoulderAnchorL[0])), 5.35, 0.75);
+    clavicle.position.set(side * Math.max(4.32, Math.abs(shoulderAnchorL[0])), 5.38, 0.78);
     torso.add(clavicle);
 
     const shoulder = new THREE.Group();
     clavicle.add(shoulder);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.94, ry: 1.84, rz: 1.94, topHex: PAL.furBright, botHex: PAL.furShadow, ruffAmp: 0.13, tile: 10, matClass: 6 });
+      addJointBulb(b, { rx: 1.72, ry: 1.64, rz: 1.72, topHex: PAL.furBright, botHex: PAL.furShadow, kind: 'shoulder', tile: 10, matClass: 6 });
       pushMuscularLimb(b, {
         kind: 'upperArm',
         side,
         pts: [
           [0, 0, 0],
-          [side * 0.5, -1.9, 0.14],
-          [side * 0.6, -3.85, 0.2],
+          [side * 0.54, -1.94, 0.16],
+          [side * 0.62, -3.9, 0.22],
         ],
-        r0: 1.76,
-        r1: 1.52,
-        muscleAmp: 1.32,
+        r0: 1.84,
+        r1: 1.56,
+        muscleAmp: 1.38,
         sulcusColor: PAL.furDeep,
         color: (_u, sa) => lerpHex(PAL.furShadow, PAL.furBright, clamp(sa * 0.45 + 0.56, 0, 1)),
         tile: 10,
@@ -479,22 +460,22 @@ export function buildYogurtYetiRig() {
     }
 
     const forearm = new THREE.Group();
-    forearm.position.set(side * 0.6, -3.8, 0.2);
+    forearm.position.set(side * 0.62, -3.86, 0.22);
     shoulder.add(forearm);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.54, ry: 1.4, rz: 1.54, topHex: PAL.furCream, botHex: PAL.furShadow, ruffAmp: 0.08, tile: 10, matClass: 6 });
+      addJointBulb(b, { rx: 1.48, ry: 1.36, rz: 1.48, topHex: PAL.furCream, botHex: PAL.furShadow, kind: 'elbow', tile: 10, matClass: 6 });
       pushMuscularLimb(b, {
         kind: 'forearm',
         side,
         pts: [
           [0, 0.05, 0],
-          [side * 0.14, -1.8, 0.28],
-          [0, -3.55, 0.48],
+          [side * 0.16, -1.82, 0.3],
+          [0, -3.6, 0.5],
         ],
-        r0: 1.56,
-        r1: 1.34,
-        muscleAmp: 1.28,
+        r0: 1.66,
+        r1: 1.38,
+        muscleAmp: 1.36,
         sulcusColor: PAL.furDeep,
         color: (u, sa) => lerpHex(PAL.furShadow, PAL.furCream, clamp(0.65 + sa * 0.28 - u * 0.15, 0, 1)),
         tile: 10,
@@ -518,7 +499,7 @@ export function buildYogurtYetiRig() {
     // Sculpted Silverback Palm + Articulated Clenching 4-Finger Curved Ice-Knuckle Bank!
     const { hand, clawBank: fingerBank } = buildArticulatedClawHand(buildChar, PAL, {
       side,
-      pos: [0, -3.5, 0.48],
+      pos: [0, -3.55, 0.5],
       palmRx: 1.6,
       palmRy: 1.18,
       palmRz: 1.6,
@@ -573,7 +554,14 @@ export function buildYogurtYetiRig() {
     const gDamaged = new THREE.Group();
     {
       const db = new Builder(PAL);
-      db.gbox('compote', 1.45, 3.2, 0.32, 0.5, 0, -2.4, 2.18, 0, 0, side * 0.45);
+      pushVascularVein(db, {
+        pts: [[-1.25, -2.05, 1.95], [0, -2.45, 2.22], [1.28, -2.85, 1.92]],
+        r0: 0.22,
+        r1: 0.14,
+        baseHex: PAL.compote,
+        pulseHex: PAL.strawberry,
+        glow: 1.55,
+      });
       gDamaged.add(buildChar(db, false));
     }
     gDamaged.visible = false;
@@ -583,8 +571,9 @@ export function buildYogurtYetiRig() {
     const gBroken = new THREE.Group();
     {
       const bb = new Builder(PAL);
-      bb.rbox('compote', 3.05, 1.15, 3.15, 0, -2.4, 0.44, 0.3);
-      bb.cone('iceDark', 0.58, 1.2, 5, side * 1.25, -1.8, 0.2, 0, 0, -side * 0.32);
+      pushHexCrystal(bb, { x: side * 1.32, y: -1.85, z: 0.35, r: 0.56, len: 1.35, rz: -side * 0.32, baseHex: PAL.iceDark, tipHex: PAL.ice });
+      pushHexCrystal(bb, { x: -side * 0.95, y: -2.55, z: 1.25, r: 0.48, len: 1.15, rx: 0.35, baseHex: PAL.iceDark, tipHex: PAL.compote });
+      bb.flex(2.75).ball('compote', 1.15, 2, 0, -2.4, 0.55, 1.25, 0.55, 1.15).flex(0);
       gBroken.add(buildChar(bb, false));
     }
     gBroken.visible = false;
@@ -693,6 +682,19 @@ export function buildYogurtYetiRig() {
         },
         { tile: 10, matClass: 6 }
       );
+    });
+    // Bulging Silverback GorillaTemporalis & Masseter Jaw Muscles (`flex = 1.86`)
+    pushJawMasseter(b, {
+      x: 1.85,
+      y: 1.15,
+      z: 0.55,
+      rx: 0.78,
+      ry: 0.98,
+      rz: 1.05,
+      topHex: PAL.furCream,
+      sulcusHex: PAL.furDeep,
+      tile: 10,
+      matClass: 6,
     });
     head.add(buildChar(b, true));
 
@@ -887,17 +889,17 @@ export function buildYogurtYetiRig() {
     springs,
     anchors,
     ikSpec: {
-      hipY: 7.15,
-      hipOffsetL: [2.48, -0.35, 0.05],
-      hipOffsetR: [-2.48, -0.35, 0.05],
-      homeL: [2.85, 0, 0.3],
-      homeR: [-2.85, 0, 0.3],
+      hipY: 6.75,
+      hipOffsetL: [2.72, -0.35, 0.05],
+      hipOffsetR: [-2.72, -0.35, 0.05],
+      homeL: [3.12, 0, 0.28],
+      homeR: [-3.12, 0, 0.28],
       L1,
       L2,
       footH,
-      strideLen: 6.8,
-      stepHeight: 2.45,
-      swayAmp: 0.68,
+      strideLen: 6.45,
+      stepHeight: 2.25,
+      swayAmp: 0.74,
     },
     joints: {
       pelvis,

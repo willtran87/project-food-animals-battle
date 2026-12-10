@@ -12,7 +12,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  */
 import { TUNE } from '../core/tune.js';
-import { angleDiff, clamp, damp, rotateToward } from '../core/util.js';
+import { angleDiff, clamp, damp, rotateToward, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 
 /**
@@ -34,24 +34,25 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
   const curSpd = Math.hypot(f.vx, f.vz);
   const dotDir = curSpd > 0.25 && wishMag > 0.12 ? (f.vx * wishX + f.vz * wishZ) / (curSpd * wishMag) : 1;
 
-  // #5 Automatic Travel Cruise: holding a steady travel vector (`dotDir > 0.65`) for 0.42s smoothly engages Travel Cruise!
-  if (!isBrace && wishMag > 0.55 && dotDir > 0.55) {
+  const rivalDist = f._hasRivalTarget ? Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) : 999;
+  const inCombatRange = rivalDist <= 25.0 * TITAN_SCALE;
+
+  // #5 Automatic Travel Cruise ONLY outside close combat (`> 27.5 * TITAN_SCALE`): inside engagement footsies,
+  // WASD micro-spacing never involuntarily breaks into a sprint unless the player deliberately holds `[C]` Sprint!
+  if (!isBrace && !inCombatRange && wishMag > 0.55 && dotDir > 0.55) {
     fa.autoCruiseTimer = Math.min(1.5, (fa.autoCruiseTimer || 0) + dt);
   } else {
     fa.autoCruiseTimer = 0;
   }
-  const autoCruising = (fa.autoCruiseTimer || 0) >= 0.42;
-
-  const rivalDist = f._hasRivalTarget ? Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) : 999;
-  const inCombatRange = rivalDist <= 27.5 * TITAN_SCALE;
+  const autoCruising = !inCombatRange && (fa.autoCruiseTimer || 0) >= 0.42;
 
   const isCharging = !isBrace && wishMag > 0.2 && (charge || autoCruising) && (f.stamina > 5 || !inCombatRange);
   if (isCharging) {
     // #5 Out-of-combat travel sprinting costs ZERO stamina so players never arrive at a fight exhausted!
     if (charge && inCombatRange) {
-      f.stamina = Math.max(0, f.stamina - 6.5 * dt);
+      f.stamina = Math.max(0, f.stamina - 7.5 * dt);
     }
-    f.momentum = clamp(f.momentum + dt * (charge ? 1.42 : 0.95), 0, 1);
+    f.momentum = clamp(f.momentum + dt * (charge ? 1.32 : 0.95), 0, 1);
   } else {
     f.momentum = Math.max(0, f.momentum - dt * 2.1);
   }
@@ -65,22 +66,27 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
     f.y = 0;
   }
 
-  // #6 Decouple Locomotion Facing from Combat Lock-On:
-  // Only hold strafing lock-on facing when inside close footsies (`<= 19.5 * TITAN_SCALE`) AND moving within 58° of target (or while bracing/standing still).
-  // When disengaging, flanking wide, or sprinting, turn the monster's body naturally into its `WASD` travel direction!
+  // #6 Decouple Locomotion Facing from Combat Lock-On with Smooth Hysteresis (`enter <= 49°`, `exit >= 73°`):
+  // Prevents binary strafe/turn jitter when walking diagonally near the strafe cone boundary!
   let desiredYaw = f.yaw;
   let isStrafing = false;
   if (isBrace && targetYaw !== null) {
     desiredYaw = targetYaw;
     isStrafing = true;
+    fa._strafeLatched = true;
   } else if (isCharging && wishMag > 0.15) {
     desiredYaw = wishYaw;
+    fa._strafeLatched = false;
   } else if (wishMag > 0.15) {
-    if (targetYaw !== null && rivalDist <= 19.5 * TITAN_SCALE && Math.abs(angleDiff(wishYaw, targetYaw)) <= 1.02) {
+    const offTarget = targetYaw !== null ? Math.abs(angleDiff(wishYaw, targetYaw)) : 9;
+    const strafeLim = fa._strafeLatched ? 1.28 : 0.86;
+    if (targetYaw !== null && rivalDist <= 19.5 * TITAN_SCALE && offTarget <= strafeLim) {
       desiredYaw = targetYaw;
       isStrafing = true;
+      fa._strafeLatched = true;
     } else {
       desiredYaw = wishYaw;
+      fa._strafeLatched = false;
     }
   } else if (targetYaw !== null) {
     desiredYaw = targetYaw;
@@ -103,10 +109,13 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
     f._justBraked = true;
   }
 
-  const momentumBoost = 1 + f.momentum * 0.18;
-  const strafeMul = isStrafing && !isBrace ? 0.92 : 1.0;
-  const cruiseSpd = charge ? f.spec.chargeSpeed : f.spec.walkSpeed * 1.32;
-  const maxSpd = (isBrace ? f.spec.walkSpeed * 0.44 : isCharging ? cruiseSpd * momentumBoost : f.spec.walkSpeed * strafeMul) * spdMul;
+  const momentumBoost = 1 + f.momentum * 0.16;
+  const strafeMul = isStrafing && !isBrace ? 0.94 : 1.0;
+  // Smooth distance-blended engagement stride (`0.94x` agile pocket footwork inside 18*S -> `1.04x` open approach at 28*S, zero speed cliff!)
+  const distRamp = clamp((rivalDist - 18.0 * TITAN_SCALE) / (10.0 * TITAN_SCALE), 0, 1);
+  const footsiesMul = !isCharging ? 0.94 + distRamp * 0.10 : 1.0;
+  const cruiseSpd = charge ? f.spec.chargeSpeed * (inCombatRange ? 0.92 : 1.0) : f.spec.walkSpeed * 1.32;
+  const maxSpd = (isBrace ? f.spec.walkSpeed * 0.44 : isCharging ? cruiseSpd * momentumBoost : f.spec.walkSpeed * strafeMul * footsiesMul) * spdMul;
 
   // Asymmetric responsive damping: crisp stop friction (`18.5`) when releasing WASD, `19.5` claw-dig reversal grip, `14.5` launch accel!
   const accelRate = (wishMag < 0.12 ? 18.5 : isReversing ? 19.5 : 14.5) * TUNE.moveAccel;
@@ -128,22 +137,32 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
   const fa = /** @type {any} */ (f);
   f.phaseTime += dt;
   const wishMag = Math.hypot(wishX, wishZ);
+  const isSidestep = Boolean(fa._isSidestep);
 
   if (!f.heaveRecovering) {
     // Mid-dash micro-steering (`1.95 rad/s`) lets players bend dashes smoothly around building corners & rivals!
     if (wishMag > 0.2) {
       const curDashYaw = Math.atan2(f.heaveDirX, f.heaveDirZ);
-      const steeredYaw = rotateToward(curDashYaw, Math.atan2(wishX, wishZ), 1.95 * dt);
+      const steeredYaw = rotateToward(curDashYaw, Math.atan2(wishX, wishZ), (isSidestep ? 2.4 : 1.95) * dt);
       f.heaveDirX = Math.sin(steeredYaw);
       f.heaveDirZ = Math.cos(steeredYaw);
-      f.yaw = rotateToward(f.yaw, steeredYaw, 4.2 * dt);
+      if (!isSidestep) {
+        f.yaw = rotateToward(f.yaw, steeredYaw, 4.2 * dt);
+      }
+    }
+    if (isSidestep && f._hasRivalTarget) {
+      // Keep eyes & weapon turned toward the rival while slipping onto their flank!
+      const toRivalYaw = Math.atan2(f.rivalX - f.x, f.rivalZ - f.z);
+      f.yaw = rotateToward(f.yaw, toRivalYaw, 6.4 * dt);
     }
 
     const prog = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
     const vaultH = fa.heaveVaultHeight || 0;
     f.y = vaultH > 0 ? Math.sin(prog * Math.PI) * vaultH : 0;
 
-    const burst = f.spec.heaveSpeed * spdMul * (1 - prog * 0.34);
+    // Tactical Sidestep covers a controlled ~7.2u pocket arc instead of overshooting 16u past the attacker's flank!
+    const baseBurst = isSidestep ? f.spec.heaveSpeed * 0.72 : f.spec.heaveSpeed;
+    const burst = baseBurst * spdMul * (1 - prog * (isSidestep ? 0.46 : 0.34));
     f.vx = f.heaveDirX * burst;
     f.vz = f.heaveDirZ * burst;
 
@@ -154,29 +173,32 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
       if (wishMag > 0.25) {
         f.phase = 'idle';
         f.heaveRecovering = false;
-        const carrySpd = (charge ? f.spec.chargeSpeed : f.spec.walkSpeed * 1.18) * spdMul;
+        fa._isSidestep = false;
+        const carrySpd = (charge ? f.spec.chargeSpeed * 0.88 : f.spec.walkSpeed * (isSidestep ? 0.85 : 1.18)) * spdMul;
         f.vx = f.heaveDirX * carrySpd;
         f.vz = f.heaveDirZ * carrySpd;
-        if (charge) f.momentum = Math.max(f.momentum, 0.52);
+        if (charge && !isSidestep) f.momentum = Math.max(f.momentum, 0.52);
         return;
       }
       f.heaveRecovering = true;
       f.phaseTime = 0;
-      f.phaseDur = f.spec.heaveRecovery * TUNE.recoveryMul;
+      f.phaseDur = (isSidestep ? 0.16 : f.spec.heaveRecovery) * TUNE.recoveryMul;
     }
   } else {
     f.y = 0;
-    // Early Walk/Sprint Carry-Over Cancel out of post-dash recovery whenever WASD is pressed!
-    if (wishMag > 0.22 && f.phaseTime >= f.phaseDur * 0.28) {
+    // Frame-1 Walk/Sprint Carry-Over Cancel out of post-dash recovery whenever WASD is pressed!
+    if (wishMag > 0.18) {
       f.phase = 'idle';
       f.heaveRecovering = false;
+      fa._isSidestep = false;
       return;
     }
-    f.vx = damp(f.vx, 0, 16, dt);
-    f.vz = damp(f.vz, 0, 16, dt);
+    f.vx = damp(f.vx, 0, 18, dt);
+    f.vz = damp(f.vz, 0, 18, dt);
     if (f.phaseTime >= f.phaseDur) {
       f.phase = 'idle';
       f.heaveRecovering = false;
+      fa._isSidestep = false;
     }
   }
 }
@@ -191,7 +213,7 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
  * @param {number} worldDirZ
  * @param {any} [city=null]
  */
-export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null) {
+export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null, isSidestep = false) {
   let dx = worldDirX;
   let dz = worldDirZ;
   const len = Math.hypot(dx, dz);
@@ -199,7 +221,7 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null) {
 
   if (len < 0.12) {
     const rivalDist = f._hasRivalTarget ? Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) : 999;
-    if (rivalDist <= 13.8 * TITAN_SCALE) {
+    if (rivalDist <= (isSidestep ? 18.0 : 13.8) * TITAN_SCALE) {
       // Crisp Combat Back-Hop away from point-blank threat while keeping eyes on rival!
       const awayX = f.x - f.rivalX;
       const awayZ = f.z - f.rivalZ;
@@ -216,7 +238,7 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null) {
     dz /= len;
   }
 
-  if (!isBackHop) {
+  if (!isBackHop && !isSidestep) {
     f.yaw = rotateToward(f.yaw, Math.atan2(dx, dz), 2.2);
   }
 
@@ -239,4 +261,137 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null) {
   /** @type {any} */ (f).heaveVaultHeight = vaultHeight;
 
   return { dx, dz };
+}
+
+/**
+ * Step deliberate 4-phase action kinematics (`tell -> commit -> active -> recovery`), including
+ * tapered `tell` tracking, hard `520ms` 0%-tracking Commit Lock, zero magnetic `gapBoost` homing,
+ * and `1.42x` asymmetric whiffed recovery lag.
+ * @param {TitanFighter} f
+ * @param {number} dt
+ * @param {number | null} targetYaw
+ * @param {number} frostMul
+ */
+export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 0) {
+  f.phaseTime += dt;
+  const mv = f.currentMove;
+
+  if (f.phase === 'tell') {
+    f.y = 0;
+    f.momentum = Math.max(0, f.momentum - dt * 1.5);
+    const tellProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
+    if (targetYaw !== null) {
+      const turnK = 1.08 - tellProg * 0.48;
+      f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * turnK * frostMul * dt);
+    }
+    if (mv && mv.id === 'charge_smash' && mv.runUpSpeed && mv.runUpSpeed > 0) {
+      const runSpd = mv.runUpSpeed * 0.7 * (TUNE.moveSpeedMul || 1.0);
+      f.vx = damp(f.vx, Math.sin(f.yaw) * runSpd, 10, dt);
+      f.vz = damp(f.vz, Math.cos(f.yaw) * runSpd, 10, dt);
+    } else if (mv && mv.kind !== 'breath') {
+      const coilBack = -0.75 * (1 - tellProg * 0.45) * (TUNE.moveSpeedMul || 1.0);
+      f.vx = damp(f.vx, Math.sin(f.yaw) * coilBack, 11, dt);
+      f.vz = damp(f.vz, Math.cos(f.yaw) * coilBack, 11, dt);
+    } else {
+      f.vx = damp(f.vx, 0, 10, dt);
+      f.vz = damp(f.vz, 0, 10, dt);
+    }
+    if (f.phaseTime >= f.phaseDur && mv) {
+      f.phase = 'commit';
+      f.phaseTime = 0;
+      f.phaseDur = mv.commit * TUNE.windupMul;
+    }
+  } else if (f.phase === 'commit') {
+    f.y = 0;
+    const cProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
+    const remCommit = f.phaseDur - f.phaseTime;
+    if (targetYaw !== null && remCommit > 0.36) {
+      f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * 0.26 * dt);
+    }
+    if (mv && mv.id === 'charge_smash' && mv.runUpSpeed && mv.runUpSpeed > 0) {
+      const runSpd = mv.runUpSpeed * (0.62 + 0.35 * cProg) * (TUNE.moveSpeedMul || 1.0);
+      f.vx = Math.sin(f.yaw) * runSpd;
+      f.vz = Math.cos(f.yaw) * runSpd;
+    } else if (mv && mv.kind === 'apex_starter' && cProg >= 0.5 && !mv.leapHeight) {
+      let stopMul = 1;
+      if (f._hasRivalTarget && Math.hypot(f.rivalX - f.x, f.rivalZ - f.z) <= 9.85 * TITAN_SCALE) stopMul = 0.12;
+      const stalk = mv.lungeSpeed * ((cProg - 0.5) / 0.5) * 0.45 * stopMul * (TUNE.moveSpeedMul || 1.0);
+      f.vx = Math.sin(f.yaw) * stalk;
+      f.vz = Math.cos(f.yaw) * stalk;
+    } else if (mv && mv.lungeSpeed > 0 && cProg >= 0.84 && !mv.leapHeight) {
+      const releaseK = (cProg - 0.84) / 0.16;
+      const pre = mv.lungeSpeed * TITAN_SCALE * releaseK * 0.55 * (TUNE.moveSpeedMul || 1.0);
+      f.vx = Math.sin(f.yaw) * pre;
+      f.vz = Math.cos(f.yaw) * pre;
+    } else {
+      f.vx = damp(f.vx, 0, 16, dt);
+      f.vz = damp(f.vz, 0, 16, dt);
+    }
+    if (f.phaseTime >= f.phaseDur && mv) {
+      f.phase = 'active';
+      f.phaseTime = 0;
+      f.phaseDur = mv.active;
+    }
+  } else if (f.phase === 'active') {
+    if (mv) {
+      const aProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
+      if (mv.kind === 'breath' && targetYaw !== null) {
+        f.yaw = rotateToward(f.yaw, targetYaw, 0.72 * frostMul * dt);
+      } else if (f.spec.id === 'sandwich_tortoise' && mv.id === 'heavy') {
+        const spinRate = f.moveHitConfirmed ? 1.6 * (1 - aProg) : -4.65 * (1 - aProg * 0.45);
+        f.yaw = wrapAngle(f.yaw + spinRate * dt);
+      }
+      if (mv.leapHeight && mv.leapHeight > 0) {
+        f.y = Math.sin(aProg * Math.PI) * mv.leapHeight;
+        const airSpd = mv.lungeSpeed * (TUNE.moveSpeedMul || 1.0) * (aProg < 0.88 ? 1.0 : 0.25);
+        f.vx = Math.sin(f.yaw) * airSpd;
+        f.vz = Math.cos(f.yaw) * airSpd;
+      } else {
+        f.y = 0;
+        let stopMul = 1;
+        if (f._hasRivalTarget && mv.kind !== 'breath') {
+          const rDist = Math.hypot(f.rivalX - f.x, f.rivalZ - f.z);
+          const isTail = f.spec.id === 'sandwich_tortoise' && mv.id === 'heavy';
+          const wantStop = (mv.kind === 'clinch_attempt' ? 9.8 : isTail ? 11.4 : 9.9) * TITAN_SCALE;
+          if (rDist <= wantStop) stopMul = 0.1;
+        }
+        const scaleMul =
+          mv.kind === 'apex_starter' || mv.id === 'charge_smash'
+            ? 1.08
+            : mv.kind === 'clinch_attempt' || mv.id === 'riposte' || mv.id === 'dash_attack' || mv.id === 'backstep'
+              ? 1.32
+              : TITAN_SCALE * 1.68;
+        const grabMul = mv.kind === 'clinch_attempt' ? (/** @type {any} */ (f)._momentumGrabBoost || 1) : 1;
+        const decel = mv.kind === 'clinch_attempt' || mv.kind === 'apex_starter' ? 0.28 : 0.36;
+        const lunge = mv.lungeSpeed * scaleMul * grabMul * (1 - aProg * decel) * stopMul * (TUNE.moveSpeedMul || 1.0);
+        f.vx = Math.sin(f.yaw) * lunge;
+        f.vz = Math.cos(f.yaw) * lunge;
+      }
+    }
+    if (f.phaseTime >= f.phaseDur) {
+      f.y = 0;
+      /** @type {any} */ (f)._momentumGrabBoost = 1;
+      const whiffMul = !f.moveHitConfirmed && mv && mv.kind !== 'breath' && mv.id !== 'wakeup_roar' ? 1.42 : 1.0;
+      f.phase = 'recovery';
+      f.phaseTime = 0;
+      f.phaseDur = (mv ? mv.recovery : 0.7) * TUNE.recoveryMul * whiffMul;
+    }
+  } else if (f.phase === 'recovery') {
+    f.y = 0;
+    if (f.spec.id === 'sandwich_tortoise' && mv?.id === 'heavy' && targetYaw !== null) {
+      f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * 1.45 * dt);
+    }
+    f.vx = damp(f.vx, 0, 13.5, dt);
+    f.vz = damp(f.vz, 0, 13.5, dt);
+    const walkCancelGate = f.moveHitConfirmed ? 0.56 : 0.76;
+    if (f.recoilTimer <= 0 && wishMag > 0.24 && f.phaseTime >= f.phaseDur * walkCancelGate) {
+      f.phase = 'idle';
+      f.currentMove = null;
+      return;
+    }
+    if (f.phaseTime >= f.phaseDur) {
+      f.phase = 'idle';
+      f.currentMove = null;
+    }
+  }
 }

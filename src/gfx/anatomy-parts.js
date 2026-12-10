@@ -10,7 +10,7 @@ import { clamp } from '../core/util.js';
 import { Builder } from './build.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from './sculpt.js';
 import { addJointBulb } from '../titans/sockets.js';
-import { pushCurvedHorn } from './anatomy.js';
+import { pushCurvedHorn, pushOrganicScute } from './anatomy.js';
 import {
   pushArtisanLoafDome,
   pushDrapedMeltedCheese,
@@ -171,37 +171,41 @@ export function pushBobaPearl(b, x, y, z, r) {
 }
 
 /**
- * Sculpt a hollow beveled purple Boba-Straw horn along +Y.
+ * Sculpt an organic Curved Chitinous Taro-Reed Siphon Horn along +Y with ribbed cartilage rings & hollow siphon bore
+ * (replaces straight plastic drinking-straw cylinders & takeout cup rims!).
  * @param {Builder} b @param {number} x @param {number} y @param {number} z
  * @param {number} r @param {number} len @param {number} [rx=0] @param {number} [rz=0]
  */
 export function pushStrawHorn(b, x, y, z, r, len, rx = 0, rz = 0) {
-  b.cyl('straw', r, r * 0.96, len, 10, x, y, z, rx, 0, rz);
-  b.torus(
-    'cupRim',
-    r * 0.94,
-    r * 0.16,
-    x - Math.sin(rz) * len * 0.48,
-    y + Math.cos(rx) * len * 0.48,
-    z + Math.sin(rx) * len * 0.48,
-    Math.PI / 2 + rx,
-    0,
-    rz,
-    10
+  const pal = /** @type {Record<string, number>} */ (b.pal || {});
+  const cRim = pal.cupRim ?? 0xe6c3ff;
+  const cDark = pal.strawDark ?? 0x6c28a8;
+  const cMid = pal.straw ?? 0xc46eff;
+  const tipX = x - Math.sin(rz) * len * 0.52;
+  const tipY = y + Math.cos(rx) * len * 0.52;
+  const tipZ = z + Math.sin(rx) * len * 0.52 - len * 0.14;
+  const baseX = x + Math.sin(rz) * len * 0.48;
+  const baseY = y - Math.cos(rx) * len * 0.48;
+  const baseZ = z - Math.sin(rx) * len * 0.48;
+  pushSweptTube(
+    b,
+    [
+      [baseX, baseY, baseZ],
+      [(baseX + tipX) * 0.5, (baseY + tipY) * 0.5 + len * 0.04, (baseZ + tipZ) * 0.5 + len * 0.05],
+      [tipX, tipY, tipZ],
+    ],
+    (u) => r * (1.14 - u * 0.34),
+    {
+      tubularSegs: 10,
+      radialSegs: 9,
+      ribFreq: 5,
+      ribAmp: 0.06,
+      color: (u) => lerpHex(cDark, u > 0.72 ? cRim : cMid, clamp(u * 1.15, 0, 1)),
+      tile: 3,
+      matClass: 4,
+    }
   );
-  b.cyl(
-    'strawBore',
-    r * 0.62,
-    r * 0.6,
-    0.28,
-    8,
-    x - Math.sin(rz) * len * 0.49,
-    y + Math.cos(rx) * len * 0.49,
-    z + Math.sin(rx) * len * 0.49,
-    rx,
-    0,
-    rz
-  );
+  b.ball('strawBore', r * 0.52, 1, tipX, tipY + 0.04, tipZ, 1.0, 0.45, 1.0, rx, 0, rz);
 }
 
 /**
@@ -324,7 +328,7 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const deckGlows = [];
   for (let i = 0; i < 3; i++) {
     const gb = new Builder(PAL);
-    gb.gbox('butter', 1.85, 8.6, 0.85, 2.4, 0, 1.35 + i * 2.1, -4.1 - i * 0.2);
+    gb.gcyl('butter', 1.85, 4.1, 4.3, 0.88, 16, 0, 1.35 + i * 2.1, -4.1 - i * 0.2, Math.PI * 0.5, 0, 0);
     const gm = buildChar(gb, false);
     gm.visible = false;
     torso.add(gm);
@@ -393,9 +397,27 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const carapaceDamaged = new THREE.Group();
   {
     const b = new Builder(PAL);
-    b.rbox('charCrumb', 5.2, 0.48, 0.55, -0.4, 4.6, -6.92, 0.12, -0.14, 0, 0.62);
-    b.rbox('charCrumb', 4.6, 0.44, 0.55, 0.5, 2.8, -6.72, 0.12, -0.14, 0, -0.48);
-    b.gbox('boilSeam', 1.65, 4.4, 0.26, 0.62, -0.4, 4.6, -6.96, -0.14, 0, 0.62);
+    // Jagged charred sourdough fracture fissures leaking glowing molten butter (zero `rbox` / `gbox`!)
+    pushSweptTube(
+      b,
+      [[-2.5, 3.3, -6.82], [-0.4, 4.6, -6.96], [2.1, 5.7, -6.78]],
+      (u) => 0.34 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
+      { tubularSegs: 9, radialSegs: 7, color: PAL.charCrumb, tile: 1, matClass: 5 }
+    );
+    pushSweptTube(
+      b,
+      [[-1.8, 3.6, -6.75], [0.5, 2.8, -6.74], [2.5, 1.8, -6.52]],
+      (u) => 0.3 * Math.sin(clamp(u, 0.05, 0.95) * Math.PI),
+      { tubularSegs: 9, radialSegs: 7, color: PAL.charCrumb, tile: 1, matClass: 5 }
+    );
+    pushVascularVein(b, {
+      pts: [[-2.1, 3.5, -6.88], [-0.4, 4.6, -7.02], [1.8, 5.5, -6.84]],
+      r0: 0.24,
+      r1: 0.16,
+      baseHex: PAL.boilSeam,
+      pulseHex: PAL.butter,
+      glow: 1.65,
+    });
     carapaceDamaged.add(buildChar(b, false));
   }
   carapaceDamaged.visible = false;
@@ -404,52 +426,134 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const carapaceBroken = new THREE.Group();
   {
     const b = new Builder(PAL);
-    b.rbox('charCrumb', 7.5, 6.5, 0.88, 0, 3.6, -5.75, 0.25, -0.14, 0, 0);
-    b.rbox('crust', 2.6, 3.2, 1.3, -2.85, 5.25, -5.95, 0.22, -0.2, 0.15, 0.25);
-    b.rbox('crust', 2.7, 3.0, 1.3, 2.75, 1.9, -5.7, 0.22, -0.1, -0.2, -0.3);
-    b.gbox('cheese', 1.6, 5.0, 4.5, 0.58, 0, 3.6, -5.98, -0.14, 0, 0);
+    // Torn blistered crumb crater + ragged crust rim shards + exposed bubbling molten-cheddar boiler core!
+    pushArtisanLoafDome(b, {
+      x: 0,
+      y: 3.6,
+      z: -5.55,
+      w: 7.8,
+      h: 6.8,
+      d: 0.85,
+      rx: Math.PI - 0.14,
+      dome: 0.22,
+      scallopAmp: 0.12,
+      crustHex: PAL.charCrumb,
+      toastHex: PAL.crust,
+      crumbHex: PAL.charCrumb,
+    });
+    for (const [sx, sy, rot] of [[-2.85, 5.2, 0.25], [2.75, 1.9, -0.3], [-2.5, 1.8, 0.4]]) {
+      pushOrganicScute(b, {
+        x: sx,
+        y: sy,
+        z: -5.85,
+        w: 2.5,
+        h: 2.9,
+        d: 1.15,
+        rz: rot,
+        baseHex: PAL.charCrumb,
+        ridgeHex: PAL.crust,
+      });
+    }
+    b.flex(2.85).gball('cheese', 1.6, 2.45, 2, 0, 3.6, -5.95, 1.02, 0.92, 0.35).flex(0);
     carapaceBroken.add(buildChar(b, false));
   }
   carapaceBroken.visible = false;
   torso.add(carapaceBroken);
 
-  // BREAKABLE ZONE 2: Pimento-Olive Dorsal Skewer Mast (`spire`)
+  // BREAKABLE ZONE 2: Living Heirloom-Tomato & Toasted-Brioche Neural Horn Crest (`spire`, ZERO human toothpicks or paper flags!)
   const spireIntact = new THREE.Group();
   {
     const b = new Builder(PAL);
-    b.cyl('crust', 0.88, 1.22, 0.9, 10, 0, 6.65, -4.95, -0.24, 0, 0);
-    b.gball('butter', 1.3, 0.78, 1, 0, 6.98, -5.05, 1.25, 0.55, 1.25);
-    b.cyl('wood', 0.18, 0.38, 7.6, 10, 0, 8.4, -5.35, -0.24, 0, 0);
-    b.ball('olive', 1.48, 2, 0, 8.75, -5.45, 1.0, 1.28, 1.0);
-    b.cyl('tomato', 0.54, 0.54, 0.72, 10, 0, 9.55, -4.62, Math.PI / 2 - 0.24, 0, 0);
-    b.torus('seed', 0.48, 0.16, 0, 10.35, -5.82, Math.PI / 2 - 0.24, 0, 0, 10);
+    // Fused brioche-keratin dorsal saddle overlapping `torso` cleanly (`0.000u` attachment gap!)
+    pushOrganicScute(b, {
+      x: 0,
+      y: 6.35,
+      z: -3.65,
+      w: 2.95,
+      h: 2.25,
+      d: 3.15,
+      rx: 0.28,
+      keel: 0.44,
+      baseHex: PAL.crust,
+      ridgeHex: PAL.toast,
+    });
+    // Sweeping central toasted-brioche & molten-butter neural ridge horn
+    pushCurvedHorn(b, {
+      pts: [
+        [0, 6.45, -4.45],
+        [0, 8.65, -5.28],
+        [0, 10.75, -6.18],
+      ],
+      r0: 1.24,
+      r1: 0.22,
+      baseHex: PAL.crust,
+      tipHex: PAL.crown,
+      keel: 0.42,
+    });
+    b.sym((s) => {
+      pushCurvedHorn(b, {
+        pts: [
+          [s * 1.18, 6.25, -4.35],
+          [s * 1.72, 7.65, -5.05],
+          [s * 2.08, 8.95, -5.75],
+        ],
+        r0: 0.72,
+        r1: 0.14,
+        baseHex: PAL.shellRim,
+        tipHex: PAL.toast,
+        keel: 0.36,
+      });
+      // Living Heirloom-Tomato Bio-Calyx Lobes flanking the neural crest
+      b.ball('tomato', 0.92, 1, s * 0.78, 7.35, -4.95, 0.85, 1.15, 0.95);
+    });
+    b.gball('butter', 1.35, 0.68, 1, 0, 7.15, -4.85, 1.15, 0.75, 1.05);
     spireIntact.add(buildChar(b, false));
 
-    const flagPivot = new THREE.Group();
-    flagPivot.position.set(0, 10.9, -5.96);
+    // Spring-actuated Crisp Romaine Dorsal Frond Plume growing naturally behind the neural horn!
+    const frondPivot = new THREE.Group();
+    frondPivot.position.set(0, 8.85, -5.45);
     const fb = new Builder(PAL);
-    for (const fy of [0.22, -0.22]) {
+    for (const [fx, fy] of [
+      [0, 0.25],
+      [0.45, -0.15],
+      [-0.45, -0.15],
+    ]) {
       pushSweptTube(
         fb,
         [
-          [0, fy * 0.4, 0],
-          [0.14, fy * 0.85, -1.45],
-          [-0.1, fy * 1.25, -2.95],
+          [fx * 0.4, fy * 0.4, 0],
+          [fx * 0.9, fy + 0.75, -1.35],
+          [fx * 1.2, fy + 1.25, -2.65],
         ],
-        (u) => (1 - u * 0.72) * 0.52,
-        { tubularSegs: 10, radialSegs: 6, sx: 0.18, sy: 1.05, color: PAL.flagRed, tile: 4, matClass: 4, flex: (u) => u * 0.55 }
+        (u) => Math.sin(clamp(u, 0.08, 0.96) * Math.PI) * 0.68,
+        {
+          tubularSegs: 9,
+          radialSegs: 7,
+          sx: 1.35,
+          sy: 0.32,
+          color: (u) => lerpHex(PAL.lettuceDark, PAL.lettuce, clamp(u * 0.85 + 0.2, 0, 1)),
+          tile: 5,
+          matClass: 4,
+          flex: (u) => u * 0.48,
+        }
       );
     }
-    flagPivot.add(buildChar(fb, false));
-    spireIntact.add(flagPivot);
-    regSpring(flagPivot, 42, 4.5, 0.05, 0.65);
+    frondPivot.add(buildChar(fb, false));
+    spireIntact.add(frondPivot);
+    regSpring(frondPivot, 48, 5.2, 0.04, 0.52);
   }
   torso.add(spireIntact);
 
   const spireDamaged = new THREE.Group();
   {
     const b = new Builder(PAL);
-    b.rbox('charCrumb', 0.55, 1.9, 0.55, 0.22, 8.4, -5.3, 0.1, -0.24, 0, 0.35);
+    pushCurvedHorn(b, {
+      pts: [[0.08, 7.2, -4.85], [0.22, 8.2, -5.25], [0.32, 9.1, -5.58]],
+      r0: 0.36,
+      r1: 0.09,
+      baseHex: PAL.charCrumb,
+      tipHex: PAL.boilSeam,
+    });
     spireDamaged.add(buildChar(b, false));
   }
   spireDamaged.visible = false;
@@ -458,14 +562,18 @@ export function buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring
   const spireBroken = new THREE.Group();
   {
     const b = new Builder(PAL);
-    b.cyl('crust', 0.88, 1.22, 0.9, 10, 0, 6.65, -4.95, -0.24, 0, 0);
-    b.cyl('wood', 0.28, 0.38, 1.85, 8, 0, 7.2, -5.08, -0.24, 0, 0);
-    pushCurvedHorn(b, {
-      pts: [[0, 7.9, -5.22], [0.06, 8.35, -5.3], [0.12, 8.75, -5.38]],
-      r0: 0.28,
-      baseHex: PAL.wood,
-      tipHex: PAL.crumb,
+    pushOrganicScute(b, {
+      x: 0,
+      y: 6.35,
+      z: -3.65,
+      w: 2.65,
+      h: 1.65,
+      d: 2.75,
+      rx: 0.28,
+      baseHex: PAL.charCrumb,
+      ridgeHex: PAL.crust,
     });
+    b.gball('butter', 1.45, 0.62, 1, 0, 6.85, -4.65);
     spireBroken.add(buildChar(b, false));
   }
   spireBroken.visible = false;
@@ -492,118 +600,169 @@ export function buildBasiliskCauldronMeshes(cauldronPivot, buildChar, PAL) {
   const strawOrgan = new THREE.Group();
   {
     const b = new Builder(PAL);
-    // Organic Taro-Scale & Golden Dragon-Cartilage Bio-Calyx Saddle (replaces flat bolted-on cup!)
-    addJointBulb(b, { x: 0, y: 0.25, z: 0.35, rx: 2.68, ry: 1.38, rz: 2.48, topHex: PAL.taroMid, botHex: PAL.taroDeep, ruffAmp: 0.08 });
+    // Broad Muscular Taro-Scale Dorsal Spine Root (fuses volcanic caldera organically into the Hydra's back!)
+    addJointBulb(b, { x: 0, y: 0.25, z: 0.15, rx: 3.05, ry: 1.48, rz: 3.25, topHex: PAL.taroMid, botHex: PAL.taroDeep, ruffAmp: 0.09 });
 
-    // Ribbed organic Bio-Calyx Vessel with pulsing vascular milk-tea flutes!
+    // Tapered Organic Volcanic Taro-Root Caldera Cone (wide dorsal base tapering INWARD to craggy crater summit — ZERO cup flare!)
     pushLoftedOrganism(
       b,
       16,
       24,
       (u, ang, ca, sa) => {
-        const y = 0.52 + u * 4.28;
-        const flute = 1 + 0.075 * Math.cos(ang * 8) * Math.sin(u * Math.PI);
-        const bulge = Math.sin(u * Math.PI) * 0.24;
-        const r = (2.22 + u * 0.82 + bulge) * flute;
-        const isRib = Math.cos(ang * 8) > 0.72 && u < 0.76;
-        const col = isRib
-          ? lerpHex(PAL.taroDeep, PAL.goldFin, clamp(u * 0.85 + 0.15, 0, 1))
-          : u < 0.34
-            ? lerpHex(PAL.taroDeep, PAL.cupTea, u * 2.2)
-            : u < 0.86
-              ? lerpHex(PAL.cupTea, PAL.taroLight, (u - 0.34) * 1.4)
-              : PAL.foam;
-        return { x: ca * r, y, z: sa * r - 0.55, color: col, flex: isRib ? 1.35 : 2.32 };
+        const y = 0.42 + u * 3.92;
+        const crag = 1 + 0.085 * Math.cos(ang * 5) + 0.055 * Math.sin(ang * 3 + u * 1.4);
+        const swell = Math.sin(u * Math.PI) * 0.22;
+        const rx = (2.88 - u * 1.06 + swell) * crag;
+        const rz = (3.24 - u * 1.18 + swell) * crag;
+        const isRidge = Math.cos(ang * 5) > 0.68;
+        const isFissure = Math.cos(ang * 5) < -0.78 && u > 0.22 && u < 0.88;
+        const col = isFissure
+          ? PAL.boilCore
+          : isRidge
+            ? lerpHex(PAL.taroDeep, PAL.goldFin, clamp(u * 0.72 + 0.12, 0, 1))
+            : lerpHex(PAL.taroDeep, PAL.taroMid, clamp(u * 0.82 + 0.14, 0, 1));
+        return {
+          x: ca * rx,
+          y,
+          z: sa * rz - 0.38 - u * 0.28,
+          color: col,
+          flex: isFissure ? 2.45 : 1.35,
+        };
       },
-      { tile: 14, matClass: 4 }
+      { tile: 2, matClass: 1 }
     );
 
-    // 6 Curved Golden Dragon-Cartilage Buttress Ribs cradling the Bio-Calyx into the dorsal spine!
+    // 6 Inward-Arching Dragon-Osteoderm Horn Crags crowning the volcanic taro crater (curves INWARD like dinosaur osteoderms!)
     for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + 0.25;
+      const a = (k / 6) * Math.PI * 2 + 0.32;
       const sx = Math.sin(a);
       const cz = Math.cos(a);
       pushCurvedHorn(b, {
         pts: [
-          [sx * 2.45, 0.35, cz * 2.45 - 0.48],
-          [sx * 2.75, 2.25, cz * 2.75 - 0.55],
-          [sx * 3.12, 4.55, cz * 3.12 - 0.55],
+          [sx * 2.72, 0.55, cz * 2.98 - 0.38],
+          [sx * 2.26, 2.35, cz * 2.48 - 0.52],
+          [sx * 1.78, 4.48, cz * 1.96 - 0.66],
         ],
-        r0: 0.32,
+        r0: 0.38,
         r1: 0.12,
-        baseHex: PAL.goldDark,
+        baseHex: PAL.taroDeep,
         tipHex: PAL.goldFin,
       });
     }
 
-    // Embedded dermal Tapioca Gland Blisters around the lower bio-calyx wall!
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const row = i % 2;
-      const rCup = 2.38 + row * 0.18;
+    // Flush obsidian Boba-Pearl osteoderms embedded into the lower volcanic flanks
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
       pushGlandBlister(b, {
-        x: Math.sin(a) * rCup,
-        y: 1.25 + row * 0.72,
-        z: Math.cos(a) * rCup - 0.55,
+        x: Math.sin(a) * 2.42,
+        y: 1.48 + (i % 2) * 0.42,
+        z: Math.cos(a) * 2.68 - 0.44,
         nx: Math.sin(a),
-        ny: 0.15,
+        ny: 0.28,
         nz: Math.cos(a),
         r: 0.42,
-        rimHex: PAL.taroMid,
+        rimHex: PAL.taroDeep,
         sacHex: PAL.bobaRuby,
         coreHex: PAL.boba,
       });
     }
-    b.torus('goldFin', 3.08, 0.26, 0, 4.82, -0.55, Math.PI / 2, 0, 0, 20);
     cauldronIntact.add(buildChar(b, true));
 
-    cauldronFoam.position.set(0, 4.75, -0.55);
+    // Churning Violet Taro-Magma & Boba-Embryo Crater Pool nestled INSIDE the oval volcanic vent (NO white overhanging cup foam!)
+    cauldronFoam.position.set(0, 4.18, -0.66);
     const fb = new Builder(PAL);
     pushLoftedOrganism(
       fb,
-      12,
-      20,
+      10,
+      18,
       (u, ang, ca, sa) => {
-        const swirl = ang + u * 1.4;
-        const y = Math.sin(u * Math.PI * 0.5) * 1.48 + 0.08 * Math.cos(swirl * 5) * (1 - u);
-        const r = (1 - u * 0.88) * (2.98 + 0.16 * Math.cos(swirl * 7));
+        const swirl = ang + u * 1.3;
+        const y = Math.sin(u * Math.PI * 0.5) * 0.88 + 0.06 * Math.cos(swirl * 5) * (1 - u);
+        const rx = (1 - u * 0.9) * (1.72 + 0.12 * Math.cos(swirl * 5));
+        const rz = (1 - u * 0.9) * (1.96 + 0.14 * Math.sin(swirl * 5));
         return {
-          x: ca * r,
+          x: ca * rx,
           y,
-          z: sa * r,
-          color: lerpHex(PAL.cream, PAL.foam, clamp(u + 0.25, 0, 1)),
-          flex: 2.38 + u * 0.48,
+          z: sa * rz,
+          color: lerpHex(PAL.cupTea, PAL.boilCore, clamp(u * 0.85 + 0.15, 0, 1)),
+          flex: 2.38 + u * 0.45,
         };
       },
-      { tile: 1, matClass: 4 }
+      { tile: 14, matClass: 4 }
     );
     fb.flex(2.75);
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2 + 0.3;
-      const len = 0.75 + (i % 3) * 0.36;
-      fb.ball('foam', 0.42, 1, Math.sin(a) * 3.05, -0.2 - len * 0.5, Math.cos(a) * 3.05, 0.85, 1.55 + (i % 2) * 0.4, 0.85);
-    }
-    pushBobaPearl(fb, -1.15, 0.82, 0.75, 0.42);
-    pushBobaPearl(fb, 1.25, 0.74, -0.65, 0.38);
+    pushBobaPearl(fb, -0.78, 0.58, 0.48, 0.4);
+    pushBobaPearl(fb, 0.82, 0.52, -0.44, 0.38);
+    pushBobaPearl(fb, 0.05, 0.72, 0.08, 0.42);
     fb.flex(0);
     cauldronFoam.add(buildChar(fb, false));
     cauldronIntact.add(cauldronFoam);
 
-    strawOrgan.position.set(0.35, 6.45, -0.82);
+    // Swept-Back Chitinous Neural Siphon Horn arching naturally backward along the Hydra's spine!
+    strawOrgan.position.set(0, 5.05, -1.25);
     const sb = new Builder(PAL);
-    sb.flex(2.7);
-    pushStrawHorn(sb, 0, 0, 0, 0.68, 3.55, -0.18, -0.16);
+    sb.flex(2.65);
+    pushCurvedHorn(sb, {
+      pts: [
+        [0, -0.85, 0.45],
+        [0, 0.78, -0.35],
+        [0, 2.35, -1.48],
+      ],
+      r0: 0.68,
+      r1: 0.22,
+      baseHex: PAL.strawDark,
+      tipHex: PAL.straw,
+      keel: 0.38,
+    });
     sb.flex(0);
     strawOrgan.add(buildChar(sb, false));
     cauldronIntact.add(strawOrgan);
+
+    // Articulated Sloshing Internal Tapioca-Embryo Pearl Cluster (`cauldronPearls`, solid-only 1 draw call!)
+    const cauldronPearls = new THREE.Group();
+    cauldronPearls.position.set(0, 2.65, -0.52);
+    const pb = new Builder(PAL);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const py = (i % 3) * 0.48 - 0.45;
+      pushGlandBlister(pb, {
+        x: Math.cos(a) * 2.15,
+        y: py,
+        z: Math.sin(a) * 2.38,
+        nx: Math.cos(a),
+        ny: 0.32,
+        nz: Math.sin(a),
+        r: 0.42,
+        rimHex: PAL.taroDeep,
+        sacHex: PAL.bobaRuby,
+        coreHex: PAL.boba,
+      });
+    }
+    cauldronPearls.add(buildChar(pb, false));
+    cauldronIntact.add(cauldronPearls);
+    cauldronIntact.userData.cauldronPearls = cauldronPearls;
   }
   cauldronPivot.add(cauldronIntact);
 
   const cauldronDamaged = new THREE.Group();
   {
     const db = new Builder(PAL);
-    db.gbox('boilCore', 1.75, 0.36, 3.6, 0.45, 1.85, 2.75, -2.55, 0, 0.5, 0.24);
-    db.gbox('boilCore', 1.75, 0.36, 3.4, 0.45, -1.75, 2.65, -2.65, 0, -0.5, -0.28);
+    pushVascularVein(db, {
+      pts: [[1.52, 1.05, -2.15], [1.42, 2.45, -2.28], [1.18, 3.85, -2.12]],
+      r0: 0.24,
+      r1: 0.14,
+      baseHex: PAL.straw,
+      pulseHex: PAL.boilCore,
+      glow: 1.75,
+    });
+    pushVascularVein(db, {
+      pts: [[-1.48, 1.02, -2.18], [-1.38, 2.42, -2.32], [-1.14, 3.82, -2.15]],
+      r0: 0.24,
+      r1: 0.14,
+      baseHex: PAL.straw,
+      pulseHex: PAL.boilCore,
+      glow: 1.75,
+    });
     cauldronDamaged.add(buildChar(db, false));
   }
   cauldronDamaged.visible = false;
@@ -613,7 +772,6 @@ export function buildBasiliskCauldronMeshes(cauldronPivot, buildChar, PAL) {
   {
     const bb = new Builder(PAL);
     addJointBulb(bb, { x: 0, y: 0.25, z: 0.35, rx: 2.55, ry: 1.25, rz: 2.35, topHex: PAL.taroMid, botHex: PAL.taroDeep, ruffAmp: 0.06 });
-    bb.torus('goldDark', 2.45, 0.34, 0, 0.65, -0.45, Math.PI / 2, 0, 0, 16);
     bb.cyl('syrup', 2.35, 2.18, 1.15, 14, 0, 1.15, -0.55);
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;
@@ -638,6 +796,7 @@ export function buildBasiliskCauldronMeshes(cauldronPivot, buildChar, PAL) {
     cauldron: { intact: cauldronIntact, damaged: cauldronDamaged, broken: cauldronBroken },
     cauldronFoam,
     strawOrgan,
+    cauldronPearls: /** @type {THREE.Group} */ (cauldronIntact.userData.cauldronPearls),
   };
 }
 
@@ -735,7 +894,14 @@ export function buildMantisScytheMeshes(forearm, buildChar, PAL, side) {
   const scDm = new THREE.Group();
   {
     const db = new Builder(PAL);
-    db.gbox('acidSap', 1.9, 0.32, 3.8, 0.55, side * 0.58, -2.4, 1.85, 0.16, 0, 0);
+    pushVascularVein(db, {
+      pts: [[side * 0.56, -0.65, 1.55], [side * 0.62, -2.45, 2.05], [side * 0.48, -4.25, 1.75]],
+      r0: 0.22,
+      r1: 0.12,
+      baseHex: PAL.mintBright,
+      pulseHex: PAL.acidSap,
+      glow: 1.85,
+    });
     scDm.add(buildChar(db, false));
   }
   scDm.visible = false;

@@ -1,8 +1,19 @@
 // Ambient type definitions for Wild Harvest (checked via checkJs)
 declare namespace KB {
   type TitanId = 'sandwich_tortoise' | 'yogurt_yeti' | 'boba_basilisk' | 'melon_mint_mantis';
-  type ArenaId = 'downtown_bayfront' | 'harbor_pier' | 'eden_domes' | 'lantern_market';
-  type BattleMode = 'duel_1v1' | 'four_way_ffa';
+  type ArenaId =
+    | 'downtown_bayfront'
+    | 'harbor_pier'
+    | 'eden_domes'
+    | 'lantern_market'
+    | 'atoll_proving_ground'
+    | 'coastal_agro_port'
+    | 'subterranean_hatchery'
+    | 'dmz_strait_bridge'
+    | 'capital_processing_citadel'
+    | 'wasteland_ark_railyard'
+    | 'green_ark_blastgates';
+  type BattleMode = 'duel_1v1' | 'four_way_ffa' | 'campaign';
   type ActionPhase =
     | 'idle'
     | 'tell'

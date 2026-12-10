@@ -32,10 +32,10 @@ export const MINION_SPECS = {
     attackRange: 8.2,
     attackDamage: 24,
     balanceDamage: 10,
-    tellDur: 0.54,
+    tellDur: 0.82,
     activeDur: 0.28,
-    recoveryDur: 0.56,
-    lungeSpeed: 18.5,
+    recoveryDur: 0.86,
+    lungeSpeed: 16.5,
     hazard: 'butter',
     slashColor: 0xffcf48,
     burstColors: [0xffe978, 0xdc913b, 0x70cc42],
@@ -55,10 +55,10 @@ export const MINION_SPECS = {
     attackRange: 8.1,
     attackDamage: 25,
     balanceDamage: 11,
-    tellDur: 0.5,
+    tellDur: 0.78,
     activeDur: 0.26,
-    recoveryDur: 0.52,
-    lungeSpeed: 19.5,
+    recoveryDur: 0.82,
+    lungeSpeed: 17.2,
     hazard: 'frost',
     slashColor: 0x6af4ff,
     burstColors: [0xb2f6ff, 0x4ec8ff, 0xdc2a52],
@@ -78,10 +78,10 @@ export const MINION_SPECS = {
     attackRange: 8.4,
     attackDamage: 25,
     balanceDamage: 10,
-    tellDur: 0.52,
+    tellDur: 0.8,
     activeDur: 0.27,
-    recoveryDur: 0.54,
-    lungeSpeed: 20.0,
+    recoveryDur: 0.84,
+    lungeSpeed: 17.6,
     hazard: 'tapioca',
     slashColor: 0xd47eff,
     burstColors: [0xc672ff, 0xf6dcbe, 0x260a22],
@@ -101,10 +101,10 @@ export const MINION_SPECS = {
     attackRange: 8.5,
     attackDamage: 26,
     balanceDamage: 9,
-    tellDur: 0.48,
+    tellDur: 0.76,
     activeDur: 0.25,
-    recoveryDur: 0.5,
-    lungeSpeed: 21.5,
+    recoveryDur: 0.8,
+    lungeSpeed: 18.8,
     hazard: 'mint_acid',
     slashColor: 0x62ff9c,
     burstColors: [0x58ed91, 0xe9fa9e, 0x78c754],
@@ -145,7 +145,7 @@ export class MinionFighter {
     this.phase = 'idle';
     this.phaseTime = 0;
     this.phaseDur = 0;
-    this.attackCooldown = 0.8;
+    this.attackCooldown = 1.8;
     this.strikeDealt = false;
     this.slashSpawned = false;
     this.respawnTimer = 0;
@@ -455,8 +455,9 @@ export class MinionManager {
         }
       } else if (m.phase === 'tell') {
         m.phaseTime += dt;
-        if (target) {
-          m.yaw = rotateToward(m.yaw, Math.atan2(target.x - m.x, target.z - m.z), m.spec.turnSpeed * 1.25 * dt);
+        // Lock minion pounce direction during the final 50% of `tell` so sidesteps evade cleanly!
+        if (target && m.phaseTime < m.phaseDur * 0.5) {
+          m.yaw = rotateToward(m.yaw, Math.atan2(target.x - m.x, target.z - m.z), m.spec.turnSpeed * 1.1 * dt);
         }
         if (m.phaseTime >= m.phaseDur) {
           m.phase = 'active';
@@ -490,7 +491,7 @@ export class MinionManager {
           m.phase = 'recovery';
           m.phaseTime = 0;
           m.phaseDur = m.spec.recoveryDur;
-          m.attackCooldown = 2.8;
+          m.attackCooldown = 3.8;
         }
       } else if (m.phase === 'recovery' || m.phase === 'flinch') {
         m.phaseTime += dt;

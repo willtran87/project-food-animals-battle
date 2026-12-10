@@ -309,7 +309,7 @@ export function createToonMaterial(opts = {}) {
     boilColor: { value: new THREE.Color(opts.boilColor ?? 0xff9420) },
     occlude: { value: 0 },
     charFlag: { value: opts.charFlag ?? (isChar ? 0.5 : 1.0) },
-    rim: { value: isChar ? 0.24 : 0.0 },
+    rim: { value: isChar ? 0.30 : 0.0 },
     rimColor: { value: new THREE.Color(1.0, 0.94, 0.84) },
     hitFlash: { value: 0 },
     hitFlashColor: { value: new THREE.Color(0xfff4c8) },
@@ -358,17 +358,20 @@ uniform vec2 uPeristalsis;`
 vFx = aFx;
 if (aFx.w >= 1.0 && aFx.w < 2.0) {
   float mw = aFx.w - 1.0;
-  float tremor = uMuscleFlex > 0.7 ? sin(uTime * 36.0 + position.y * 5.5) * 0.032 * (uMuscleFlex - 0.7) : 0.0;
-  transformed += objectNormal * (mw * (uMuscleFlex * 0.28 + tremor));
+  float tremor = uMuscleFlex > 0.62 ? sin(uTime * 38.0 + position.y * 5.8 + position.x * 3.2) * 0.055 * (uMuscleFlex - 0.62) : 0.0;
+  transformed += objectNormal * (mw * (uMuscleFlex * 0.58 + tremor));
 } else if (aFx.w >= 2.0 && aFx.w < 3.0) {
   float ow = aFx.w - 2.0;
-  float beat = 0.55 + 0.45 * sin(uOrganPulse.y + position.y * 1.6 + position.x * 1.2);
-  transformed += objectNormal * (ow * uOrganPulse.x * beat * 0.36);
+  float wave = sin(uOrganPulse.y + position.y * 1.45 + position.x * 1.1);
+  float beat = pow(0.5 + 0.5 * wave, 1.45);
+  transformed += objectNormal * (ow * uOrganPulse.x * beat * 0.74);
 } else if (aFx.w >= 3.0 && aFx.w < 4.0) {
   float pu = aFx.w - 3.0;
   float dWave = pu - fract(uPeristalsis.y);
-  float bolus = exp(-dWave * dWave * 18.0);
-  transformed += objectNormal * (bolus * uPeristalsis.x * 0.44);
+  if (dWave > 0.5) dWave -= 1.0;
+  if (dWave < -0.5) dWave += 1.0;
+  float bolus = exp(-dWave * dWave * 22.0);
+  transformed += objectNormal * (bolus * uPeristalsis.x * 0.82);
 }`
       )
       .replace(
@@ -441,7 +444,7 @@ if (kbCls > 8.5) {
     vec3 kbC = outgoingLight / kbL;
     float kbS = uShade.y;
     float kbBy = kbBayer(gl_FragCoord.xy + uPixOff) - 0.47;
-    float kbQ = sqrt(min(kbL, 4.0)) * kbS + kbBy * uShade.z * (uChar < 0.75 ? 1.0 : 0.30);
+    float kbQ = sqrt(min(kbL, 4.0)) * kbS + kbBy * uShade.z * (uChar < 0.75 ? 0.50 : 0.30);
     float kbSpec = 0.0;
     #if NUM_DIR_LIGHTS > 0
       float kbNH = dot(kbN, normalize(directionalLights[0].direction + vec3(0.0, 0.0, 1.0)));
@@ -457,16 +460,19 @@ if (kbCls > 8.5) {
     kbH = mix(kbH, uWarm, smoothstep(0.88, 1.25, kbQ));
     outgoingLight = kbC * (kbQ * kbQ) * kbH;
   }
-  float patStr = uChar < 0.75 ? (1.58 + ((vFx.w >= 1.0 && vFx.w < 2.0) ? (vFx.w - 1.0) * uMuscleFlex * 0.55 : 0.0)) : 0.95;
+  // Subtle surface grain on characters (0.46) preserves clean, cohesive cel-shaded muscle & culinary volumes without pixel static!
+  float patStr = uChar < 0.75 ? (0.46 + ((vFx.w >= 1.0 && vFx.w < 2.0) ? (vFx.w - 1.0) * uMuscleFlex * 0.16 : 0.0)) : 0.92;
   outgoingLight *= 1.0 + (kbPat - 1.0) * patStr;
 }
 if (vFx.w >= 2.0 && vFx.w < 3.0) {
   float ow = vFx.w - 2.0;
-  float beat = 0.5 + 0.5 * sin(uOrganPulse.y + vFx.y * 2.2);
-  outgoingLight += uBoilColor * ow * (0.14 + uOrganPulse.x * 0.48 * beat);
+  float beat = pow(0.5 + 0.5 * sin(uOrganPulse.y + vFx.y * 2.1), 1.4);
+  outgoingLight += uBoilColor * ow * (0.16 + uOrganPulse.x * 0.68 * beat);
 } else if (vFx.w >= 3.0 && vFx.w < 4.0 && uPeristalsis.x > 0.01) {
   float dW = (vFx.w - 3.0) - fract(uPeristalsis.y);
-  outgoingLight += uBoilColor * exp(-dW * dW * 18.0) * uPeristalsis.x * 0.75;
+  if (dW > 0.5) dW -= 1.0;
+  if (dW < -0.5) dW += 1.0;
+  outgoingLight += uBoilColor * exp(-dW * dW * 22.0) * uPeristalsis.x * 0.92;
 }
 if (uBoil > 0.01 && kbCls >= 1.5 && kbCls < 2.5) {
   float pulse = 0.75 + 0.25 * sin(uTime * 7.0 + vFx.y * 4.0);
@@ -718,37 +724,53 @@ export class Builder {
     return this._push(g, c, 0, x, y, z, rx, ry, rz);
   }
 
-  cyl(c, rTop, rBot, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, seg), c, 0, x, y, z, rx, ry, rz);
+  cyl(c, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(12, seg)), c, 0, x, y, z, rx, ry, rz);
   }
 
-  gcyl(c, glowMul, rTop, rBot, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, seg), c, glowMul, x, y, z, rx, ry, rz);
+  gcyl(c, glowMul, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(12, seg)), c, glowMul, x, y, z, rx, ry, rz);
   }
 
   ball(c, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-    const g = new THREE.IcosahedronGeometry(r, detail);
-    g.scale(sx, sy, sz);
-    g.computeVertexNormals();
+    const det = Math.max(detail, r * Math.max(sx, sy, sz) > 0.32 ? 2 : 1);
+    const g = new THREE.IcosahedronGeometry(r, det);
+    const pos = g.attributes.position;
+    const nor = g.attributes.normal;
+    const invX2 = 1 / Math.max(1e-4, sx * sx);
+    const invY2 = 1 / Math.max(1e-4, sy * sy);
+    const invZ2 = 1 / Math.max(1e-4, sz * sz);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i) * sx;
+      const py = pos.getY(i) * sy;
+      const pz = pos.getZ(i) * sz;
+      pos.setXYZ(i, px, py, pz);
+      const nx = px * invX2;
+      const ny = py * invY2;
+      const nz = pz * invZ2;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nor.setXYZ(i, nx / nl, ny / nl, nz / nl);
+    }
     return this._push(g, c, 0, x, y, z, rx, ry, rz);
   }
 
   gball(c, glowMul, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
-    const g = new THREE.IcosahedronGeometry(r, detail);
+    const det = Math.max(detail, r * Math.max(sx, sy, sz) > 0.32 ? 2 : 1);
+    const g = new THREE.IcosahedronGeometry(r, det);
     g.scale(sx, sy, sz);
     return this._push(g, c, glowMul, x, y, z, 0, 0, 0);
   }
 
-  cone(c, r, h, seg = 8, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.ConeGeometry(r, h, seg), c, 0, x, y, z, rx, ry, rz);
+  cone(c, r, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    return this._push(new THREE.ConeGeometry(r, h, Math.max(8, seg)), c, 0, x, y, z, rx, ry, rz);
   }
 
-  gcone(c, glowMul, r, h, seg = 8, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.ConeGeometry(r, h, seg), c, glowMul, x, y, z, rx, ry, rz);
+  gcone(c, glowMul, r, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    return this._push(new THREE.ConeGeometry(r, h, Math.max(8, seg)), c, glowMul, x, y, z, rx, ry, rz);
   }
 
-  torus(c, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 14) {
-    return this._push(new THREE.TorusGeometry(r, tube, 6, seg), c, 0, x, y, z, rx, ry, rz);
+  torus(c, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 16) {
+    return this._push(new THREE.TorusGeometry(r, tube, 10, Math.max(14, seg)), c, 0, x, y, z, rx, ry, rz);
   }
 
   gtorus(c, glowMul, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 14) {

@@ -238,21 +238,25 @@ void main() {
     }
 
     float dEdge = smoothstep(0.23, 0.43, dsum);
-    float nEdge = smoothstep(0.24, 0.68, nsum) * (1.0 - dEdge);
+    float nEdge = smoothstep(mix(0.24, 0.38, isChar), mix(0.68, 0.86, isChar), nsum) * (1.0 - dEdge);
     float cEdge = isChar > 0.5
-      ? max(smoothstep(0.16, 0.35, max(lapx, lapy)) * step(0.30, n.z), smoothstep(0.68, 0.98, csum))
+      ? max(smoothstep(0.14, 0.34, max(lapx, lapy)) * step(0.22, n.z), smoothstep(0.54, 0.92, csum))
       : 0.0;
 
-    col *= 1.0 - contactAo * 0.22;
+    col *= 1.0 - contactAo * 0.24;
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 oc = mix(col * outlineColor, outlineHue * (0.05 + lum * 0.48), 0.36);
     float outerInk = max(dEdge * outlineMix, interEdge * 0.92);
     col = mix(col, oc * (1.0 - interEdge * 0.18), outerInk);
     if (isChar > 0.5) {
-      float innerMask = max(min(1.0, isum), cEdge * 0.64) * (1.0 - max(dEdge, interEdge));
-      col = mix(col, mix(col * outlineColor, oc, 0.5) * 1.38, innerMask * innerAmt);
+      float nonOuter = 1.0 - max(dEdge, interEdge);
+      // Deep anatomical sulcus cavity AO (darkens muscle clefts, rib furrows, and scale folds cleanly!)
+      vec3 sulcusShade = mix(col * vec3(0.58, 0.53, 0.64), oc, 0.32);
+      col = mix(col, sulcusShade, cEdge * nonOuter * 0.72);
+      float partSeam = min(1.0, isum) * nonOuter * (1.0 - cEdge * 0.5);
+      col = mix(col, mix(col * outlineColor, oc, 0.48) * 1.18, partSeam * innerAmt);
     }
-    col += col * nEdge * creaseAmt;
+    col += col * nEdge * creaseAmt * mix(1.0, 0.78, isChar);
 
     // Exterior warm sticker contrast rim around character silhouettes
     if (stickerAmt > 0.0 && isChar < 0.5) {
@@ -664,6 +668,57 @@ export class PixelRenderer {
     if (t < 0) return false;
     out.copy(_rayOrigin).addScaledVector(this.fwd, t);
     return true;
+  }
+
+  /**
+   * 3D Isometric Rival Silhouette Ray-Snap: resolves 30° orthographic elevation parallax (`~22u` ground offset behind
+   * a 13u-tall torso!) by testing the mouse ray directly against living rivals' 3D chest/waist volumes before falling
+   * back to the `Y = 0` ground plane!
+   * @param {number} ndcX
+   * @param {number} ndcY
+   * @param {any[]} rivals
+   * @param {THREE.Vector3} out
+   * @returns {{ ok: boolean, hitRival: any | null }}
+   */
+  screenToRivalOrGround(ndcX, ndcY, rivals, out) {
+    const cam = this.camera;
+    const halfW = (cam.right - cam.left) * 0.5;
+    const halfH = (cam.top - cam.bottom) * 0.5;
+    _rayOrigin
+      .copy(cam.position)
+      .addScaledVector(this.right, ndcX * halfW)
+      .addScaledVector(this.up, ndcY * halfH);
+    const fx = this.fwd.x;
+    const fy = this.fwd.y;
+    const fz = this.fwd.z;
+    let bestRival = null;
+    let bestPerp2 = Infinity;
+    if (Array.isArray(rivals)) {
+      for (const rv of rivals) {
+        if (!rv || !rv.isAlive) continue;
+        const pickR = (rv.spec?.radius || 7.1) * 1.28;
+        const r2 = pickR * pickR;
+        const baseY = rv.y || 0;
+        for (const cy of [baseY + 7.2, baseY + 13.8]) {
+          const ox = rv.x - _rayOrigin.x;
+          const oy = cy - _rayOrigin.y;
+          const oz = rv.z - _rayOrigin.z;
+          const proj = ox * fx + oy * fy + oz * fz;
+          if (proj < 0) continue;
+          const perp2 = ox * ox + oy * oy + oz * oz - proj * proj;
+          if (perp2 <= r2 && perp2 < bestPerp2) {
+            bestPerp2 = perp2;
+            bestRival = rv;
+          }
+        }
+      }
+    }
+    if (bestRival) {
+      out.set(bestRival.x, 0, bestRival.z);
+      return { ok: true, hitRival: bestRival };
+    }
+    const ok = this.screenToGround(ndcX, ndcY, out, 0);
+    return { ok, hitRival: null };
   }
 
   /**
