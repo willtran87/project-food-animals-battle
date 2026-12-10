@@ -322,7 +322,7 @@ export function clipBeamRayAgainstTitans(origin, rawEnd, caster, fighters, outEn
       const perp2 = d2 - proj * proj;
       if (perp2 > rSurf * rSurf) continue;
       const thc = Math.sqrt(Math.max(0, rSurf * rSurf - perp2));
-      const tEntry = Math.max(0.95, proj - thc);
+      const tEntry = Math.max(0.64, proj - thc);
       if (tEntry < bestT) {
         bestT = tEntry;
         bestTarget = target;
@@ -390,6 +390,11 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
+  const isNavMode =
+    !crushAll &&
+    !isFalling &&
+    (fighter.phase === 'idle' || fighter.phase === 'brace' || fighter.phase === 'heave' || fighter.phase === 'tell');
+
   let crushed = 0;
   let breached = 0;
   /** @type {any} */
@@ -403,7 +408,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     const hitMap = new Map();
 
     for (const bld of city.buildings) {
-      if (!crushAll && !isFalling && forceTier < bld.tier && structDamage <= 0) continue;
+      if (!crushAll && !isFalling && (isNavMode ? forceTier < bld.tier : forceTier < bld.tier && structDamage <= 0)) continue;
       if (
         Math.abs(fighter.x - bld.x) > bld.w * 0.5 + 24.5 ||
         Math.abs(fighter.z - bld.z) > bld.d * 0.5 + 24.5
@@ -418,6 +423,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
         for (let i = 0; i < 13; i++) {
           let sx, sy, sz, sr;
           if (i < 12) {
+            if (isNavMode) continue;
             // Flexible tail-tip & forearm spheres (8..11) shear upper stories in mid-air but don't bulldoze foundations 12u away on ground roll
             if (i >= 8 && fy < 1.5 && crushAll) continue;
             const s = _spCity[i];
@@ -430,10 +436,10 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
             sx = fighter.x;
             sy = fy + baseR * 0.75;
             sz = fighter.z;
-            sr = baseR * 0.92;
+            sr = isNavMode ? baseR * 0.96 : baseR * 0.92;
           }
 
-          const yBot = Math.max(0, sy - sr * 0.92);
+          const yBot = isNavMode ? 0 : Math.max(0, sy - sr * 0.92);
           if (yBot >= topY - 0.15) continue;
 
           const cx = Math.max(cell.x - cell.hw, Math.min(cell.x + cell.hw, sx));
@@ -456,19 +462,19 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
     if (hitMap.size > 0) {
       const cands = Array.from(hitMap.values()).sort((a, b) => a.d2 - b.d2);
-      const maxBreak = crushAll ? cands.length : isFalling ? 4 : structDamage >= 110 ? 3 : 2;
+      const maxBreak = crushAll ? cands.length : isNavMode ? 8 : isFalling ? 4 : structDamage >= 110 ? 3 : 2;
       const limit = Math.min(maxBreak, cands.length);
 
       for (let i = 0; i < limit; i++) {
         const { bld, cell, yBot } = cands[i];
         crushedCells.add(cell);
-        if (!crushAll && !isFalling && cell.cooldown > 0 && structDamage < 110) continue;
-        cell.cooldown = 0.18;
+        if (!crushAll && !isFalling && !isNavMode && cell.cooldown > 0 && structDamage < 110) continue;
+        cell.cooldown = isNavMode ? 0.04 : 0.18;
 
         const ox = dirX !== 0 || dirZ !== 0 ? dirX : cell.x - fighter.x;
         const oz = dirX !== 0 || dirZ !== 0 ? dirZ : cell.z - fighter.z;
         const olen = Math.hypot(ox, oz) || 1;
-        const effY = !crushAll && !isFalling && structDamage >= 110 ? 0 : yBot;
+        const effY = isNavMode || (!crushAll && !isFalling && structDamage >= 110) ? 0 : yBot;
         const res = city.crushCompartmentAtY(bld, cell, effY, ox / olen, oz / olen);
         if (res.newlyBroken || res.stage3Breached) {
           crushed++;
@@ -479,74 +485,150 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
-  // Pass 2: Solid 3D Non-Penetration Pushout against all remaining standing compartments (2 iterations)
+  // Pass 2: Solid Non-Penetration Pushout
+  //  - In `isNavMode` (walking/dashing/bracing): uses ONE smooth centered cylindrical navigation footprint (`baseR * 0.80`)
+  //    against unified outer building envelopes + Dual-Whisker Corner Deflection so rotating heads/shoulders/limbs NEVER snag!
+  //  - In combat contact/throws/slams/wall-splats: uses full 12-sphere 3D anatomical hull pushout (`0.00u` mesh clipping!).
   let totalShiftX = 0;
   let totalShiftZ = 0;
 
-  for (let iter = 0; iter < 2; iter++) {
-    for (const bld of city.buildings) {
-      if (
-        Math.abs(fighter.x - bld.x) > bld.w * 0.5 + 24.0 ||
-        Math.abs(fighter.z - bld.z) > bld.d * 0.5 + 24.0
-      ) {
-        continue;
-      }
-      const cells = bld.cells || [];
-      for (const cell of cells) {
-        if (crushedCells.has(cell)) continue;
-        const topY = city.getCellStandingTopY(bld, cell);
-        if (topY <= 1.2) continue;
+  if (isNavMode && fy <= 3.5) {
+    const navR = baseR * 0.80;
+    const navY = fy + navR * 0.6;
+    for (let iter = 0; iter < 2; iter++) {
+      for (const bld of city.buildings) {
+        if (bld.destroyed) continue;
+        const bhw = bld.w * 0.5;
+        const bhd = bld.d * 0.5;
+        if (Math.abs(fighter.x - bld.x) > bhw + navR + 1.5 || Math.abs(fighter.z - bld.z) > bhd + navR + 1.5) continue;
 
-        for (let i = 0; i < 13; i++) {
-          let sx, sy, sz, effR;
-          if (i < 12) {
-            // #1 Ignore flexible trailing tail/forearm spheres (8..11) during neutral walking/dashing pushout so tails/elbows never hook on corners!
-            if (i >= 8 && (fighter.phase === 'idle' || fighter.phase === 'brace' || fighter.phase === 'heave')) continue;
-            const s = _spCity[i];
-            sx = s.x;
-            sy = s.y;
-            sz = s.z;
-            effR = s.isArm ? s.r * 0.78 : i >= 8 ? s.r * 0.82 : s.r * 0.90;
-          } else {
-            if (fy > 3.5) continue;
-            sx = fighter.x;
-            sy = fy + baseR * 0.6;
-            sz = fighter.z;
-            effR = baseR * 0.94;
-          }
-
-          if (sy - effR >= topY - 0.25) continue;
-
-          const cx = Math.max(cell.x - cell.hw, Math.min(cell.x + cell.hw, sx));
-          const cz = Math.max(cell.z - cell.hd, Math.min(cell.z + cell.hd, sz));
-          const dx = sx - cx;
-          const dz = sz - cz;
+        if (!bld.damaged) {
+          const topY = bld.maxStandingH ?? bld.h;
+          if (topY <= 1.2 || navY - navR >= topY - 0.25) continue;
+          const cx = Math.max(bld.x - bhw, Math.min(bld.x + bhw, fighter.x));
+          const cz = Math.max(bld.z - bhd, Math.min(bld.z + bhd, fighter.z));
+          const dx = fighter.x - cx;
+          const dz = fighter.z - cz;
           const d2 = dx * dx + dz * dz;
-          if (d2 >= effR * effR) continue;
-
+          if (d2 >= navR * navR) continue;
           let px = 0;
           let pz = 0;
           if (d2 > 0.00001) {
             const dist = Math.sqrt(d2);
-            const push = effR - dist;
+            const push = navR - dist;
             px = (dx / dist) * push;
             pz = (dz / dist) * push;
           } else {
-            const sxSign = sx >= bld.x ? 1 : -1;
-            const szSign = sz >= bld.z ? 1 : -1;
-            const outX = cell.x + sxSign * cell.hw - sx + sxSign * effR;
-            const outZ = cell.z + szSign * cell.hd - sz + szSign * effR;
+            const sxSign = fighter.x >= bld.x ? 1 : -1;
+            const szSign = fighter.z >= bld.z ? 1 : -1;
+            const outX = bld.x + sxSign * bhw - fighter.x + sxSign * navR;
+            const outZ = bld.z + szSign * bhd - fighter.z + szSign * navR;
             if (Math.abs(outX) <= Math.abs(outZ)) px = outX;
             else pz = outZ;
           }
-
           fighter.x += px;
           fighter.z += pz;
           totalShiftX += px;
           totalShiftZ += pz;
-          for (let k = 0; k < 12; k++) {
-            _spCity[k].x += px;
-            _spCity[k].z += pz;
+          continue;
+        }
+
+        for (const cell of bld.cells || []) {
+          if (crushedCells.has(cell)) continue;
+          const topY = city.getCellStandingTopY(bld, cell);
+          if (topY <= 1.2 || navY - navR >= topY - 0.25) continue;
+          const cx = Math.max(cell.x - cell.hw, Math.min(cell.x + cell.hw, fighter.x));
+          const cz = Math.max(cell.z - cell.hd, Math.min(cell.z + cell.hd, fighter.z));
+          const dx = fighter.x - cx;
+          const dz = fighter.z - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= navR * navR) continue;
+          let px = 0;
+          let pz = 0;
+          if (d2 > 0.00001) {
+            const dist = Math.sqrt(d2);
+            const push = navR - dist;
+            px = (dx / dist) * push;
+            pz = (dz / dist) * push;
+          } else {
+            const sxSign = fighter.x >= bld.x ? 1 : -1;
+            const szSign = fighter.z >= bld.z ? 1 : -1;
+            const outX = cell.x + sxSign * cell.hw - fighter.x + sxSign * navR;
+            const outZ = cell.z + szSign * cell.hd - fighter.z + szSign * navR;
+            if (Math.abs(outX) <= Math.abs(outZ)) px = outX;
+            else pz = outZ;
+          }
+          fighter.x += px;
+          fighter.z += pz;
+          totalShiftX += px;
+          totalShiftZ += pz;
+        }
+      }
+    }
+  } else {
+    for (let iter = 0; iter < 2; iter++) {
+      for (const bld of city.buildings) {
+        if (
+          Math.abs(fighter.x - bld.x) > bld.w * 0.5 + 24.0 ||
+          Math.abs(fighter.z - bld.z) > bld.d * 0.5 + 24.0
+        ) {
+          continue;
+        }
+        const cells = bld.cells || [];
+        for (const cell of cells) {
+          if (crushedCells.has(cell)) continue;
+          const topY = city.getCellStandingTopY(bld, cell);
+          if (topY <= 1.2) continue;
+
+          for (let i = 0; i < 13; i++) {
+            let sx, sy, sz, effR;
+            if (i < 12) {
+              const s = _spCity[i];
+              sx = s.x;
+              sy = s.y;
+              sz = s.z;
+              effR = s.isArm ? s.r * 0.78 : i >= 8 ? s.r * 0.82 : s.r * 0.90;
+            } else {
+              if (fy > 3.5) continue;
+              sx = fighter.x;
+              sy = fy + baseR * 0.6;
+              sz = fighter.z;
+              effR = baseR * 0.94;
+            }
+
+            if (sy - effR >= topY - 0.25) continue;
+
+            const cx = Math.max(cell.x - cell.hw, Math.min(cell.x + cell.hw, sx));
+            const cz = Math.max(cell.z - cell.hd, Math.min(cell.z + cell.hd, sz));
+            const dx = sx - cx;
+            const dz = sz - cz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= effR * effR) continue;
+
+            let px = 0;
+            let pz = 0;
+            if (d2 > 0.00001) {
+              const dist = Math.sqrt(d2);
+              const push = effR - dist;
+              px = (dx / dist) * push;
+              pz = (dz / dist) * push;
+            } else {
+              const sxSign = sx >= bld.x ? 1 : -1;
+              const szSign = sz >= bld.z ? 1 : -1;
+              const outX = cell.x + sxSign * cell.hw - sx + sxSign * effR;
+              const outZ = cell.z + szSign * cell.hd - sz + szSign * effR;
+              if (Math.abs(outX) <= Math.abs(outZ)) px = outX;
+              else pz = outZ;
+            }
+
+            fighter.x += px;
+            fighter.z += pz;
+            totalShiftX += px;
+            totalShiftZ += pz;
+            for (let k = 0; k < 12; k++) {
+              _spCity[k].x += px;
+              _spCity[k].z += pz;
+            }
           }
         }
       }
@@ -628,15 +710,27 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   }
 
   if (Math.abs(totalShiftX) > 0.0005 || Math.abs(totalShiftZ) > 0.0005) {
-    // #2 Tangential Wall-Sliding: project fighter velocity cleanly along the building facade normal so monsters glide smoothly around corners!
+    // #2 Tangential Wall-Sliding + Dual-Whisker Corner Deflection: glide smoothly around skyscraper corners without speed stalls!
     const sLen = Math.hypot(totalShiftX, totalShiftZ);
     if (sLen > 0.02 && typeof fighter.vx === 'number' && typeof fighter.vz === 'number') {
       const wnX = totalShiftX / sLen;
       const wnZ = totalShiftZ / sLen;
+      const vSpd = Math.hypot(fighter.vx, fighter.vz);
       const intoWall = fighter.vx * wnX + fighter.vz * wnZ;
       if (intoWall < 0) {
         fighter.vx -= wnX * intoWall;
         fighter.vz -= wnZ * intoWall;
+        if (isNavMode && vSpd > 2.0) {
+          const tanX = -wnZ;
+          const tanZ = wnX;
+          const tanProj = fighter.vx * tanX + fighter.vz * tanZ;
+          if (Math.abs(tanProj) > 0.35) {
+            const sign = tanProj >= 0 ? 1 : -1;
+            const restoreSpd = Math.max(Math.abs(tanProj), vSpd * 0.78);
+            fighter.vx = tanX * sign * restoreSpd;
+            fighter.vz = tanZ * sign * restoreSpd;
+          }
+        }
       }
     }
     if (opts.partner) {

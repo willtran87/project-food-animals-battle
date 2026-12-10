@@ -9,7 +9,7 @@
 import { TUNE, saveTune } from './tune.js';
 import { clamp } from './util.js';
 
-const BUFFER_SEC = 0.25;
+const BUFFER_SEC = 0.32;
 
 export class InputManager {
   /** @param {HTMLElement} targetEl */
@@ -31,6 +31,7 @@ export class InputManager {
     this.mouseNdcX = 0;
     this.mouseNdcY = 0;
     this.hasMouse = false;
+    this.mouseMoveAge = 99;
 
     this.braceHeld = false;
     this.chargeHeld = false;
@@ -63,11 +64,6 @@ export class InputManager {
         if (document.activeElement === document.body || document.activeElement === this.targetEl) {
           e.preventDefault();
         }
-      }
-      if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD' || e.code.startsWith('Arrow')) {
-        const prevTap = this._lastDirTapAt[e.code] || -9;
-        if (this.time - prevTap <= 0.30) this._doubleTapSprint = true;
-        this._lastDirTapAt[e.code] = this.time;
       }
       this.keys.add(e.code);
       this._triggerForKey(e.code);
@@ -137,6 +133,7 @@ export class InputManager {
     this.mouseNdcX = (e.clientX / w) * 2 - 1;
     this.mouseNdcY = -(e.clientY / h) * 2 + 1;
     this.hasMouse = true;
+    this.mouseMoveAge = 0;
   }
 
   /** @param {string} code */
@@ -291,17 +288,15 @@ export class InputManager {
     }
     this.moveX = mx;
     this.moveZ = mz;
-    if (len <= 0.18) {
-      this._doubleTapSprint = false;
-    }
+    this.mouseMoveAge += dt;
     if (this.keys.has('Space')) {
       this.spaceHoldTime += dt;
     } else {
       this.spaceHoldTime = 0;
     }
     this.braceHeld = brace;
-    const ergonomicSprint = sprint || this._doubleTapSprint || this.spaceHoldTime >= 0.20;
-    // Allow omnidirectional isometric sprinting whenever moving (`len > 0.25`) via [C], Double-Tap WASD, or Hold [Space]!
+    const ergonomicSprint = sprint || this.spaceHoldTime >= 0.42;
+    // Clean Sprint Separation: [C]/[Ctrl] gives instant sprint; holding [Space] >= 0.42s flows into travel run without double-tap WASD hijacks!
     this.chargeHeld = ergonomicSprint && !brace && Math.hypot(this.moveX, this.moveZ) > 0.25;
 
     const kHeavy = this.mouseBtns.has(2) || this.keys.has('KeyK') || padHeavy;

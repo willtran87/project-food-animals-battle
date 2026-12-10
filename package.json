@@ -15,6 +15,7 @@
     "test:unit": "node tests/combat.test.mjs && node tests/tactics.test.mjs && node tests/attachment-audit.mjs && node tests/gait-audit.mjs && node tests/contact-audit.mjs && node tests/minion-audit.mjs && node tests/arena-audit.mjs",
     "test:setup": "playwright install chromium",
     "test:smoke": "node tests/smoke.browser.mjs",
+    "test:campaign": "node tests/campaign.browser.mjs",
     "test:perf": "node tests/perf.browser.mjs",
     "test": "npm run lint && npm run typecheck && npm run test:unit && npm run test:smoke && npm run test:perf",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""

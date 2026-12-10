@@ -206,7 +206,7 @@ function make3DPair() {
     let prevAtkZ = attacker.z;
     let maxFrameStep = 0;
 
-    for (let i = 0; i < 125; i++) {
+    for (let i = 0; i < 150; i++) {
       const hs = resolver.update(tortoise, yeti, 1 / 60);
       if (!hs) {
         tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
@@ -524,7 +524,7 @@ function make3DPair() {
     yeti.resetAt(0, 0, 0);
     tortoise.boil = 100;
     assert.equal(tortoise.startMove('breath', Math.PI), true);
-    for (let i = 0; i < 130 && tortoise.phase !== 'active'; i++) {
+    for (let i = 0; i < 155 && tortoise.phase !== 'active'; i++) {
       resolver.update(tortoise, yeti, 1 / 60);
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -552,7 +552,7 @@ function make3DPair() {
     yeti.resetAt(0, 22, Math.PI);
     yeti.boil = 100;
     assert.equal(yeti.startMove('breath', Math.PI), true);
-    for (let i = 0; i < 135; i++) {
+    for (let i = 0; i < 155; i++) {
       resolver.update(tortoise, yeti, 1 / 60);
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });

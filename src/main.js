@@ -16,17 +16,25 @@ import { buildSandwichTortoiseRig } from './titans/tortoise-model.js';
 import { buildYogurtYetiRig } from './titans/yeti-model.js';
 import { buildBobaBasiliskRig } from './titans/basilisk-model.js';
 import { buildMelonMintMantisRig } from './titans/mantis-model.js';
+import { createPlayerGroundCompassMesh } from './titans/sockets.js';
 import { updateTitanAnimation } from './titans/anim.js';
 import { enforce3DCityClearance, enforce3DPairClearance } from './titans/volumes.js';
 import { TitanFighter } from './combat/fighter.js';
 import { CombatResolver } from './combat/clash.js';
-import { processPlayerCombatCommands, serializeBattleState, stepEndgameAndAttribution } from './combat/commands.js';
+import {
+  installDebugBattleHook,
+  processPlayerCombatCommands,
+  resolvePlayerAimYaw,
+  serializeBattleState,
+  stepEndgameAndAttribution,
+} from './combat/commands.js';
 import { MinionManager } from './combat/minions.js';
 import { PowerMoveDirector } from './combat/powermoves.js';
 import { KaijuRivalAI } from './combat/ai.js';
 import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { TunePanel } from './ui/tunepanel.js';
+import { CampaignDirector } from './campaign/campaign-director.js';
 
 class KaijuBattleGame {
   constructor() {
@@ -49,6 +57,8 @@ class KaijuBattleGame {
     const basiliskRig = buildBobaBasiliskRig();
     const mantisRig = buildMelonMintMantisRig();
     this.scene.add(tortoiseRig.root, yetiRig.root, basiliskRig.root, mantisRig.root);
+    this.playerCompass = createPlayerGroundCompassMesh();
+    this.scene.add(this.playerCompass);
 
     this.tortoise = new TitanFighter(0, TITAN_SPECS.sandwich_tortoise, tortoiseRig);
     this.yeti = new TitanFighter(1, TITAN_SPECS.yogurt_yeti, yetiRig);
@@ -107,6 +117,7 @@ class KaijuBattleGame {
       paused: false,
       fpsVisible: false,
       fastForward: false,
+      campaignHoldKo: false,
     };
 
     this.hud = new BattleHud(uiRoot, {
@@ -122,11 +133,18 @@ class KaijuBattleGame {
           this.hud.showCallout('TARGET LOCKED', picked.spec.name, '#ffd36e');
         }
       },
-      onRematch: () => this.resetMatch(),
+      onRematch: () => (this.campaign?.active ? this.campaign.retryCurrentCourse() : this.resetMatch()),
       onOpenTitle: () => {
         this.userPaused = false;
+        const wasCamp = Boolean(this.campaign?.active);
+        if (wasCamp) this.campaign.stopCampaign();
         this._syncHud(0);
-        this.titleMenu.open(this.player.spec.id, this.city.arenaId, this.battleMode, this.rival?.spec.id || null);
+        this.titleMenu.open(
+          this.player.spec.id,
+          ARENA_ORDER.includes(this.city.arenaId) ? this.city.arenaId : 'downtown_bayfront',
+          wasCamp ? 'campaign' : this.battleMode,
+          this.rival?.spec.id || null
+        );
       },
       onToggleTune: () => this.tunePanel.toggle(),
       onToggleMute: () => {
@@ -243,7 +261,8 @@ class KaijuBattleGame {
           this.titleMenu.open(this.player.spec.id, this.city.arenaId, this.battleMode, this.rival?.spec.id || null);
         } else this.toggleUserPause();
       } else if (code === 'Enter') {
-        if (!this.player.isAlive || livingTotal <= 1) this.resetMatch();
+        if (this.campaign?.active && !this.player.isAlive) this.campaign.retryCurrentCourse();
+        else if (!this.player.isAlive || (!this.campaign?.active && livingTotal <= 1)) this.resetMatch();
         else if (this.userPaused) this.toggleUserPause();
       }
     };
@@ -266,11 +285,17 @@ class KaijuBattleGame {
     const initialArena = qArena && ARENA_SPECS[qArena] ? qArena : 'downtown_bayfront';
     const qMode = params.get('mode');
     /** @type {KB.BattleMode} */
-    const initialMode = qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    const initialMode =
+      qMode === 'campaign'
+        ? 'campaign'
+        : qMode === '1v1' || qMode === 'duel_1v1'
+          ? 'duel_1v1'
+          : 'four_way_ffa';
     const qRival = /** @type {KB.TitanId | null} */ (params.get('rival'));
     const initialRival = qRival && TITAN_SPECS[qRival] && qRival !== initialTitan ? qRival : null;
-    this.battleMode = initialMode;
+    this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
     this.preferredDuelRivalId = initialRival;
+    this.campaign = new CampaignDirector(this, uiRoot);
 
     this.held = false;
     this._lastRaf = performance.now();
@@ -301,13 +326,20 @@ class KaijuBattleGame {
         }
       },
       onStartBrawl: (id, arenaId, mode, rivalId) => {
+        if (mode === 'campaign') {
+          this.campaign.startCourse(0, false);
+          this.pixel.render(this.scene, 1 / 60);
+          return;
+        }
+        this.campaign.stopCampaign();
         if (mode) this.battleMode = mode;
-        if (rivalId) this.preferredDuelRivalId = rivalId;
-        if (arenaId && arenaId !== this.city.arenaId) {
-          const ar = ARENA_SPECS[arenaId] || ARENA_SPECS.downtown_bayfront;
+        const targetArena = arenaId && ARENA_ORDER.includes(arenaId) ? arenaId : 'downtown_bayfront';
+        if (targetArena !== this.city.arenaId) {
+          const ar = ARENA_SPECS[targetArena] || ARENA_SPECS.downtown_bayfront;
           this.city.setArena(ar.id);
           this.pixel.applyArenaLighting(ar.lighting);
         }
+        if (rivalId) this.preferredDuelRivalId = rivalId;
         this.selectPlayerTitan(id, rivalId);
         this.audio.playRoar(id, 1.0);
         this.pixel.render(this.scene, 1 / 60);
@@ -318,8 +350,11 @@ class KaijuBattleGame {
 
     const forceTitle = params.get('title') === '1';
     const skipTitle = !forceTitle && (params.get('autostart') === '1' || Boolean(navigator.webdriver));
-    if (!skipTitle) {
-      this.titleMenu.open(initialTitan, initialArena, initialMode, initialRival);
+    if (initialMode === 'campaign' && skipTitle) {
+      this.campaign.startCourse(Number(params.get('course')) || 1, params.get('skipComic') === '1');
+    } else if (!skipTitle) {
+      const menuMode = qMode ? initialMode : 'campaign';
+      this.titleMenu.open(initialTitan, initialArena, menuMode, initialRival);
     }
 
     this._loop = this._loop.bind(this);
@@ -362,6 +397,10 @@ class KaijuBattleGame {
 
   /** @param {KB.ArenaId} arenaId */
   selectArena(arenaId) {
+    if (this.campaign?.active && ARENA_ORDER.includes(arenaId)) {
+      this.campaign.stopCampaign();
+      this.battleMode = 'four_way_ffa';
+    }
     const ar = ARENA_SPECS[arenaId] || ARENA_SPECS.downtown_bayfront;
     this.city.setArena(ar.id);
     this.pixel.applyArenaLighting(ar.lighting);
@@ -395,6 +434,17 @@ class KaijuBattleGame {
 
   /** @param {KB.BattleMode} mode @param {KB.TitanId} [rivalId] */
   setBattleMode(mode, rivalId) {
+    if (mode === 'campaign') {
+      this.campaign.startCourse(0, false);
+      return;
+    }
+    if (this.campaign?.active) {
+      this.campaign.stopCampaign();
+      if (!ARENA_ORDER.includes(this.city.arenaId)) {
+        this.city.setArena('downtown_bayfront');
+        this.pixel.applyArenaLighting(ARENA_SPECS.downtown_bayfront.lighting);
+      }
+    }
     this.battleMode = mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
     if (rivalId) this.preferredDuelRivalId = rivalId;
     this.selectPlayerTitan(this.player.spec.id, rivalId || this.rival?.spec.id);
@@ -476,11 +526,20 @@ class KaijuBattleGame {
   /** @param {number} dt */
   _syncHud(dt) {
     if (!this.input.lockedOn && this.input.hasMouse) {
-      this.pixel.screenToGround(this.input.mouseNdcX, this.input.mouseNdcY, this._cursorWorld, 0);
+      this.pixel.screenToRivalOrGround(this.input.mouseNdcX, this.input.mouseNdcY, this.rivals, this._cursorWorld);
+    }
+    const showCompass = this.player.isAlive && !this.powerDirector.active && this.hud.hudMode !== 'cinema';
+    this.playerCompass.visible = showCompass;
+    if (showCompass) {
+      const cr = (this.player.spec.radius || 5.4) * 1.14;
+      this.playerCompass.position.set(this.player.x, 0.09 + Math.max(0, this.player.y || 0) * 0.15, this.player.z);
+      this.playerCompass.rotation.y = this.player.yaw;
+      this.playerCompass.scale.set(cr, 1, cr);
     }
     this._hudCtx.paused = this.userPaused;
     this._hudCtx.fpsVisible = this.fpsVisible;
     this._hudCtx.fastForward = this.spectatorFastForward;
+    this._hudCtx.campaignHoldKo = Boolean(this.campaign?.holdKoModal);
     this.hud.update(this.player, this.rivals, this.resolver, dt, this.rival, this._hudCtx);
   }
 
@@ -504,11 +563,9 @@ class KaijuBattleGame {
     this._syncActiveRoster();
     this.rival = this.rivals[0];
     if (this.battleMode === 'duel_1v1') {
-      // Focused 1-on-1 Duel Standoff across the central arena plaza
       this.player.resetAt(0, 38.0, Math.PI);
       this.rivals[0].resetAt(0, -38.0, 0);
     } else {
-      // Outer-avenue 4-way crossroad standoff converging on (0, 0)
       this.player.resetAt(0, 51.0, Math.PI);
       this.rivals[0].resetAt(0, -51.0, 0);
       if (this.rivals[1]) this.rivals[1].resetAt(51.0, 0, -Math.PI * 0.5);
@@ -558,24 +615,9 @@ class KaijuBattleGame {
     return ok;
   }
 
-  _getPlayerAimYaw() {
-    const p = this.player;
-    const r = this.rival;
-    if (!this.input.lockedOn) {
-      if (this.input.hasMouse && this.pixel.screenToGround(this.input.mouseNdcX, this.input.mouseNdcY, this._cursorWorld, 0)) {
-        const dx = this._cursorWorld.x - p.x;
-        const dz = this._cursorWorld.z - p.z;
-        if (dx * dx + dz * dz > 1.0) {
-          return Math.atan2(dx, dz);
-        }
-      }
-      const { wishX, wishZ } = this._getPlayerWishXZ();
-      if (Math.hypot(wishX, wishZ) > 0.15) {
-        return Math.atan2(wishX, wishZ);
-      }
-      return p.yaw;
-    }
-    return Math.atan2(r.x - p.x, r.z - p.z);
+  /** @param {boolean} [forAttack=false] */
+  _getPlayerAimYaw(forAttack = false) {
+    return resolvePlayerAimYaw(this, forAttack);
   }
 
   _getPlayerWishXZ() {
@@ -589,7 +631,8 @@ class KaijuBattleGame {
 
   _updateThreeWayOcclusion(dt) {
     this._occA.set(this.player.x, 12, this.player.z);
-    this._occB.set(this.rivals[0].x, 12, this.rivals[0].z);
+    if (this.rivals[0]) this._occB.set(this.rivals[0].x, 12, this.rivals[0].z);
+    else this._occB.copy(this._occA);
     const r1 = this.rivals[1];
     const r2 = this.rivals[2];
     if (r1) this._occC.set(r1.x, 12, r1.z);
@@ -602,7 +645,7 @@ class KaijuBattleGame {
     const unscaledDt = Math.min(0.05, Math.max(0.001, rawDt));
     this.input.update(unscaledDt);
 
-    if (!this.rival.isAlive) {
+    if (this.rival && !this.rival.isAlive) {
       const aliveRival = this.rivals.find((r) => r.isAlive);
       if (aliveRival) this.rival = aliveRival;
     }
@@ -661,12 +704,17 @@ class KaijuBattleGame {
     const r2 = this.rivals[2];
 
     this._handlePlayerCommands();
-    const aiCmdA = this.aiA.update(r0, [this.player, r1, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r0, vic));
-    r0.clinchWishX = aiCmdA.wishX;
-    r0.clinchWishZ = aiCmdA.wishZ;
+    const campTeam = this.battleMode === 'campaign';
+    const aiCmdA = r0
+      ? this.aiA.update(r0, campTeam ? [this.player] : [this.player, r1, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r0, vic))
+      : null;
+    if (r0 && aiCmdA) {
+      r0.clinchWishX = aiCmdA.wishX;
+      r0.clinchWishZ = aiCmdA.wishZ;
+    }
 
     const aiCmdB = r1
-      ? this.aiB.update(r1, [this.player, r0, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r1, vic))
+      ? this.aiB.update(r1, campTeam ? [this.player] : [this.player, r0, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r1, vic))
       : null;
     if (r1 && aiCmdB) {
       r1.clinchWishX = aiCmdB.wishX;
@@ -681,15 +729,18 @@ class KaijuBattleGame {
       r2.clinchWishZ = aiCmdC.wishZ;
     }
 
-    const inHitstop = this.resolver.update(this.activeRoster, dt);
+    this.resolver.hasPlayerContext = true;
+    this.resolver.playerSlot = this.player.slot;
+    const allFrozen = this.resolver.update(this.activeRoster, dt);
 
     if (!this.powerDirector.active) {
-      if (!inHitstop) {
-        const aimYaw = this._getPlayerAimYaw();
+      if (!allFrozen) {
+        const aimYaw = this._getPlayerAimYaw(false);
         const wishMoving = Math.hypot(wishX, wishZ) > 0.15;
+        const mouseActivelyAiming = this.input.hasMouse && this.input.mouseMoveAge < 0.32;
         const guideYaw = this.input.lockedOn
           ? aimYaw
-          : this.input.hasMouse && (!wishMoving || this.player.phase !== 'idle')
+          : this.input.hasMouse && (this.player.phase !== 'idle' || (!wishMoving && mouseActivelyAiming))
             ? aimYaw
             : null;
 
@@ -701,13 +752,15 @@ class KaijuBattleGame {
           charge: this.input.chargeHeld,
         });
 
-        r0.update({
-          dt,
-          wishX: aiCmdA.wishX,
-          wishZ: aiCmdA.wishZ,
-          targetYaw: aiCmdA.targetYaw,
-          charge: aiCmdA.charge,
-        });
+        if (r0 && aiCmdA) {
+          r0.update({
+            dt,
+            wishX: aiCmdA.wishX,
+            wishZ: aiCmdA.wishZ,
+            targetYaw: aiCmdA.targetYaw,
+            charge: aiCmdA.charge,
+          });
+        }
 
         if (r1 && aiCmdB) {
           r1.update({
@@ -741,19 +794,20 @@ class KaijuBattleGame {
         }
       }
 
-      const onFoot = inHitstop
-        ? null
-        : (fx, fz, weight) => {
-            this.fx.ring(fx, fz, 1.1, 5.5 * weight, 0xc8c0b2, 0.36);
-            this.fx.dustPlume(fx, fz, Math.round(3 + weight * 3), 5.8 * weight);
-            if (weight > 0.92) this.fx.spawnScar(fx, fz, 0, 2.3 * weight, 'crater');
-            this.soulsCam.addShake(0.22 * weight * TUNE.strideWeight);
-            this.soulsCam.addKick(0, 0, -0.34 * weight * TUNE.strideWeight, 0);
-            this.audio.playFootstep(weight * TUNE.strideWeight);
-          };
+      const onFoot = (fx, fz, weight) => {
+        const isSprintStep = weight > 0.92;
+        const camScale = isSprintStep ? 0.85 : 0.24;
+        this.fx.ring(fx, fz, 1.1, 5.5 * weight, 0xc8c0b2, 0.36);
+        this.fx.dustPlume(fx, fz, Math.round(3 + weight * 3), 5.8 * weight);
+        if (isSprintStep) this.fx.spawnScar(fx, fz, 0, 2.3 * weight, 'crater');
+        this.soulsCam.addShake(0.20 * weight * camScale * TUNE.strideWeight);
+        this.soulsCam.addKick(0, 0, -0.30 * weight * camScale * TUNE.strideWeight, 0);
+        this.audio.playFootstep(weight * TUNE.strideWeight);
+      };
 
       for (const f of this.activeRoster) {
-        updateTitanAnimation(f, dt, onFoot, inHitstop);
+        const fFrozen = (f.hitstopTimer || 0) > 0;
+        updateTitanAnimation(f, dt, fFrozen ? null : onFoot, fFrozen);
       }
 
       for (let i = 0; i < this.activeRoster.length; i++) {
@@ -771,8 +825,8 @@ class KaijuBattleGame {
         }
       }
       this.resolver.syncPostAnimBeams(this.activeRoster);
-      this.minions.update(dt, this.activeRoster, this.resolver, inHitstop);
-      if (!inHitstop) {
+      this.minions.update(dt, this.activeRoster, this.resolver, allFrozen);
+      if (!allFrozen) {
         this.arenaEnv.update(dt, this.activeRoster, this.minions.pool, this.resolver.clockTime);
       }
     }
@@ -805,6 +859,10 @@ class KaijuBattleGame {
       this.tunePanel.tickFps(dt);
       return;
     }
+    if (this.campaign.update(dt)) {
+      this.tunePanel.tickFps(dt);
+      return;
+    }
     if (this.userPaused) {
       this.input.update(0);
       this._syncHud(dt);
@@ -830,67 +888,4 @@ class KaijuBattleGame {
 }
 
 const game = new KaijuBattleGame();
-
-/** @type {any} */ (window).render_game_to_text = () => JSON.stringify(game.toStateObject());
-/** @type {any} */ (window).__battle = {
-  game,
-  hold(on = true) {
-    if (on) game.titleMenu.close();
-    game.held = !!on;
-  },
-  openTitleMenu() {
-    game.titleMenu.open(game.player.spec.id, game.city.arenaId, game.battleMode, game.rival?.spec.id || null);
-  },
-  /** @param {KB.BattleMode} mode @param {KB.TitanId} [rivalId] */
-  setMode(mode, rivalId) {
-    game.setBattleMode(mode, rivalId);
-    game.pixel.render(game.scene, 1 / 60);
-  },
-  selectArena(arenaId) {
-    game.selectArena(arenaId);
-    game.pixel.render(game.scene, 1 / 60);
-  },
-  step(dt = 1 / 60, n = 1, draw = true) {
-    game.titleMenu.close();
-    for (let i = 0; i < n; i++) {
-      game.stepSimulation(dt);
-      if (n > 1) game.pixel.flash = Math.max(0, game.pixel.flash - dt * 3.8);
-    }
-    if (draw) game.pixel.render(game.scene, dt);
-  },
-  advance(ms) {
-    const steps = Math.max(1, Math.round(ms / (1000 / 60)));
-    this.step(1 / 60, steps, true);
-  },
-  selectTitan(id) {
-    game.selectPlayerTitan(id);
-    game.pixel.render(game.scene, 1 / 60);
-  },
-  reset() {
-    game.resetMatch();
-    game.pixel.render(game.scene, 1 / 60);
-  },
-  forceToppleRival() {
-    game.rival.x = game.player.x + Math.sin(game.player.yaw) * 16.8;
-    game.rival.z = game.player.z + Math.cos(game.player.yaw) * 16.8;
-    game.rival.triggerTopple(5.0);
-    for (const other of game.rivals) {
-      if (other !== game.rival && Math.hypot(other.x - game.rival.x, other.z - game.rival.z) < 16) {
-        other.x = 24.0;
-        other.z = 0;
-      }
-    }
-  },
-  fillPlayerBoil() {
-    game.player.boil = 100;
-  },
-  /** @param {'execution'|'apex'|'landmark'|'beam_win'} [key='execution'] */
-  triggerPowerMove(key = 'execution') {
-    game.powerDirector.start(
-      game.player,
-      game.rival,
-      key,
-      game.city.findNearestIntactBuilding(game.rival.x, game.rival.z, 44)
-    );
-  },
-};
+installDebugBattleHook(game);

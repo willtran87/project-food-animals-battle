@@ -5,7 +5,7 @@
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, rotateToward, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE, beginFighterDefeat, stepDeadFighterKinematics } from '../titans/defeat.js';
-import { prepareSmartSurgeDash, stepNeutralLocomotion, stepSurgeDashLocomotion } from './locomotion.js';
+import { prepareSmartSurgeDash, stepActionPhaseKinematics, stepNeutralLocomotion, stepSurgeDashLocomotion } from './locomotion.js';
 import { ensureTacticalMoves, getAnatomyBreakMods, stepFighterTacticalState, tryTellFeintDash, tryToppleWakeupOption } from './tactics.js';
 
 export class TitanFighter {
@@ -49,6 +49,7 @@ export class TitanFighter {
     this.momentum = 0;
     this.parryFlashTimer = 0;
     this.hitFlashTimer = 0;
+    this.hitstopTimer = 0;
     this.recoilTimer = 0;
     this.wallSplatTimer = 0;
 
@@ -184,6 +185,7 @@ export class TitanFighter {
     this.momentum = 0;
     this.parryFlashTimer = 0;
     this.hitFlashTimer = 0;
+    this.hitstopTimer = 0;
     this.recoilTimer = 0;
     this.wallSplatTimer = 0;
     this.braceStartedAt = -99;
@@ -262,7 +264,7 @@ export class TitanFighter {
   }
 
   get canAct() {
-    return this.isAlive && (this.phase === 'idle' || this.phase === 'brace');
+    return this.isAlive && (this.phase === 'idle' || this.phase === 'brace' || (this.phase === 'heave' && this.heaveRecovering));
   }
 
   get currentPoise() {
@@ -307,9 +309,11 @@ export class TitanFighter {
     this.hitFlashTimer = 0;
     this.recoilTimer = 0;
     this.wallSplatTimer = 0;
+    this.heaveRecovering = false;
+    /** @type {any} */ (this)._isSidestep = false;
     this.phase = 'tell';
     this.phaseTime = 0;
-    this.phaseDur = mv.tell * TUNE.windupMul;
+    this.phaseDur = mv.tell * TUNE.windupMul * (forceChain && mv.id !== 'riposte' ? 0.84 : 1.0);
     if (typeof targetYaw === 'number') {
       this.yaw = rotateToward(this.yaw, targetYaw, forceChain ? 0.85 : 0.65);
     }
@@ -319,8 +323,8 @@ export class TitanFighter {
   /** @param {number} [targetYaw] @param {boolean} [wantFinisher=false] */
   tryChainCombo(targetYaw, wantFinisher = false) {
     if (!this.isAlive || !this.currentMove?.nextCombo) return false;
-    const inLateActive = this.phase === 'active' && this.phaseTime >= this.phaseDur * 0.55;
-    const inEarlyRecov = this.phase === 'recovery' && this.phaseTime <= 0.36;
+    const inLateActive = this.phase === 'active' && this.phaseTime >= this.phaseDur * 0.40;
+    const inEarlyRecov = this.phase === 'recovery' && this.phaseTime <= Math.max(0.40, this.phaseDur * 0.65);
     if (!inLateActive && !inEarlyRecov) return false;
     const nextId =
       wantFinisher && this.currentMove.id === 'light' && this.spec.moves.launcher
@@ -384,36 +388,50 @@ export class TitanFighter {
 
   /** @param {number} worldDirX @param {number} worldDirZ */
   tryHitConfirmDash(worldDirX, worldDirZ) {
-    if (!this.isAlive || this.phase !== 'recovery' || !this.moveHitConfirmed) return false;
-    if (this.stamina < this.spec.heaveCost) {
+    if (!this.isAlive || this.phase !== 'recovery' || this.recoilTimer > 0) return false;
+    const prog = this.phaseTime / Math.max(0.05, this.phaseDur);
+    if (this.moveHitConfirmed) {
+      if (prog < 0.22) return false;
+    } else if (prog < 0.50) {
+      return false;
+    }
+    const extraTax = this.moveHitConfirmed ? 0 : 4;
+    const rivalDist = this._hasRivalTarget ? Math.hypot(this.rivalX - this.x, this.rivalZ - this.z) : 999;
+    const baseCost = rivalDist <= 17.5 * TITAN_SCALE ? 14 : this.spec.heaveCost;
+    if (this.stamina < baseCost + extraTax) {
       this.rejectKind = 'stamina';
       this.rejectTimer = 0.52;
       return false;
     }
+    this.stamina = Math.max(0, this.stamina - extraTax);
     this.phase = 'idle';
     this.currentMove = null;
     return this.startHeave(worldDirX, worldDirZ);
   }
 
-  /** @param {number} worldDirX @param {number} worldDirZ */
-  startHeave(worldDirX, worldDirZ) {
+  /** @param {number} worldDirX @param {number} worldDirZ @param {boolean} [forceLongDash=false] */
+  startHeave(worldDirX, worldDirZ, forceLongDash = false) {
     if (!this.canAct) return false;
-    if (this.stamina < this.spec.heaveCost) {
+    const rivalDist = this._hasRivalTarget ? Math.hypot(this.rivalX - this.x, this.rivalZ - this.z) : 999;
+    const isSidestep = !forceLongDash && rivalDist <= 17.5 * TITAN_SCALE;
+    const cost = isSidestep ? 14 : this.spec.heaveCost;
+    if (this.stamina < cost) {
       this.rejectKind = 'stamina';
       this.rejectTimer = 0.52;
       return false;
     }
-    this.stamina = Math.max(0, this.stamina - this.spec.heaveCost);
-    this.staminaDelay = 0.76;
+    this.stamina = Math.max(0, this.stamina - cost);
+    this.staminaDelay = isSidestep ? 0.56 : 0.76;
 
-    const { dx, dz } = prepareSmartSurgeDash(this, worldDirX, worldDirZ);
+    const { dx, dz } = prepareSmartSurgeDash(this, worldDirX, worldDirZ, null, isSidestep);
     this.heaveDirX = dx;
     this.heaveDirZ = dz;
     this.heaveRecovering = false;
+    /** @type {any} */ (this)._isSidestep = isSidestep;
     this.currentMove = null;
     this.phase = 'heave';
     this.phaseTime = 0;
-    this.phaseDur = this.spec.heaveTime;
+    this.phaseDur = isSidestep ? 0.36 : this.spec.heaveTime;
     return true;
   }
 
@@ -423,13 +441,14 @@ export class TitanFighter {
     const canReactiveGuardCancel =
       freshPress &&
       (this.phase === 'heave' ||
-        (this.phase === 'tell' && this.phaseTime <= this.phaseDur * 0.78 && !this.currentMove?.isPowerStarter) ||
-        (this.phase === 'recovery' && (this.moveHitConfirmed || this.phaseTime >= this.phaseDur * 0.3)));
+        (this.phase === 'tell' && !this.currentMove?.isPowerStarter) ||
+        (this.phase === 'recovery' && (this.moveHitConfirmed || this.phaseTime >= this.phaseDur * 0.68)));
     if (wantBrace && (this.phase === 'idle' || canReactiveGuardCancel) && this.stamina > 5) {
       if (canReactiveGuardCancel) {
         this.y = 0;
         this.vx *= 0.28;
         this.vz *= 0.28;
+        /** @type {any} */ (this)._isSidestep = false;
       }
       this.phase = 'brace';
       this.currentMove = null;
@@ -577,6 +596,8 @@ export class TitanFighter {
       }
     }
 
+    const startupCounter =
+      (this.phase === 'tell' || this.phase === 'commit') && hit.balanceDamage > this.currentPoise;
     const breathWindupVulnerable =
       this.currentMove?.kind === 'breath' && (this.phase === 'tell' || this.phase === 'commit') && relAngle < Math.PI * 0.45;
     const grabWindupStuffed =
@@ -589,12 +610,12 @@ export class TitanFighter {
     let brokenZone = null;
 
     if (breathWindupVulnerable || grabWindupStuffed) {
-      mult = breathWindupVulnerable ? 1.35 : 1.25;
+      mult = breathWindupVulnerable ? 1.35 : 1.28;
       outcome = 'soft_spot';
     } else if (hitZone) {
       mult = 1 - hitZone.mitigation;
       outcome = 'armored';
-      hitZone.hp -= hit.armorDamage * (whiffPunished ? 1.25 : 1.0);
+      hitZone.hp -= hit.armorDamage * (whiffPunished || startupCounter ? 1.25 : 1.0);
       if (hitZone.hp <= 0) {
         hitZone.hp = 0;
         hitZone.broken = true;
@@ -614,6 +635,9 @@ export class TitanFighter {
       mult = 1 - effMit;
     } else if (relAngle >= Math.PI * 0.65) {
       mult = 1.28 * breakMods.backVulnMul;
+    }
+    if (startupCounter && !breathWindupVulnerable && !grabWindupStuffed) {
+      mult *= 1.28;
     }
     if (whiffPunished) {
       mult *= 1.35;
@@ -644,7 +668,7 @@ export class TitanFighter {
 
     const balGain =
       hit.balanceDamage *
-      (outcome === 'whiff_punish' ? 1.48 : outcome === 'soft_spot' ? 1.35 : outcome === 'armored' ? 0.75 : 1.0) *
+      (outcome === 'whiff_punish' ? 1.48 : startupCounter ? 1.45 : outcome === 'soft_spot' ? 1.35 : outcome === 'armored' ? 0.75 : 1.0) *
       TUNE.staggerMul;
     this.balance = clamp(this.balance + balGain, 0, this.spec.maxBalance);
 
@@ -663,14 +687,15 @@ export class TitanFighter {
       return { outcome: out, finalDamage, brokenZone };
     }
 
-    if ((this.phase === 'tell' || this.phase === 'commit') && hit.balanceDamage > this.currentPoise) {
+    if (startupCounter) {
       this.y = 0;
       this.phase = 'recovery';
       this.phaseTime = 0;
-      this.phaseDur = grabWindupStuffed ? 0.92 : 0.72;
+      this.phaseDur = 1.05;
+      this.recoilTimer = Math.max(this.recoilTimer, 0.55);
       this.currentMove = null;
       outcome = breathWindupVulnerable ? 'throat_backfire' : grabWindupStuffed ? 'grab_stuffed' : 'interrupted';
-      this.lastEvent = grabWindupStuffed ? 'GRAB STUFFED' : 'INTERRUPTED';
+      this.lastEvent = grabWindupStuffed ? 'GRAB STUFFED' : 'COUNTER-HIT!';
       this.lastEventTime = hit.clockTime;
     }
 
@@ -686,6 +711,9 @@ export class TitanFighter {
     const { dt, wishX, wishZ, targetYaw, charge } = step;
     if (!this.isAlive) {
       stepDeadFighterKinematics(this, dt);
+      return;
+    }
+    if (this.hitstopTimer > 0) {
       return;
     }
 
@@ -728,9 +756,10 @@ export class TitanFighter {
 
     stepFighterTacticalState(this, null, dt);
     const breakMods = getAnatomyBreakMods(this);
-    const frostMul = (this.inFrost ? 0.72 : 1.0) * (this.cryoSlowTimer > 0 ? 0.64 : 1.0);
-    const tapiocaMul = (this.inTapioca ? 0.76 : 1.0) * (this.rootGlazeTimer > 0 ? 0.18 : 1.0);
-    const spdMul = (TUNE.moveSpeedMul || 1.0) * frostMul * tapiocaMul * breakMods.speedMul;
+    const frostMul = (this.inFrost ? 0.76 : 1.0) * (this.cryoSlowTimer > 0 ? 0.74 : 1.0);
+    const tapiocaPool = this.inTapioca ? 0.80 : 1.0;
+    const envSlow = Math.max(0.68, frostMul * tapiocaPool) * (this.rootGlazeTimer > 0 ? 0.18 : 1.0);
+    const spdMul = (TUNE.moveSpeedMul || 1.0) * envSlow * breakMods.speedMul;
 
     if (this.staminaDelay > 0) {
       this.staminaDelay = Math.max(0, this.staminaDelay - dt);
@@ -753,117 +782,7 @@ export class TitanFighter {
     } else if (this.phase === 'heave') {
       stepSurgeDashLocomotion(this, dt, wishX, wishZ, charge, spdMul);
     } else if (this.phase === 'tell' || this.phase === 'commit' || this.phase === 'active' || this.phase === 'recovery') {
-      this.phaseTime += dt;
-      const mv = this.currentMove;
-
-      if (this.phase === 'tell') {
-        this.y = 0;
-        this.momentum = Math.max(0, this.momentum - dt * 1.5);
-        if (targetYaw !== null) {
-          this.yaw = rotateToward(this.yaw, targetYaw, this.spec.turnSpeed * 0.72 * frostMul * dt);
-        }
-        if (mv && mv.id === 'charge_smash' && mv.runUpSpeed && mv.runUpSpeed > 0) {
-          const runSpd = mv.runUpSpeed * 0.72 * (TUNE.moveSpeedMul || 1.0);
-          this.vx = damp(this.vx, Math.sin(this.yaw) * runSpd, 10, dt);
-          this.vz = damp(this.vz, Math.cos(this.yaw) * runSpd, 10, dt);
-        } else if (mv && mv.kind !== 'breath') {
-          const coilBack = -1.25 * (TUNE.moveSpeedMul || 1.0);
-          this.vx = damp(this.vx, Math.sin(this.yaw) * coilBack, 11, dt);
-          this.vz = damp(this.vz, Math.cos(this.yaw) * coilBack, 11, dt);
-        } else {
-          this.vx = damp(this.vx, 0, 10, dt);
-          this.vz = damp(this.vz, 0, 10, dt);
-        }
-        if (this.phaseTime >= this.phaseDur && mv) {
-          this.phase = 'commit';
-          this.phaseTime = 0;
-          this.phaseDur = mv.commit * TUNE.windupMul;
-        }
-      } else if (this.phase === 'commit') {
-        this.y = 0;
-        const cProg = clamp(this.phaseTime / Math.max(0.05, this.phaseDur), 0, 1);
-        const remCommit = this.phaseDur - this.phaseTime;
-        const isPounce = mv?.kind === 'clinch_attempt' || mv?.kind === 'apex_starter';
-        if (targetYaw !== null && remCommit > 0.30) {
-          const turnMul = isPounce ? 0.44 : 0.12;
-          this.yaw = rotateToward(this.yaw, targetYaw, this.spec.turnSpeed * turnMul * dt);
-        }
-        if (mv && mv.id === 'charge_smash' && mv.runUpSpeed && mv.runUpSpeed > 0) {
-          const runSpd = mv.runUpSpeed * (0.62 + 0.35 * cProg) * (TUNE.moveSpeedMul || 1.0);
-          this.vx = Math.sin(this.yaw) * runSpd;
-          this.vz = Math.cos(this.yaw) * runSpd;
-        } else if (mv && isPounce && cProg >= 0.34 && !mv.leapHeight) {
-          let stopMul = 1;
-          if (this._hasRivalTarget && Math.hypot(this.rivalX - this.x, this.rivalZ - this.z) <= 9.85 * TITAN_SCALE) stopMul = 0.12;
-          const stalk = mv.lungeSpeed * ((cProg - 0.34) / 0.66) * 0.56 * stopMul * (TUNE.moveSpeedMul || 1.0);
-          this.vx = Math.sin(this.yaw) * stalk;
-          this.vz = Math.cos(this.yaw) * stalk;
-        } else if (mv && mv.lungeSpeed > 0 && cProg >= 0.84 && !mv.leapHeight) {
-          const releaseK = (cProg - 0.84) / 0.16;
-          const pre = mv.lungeSpeed * releaseK * 0.42 * (TUNE.moveSpeedMul || 1.0);
-          this.vx = Math.sin(this.yaw) * pre;
-          this.vz = Math.cos(this.yaw) * pre;
-        } else {
-          this.vx = damp(this.vx, 0, 16, dt);
-          this.vz = damp(this.vz, 0, 16, dt);
-        }
-        if (this.phaseTime >= this.phaseDur && mv) {
-          this.phase = 'active';
-          this.phaseTime = 0;
-          this.phaseDur = mv.active;
-        }
-      } else if (this.phase === 'active') {
-        if (mv) {
-          const aProg = clamp(this.phaseTime / Math.max(0.05, this.phaseDur), 0, 1);
-          if (mv.kind === 'breath' && targetYaw !== null) {
-            this.yaw = rotateToward(this.yaw, targetYaw, 0.85 * frostMul * dt);
-          } else if (this.spec.id === 'sandwich_tortoise' && mv.id === 'heavy') {
-            const spinRate = this.moveHitConfirmed ? 1.6 * (1 - aProg) : -4.65 * (1 - aProg * 0.45);
-            this.yaw = wrapAngle(this.yaw + spinRate * dt);
-          }
-          if (mv.leapHeight && mv.leapHeight > 0) {
-            this.y = Math.sin(aProg * Math.PI) * mv.leapHeight;
-            const airSpd = mv.lungeSpeed * (TUNE.moveSpeedMul || 1.0) * (aProg < 0.88 ? 1.0 : 0.25);
-            this.vx = Math.sin(this.yaw) * airSpd;
-            this.vz = Math.cos(this.yaw) * airSpd;
-          } else {
-            this.y = 0;
-            let stopMul = 1;
-            let gapBoost = 0;
-            if (this._hasRivalTarget && mv.kind !== 'breath') {
-              const rdx = this.rivalX - this.x;
-              const rdz = this.rivalZ - this.z;
-              const rDist = Math.hypot(rdx, rdz);
-              const isTail = this.spec.id === 'sandwich_tortoise' && mv.id === 'heavy';
-              const wantStop = (mv.kind === 'clinch_attempt' ? 9.8 : isTail ? 11.4 : 9.9) * TITAN_SCALE;
-              if (rDist <= wantStop) stopMul = 0.1;
-              else if (aProg < 0.85 && rDist < Math.max(19.2 * TITAN_SCALE, mv.range * TITAN_SCALE) && Math.abs(angleDiff(this.yaw, Math.atan2(rdx, rdz))) < 0.30) {
-                gapBoost = clamp((rDist - wantStop) * 4.9, 0, 22.5 * TITAN_SCALE);
-              }
-            }
-            const lunge = (mv.lungeSpeed * (1 - aProg * 0.52) + gapBoost) * stopMul * (TUNE.moveSpeedMul || 1.0);
-            this.vx = Math.sin(this.yaw) * lunge;
-            this.vz = Math.cos(this.yaw) * lunge;
-          }
-        }
-        if (this.phaseTime >= this.phaseDur) {
-          this.y = 0;
-          this.phase = 'recovery';
-          this.phaseTime = 0;
-          this.phaseDur = (mv ? mv.recovery : 0.7) * TUNE.recoveryMul;
-        }
-      } else if (this.phase === 'recovery') {
-        this.y = 0;
-        if (this.spec.id === 'sandwich_tortoise' && mv?.id === 'heavy' && targetYaw !== null) {
-          this.yaw = rotateToward(this.yaw, targetYaw, this.spec.turnSpeed * 1.45 * dt);
-        }
-        this.vx = damp(this.vx, 0, 12, dt);
-        this.vz = damp(this.vz, 0, 12, dt);
-        if (this.phaseTime >= this.phaseDur) {
-          this.phase = 'idle';
-          this.currentMove = null;
-        }
-      }
+      stepActionPhaseKinematics(this, dt, targetYaw, frostMul, Math.hypot(wishX, wishZ));
     } else if (this.phase === 'toppled') {
       this.y = 0;
       this.phaseTime += dt;

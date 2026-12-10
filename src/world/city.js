@@ -790,8 +790,9 @@ export class CityArena {
       let want = 0;
       const standH = bld.maxStandingH ?? bld.h;
       if (standH >= 5.5) {
-        const padX = bld.w * 0.5 + 1.65;
-        const padZ = bld.d * 0.5 + 1.65;
+        // Wide 8.5u Kaiju-scale cutaway margin so foreground skyscrapers fade cleanly BEFORE hiding a 15u-wide Titan or ground telegraph!
+        const padX = bld.w * 0.5 + 8.5;
+        const padZ = bld.d * 0.5 + 8.5;
 
         for (let k = 0; k < targetCount; k++) {
           const tgt =
@@ -805,19 +806,19 @@ export class CityArena {
           const horizSq = rx * rx + rz * rz;
           if (horizSq > 0.01) {
             const t = ((bld.x - tgt.x) * rx + (bld.z - tgt.z) * rz) / horizSq;
-            if (t > 1.5 && t < 55.0) {
+            if (t > 1.2 && t < 72.0) {
               const rayX = tgt.x + rx * t;
               const rayZ = tgt.z + rz * t;
-              const rayY = 5.0 + ry * t;
-              if (rayY < standH + 3.5 && Math.abs(rayX - bld.x) < padX && Math.abs(rayZ - bld.z) < padZ) {
-                want = 0.72;
-                break;
+              const rayY = 3.6 + ry * t;
+              if (rayY < standH + 4.8 && Math.abs(rayX - bld.x) < padX && Math.abs(rayZ - bld.z) < padZ) {
+                want = k === 0 ? 0.85 : Math.max(want, 0.78);
+                if (k === 0) break;
               }
             }
           }
         }
       }
-      bld.occluding = damp(bld.occluding, want, 12, dt);
+      bld.occluding = damp(bld.occluding, want, want > bld.occluding ? 18 : 11, dt);
       if (want === 0 && bld.occluding < 0.008) bld.occluding = 0;
       const isOcc = bld.occluding > 0.005 && bld.mesh.visible;
       if (isOcc) anyOcc = true;

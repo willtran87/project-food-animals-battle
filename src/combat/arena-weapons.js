@@ -14,6 +14,7 @@ import { WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
+import { enforce3DCityClearance } from '../titans/volumes.js';
 
 const MAX_THROWN_PROPS = 4;
 const _handPos = new THREE.Vector3();
@@ -437,4 +438,151 @@ export function checkFighterBuildingWallSplat(resolver, f, knockSpeed, shiftX, s
   resolver.audio?.playBuildingCrunch?.(0.95, true);
   resolver.onCombatCallout?.('HIGH-RISE WALL-SPLAT!', `${f.spec.name} Slammed Into Facade (+34 Posture)!`, '#ff944d');
   return true;
+}
+
+/**
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter} f
+ * @param {boolean} [emitSkids=true]
+ */
+export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
+  if (!resolver.city) return;
+  const knockSpeed = Math.hypot(f.knockVx, f.knockVz);
+  const moveSpeed = Math.hypot(f.vx, f.vz);
+  const isToppling = f.phase === 'toppled' && (!f.isAlive || f.phaseTime < 0.95);
+  const isAirborne = (f.y || 0) > 0.45;
+  const isStaggerFall = knockSpeed > 2.4 || (f.recoilTimer || 0) > 0.05 || (f.contactWeldTimer || 0) > 0;
+  const isActiveStrike = f.phase === 'active' && !!f.currentMove && f.currentMove.kind !== 'breath';
+
+  let forceTier = moveSpeed > 1.8 ? 1 : 0;
+  if (isToppling || knockSpeed > 5.8 || (f.recoilTimer || 0) > 0.12 || (isActiveStrike && (f.currentMove?.buildingTier || 1) >= 3)) {
+    forceTier = 3;
+  } else if (f.phase === 'heave' || moveSpeed > f.spec.walkSpeed * 1.12 || f.momentum > 0.25 || isStaggerFall || isActiveStrike) {
+    forceTier = 2;
+  }
+  const fa = /** @type {any} */ (f);
+  if (f.phase === 'idle' && (f.momentum >= 0.35 || moveSpeed > f.spec.walkSpeed * 1.2) && (fa.sprintVaultTimer || 0) <= 0 && (f.y || 0) <= 0.1) {
+    const pX = f.x + (f.vx / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
+    const pZ = f.z + (f.vz / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
+    for (const bld of resolver.city.buildings || []) {
+      if (bld.destroyed) continue;
+      if ((bld.tier === 1 || bld.kind === 'monorail_span' || bld.kind === 'monorail_long') && Math.abs(pX - bld.x) <= bld.w * 0.5 + 3.2 && Math.abs(pZ - bld.z) <= bld.d * 0.5 + 3.2) {
+        fa.sprintVaultTimer = 0.44;
+        break;
+      }
+    }
+  }
+
+  if (emitSkids) {
+    if (f.phase === 'heave' && !f.heaveRecovering && Math.random() < 0.42) {
+      resolver.fx?.spawnScar?.(f.x, f.z, Math.atan2(f.heaveDirX, f.heaveDirZ), 4.4, 'skid');
+      resolver.fx?.dustPlume?.(f.x, f.z, 3, 7.5);
+    } else if (knockSpeed > 7.5 && Math.random() < 0.48) {
+      resolver.fx?.spawnScar?.(f.x, f.z, Math.atan2(f.knockVx, f.knockVz), 4.8, 'skid');
+      resolver.fx?.dustPlume?.(f.x, f.z, 4, 8.5);
+    } else if (f.momentum > 0.35 && moveSpeed > 18 && Math.random() < 0.32) {
+      resolver.fx?.dustPlume?.(f.x - Math.sin(f.yaw) * 3.0, f.z - Math.cos(f.yaw) * 3.0, 3, 8.0);
+    }
+  }
+
+  const impactStructDmg = isToppling ? 145 : knockSpeed > 7.5 ? 150 : isStaggerFall ? 85 : isActiveStrike ? 65 : forceTier >= 2 ? 48 : forceTier === 1 ? 24 : 0;
+  /** @type {KB.Building | null} */
+  let demolished = null;
+
+  if (typeof resolver.city.getCellStandingTopY === 'function') {
+    const dirX = knockSpeed > 1.5 ? f.knockVx / knockSpeed : Math.sin(f.yaw);
+    const dirZ = knockSpeed > 1.5 ? f.knockVz / knockSpeed : Math.cos(f.yaw);
+    const res = enforce3DCityClearance(f, resolver.city, {
+      isFalling: isToppling || isAirborne,
+      forceTier,
+      structDamage: impactStructDmg,
+      dirX,
+      dirZ,
+    });
+    if (res.crushed > 0) demolished = res.hitBuilding;
+    checkFighterBuildingWallSplat(resolver, f, knockSpeed, res.shiftX, res.shiftZ, res.hitBuilding);
+  } else {
+    const body = { x: f.x, z: f.z, radius: f.spec.radius };
+    demolished = resolver.city.resolveBody(body, Math.max(1, forceTier), impactStructDmg);
+    f.x = body.x;
+    f.z = body.z;
+  }
+
+  if (demolished) {
+    f.boil = clamp(f.boil + 3.5 * TUNE.boilMul, 0, 100);
+    resolver.camera?.addShake(demolished.tier === 3 ? 1.35 : 0.72);
+    resolver.camera?.addKick?.(Math.sin(f.yaw) * 0.42, Math.cos(f.yaw) * 0.42, -0.30, 0.65);
+    resolver.audio?.playBuildingCrunch?.(demolished.tier === 3 ? 1.0 : 0.75, true);
+    resolver.audio?.playCollapse(demolished.tier === 3 ? 0.85 : 0.52);
+    resolver.fx?.dustPlume?.(f.x + Math.sin(f.yaw) * 3.0, f.z + Math.cos(f.yaw) * 3.0, demolished.tier === 3 ? 10 : 6, 10.5);
+    if (f.phase === 'heave' && demolished.tier >= 3) {
+      f.hitstopTimer = Math.max(f.hitstopTimer || 0, 0.024 * TUNE.hitstopMul);
+    }
+    if (f.isAlive && knockSpeed > 9 && demolished.tier >= 2 && (f.wallSplatTimer || 0) <= 0.05) {
+      const bonus = demolished.tier === 3 ? 85 : 35;
+      f.hp = Math.max(1, f.hp - bonus);
+      f.wallSplatTimer = 0.5;
+      f.hitstopTimer = Math.max(f.hitstopTimer || 0, 0.13 * TUNE.hitstopMul);
+      f.balance = clamp(f.balance + 28 * TUNE.staggerMul, 0, f.spec.maxBalance);
+      resolver.onCombatCallout?.('SKYSCRAPER WALL-SPLAT!', `-${bonus} Structural Collapse`);
+      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
+        f.triggerTopple(4.2);
+      }
+    }
+  }
+}
+
+/**
+ * @param {CombatResolver} resolver
+ * @param {TitanFighter[]} fighters
+ */
+export function stepPostPoseCityCollisions(resolver, fighters) {
+  if (!resolver.city) return;
+  const G = resolver.grapple;
+  if (G.finisherActive && G.finisherActor && G.finisherVictim) {
+    const dx = Math.sin(G.throwStartYaw);
+    const dz = Math.cos(G.throwStartYaw);
+    const onShift = (/** @type {number} */ sx, /** @type {number} */ sz) => {
+      G.pivotX += sx;
+      G.pivotZ += sz;
+    };
+    const rA = enforce3DCityClearance(G.finisherActor, resolver.city, { crushAll: true, dirX: dx, dirZ: dz, partner: G.finisherVictim, onShift });
+    const rV = enforce3DCityClearance(G.finisherVictim, resolver.city, { crushAll: true, dirX: dx, dirZ: dz, partner: G.finisherActor, onShift });
+    if (rA.crushed + rV.crushed > 0) {
+      resolver.camera?.addShake(1.05);
+      resolver.audio?.playBuildingCrunch?.(0.94, true);
+      resolver.audio?.playCollapse?.(0.78);
+    }
+  } else if (G.active && G.initiator && G.defender) {
+    const cSpd = Math.hypot(G.velX, G.velZ);
+    const surging = cSpd > 2.8 || Math.abs(G.angVel) > 0.68;
+    const onShift = (/** @type {number} */ sx, /** @type {number} */ sz) => {
+      G.midX += sx;
+      G.midZ += sz;
+    };
+    const r0 = enforce3DCityClearance(G.initiator, resolver.city, {
+      forceTier: surging ? 3 : 0,
+      structDamage: surging ? 130 : 0,
+      partner: G.defender,
+      onShift,
+    });
+    const r1 = enforce3DCityClearance(G.defender, resolver.city, {
+      forceTier: surging ? 3 : 0,
+      structDamage: surging ? 130 : 0,
+      partner: G.initiator,
+      onShift,
+    });
+    if (r0.crushed + r1.crushed > 0) {
+      resolver.camera?.addShake(1.1);
+      resolver.audio?.playBuildingCrunch?.(0.92, true);
+      resolver.audio?.playCollapse?.(0.8);
+    }
+  }
+
+  for (const f of fighters) {
+    const koToppling = !f.isAlive && f.phase === 'toppled' && (/** @type {any} */ (f).koTime || 0) < 1.8;
+    if (!f.isAlive && !koToppling) continue;
+    if (G.isLocked && (f === G.initiator || f === G.defender || f === G.finisherActor || f === G.finisherVictim)) continue;
+    resolveFighterCityCollision(resolver, f, false);
+  }
 }

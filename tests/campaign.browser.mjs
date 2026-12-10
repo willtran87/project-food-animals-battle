@@ -1,0 +1,448 @@
+// @ts-check
+/**
+ * End-to-End Playwright Verification for Story Campaign Mode, 3D Comic-Book Panels & Course 1 (`tests/campaign.browser.mjs`).
+ */
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { execSync } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+execSync('npx vite build', { stdio: 'inherit' });
+
+const distDir = join(process.cwd(), 'dist');
+const server = createServer((req, res) => {
+  const cleanUrl = (req.url || '/').split('?')[0];
+  const rel = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '');
+  if (rel === 'favicon.ico') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  const filePath = join(distDir, rel);
+  if (!existsSync(filePath)) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  const ext = extname(filePath);
+  res.writeHead(200, { 'Content-Type': MIME[/** @type {keyof typeof MIME} */ (ext)] || 'application/octet-stream' });
+  res.end(readFileSync(filePath));
+});
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(null)));
+const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
+const url = `http://127.0.0.1:${addr.port}/?mute=1&title=1`;
+
+const shotDir = process.env.KB_SHOT_DIR || '';
+if (shotDir && !existsSync(shotDir)) mkdirSync(shotDir, { recursive: true });
+
+const browser = await chromium.launch({
+  headless: true,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'],
+});
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  /** @type {string[]} */
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function');
+
+  // 1. Verify Title Menu defaults to Story Campaign (`Issue #1: Yield Calibration`) when opened with `?title=1`
+  const campSelected = await page.$eval('#title-mode-campaign', (el) => el.classList.contains('selected'));
+  assert.equal(campSelected, true, 'Title Menu should pre-select Story Campaign mode');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '00-title-story-campaign.png') });
+  }
+
+  // Launch Issue #1 from Title Menu & wait for all layered HD pixel-art comic plates to decode
+  await page.click('#title-btn-start');
+  await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  await page.waitForTimeout(160);
+
+  // Hold RAF for deterministic stepping
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__battle.game.held = true;
+  });
+
+  let state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.mode, 'campaign');
+  assert.equal(state.arena.id, 'atoll_proving_ground');
+  assert.equal(state.player.id, 'sandwich_tortoise');
+  assert.equal(state.campaign?.comicOpen, true, 'Opening Issue #1 comic spread must appear on Campaign launch');
+  assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro');
+  assert.equal(state.campaign?.comicPanelIdx, 0);
+
+  // Verify 3D diorama pixels actually rendered onto all 4 comic panel canvases (non-blank!)
+  const nonBlankPanels = await page.evaluate(() => {
+    const canvases = Array.from(document.querySelectorAll('#comic-overlay .comic-panel-canvas'));
+    return canvases.map((c) => {
+      const cv = /** @type {HTMLCanvasElement} */ (c);
+      const ctx = cv.getContext('2d');
+      if (!ctx) return false;
+      const data = ctx.getImageData(120, 90, 80, 60).data;
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 16) sum += data[i] + data[i + 1] + data[i + 2];
+      return sum > 1500;
+    });
+  });
+  assert.deepEqual(nonBlankPanels, [true, true, true, true], 'All 4 opening comic panels must contain rendered 3D pixel art');
+
+  // Reveal Panels 2, 3, and 4 sequentially & verify Tier 1 (focal 60Hz) + Tier 2 (revealed sibling ~15Hz ambient loop) animate live!
+  await page.click('#comic-btn-next');
+  const livingMotionCheck = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const canvases = /** @type {HTMLCanvasElement[]} */ (Array.from(document.querySelectorAll('#comic-overlay .comic-panel-canvas')));
+    const sampleHash = (/** @type {HTMLCanvasElement} */ cv) => {
+      const ctx = cv.getContext('2d');
+      if (!ctx) return '';
+      const d = ctx.getImageData(40, 40, 220, 180).data;
+      let acc = 0;
+      for (let i = 0; i < d.length; i += 28) acc = (acc * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) >>> 0;
+      return String(acc);
+    };
+    const p0Before = sampleHash(canvases[0]);
+    const p1Before = sampleHash(canvases[1]);
+    for (let k = 0; k < 18; k++) {
+      B.game.campaign.update(1 / 30);
+    }
+    const p0After = sampleHash(canvases[0]);
+    const p1After = sampleHash(canvases[1]);
+    return { siblingMoved: p0Before !== p0After, focalMoved: p1Before !== p1After };
+  });
+  assert.equal(livingMotionCheck.focalMoved, true, 'Active focal comic panel must actively animate 3D characters & camera');
+  assert.equal(livingMotionCheck.siblingMoved, true, 'Previously revealed sibling panel must continue subtle ambient living loop');
+
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    for (let k = 0; k < 16; k++) B.game.campaign.update(1 / 30);
+  });
+  await page.waitForTimeout(220);
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicPanelIdx, 3, 'Comic spread must advance to Panel 4 of 4');
+
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '01-issue1-opening-comic.png') });
+  }
+
+  // Click final CTA ("RELEASE CRADLE LOCKS") -> wait for 200ms live un-crop transition -> drop into Phase 1!
+  await page.click('#comic-btn-next');
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    if (B.game.hud.helpVisible) B.game.hud.toggleHelp();
+    B.advance(650);
+  });
+
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicOpen, false);
+  assert.equal(state.campaign?.phase, 'facilities');
+  assert.equal(state.campaign?.cutInActive, true, 'Handler Sato live comic cut-in must slide in at Phase 1 start');
+
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '02-course1-atoll-proving-ground.png') });
+  }
+
+  // 2. Verify solo player combat works in Phase 1 (zero living rival Titans!) & demolish 6 target structures
+  const afterFacilities = JSON.parse(
+    await page.evaluate(() => {
+      const B = /** @type {any} */ (window).__battle;
+      const g = B.game;
+      g.input.inject({ action: 'light' });
+      B.step(1 / 60, 4, false);
+      // Demolish 6 Mock Blocks / Substations across the proving range
+      for (let i = 0; i < 6; i++) {
+        const bld = g.city.buildings[i];
+        g.city.damageArea(bld.x, bld.z, 10.0, 3, 320);
+      }
+      B.advance(250);
+      return /** @type {any} */ (window).render_game_to_text();
+    })
+  );
+  assert.equal(afterFacilities.campaign?.phase, 'minions', 'Demolishing 6 facilities must advance to Phase 2 Prototype Batch Pruning');
+  const enemyPrototypes = afterFacilities.minions.filter((/** @type {any} */ m) => m.id !== 'butterback' && m.hp > 0);
+  assert.equal(enemyPrototypes.length, 3, 'Phase 2 must release 3 captured foreign prototype Mini-Titans');
+
+  // 3. Cull 1 prototype -> verify Herd Empathy Hesitation anomaly comic cut-in fires!
+  const afterFirstCull = JSON.parse(
+    await page.evaluate(() => {
+      const B = /** @type {any} */ (window).__battle;
+      const wave = B.game.campaign._waveMinions;
+      wave[0].receiveHit({ damage: 999, knockX: 0, knockZ: -8, attackerTitan: B.game.player });
+      B.advance(120);
+      return /** @type {any} */ (window).render_game_to_text();
+    })
+  );
+  assert.equal(afterFirstCull.campaign?.phase, 'minions');
+  assert.equal(afterFirstCull.campaign?.cutInActive, true, 'Culling first juvenile prototype must trigger Empathy Anomaly cut-in');
+  const leashText = await page.$eval('#camp-obj-leash', (el) => el.textContent || '');
+  assert.ok(leashText.includes('98.1%'), `Expected neural leash anomaly warning, got: ${leashText}`);
+
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '03-course1-empathy-cutin.png') });
+  }
+
+  // Cull remaining 2 prototypes -> verify Phase 3 Captive Boreal Specimen (`yogurt_yeti`) slams down for 1v1!
+  const afterAllCulled = JSON.parse(
+    await page.evaluate(() => {
+      const B = /** @type {any} */ (window).__battle;
+      for (const m of B.game.campaign._waveMinions) {
+        if (m.isAlive) m.receiveHit({ damage: 999, knockX: 0, knockZ: -8, attackerTitan: B.game.player });
+      }
+      B.advance(250);
+      return /** @type {any} */ (window).render_game_to_text();
+    })
+  );
+  assert.equal(afterAllCulled.campaign?.phase, 'specimen_boss', 'Culling prototype brood must launch Phase 3 Captive Specimen 1v1');
+  assert.equal(afterAllCulled.rival.id, 'yogurt_yeti');
+  assert.ok(afterAllCulled.rival.hp > 1000 && afterAllCulled.rival.hp < afterAllCulled.rival.maxHp, 'Captive calibration specimen should spawn at 65% HP');
+
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '04-course1-phase3-specimen-1v1.png') });
+  }
+
+  // 4. Defeat Captive Boreal Specimen -> verify Closing 3-Panel Escalation Comic Spread (`issue_1_outro`) & Strategic Dossier!
+  const afterBossKo = JSON.parse(
+    await page.evaluate(() => {
+      const B = /** @type {any} */ (window).__battle;
+      B.game.rival.receiveHit({
+        damage: 5000,
+        armorDamage: 300,
+        balanceDamage: 100,
+        knockX: 0,
+        knockZ: -18,
+        attackerX: B.game.player.x,
+        attackerZ: B.game.player.z,
+        clockTime: B.game.resolver.clockTime,
+      });
+      B.advance(2300);
+      return /** @type {any} */ (window).render_game_to_text();
+    })
+  );
+  assert.equal(afterBossKo.campaign?.comicOpen, true, 'Defeating Phase 3 specimen must open Issue #1 Closing Comic Spread');
+  assert.equal(afterBossKo.campaign?.comicSpreadId, 'issue_1_outro');
+
+  // Reveal Panel 2 (`freeze_recon` spy satellite) & step past 0.55s shutter lock, then reveal Panel 3 (`war_map` escalation)!
+  await page.click('#comic-btn-next');
+  const reconFrozen = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    for (let k = 0; k < 24; k++) B.game.campaign.update(1 / 30);
+    return Boolean(B.game.campaign.comic._frozenWorldFrames[1]);
+  });
+  assert.equal(reconFrozen, true, 'Orbital spy-satellite panel (freeze_recon) must snap and freeze its monochrome 3D world print at 0.55s');
+
+  await page.click('#comic-btn-next');
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    for (let k = 0; k < 36; k++) B.game.campaign.update(1 / 30);
+  });
+  await page.waitForTimeout(220);
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '05-issue1-closing-triptych.png') });
+  }
+
+  // Advance to 7-Course Ministry Strategic Escalation Dossier
+  await page.click('#comic-btn-next');
+  const dossierState = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(dossierState.campaign?.dossierOpen, true, 'Closing comic CTA must open the 7-Course Strategic Escalation Dossier');
+  assert.equal(dossierState.campaign?.unlockedCourse, 2, 'Clearing Course 1 must unlock Course 2');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '06-strategic-escalation-dossier.png') });
+  }
+
+  // 5. Click "Deploy Course 2" from the Strategic Dossier & verify Course 2 linear siege (`coastal_agro_port`)
+  await page.click('#campaign-btn-next-course');
+  await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.courseNum, 2);
+  assert.equal(state.arena.id, 'coastal_agro_port');
+  assert.equal(state.campaign?.comicSpreadId, 'issue_2_intro');
+  await page.click('[data-comic-act="skip"]');
+
+  const c2Cleared = JSON.parse(
+    await page.evaluate(() => {
+      const B = /** @type {any} */ (window).__battle;
+      const g = B.game;
+      for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'seawall_gate')) {
+        g.city.damageArea(bld.x, bld.z, 12.0, 3, 420);
+      }
+      B.advance(200);
+      for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'desalination_tower')) {
+        g.city.damageArea(bld.x, bld.z, 16.0, 3, 620);
+      }
+      for (const m of g.campaign._waveMinions) {
+        if (m.isAlive) m.receiveHit({ damage: 999, knockX: 0, knockZ: -8, attackerTitan: g.player });
+      }
+      B.advance(2100);
+      return /** @type {any} */ (window).render_game_to_text();
+    })
+  );
+  assert.equal(c2Cleared.campaign?.comicSpreadId, 'issue_2_outro', 'Clearing Course 2 towers & guards must open Issue #2 Outro');
+
+  // 6. Verify Course 3 (`subterranean_hatchery` 8 Cloning Vats + Pattern Doubt cut-in) & Course 4 (`dmz_strait_bridge` 1v1 Reaper)
+  const c3And4Check = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    B.startCampaign(true, 3);
+    const c3Arena = g.city.arenaId;
+    const vats = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'cloning_vat');
+    for (let i = 0; i < 3; i++) g.city.damageArea(vats[i].x, vats[i].z, 12.0, 3, 450);
+    B.advance(150);
+    const doubtShown = g.campaign._hesitationShown;
+
+    B.startCampaign(true, 4);
+    const c4Arena = g.city.arenaId;
+    const c4Rivals = g.rivals.map((/** @type {any} */ r) => r.spec.id);
+    return { c3Arena, vatCount: vats.length, doubtShown, c4Arena, c4Rivals };
+  });
+  assert.equal(c3And4Check.c3Arena, 'subterranean_hatchery');
+  assert.equal(c3And4Check.vatCount, 8);
+  assert.equal(c3And4Check.doubtShown, true, 'Smashing 3 cloning vats must trigger Pattern Doubt Mint-Sprouts cut-in');
+  assert.equal(c3And4Check.c4Arena, 'dmz_strait_bridge');
+  assert.deepEqual(c3And4Check.c4Rivals, ['melon_mint_mantis']);
+
+  // 7. Course 5 (`capital_processing_citadel`): Interactive `[T]` Collar-Break Frame-Shatter & `[T]` Herd Shield Rally (zero devour!)
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__battle.startCampaign(false, 5);
+  });
+  await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  // Now on Panel 3 (`revealedIdx === 2`): interactive `[T] REFUSE HARVEST & SHIELD YOUNG`
+  const promptText5 = await page.$eval('.comic-panel.active-panel .comic-interactive-prompt', (el) => el.textContent || '');
+  assert.ok(promptText5.includes('REFUSE HARVEST'), `Expected interactive [T] mutiny prompt on Issue #5 Panel 3, got: ${promptText5}`);
+  await page.keyboard.press('KeyT');
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    for (let k = 0; k < 14; k++) B.game.campaign.update(1 / 30);
+  });
+  const shattered5 = await page.$eval('.comic-panel[data-panel-idx="2"]', (el) => el.classList.contains('shattered'));
+  assert.equal(shattered5, true, 'Pressing [T] on Issue #5 Panel 3 must shatter the comic panel border');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '07-issue5-collar-shatter.png') });
+  }
+  await page.click('#comic-btn-next');
+  await page.waitForTimeout(240);
+
+  const herdShieldCheck = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    g.player.hp = Math.round(g.player.spec.maxHp * 0.28);
+    const hpBefore = g.player.hp;
+    const alliesBefore = g.minions.pool.filter((/** @type {any} */ m) => m.owner === g.player && m.isAlive).length;
+    g.input.inject({ action: 'assist' });
+    B.step(1 / 60, 4, true);
+    const alliesAfter = g.minions.pool.filter((/** @type {any} */ m) => m.owner === g.player && m.isAlive).length;
+    return {
+      collarSevered: g.campaign.collarSevered,
+      healed: g.player.hp > hpBefore + 100,
+      alliesBefore,
+      alliesAfter,
+    };
+  });
+  assert.equal(herdShieldCheck.collarSevered, true);
+  assert.equal(herdShieldCheck.healed, true, '[T] Herd Shield must heal Banquet Shell');
+  assert.equal(herdShieldCheck.alliesBefore, 2, 'Course 5 must spawn 2 freed multi-species Herd Juveniles allied with Banquet Shell');
+  assert.equal(herdShieldCheck.alliesAfter, 2, '[T] Herd Shield must NEVER devour allied juveniles even at low HP');
+
+  // 8. Course 6 (`wasteland_ark_railyard`): Staggered `1v2` Coalition Gauntlet (never 4-way!)
+  const c6Check = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    B.startCampaign(true, 6);
+    const initialRivals = g.rivals.length;
+    g.mantis.hp = Math.round(g.mantis.spec.maxHp * 0.45);
+    B.advance(200);
+    const staggeredRivals = g.rivals.map((/** @type {any} */ r) => r.spec.id);
+    return { arena: g.city.arenaId, initialRivals, staggeredRivals };
+  });
+  assert.equal(c6Check.arena, 'wasteland_ark_railyard');
+  assert.equal(c6Check.initialRivals, 1);
+  assert.deepEqual(c6Check.staggeredRivals, ['melon_mint_mantis', 'yogurt_yeti'], 'Course 6 must escalate to a staggered 1v2');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '08-course6-staggered-1v2.png') });
+  }
+
+  // 9. Course 7 (`green_ark_blastgates`): Geothermal Umbilicals, Taro Hydra, Interactive `[F]` Bulkhead Hold & Post-Human Dawn!
+  await page.evaluate(() => {
+    /** @type {any} */ (window).__battle.startCampaign(true, 7);
+  });
+  const c7BattleCheck = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    const umbs = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'ark_umbilical_pylon');
+    for (const u of umbs) g.city.damageArea(u.x, u.z, 15.0, 3, 620);
+    B.advance(200);
+    const hydraToppled = g.basilisk.phase === 'toppled';
+    return { arena: g.city.arenaId, umbCount: umbs.length, hydraToppled };
+  });
+  assert.equal(c7BattleCheck.arena, 'green_ark_blastgates');
+  assert.equal(c7BattleCheck.umbCount, 2);
+  assert.equal(c7BattleCheck.hydraToppled, true, 'Severing both Geothermal Ark Umbilicals must stagger and topple Taro Hydra');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '09-course7-green-ark-gates.png') });
+  }
+
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    g.basilisk.receiveHit({
+      damage: 5000,
+      armorDamage: 300,
+      balanceDamage: 100,
+      knockX: 0,
+      knockZ: -18,
+      attackerX: g.player.x,
+      attackerZ: g.player.z,
+      clockTime: g.resolver.clockTime,
+    });
+    B.advance(2100);
+  });
+  await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicSpreadId, 'issue_7_epilogue');
+
+  // Press `[F]` on Epilogue Panel 1 (`WEDGE SHELL UNDER NURSERY BULKHEAD`) -> step through Dead Control Room, T.A.B.S. Cursor & Dawn!
+  const promptText7 = await page.$eval('.comic-panel.active-panel .comic-interactive-prompt', (el) => el.textContent || '');
+  assert.ok(promptText7.includes('NURSERY BULKHEAD'), `Expected interactive [F] bulkhead prompt on Issue #7 Epilogue, got: ${promptText7}`);
+  await page.keyboard.press('KeyF');
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    for (let k = 0; k < 75; k++) B.game.campaign.update(1 / 30);
+  });
+  await page.waitForTimeout(160);
+  const borderlessDawn = await page.$eval('.comic-panel[data-panel-idx="3"]', (el) => el.classList.contains('borderless-dawn'));
+  assert.equal(borderlessDawn, true, 'Final Post-Human Dawn panel must render with borderless-dawn full-bleed framing');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '10-issue7-epilogue-dawn.png') });
+  }
+
+  assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
+  console.log('PASS: Complete 7-Course Campaign, Layered HD Pixel-Art Comics, Interactive [T]/[F] Frame-Breaks & Epilogue verified!');
+} finally {
+  await browser.close();
+  server.close();
+}

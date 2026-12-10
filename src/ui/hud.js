@@ -438,7 +438,7 @@ export class BattleHud {
     for (let i = 0; i < u.bossCards.length; i++) {
       const bc = u.bossCards[i];
       const rv = rivals[i];
-      if (!rv) {
+      if (!rv || !rv.rig.root.visible) {
         this._setDisplay(bc.card, 'none');
         continue;
       }
@@ -599,7 +599,7 @@ export class BattleHud {
     this._setDisplay(u.timingPrompt, showTiming ? 'block' : 'none');
 
     const isCine = this.root.classList.contains('cine-active');
-    const brawlConcluded = totalLiving <= 1 && !isCine;
+    const brawlConcluded = totalLiving <= 1 && !isCine && !ctx?.campaignHoldKo;
     if (brawlConcluded) {
       this._koRevealTimer += dt;
     } else {

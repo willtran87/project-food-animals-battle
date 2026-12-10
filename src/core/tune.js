@@ -12,11 +12,11 @@ export const TUNE_DEFAULTS = {
   moveAccel: 1.0,
   strideWeight: 1.48,
   // Commitment & combat windows
-  windupMul: 1.15,
-  recoveryMul: 1.22,
-  hitstopMul: 1.36,
-  perfectBraceMs: 340,
-  staggerMul: 1.22,
+  windupMul: 1.0,
+  recoveryMul: 1.0,
+  hitstopMul: 1.15,
+  perfectBraceMs: 360,
+  staggerMul: 1.24,
   boilMul: 1.25,
   // Isometric camera & presentation
   isoZoom: 0.94,
@@ -36,10 +36,10 @@ export const TUNE_META = {
   turnInertia: [0.6, 2.0, 0.05, 'Turn Agility'],
   moveAccel: [0.6, 2.0, 0.05, 'Sprint & Stride Acceleration'],
   strideWeight: [0.5, 2.0, 0.05, 'Footstep Tremor Weight'],
-  windupMul: [0.65, 1.5, 0.05, 'Wind-Up Telegraph Duration'],
-  recoveryMul: [0.6, 1.5, 0.05, 'Whiff Recovery Duration'],
+  windupMul: [0.65, 1.8, 0.05, 'Wind-Up Telegraph Duration'],
+  recoveryMul: [0.6, 1.8, 0.05, 'Whiff Recovery Duration'],
   hitstopMul: [0.0, 2.2, 0.05, 'Impact Hitstop Freeze'],
-  perfectBraceMs: [110, 400, 10, 'Perfect Brace Window (ms)'],
+  perfectBraceMs: [110, 440, 10, 'Perfect Brace Window (ms)'],
   staggerMul: [0.5, 2.0, 0.05, 'Off-Balance / Topple Gain'],
   boilMul: [0.5, 2.5, 0.05, 'Core Boil Gain Rate'],
   isoZoom: [0.62, 1.45, 0.04, 'Isometric Camera Zoom Span'],
@@ -53,7 +53,7 @@ export const TUNE_META = {
 
 export const TUNE = { ...TUNE_DEFAULTS };
 
-const STORAGE_KEY = 'kaiju-food-battle-tune-iso-v10';
+const STORAGE_KEY = 'kaiju-food-battle-tune-iso-v12';
 
 try {
   if (typeof localStorage !== 'undefined') {

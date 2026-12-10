@@ -48,30 +48,30 @@ export const BLOCK_BANDS = [
 
 /** @type {Array<{x:number, z:number, w:number, d:number, h:number, tier:1|2|3, kind:string, shadow?:boolean}>} */
 export const ARENA_BUILDING_LAYOUT = [
-  // === 4 INNER DOWNTOWN BLOCKS (`[±7.4 .. ±32.8]`, 4 tightly packed parcels per block = 16 buildings) ===
-  // NE Inner Block (+X, -Z) — First Tier-3 tower at (13.0, -13.4) faces directly onto X=0 boulevard
-  { x: 13.0, z: -13.4, w: 10.8, d: 11.4, h: 23.0, tier: 3, kind: 'glass_tower', shadow: true },
-  { x: 26.7, z: -13.2, w: 12.0, d: 11.8, h: 14.2, tier: 2, kind: 'brick_midrise' },
-  { x: 13.2, z: -26.7, w: 11.6, d: 12.0, h: 7.8, tier: 1, kind: 'corner_retail' },
-  { x: 26.7, z: -26.7, w: 12.0, d: 12.0, h: 19.5, tier: 3, kind: 'stepped_artdeco', shadow: true },
+  // === 4 INNER DOWNTOWN BLOCKS (Widened 19.6u central Kaiju boulevards so 1.48x Titans navigate comfortably!) ===
+  // NE Inner Block (+X, -Z) — First Tier-3 tower at (14.5, -14.6) faces cleanly onto X=0 boulevard
+  { x: 14.5, z: -14.6, w: 9.4, d: 9.8, h: 23.0, tier: 3, kind: 'glass_tower', shadow: true },
+  { x: 27.6, z: -14.4, w: 10.4, d: 10.2, h: 14.2, tier: 2, kind: 'brick_midrise' },
+  { x: 14.6, z: -27.6, w: 10.0, d: 10.4, h: 7.8, tier: 1, kind: 'corner_retail' },
+  { x: 27.6, z: -27.6, w: 10.4, d: 10.4, h: 19.5, tier: 3, kind: 'stepped_artdeco', shadow: true },
 
   // NW Inner Block (-X, -Z)
-  { x: -13.0, z: -13.4, w: 10.8, d: 11.4, h: 7.6, tier: 1, kind: 'corner_retail' },
-  { x: -26.7, z: -13.2, w: 12.0, d: 11.8, h: 22.0, tier: 3, kind: 'teal_skyscraper', shadow: true },
-  { x: -13.2, z: -26.7, w: 11.6, d: 12.0, h: 14.0, tier: 2, kind: 'midrise_office' },
-  { x: -26.7, z: -26.7, w: 12.0, d: 12.0, h: 12.8, tier: 2, kind: 'brick_midrise' },
+  { x: -14.5, z: -14.6, w: 9.4, d: 9.8, h: 7.6, tier: 1, kind: 'corner_retail' },
+  { x: -27.6, z: -14.4, w: 10.4, d: 10.2, h: 22.0, tier: 3, kind: 'teal_skyscraper', shadow: true },
+  { x: -14.6, z: -27.6, w: 10.0, d: 10.4, h: 14.0, tier: 2, kind: 'midrise_office' },
+  { x: -27.6, z: -27.6, w: 10.4, d: 10.4, h: 12.8, tier: 2, kind: 'brick_midrise' },
 
   // SW Inner Block (-X, +Z)
-  { x: -13.2, z: 13.2, w: 11.4, d: 11.4, h: 11.6, tier: 2, kind: 'midrise_commercial' },
-  { x: -26.7, z: 13.2, w: 12.0, d: 11.8, h: 15.2, tier: 2, kind: 'brick_midrise' },
-  { x: -13.2, z: 26.7, w: 11.6, d: 12.0, h: 7.5, tier: 1, kind: 'corner_retail' },
-  { x: -26.7, z: 26.7, w: 12.0, d: 12.0, h: 22.5, tier: 3, kind: 'glass_tower', shadow: true },
+  { x: -14.6, z: 14.6, w: 9.8, d: 9.8, h: 11.6, tier: 2, kind: 'midrise_commercial' },
+  { x: -27.6, z: 14.6, w: 10.4, d: 10.2, h: 15.2, tier: 2, kind: 'brick_midrise' },
+  { x: -14.6, z: 27.6, w: 10.0, d: 10.4, h: 7.5, tier: 1, kind: 'corner_retail' },
+  { x: -27.6, z: 27.6, w: 10.4, d: 10.4, h: 22.5, tier: 3, kind: 'glass_tower', shadow: true },
 
   // SE Inner Block (+X, +Z)
-  { x: 13.2, z: 13.2, w: 11.4, d: 11.4, h: 8.0, tier: 1, kind: 'corner_retail' },
-  { x: 26.7, z: 13.2, w: 12.0, d: 11.8, h: 14.6, tier: 2, kind: 'midrise_office' },
-  { x: 13.2, z: 26.7, w: 11.6, d: 12.0, h: 21.5, tier: 3, kind: 'teal_skyscraper', shadow: true },
-  { x: 26.7, z: 26.7, w: 12.0, d: 12.0, h: 17.0, tier: 2, kind: 'stepped_artdeco' },
+  { x: 14.6, z: 14.6, w: 9.8, d: 9.8, h: 8.0, tier: 1, kind: 'corner_retail' },
+  { x: 27.6, z: 14.6, w: 10.4, d: 10.2, h: 14.6, tier: 2, kind: 'midrise_office' },
+  { x: 14.6, z: 27.6, w: 10.0, d: 10.4, h: 21.5, tier: 3, kind: 'teal_skyscraper', shadow: true },
+  { x: 27.6, z: 27.6, w: 10.4, d: 10.4, h: 17.0, tier: 2, kind: 'stepped_artdeco' },
 
   // === 8 MID-RING DOWNTOWN BLOCKS (`[±43.2 .. ±63.9] x [±7.4 .. ±32.8]`, 2 wide parcels per block = 16) ===
   { x: -53.5, z: -13.2, w: 20.2, d: 11.8, h: 25.0, tier: 3, kind: 'glass_tower' },

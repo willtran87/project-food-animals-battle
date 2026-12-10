@@ -83,9 +83,11 @@ export class IsometricKaijuCamera {
    * @returns {any[]}
    */
   _gatherActiveTitans(player, rivalsOrRival) {
-    const rivals = Array.isArray(rivalsOrRival) ? rivalsOrRival : [rivalsOrRival];
-    const livingRivals = rivals.filter((r) => r && (r.isAlive === undefined || r.isAlive));
-    const focusRivals = livingRivals.length > 0 ? livingRivals : rivals.filter(Boolean);
+    const rivals = (Array.isArray(rivalsOrRival) ? rivalsOrRival : [rivalsOrRival]).filter(
+      (r) => r && r.rig?.root?.visible !== false
+    );
+    const livingRivals = rivals.filter((r) => r.isAlive === undefined || r.isAlive);
+    const focusRivals = livingRivals.length > 0 ? livingRivals : rivals;
     if (player && (player.isAlive === undefined || player.isAlive)) {
       return [player, ...focusRivals];
     }
@@ -110,8 +112,8 @@ export class IsometricKaijuCamera {
     }
     const boxX = (minX + maxX) * 0.5;
     const boxZ = (minZ + maxZ) * 0.5;
-    const mx = lerp(player.x, boxX, active.length > 2 ? 0.65 : 0.85);
-    const mz = lerp(player.z, boxZ, active.length > 2 ? 0.65 : 0.85);
+    const mx = lerp(player.x, boxX, active.length > 2 ? 0.36 : 0.52);
+    const mz = lerp(player.z, boxZ, active.length > 2 ? 0.36 : 0.52);
     this.look.set(mx, 12.6, mz);
 
     const span = Math.hypot(maxX - minX, maxZ - minZ);
@@ -280,7 +282,7 @@ export class IsometricKaijuCamera {
     let wantX = boxMidX;
     let wantZ = boxMidZ;
     if (player && (player.isAlive === undefined || player.isAlive)) {
-      const boxWeight = inGrapple && !isThreeWayLive ? 1.0 : isThreeWayLive ? 0.64 : 0.84;
+      const boxWeight = inGrapple && !isThreeWayLive ? 1.0 : isThreeWayLive ? 0.34 : 0.48;
       wantX = lerp(player.x, boxMidX, boxWeight) + leadX;
       wantZ = lerp(player.z, boxMidZ, boxWeight) + leadZ;
     }
@@ -302,8 +304,8 @@ export class IsometricKaijuCamera {
       let rx = f.x - wantX;
       let rz = f.z - wantZ;
       if (isThreeWayLive && player?.isAlive && f !== player && f !== playerFocus) {
-        rx = clamp(rx, -36, 36);
-        rz = clamp(rz, -36, 36);
+        rx = clamp(rx, -27, 27);
+        rz = clamp(rz, -27, 27);
       }
       const hr = Math.abs(rx * cyYaw - rz * syYaw);
       const hd = Math.abs(rx * syYaw + rz * cyYaw) * sinElev + (f.y || 0) * 0.95;
@@ -317,7 +319,7 @@ export class IsometricKaijuCamera {
     const actionPull = anyBreathOrLeap ? 3.5 : 0;
 
     const minVH = (postMatchHero ? 45.5 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
-    const maxVH = isThreeWayLive ? 84 : 74;
+    const maxVH = isThreeWayLive ? 74 : 68;
     const reqHeight = Math.max(minVH, spanDepth, spanRight / aspect) + actionPull - this.zoomPunch;
     const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78);
     this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : postMatchHero ? 4.2 : inGrapple ? 7.8 : 5.8, dt);

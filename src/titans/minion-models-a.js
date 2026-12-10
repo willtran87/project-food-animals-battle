@@ -51,10 +51,10 @@ export function createMinionShadowMesh(rx, rz) {
 }
 
 const BUTTERBACK_PAL = {
-  scaleTop: 0x3f6f29,
-  scaleMid: 0x629940,
-  scaleSpot: 0x31591e,
-  scaleLight: 0x8bc25c,
+  scaleTop: 0x4c6e2e,
+  scaleMid: 0x6b9440,
+  scaleSpot: 0x3b5822,
+  scaleLight: 0x8db858,
   belly: 0xdcc282,
   bellyDeep: 0xa6894e,
   claw: 0xf0e7cc,
@@ -76,7 +76,7 @@ const BUTTERBACK_PAL = {
  * Build the half-size (`~9.8u` / `~46m`) quadrupedal **Butterback** lesser-form minion rig.
  */
 export function buildButterbackMinionRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xffa028, charFlag: 0.45 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0xffa028, charFlag: 0.52 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -88,6 +88,8 @@ export function buildButterbackMinionRig() {
   const body = new THREE.Group();
   body.position.set(0, 3.15, 0);
   root.add(body);
+  const butterOrgan = new THREE.Group();
+  const throatSac = new THREE.Group();
   {
     const b = new Builder(BUTTERBACK_PAL);
 
@@ -217,19 +219,6 @@ export function buildButterbackMinionRig() {
       crownHex: BUTTERBACK_PAL.butterRich,
     });
 
-    // Heat-slumped scalloped Golden Butter Medallion crowning the toast dome (`y = +4.78..+6.72` -> world `~9.85u`!)
-    pushOrganicButterPat(b, {
-      x: 0,
-      y: 4.92,
-      z: -0.12,
-      r: 1.72,
-      thick: 1.12,
-      ry: 0.22,
-      butterHex: BUTTERBACK_PAL.butter,
-      richHex: BUTTERBACK_PAL.butterRich,
-    });
-    b.flex(2.72).ball('butter', 0.96, 1, 0, 6.02, -0.12, 1.25, 0.72, 1.25).flex(0);
-
     // 3 viscous tapered molten-butter meniscus rivulets running down the vaulted toast shell
     const drips = [
       [2.52, 4.15, 0.85, 1.45],
@@ -250,6 +239,23 @@ export function buildButterbackMinionRig() {
     }
 
     body.add(buildChar(b, true));
+
+    // Articulated Simmering Dorsal Butter-Medallion Organ (`butterOrgan` — bobs, tilts & bubbles atop the vaulted toast shell!)
+    butterOrgan.position.set(0, 4.92, -0.12);
+    const bb = new Builder(BUTTERBACK_PAL);
+    pushOrganicButterPat(bb, {
+      x: 0,
+      y: 0,
+      z: 0,
+      r: 1.72,
+      thick: 1.12,
+      ry: 0.22,
+      butterHex: BUTTERBACK_PAL.butter,
+      richHex: BUTTERBACK_PAL.butterRich,
+    });
+    bb.flex(2.78).ball('butter', 0.96, 2, 0, 1.1, 0, 1.25, 0.72, 1.25).flex(0);
+    butterOrgan.add(buildChar(bb, false));
+    body.add(butterOrgan);
   }
 
   // 2. CUTE SPOTTED TORTOISE HEAD & SNAPPING BEAK JAW (protruding forward from front shell arch)
@@ -291,8 +297,14 @@ export function buildButterbackMinionRig() {
       baseHex: BUTTERBACK_PAL.bellyDeep,
       tipHex: BUTTERBACK_PAL.claw,
     });
-    b.flex(2.82).ball('butter', 0.62, 1, 0, -0.42, 0.52, 1.15, 0.78, 1.2).flex(0);
     head.add(buildChar(b, false));
+
+    // Articulated Inflating Gular Butter Throat-Pouch (`throatSac`)!
+    throatSac.position.set(0, -0.42, 0.56);
+    const tb = new Builder(BUTTERBACK_PAL);
+    tb.flex(2.86).ball('butter', 0.64, 2, 0, 0, 0, 1.18, 0.82, 1.24).flex(0);
+    throatSac.add(buildChar(tb, false));
+    head.add(throatSac);
   }
 
   const jaw = new THREE.Group();
@@ -417,6 +429,7 @@ export function buildButterbackMinionRig() {
     shadowMesh,
     muzzleAnchor,
     baseBodyY: 3.15,
+    organs: { butterOrgan, throatSac },
     joints: {
       body,
       head,
@@ -458,7 +471,7 @@ const PARFAIT_CUB_PAL = {
  * Build the half-size (`~10.4u` / `~46m`) semi-quadrupedal **Parfait Yeti** lesser-form cub rig.
  */
 export function buildParfaitYetiMinionRig() {
-  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58e6ff, charFlag: 0.25 });
+  const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58e6ff, charFlag: 0.20 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
@@ -470,6 +483,9 @@ export function buildParfaitYetiMinionRig() {
   const body = new THREE.Group();
   body.position.set(0, 3.85, 0);
   root.add(body);
+  const heartOrgan = new THREE.Group();
+  const earSpoonL = new THREE.Group();
+  const earSpoonR = new THREE.Group();
   {
     const b = new Builder(PARFAIT_CUB_PAL);
 
@@ -492,10 +508,23 @@ export function buildParfaitYetiMinionRig() {
       { tile: 7, matClass: 6 }
     );
 
-    // Sculpted glacier-fur & ice-crystal bio-calyx fusing the dorsal Parfait Jar into the silverback cub's trapezius!
+    // Sculpted directional silverback cub fur-lock cape & ice-crystal bio-calyx (replaces round snowballs!)
     b.sym((s) => {
-      b.ball('furCream', 1.18, 1, s * 1.95, 1.55, 0.35, 1.15, 0.88, 1.05);
-      b.ball('furShadow', 0.98, 1, s * 1.45, 1.18, -1.42, 1.12, 1.05, 1.15);
+      for (let k = 0; k < 2; k++) {
+        pushCurvedHorn(b, {
+          pts: [
+            [s * (1.45 + k * 0.45), 2.15 - k * 0.25, 0.45 - k * 0.55],
+            [s * (2.25 + k * 0.35), 1.55 - k * 0.35, 0.35 - k * 0.65],
+            [s * (2.05 + k * 0.32), 0.78 - k * 0.35, 0.15 - k * 0.75],
+          ],
+          r0: 0.58,
+          r1: 0.14,
+          baseHex: PARFAIT_CUB_PAL.furBright,
+          tipHex: PARFAIT_CUB_PAL.furShadow,
+          tile: 10,
+          matClass: 6,
+        });
+      }
       pushHexCrystal(b, {
         x: s * 1.48,
         y: 0.72,
@@ -537,27 +566,57 @@ export function buildParfaitYetiMinionRig() {
       });
     });
     b.cyl('strapDark', 0.66, 0.66, 0.28, 12, 0, 0.88, 2.12, Math.PI * 0.5, 0, 0);
-    // Pulsing frost-heart sternum organ (`flex = 2.85`)!
-    b.flex(2.85).gball('iceCore', 1.55, 0.52, 1, 0, 0.88, 2.22, 1.05, 1.08, 0.68).flex(0);
+    // Glowing frost-heart core glow on body + articulated beating outer Frost-Heart organ (`heartOrgan`, solid-only!)
+    b.flex(2.85).gball('iceCore', 1.55, 0.46, 1, 0, 0.88, 2.22, 1.0, 1.04, 0.62).flex(0);
 
-    // Strapped Glass Yogurt-Parfait Jar Backpack on dorsal back (`z = -1.95`, tilted at `-0.24` rad)
-    const jz = -1.95;
-    const jy = 1.15;
-    b.cyl('granola', 1.34, 1.18, 0.95, 14, 0, jy - 0.85, jz - 0.15, -0.22, 0, 0);
-    b.flex(2.65);
-    b.cyl('compote', 1.42, 1.34, 0.88, 14, 0, jy - 0.02, jz - 0.34, -0.22, 0, 0);
-    b.gcyl('compote', 1.15, 1.44, 1.36, 0.34, 14, 0, jy + 0.32, jz - 0.42, -0.22, 0, 0);
-    b.cyl('furBright', 1.46, 1.42, 0.95, 14, 0, jy + 0.82, jz - 0.53, -0.22, 0, 0);
-    b.flex(0);
-    b.torus('jarGlass', 1.52, 0.22, 0, jy + 1.28, jz - 0.64, Math.PI * 0.5 - 0.22, 0, 0, 14);
-    b.torus('jarGlass', 1.26, 0.16, 0, jy - 1.28, jz - 0.05, Math.PI * 0.5 - 0.22, 0, 0, 14);
-    b.flex(2.65).cone('furBright', 1.28, 1.35, 12, 0, jy + 1.85, jz - 0.76, -0.22, 0, 0).flex(0);
-    b.ball('strawberry', 0.54, 1, -0.45, jy + 1.75, jz - 0.42, 1.0, 1.15, 0.85);
-    b.ball('berry', 0.36, 1, 0.62, jy + 1.65, jz - 0.55);
-    b.ball('berry', 0.32, 1, 0.25, jy + 1.58, jz - 1.18);
-    b.ball('granolaDark', 0.28, 1, -0.58, jy + 1.52, jz - 1.05, 1.25, 0.85, 1.1);
+    // Living Whipped-Yogurt & Marbled Berry-Glaze Dorsal Mane (replaces human strapped glass mason jar backpack!)
+    const jz = -1.78;
+    const jy = 1.05;
+    pushLoftedOrganism(
+      b,
+      11,
+      16,
+      (u, ang, ca, sa) => {
+        const y = jy - 0.75 + u * 2.75;
+        const rBase = (1 - Math.pow(u, 1.35)) * 1.56;
+        const flute = 1 + 0.14 * Math.sin(ang * 5 + u * 8);
+        const col =
+          u < 0.28
+            ? PARFAIT_CUB_PAL.furShadow
+            : u < 0.56
+              ? lerpHex(PARFAIT_CUB_PAL.compote, PARFAIT_CUB_PAL.furBright, (u - 0.28) * 2.2)
+              : PARFAIT_CUB_PAL.furBright;
+        return {
+          x: ca * rBase * flute,
+          y,
+          z: jz - u * 0.48 + sa * rBase * flute,
+          color: col,
+          flex: 2.35 + u * 0.4,
+        };
+      },
+      { tile: 10, matClass: 6 }
+    );
+    b.sym((s) => {
+      pushHexCrystal(b, {
+        x: s * 0.92,
+        y: jy + 1.05,
+        z: jz - 0.45,
+        r: 0.42,
+        len: 1.55,
+        rx: -0.32,
+        rz: -s * 0.34,
+        baseHex: PARFAIT_CUB_PAL.compote,
+        tipHex: PARFAIT_CUB_PAL.iceCore,
+      });
+    });
 
     body.add(buildChar(b, true));
+
+    heartOrgan.position.set(0, 0.88, 2.24);
+    const hb = new Builder(PARFAIT_CUB_PAL);
+    hb.flex(2.9).ball('ice', 0.56, 2, 0, 0, 0, 1.06, 1.14, 0.68).flex(0);
+    heartOrgan.add(buildChar(hb, false));
+    body.add(heartOrgan);
   }
 
   // 2. CUTE YETI CUB HEAD + TWIN BLUE PARFAIT-SPOON EARS/HORNS + WHIPPED-CREAM TOPPING SWIRL (`world y up to ~10.4u`)
@@ -607,37 +666,50 @@ export function buildParfaitYetiMinionRig() {
       });
     });
 
-    // Iconic Twin Blue Parfait Tasting-Spoon Ears/Horns flaring outward from temples!
-    b.sym((s) => {
-      pushSweptTube(
-        b,
-        [[s * 1.18, 1.08, 0.08], [s * 1.85, 1.38, 0.08], [s * 2.45, 1.68, 0.06]],
-        () => 0.16,
-        { tubularSegs: 6, radialSegs: 7, sx: 1.1, sy: 0.7, color: PARFAIT_CUB_PAL.spoonBlue, tile: 11, matClass: 7 }
-      );
-      b.ball('spoonBlue', 0.68, 1, s * 2.68, 1.82, 0.05, 1.25, 0.82, 0.36, 0.15, -s * 0.15, s * 0.48);
-      b.ball('spoonRim', 0.48, 1, s * 2.66, 1.84, 0.16, 1.12, 0.68, 0.22, 0.15, -s * 0.15, s * 0.48);
-    });
-
-    // Churning Whipped-Cream Swirl Crown Tuft on top of head (`y = +1.85..+3.95` -> world `y = 10.35u`!)
+    // Churning Whipped-Yogurt & Berry-Glaze Sagittal Crest Tuft on top of head (`y = +1.85..+3.88` -> world `y = 10.35u`!)
     pushSweptTube(
       b,
       [
         [0, 1.65, 0.05],
-        [0.18, 2.45, 0.12],
-        [-0.12, 3.25, -0.05],
-        [0.08, 3.88, -0.22],
+        [0.14, 2.45, 0.08],
+        [-0.08, 3.25, -0.12],
+        [0.05, 3.88, -0.32],
       ],
       (u) => (1 - u * 0.78) * 1.18,
-      { tubularSegs: 10, radialSegs: 10, color: PARFAIT_CUB_PAL.furBright, tile: 7, matClass: 6, flex: 2.62 }
+      {
+        tubularSegs: 10,
+        radialSegs: 10,
+        color: (u) => lerpHex(PARFAIT_CUB_PAL.furBright, PARFAIT_CUB_PAL.compote, clamp((u - 0.55) * 1.8, 0, 0.75)),
+        tile: 7,
+        matClass: 6,
+        flex: 2.62,
+      }
     );
-    b.ball('strawberry', 0.52, 1, -0.58, 2.25, 0.48, 1.05, 1.15, 0.78, 0.25, 0, 0.35);
-    b.ball('strawHeart', 0.34, 1, -0.62, 2.28, 0.72, 0.85, 0.95, 0.32, 0.25, 0, 0.35);
-    b.ball('berry', 0.34, 1, 0.62, 2.18, 0.55);
-    b.ball('berry', 0.3, 1, 0.45, 2.45, -0.45);
-    b.ball('granola', 0.25, 1, -0.35, 2.08, -0.58, 1.25, 0.85, 1.1);
 
     head.add(buildChar(b, false));
+
+    // Articulated Fluffy Frosted Yeti-Cub Tuft Ears (`earSpoonL`, `earSpoonR` — replaces plastic tasting spoons with real animal ears!)
+    for (const [s, eNode] of /** @type {const} */ ([[1, earSpoonL], [-1, earSpoonR]])) {
+      eNode.position.set(s * 1.18, 1.08, 0.08);
+      const eb = new Builder(PARFAIT_CUB_PAL);
+      pushCurvedHorn(eb, {
+        pts: [
+          [0, 0, 0],
+          [s * 0.68, 0.42, -0.08],
+          [s * 1.28, 0.86, -0.22],
+        ],
+        r0: 0.58,
+        r1: 0.14,
+        baseHex: PARFAIT_CUB_PAL.furBright,
+        tipHex: PARFAIT_CUB_PAL.ice,
+        keel: 0.28,
+        tile: 10,
+        matClass: 6,
+      });
+      eb.ball('compote', 0.34, 1, s * 0.56, 0.34, 0.12, 1.1, 0.75, 0.35, 0.15, -s * 0.15, s * 0.42);
+      eNode.add(buildChar(eb, false));
+      head.add(eNode);
+    }
   }
 
   // Sculpted lower jaw with curved baby-blue underbite ice-fangs
@@ -767,6 +839,7 @@ export function buildParfaitYetiMinionRig() {
     shadowMesh,
     muzzleAnchor,
     baseBodyY: 3.85,
+    organs: { heartOrgan, earSpoonL, earSpoonR },
     joints: {
       body,
       head,

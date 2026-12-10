@@ -449,9 +449,13 @@ function _solveCoupledArmIK(fighter) {
       return;
     }
 
-    if (mode === 'pummel_vic' || mode === 'maul_vic' || (mode === 'breath_vic' && p < 0.82)) {
-      sampleSurfaceTarget(pAnchors, pAnchors.shoulderR, _wTarget, _wNorm, 0.08);
-      setPole(1, 11.6, 10.6);
+    if (mode === 'pummel_vic' || mode === 'maul_vic' || (mode === 'breath_vic' && p < 0.24)) {
+      const vicWeight = mode === 'breath_vic' ? 0.92 * (1 - clamp((p - 0.08) / 0.16, 0, 1)) : 0.92;
+      const vicAnchorL = mode === 'breath_vic' ? pAnchors.ribR || pAnchors.shoulderR : pAnchors.shoulderR;
+      const vicAnchorR = mode === 'breath_vic' ? pAnchors.ribL || pAnchors.shoulderL : pAnchors.shoulderL;
+      const vicFlare = mode === 'breath_vic' ? 13.6 : 10.6;
+      sampleSurfaceTarget(pAnchors, vicAnchorL, _wTarget, _wNorm, 0.08);
+      setPole(1, 11.6, vicFlare);
       solveTwoBoneArmIK({
         clavicle: J.clavicleL,
         shoulder: J.armL,
@@ -462,12 +466,12 @@ function _solveCoupledArmIK(fighter) {
         poleWorld: _wPole,
         surfaceNormal: _wNorm,
         side: 1,
-        weight: 0.92,
-        wrapClaw: 0.9,
+        weight: vicWeight,
+        wrapClaw: vicWeight,
       });
 
-      sampleSurfaceTarget(pAnchors, pAnchors.shoulderL, _wTarget, _wNorm, 0.08);
-      setPole(-1, 11.6, 10.6);
+      sampleSurfaceTarget(pAnchors, vicAnchorR, _wTarget, _wNorm, 0.08);
+      setPole(-1, 11.6, vicFlare);
       solveTwoBoneArmIK({
         clavicle: J.clavicleR,
         shoulder: J.armR,
@@ -478,8 +482,8 @@ function _solveCoupledArmIK(fighter) {
         poleWorld: _wPole,
         surfaceNormal: _wNorm,
         side: -1,
-        weight: 0.92,
-        wrapClaw: 0.85,
+        weight: vicWeight,
+        wrapClaw: vicWeight * 0.92,
       });
       return;
     }

@@ -170,17 +170,17 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
       const centerX = lerp(lockMidX, dropX, sAir);
       const centerZ = lerp(lockMidZ, dropZ, sAir);
       const invK = smooth(clamp(airP / 0.54, 0, 1));
-      const pairHalf = (lerp(5.1, 3.6, Math.sin(ang)) + Math.sin(invK * Math.PI) * 2.8) * TITAN_SCALE;
+      const pairHalf = (lerp(5.1, 6.15, Math.sin(ang)) + Math.sin(invK * Math.PI) * 2.25) * TITAN_SCALE;
       const climbEnvelope = Math.pow(Math.sin(ang), 0.75) * (19.6 * TITAN_SCALE);
       const diveLead = smooth(clamp((airP - 0.46) / 0.44, 0, 1));
 
-      atk.x = centerX - sinSpin * pairHalf * (1 - diveLead * 0.25);
-      atk.z = centerZ - cosSpin * pairHalf * (1 - diveLead * 0.25);
-      atk.y = climbEnvelope + (1 - sAir) * 1.0 + diveLead * 2.8;
+      atk.x = centerX - sinSpin * pairHalf * (1 - diveLead * 0.12);
+      atk.z = centerZ - cosSpin * pairHalf * (1 - diveLead * 0.12);
+      atk.y = climbEnvelope + (1 - sAir) * 1.0 + diveLead * 3.4;
       atk.yaw = spinAngle;
 
-      vic.x = centerX + sinSpin * pairHalf * (1 - diveLead * 0.42);
-      vic.z = centerZ + cosSpin * pairHalf * (1 - diveLead * 0.42);
+      vic.x = centerX + sinSpin * pairHalf * (1 - diveLead * 0.18);
+      vic.z = centerZ + cosSpin * pairHalf * (1 - diveLead * 0.18);
       vic.y = (1 - airP) * 3.8 + climbEnvelope + (1 - diveLead) * 1.4 + airP * 1.8;
       vic.yaw = wrapAngle(spinAngle + Math.PI);
 
@@ -216,8 +216,8 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
         armRRoll: -0.56,
         foreLPitch: -1.08,
         foreRPitch: -1.08,
-        legLPitch: -1.05,
-        legRPitch: -1.05,
+        legLPitch: -0.58,
+        legRPitch: -0.58,
         gripPartner: holdGrip,
         gripHigh: false,
         clawCurl: 1.2,

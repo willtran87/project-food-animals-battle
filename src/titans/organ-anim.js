@@ -39,9 +39,9 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
     fighter._organState = {
       heartPhase: (fighter.slot || 0) * 1.7,
       respPhase: (fighter.slot || 0) * 2.3,
-      muscleFlex: 0.18,
-      peristalsisPos: -1,
-      peristalsisAmp: 0,
+      muscleFlex: 0.24,
+      peristalsisPos: ((fighter.slot || 0) * 0.37) % 1.0,
+      peristalsisAmp: 0.42,
       swirlYaw: 0,
       tongueClock: 0,
     };
@@ -110,32 +110,38 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
 
   if (ud?.muscleFlex) ud.muscleFlex.value = st.muscleFlex;
 
-  // Subtle perpendicular bicep/forearm bulge (`scale.x` & `scale.z` only; `scale.y = 1.0` preserves exact IK bone length!)
+  // Perpendicular bicep/forearm flex bulge & live ribcage/belly respiratory heave (`scale.y = 1.0` preserves exact IK bone lengths!)
   if (J.armL && J.armR && J.forearmL && J.forearmR) {
-    const swellL = 1 + (elbowFlexL * 0.065 + combatTension * 0.035);
-    const swellR = 1 + (elbowFlexR * 0.065 + combatTension * 0.035);
+    const swellL = 1 + (elbowFlexL * 0.095 + combatTension * 0.045);
+    const swellR = 1 + (elbowFlexR * 0.095 + combatTension * 0.045);
     J.armL.scale.set(swellL, 1, swellL);
     J.armR.scale.set(swellR, 1, swellR);
     J.forearmL.scale.set(swellL, 1, swellL);
     J.forearmR.scale.set(swellR, 1, swellR);
   }
+  const respWave = Math.sin(st.respPhase);
+  const inGrappleOrCine = Boolean(fighter.cinePose) || phase === 'clinch' || phase === 'grapple';
+  if (J.lowerSpine) {
+    if (inGrappleOrCine) {
+      J.lowerSpine.scale.set(1, 1, 1);
+    } else {
+      const bellyS = 1 - respWave * (0.018 + boil * 0.014 + fatigue * 0.018);
+      J.lowerSpine.scale.set(bellyS, 1, bellyS);
+    }
+  }
 
-  // 2. VISCERAL ORGAN PULSE & PERISTALTIC THROAT BOLUS WAVE
-  const organAmp = clamp(0.28 + boil * 0.45 + fatigue * 0.18 + (isOralDischarge ? 0.36 : 0), 0.15, 1.2);
+  // 2. CONTINUOUS VISCERAL ORGAN PULSE & ALWAYS-ON CIRCULATORY/DIGESTIVE PERISTALSIS WAVE
+  const organAmp = clamp(0.38 + boil * 0.48 + fatigue * 0.2 + (isOralDischarge ? 0.38 : 0), 0.22, 1.35);
   if (ud?.organPulse) {
     ud.organPulse.value.set(organAmp, st.respPhase);
   }
 
-  if (isOralDischarge) {
-    if (st.peristalsisPos < 0) st.peristalsisPos = 0;
-    if (!inHitstop) {
-      st.peristalsisPos = (st.peristalsisPos + dt * 1.85) % 1.0;
-    }
-    st.peristalsisAmp = damp(st.peristalsisAmp, 1.05, 14, dt);
-  } else {
-    st.peristalsisAmp = damp(st.peristalsisAmp, 0, 8, dt);
-    if (st.peristalsisAmp < 0.03) st.peristalsisPos = -1;
+  if (!inHitstop) {
+    const periRate = isOralDischarge ? 2.05 : 0.78 + boil * 0.48 + (isEffort ? 0.28 : 0);
+    st.peristalsisPos = (Math.max(0, st.peristalsisPos) + dt * periRate) % 1.0;
   }
+  const wantPeriAmp = isOralDischarge ? 1.18 : 0.42 + boil * 0.28 + (isEffort ? 0.16 : 0);
+  st.peristalsisAmp = damp(st.peristalsisAmp, wantPeriAmp, 12, dt);
   if (ud?.peristalsis) {
     ud.peristalsis.value.set(st.peristalsisAmp, Math.max(0, st.peristalsisPos));
   }
@@ -190,10 +196,10 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
   if (O.throatSac) {
     const sacInflate =
       isOralDischarge
-        ? 1.44 + Math.sin(st.respPhase * 2.2) * 0.12
-        : 1.0 + Math.max(0, resp) * (0.14 + boil * 0.16) + beat * 0.06;
+        ? 1.54 + Math.sin(st.respPhase * 2.4) * 0.14
+        : 1.0 + Math.max(0, resp) * (0.24 + boil * 0.2) + beat * 0.08;
     const curS = damp(O.throatSac.scale.x, sacInflate, 12, dt);
-    O.throatSac.scale.set(curS, 0.94 + (curS - 1) * 0.55, curS * 1.06);
+    O.throatSac.scale.set(curS, 0.94 + (curS - 1) * 0.62, curS * 1.08);
   }
   if (O.gillL && O.gillR) {
     const gillFlare =
@@ -223,38 +229,40 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
     O.flankValveR.rotation.y = damp(O.flankValveR.rotation.y, -valveOpen, 14, dt);
   }
   if (O.eyelidL && O.eyelidR) {
-    // Periodic heavy reptilian blink + armored brace/flinch protective squint
+    // Periodic heavy reptilian blink + suspicious asymmetric snapping-turtle squint + brace hood squint
     const blinkCycle = (st.tongueClock * 0.24 + (fighter.slot || 0) * 0.41) % 1.0;
     const blink = blinkCycle > 0.94 ? Math.sin(((blinkCycle - 0.94) / 0.06) * Math.PI) : 0;
-    const lidClose = clamp(
-      blink * 0.72 + (phase === 'brace' ? 0.34 : 0) + ((fighter.hitFoldTimer || 0) > 0.02 ? 0.55 : 0) - boil * 0.12,
-      -0.12,
-      0.78
-    );
-    O.eyelidL.rotation.x = damp(O.eyelidL.rotation.x, lidClose, 24, dt);
-    O.eyelidR.rotation.x = damp(O.eyelidR.rotation.x, lidClose, 24, dt);
+    const suspWave = phase === 'idle' && speed < 2.0 ? Math.max(0, Math.sin(st.tongueClock * 0.85 + 1.1) - 0.35) * 0.42 : 0;
+    const baseClose =
+      blink * 0.72 + (phase === 'brace' ? 0.42 : 0) + ((fighter.hitFoldTimer || 0) > 0.02 ? 0.55 : 0) - boil * 0.12;
+    O.eyelidL.rotation.x = damp(O.eyelidL.rotation.x, clamp(baseClose + suspWave, -0.12, 0.78), 24, dt);
+    O.eyelidR.rotation.x = damp(O.eyelidR.rotation.x, clamp(baseClose + suspWave * 0.18, -0.12, 0.78), 24, dt);
   }
 
-  // B) GLACIER PARFAIT (Yeti): Cardiac *Lub-Dub* Frost-Heart + Dual Cryo-Lungs + Flaring Nostrils + Snarl Lip
+  // B) GLACIER PARFAIT (Yeti): Recessed Sternum Cardiac *Lub-Dub* Frost-Heart + Dual Cryo-Lungs + Chest-Drum Swirl
+  const drumBoost = fighter._chestDrumEnv || 0;
   if (O.heartOrgan) {
-    const hScale = 1.0 + beat * (0.18 + boil * 0.14);
-    O.heartOrgan.scale.set(hScale, hScale * 1.04, hScale * 1.08);
+    const hScale = 1.0 + beat * (0.26 + boil * 0.18 + drumBoost * 0.14);
+    O.heartOrgan.scale.set(hScale, hScale * 1.06, hScale * 1.12);
   }
   if (O.lungL && O.lungR) {
-    const inhale = 1.0 + resp * (0.13 + boil * 0.1 + fatigue * 0.08);
-    O.lungL.scale.set(inhale, 0.96 + (inhale - 1) * 0.75, inhale * 1.05);
-    O.lungR.scale.set(inhale, 0.96 + (inhale - 1) * 0.75, inhale * 1.05);
+    const inhale = 1.0 + resp * (0.2 + boil * 0.12 + fatigue * 0.12);
+    O.lungL.scale.set(inhale, 0.96 + (inhale - 1) * 0.82, inhale * 1.08);
+    O.lungR.scale.set(inhale, 0.96 + (inhale - 1) * 0.82, inhale * 1.08);
   }
   if (O.nostrilL && O.nostrilR) {
-    const flare = 1.0 + Math.max(0, resp) * (0.24 + sprint * 0.2 + boil * 0.22) + (isEffort ? 0.22 : 0);
-    O.nostrilL.scale.set(flare * 1.08, flare, flare);
-    O.nostrilR.scale.set(flare * 1.08, flare, flare);
+    const flare =
+      1.0 + Math.max(0, resp) * (0.26 + sprint * 0.22 + boil * 0.24) + (isEffort || drumBoost > 0.1 ? 0.26 : 0);
+    O.nostrilL.scale.set(flare * 1.1, flare, flare);
+    O.nostrilR.scale.set(flare * 1.1, flare, flare);
   }
   if (O.parfaitSwirl) {
-    if (!inHitstop) st.swirlYaw = (st.swirlYaw + dt * (0.42 + boil * 1.35)) % (Math.PI * 2);
+    if (!inHitstop) {
+      st.swirlYaw = (st.swirlYaw + dt * (0.55 + boil * 1.55 + drumBoost * 2.8)) % (Math.PI * 2);
+    }
     O.parfaitSwirl.rotation.y = st.swirlYaw;
-    const heave = 1.0 + resp * (0.04 + boil * 0.05);
-    O.parfaitSwirl.scale.set(1 + resp * 0.025, heave, 1 + resp * 0.025);
+    const heave = 1.0 + resp * (0.06 + boil * 0.06) + drumBoost * 0.08;
+    O.parfaitSwirl.scale.set(1 + resp * 0.035, heave, 1 + resp * 0.035);
   }
   if (O.upperLip) {
     const snarl = clamp(jawOpen * 0.55 + (isEffort ? 0.22 : 0) + boil * 0.14, 0, 0.45);
@@ -278,16 +286,29 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
     for (let i = 0; i < O.tongues.length; i++) {
       const tg = O.tongues[i];
       const jOpen = Math.max(0, jaws[i]?.rotation.x || 0);
-      const flick = jOpen > 0.16 ? 0.85 + 0.42 * Math.sin(st.tongueClock * 26 + i * 2.1) : 0.45;
+      const scentTaste = Math.sin(st.tongueClock * 2.7 + i * 2.15) > 0.76;
+      const flick =
+        jOpen > 0.16 || scentTaste
+          ? 0.92 + 0.44 * Math.sin(st.tongueClock * 26 + i * 2.1)
+          : 0.46;
       tg.scale.z = damp(tg.scale.z, flick, 24, dt);
-      tg.rotation.x = jOpen > 0.16 ? Math.sin(st.tongueClock * 34 + i * 1.7) * 0.16 : 0;
+      tg.rotation.x = jOpen > 0.16 || scentTaste ? Math.sin(st.tongueClock * 34 + i * 1.7) * 0.18 : 0;
     }
   }
   if (O.cauldronFoam) {
-    if (!inHitstop) st.swirlYaw = (st.swirlYaw + dt * (0.55 + boil * 1.6)) % (Math.PI * 2);
+    if (!inHitstop) st.swirlYaw = (st.swirlYaw + dt * (0.68 + boil * 1.75)) % (Math.PI * 2);
     O.cauldronFoam.rotation.y = st.swirlYaw;
-    const simmer = 1.0 + Math.sin(st.respPhase * 1.8) * (0.045 + boil * 0.06);
-    O.cauldronFoam.scale.set(1, simmer, 1);
+    const simmer = 1.0 + Math.sin(st.respPhase * 1.8) * (0.065 + boil * 0.075);
+    O.cauldronFoam.scale.set(1 + resp * 0.03, simmer, 1 + resp * 0.03);
+  }
+  if (O.cauldronPearls) {
+    // Internal suspended tapioca-pearl embryos sloshing & counter-circulating inside the dorsal bio-calyx!
+    O.cauldronPearls.rotation.y = -st.swirlYaw * 1.35;
+    O.cauldronPearls.position.y = 2.95 + Math.sin(st.respPhase * 1.65) * (0.18 + boil * 0.12);
+    O.cauldronPearls.rotation.x = Math.sin(st.tongueClock * 3.4) * (0.09 + boil * 0.08);
+    O.cauldronPearls.rotation.z = Math.cos(st.tongueClock * 2.9) * (0.09 + boil * 0.08);
+    const pSwell = 1.0 + beat * (0.08 + boil * 0.08);
+    O.cauldronPearls.scale.setScalar(pSwell);
   }
   if (O.strawOrgan) {
     const recoil = isOralDischarge ? -0.38 + Math.sin(st.tongueClock * 22) * 0.18 : resp * 0.06;
@@ -359,8 +380,15 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
       const seg = O.gasterSegs[i];
       if (!seg) continue;
       const wave = Math.sin(st.respPhase - i * 0.55);
-      seg.rotation.x += wave * (0.018 + boil * 0.016 + fatigue * 0.012);
+      seg.rotation.x += wave * (0.025 + boil * 0.02 + fatigue * 0.015);
     }
+  }
+  if (O.seedOvules) {
+    // Translucent golden honeydew seed-ovules quivering & pulsing inside the open abdominal gaster cleft!
+    const ovScale = 1.0 + beat * (0.14 + boil * 0.1) + Math.sin(st.tongueClock * 22) * 0.035;
+    O.seedOvules.scale.set(ovScale, ovScale * 1.05, ovScale);
+    O.seedOvules.rotation.x = Math.sin(st.respPhase * 2.0) * 0.08;
+    O.seedOvules.rotation.z = Math.cos(st.tongueClock * 16.5) * (0.05 + boil * 0.06);
   }
 }
 
@@ -377,21 +405,59 @@ export function updateMinionOrgansAndMuscles(minion, dt) {
   const O = rig.organs;
   const phase = minion.phase;
   const active = phase === 'tell' || phase === 'active';
+  const clk = minion.idleClock || 0;
 
   if (ud) {
-    const wantFlex = phase === 'ko' ? 0 : active ? 0.95 : 0.28;
+    const wantFlex = phase === 'ko' ? 0 : active ? 1.05 : 0.34;
     if (ud.muscleFlex) ud.muscleFlex.value = damp(ud.muscleFlex.value, wantFlex, 12, dt);
     if (ud.organPulse) {
-      ud.organPulse.value.set(phase === 'ko' ? 0 : active ? 0.85 : 0.36, minion.idleClock * 5.2);
+      ud.organPulse.value.set(phase === 'ko' ? 0 : active ? 1.05 : 0.48, clk * 5.4);
     }
     if (ud.peristalsis) {
-      ud.peristalsis.value.set(active ? 0.78 : 0, (minion.idleClock * 1.9) % 1.0);
+      ud.peristalsis.value.set(phase === 'ko' ? 0 : active ? 0.96 : 0.38, (clk * (active ? 2.1 : 0.85)) % 1.0);
     }
   }
 
   if (!O || phase === 'ko') return;
+  const mBeat = lubDubWave(clk * (active ? 9.5 : 6.4));
+  const mResp = Math.sin(clk * 4.6);
+
+  if (O.butterOrgan) {
+    // Butterback simmering dorsal butter-medallion bob, tilt & bubble swell!
+    O.butterOrgan.position.y = 4.92 + Math.sin(clk * 5.6) * (active ? 0.18 : 0.1);
+    O.butterOrgan.rotation.x = Math.sin(clk * 3.8) * 0.07;
+    O.butterOrgan.rotation.z = Math.cos(clk * 4.3) * 0.07;
+    const bS = 1.0 + Math.max(0, mResp) * 0.08 + (active ? 0.1 : 0);
+    O.butterOrgan.scale.set(bS, 0.96 + (bS - 1) * 1.15, bS);
+  }
+  if (O.throatSac) {
+    const tS = active ? 1.38 + Math.sin(clk * 18) * 0.12 : 1.0 + Math.max(0, mResp) * 0.24 + mBeat * 0.06;
+    O.throatSac.scale.set(tS, 0.94 + (tS - 1) * 0.6, tS * 1.08);
+  }
+  if (O.heartOrgan) {
+    const hS = 1.0 + mBeat * (active ? 0.32 : 0.22);
+    O.heartOrgan.scale.set(hS, hS * 1.06, hS * 1.1);
+  }
+  if (O.earSpoonL && O.earSpoonR) {
+    // Parfait Yeti cub tasting-spoon ears: perk up eagerly on tell, pin back on pounce/flinch, twitch asymmetrically at idle!
+    const twitchL = Math.max(0, Math.sin(clk * 2.9 + 0.4) - 0.86) * 1.6;
+    const twitchR = Math.max(0, Math.sin(clk * 3.3 + 2.1) - 0.88) * 1.6;
+    const perkZ = phase === 'tell' ? 0.26 : phase === 'active' || phase === 'flinch' ? -0.22 : Math.sin(clk * 2.2) * 0.06;
+    const pinY = phase === 'active' || phase === 'flinch' ? -0.34 : phase === 'tell' ? 0.14 : 0;
+    O.earSpoonL.rotation.z = damp(O.earSpoonL.rotation.z, perkZ + twitchL * 0.22, 18, dt);
+    O.earSpoonR.rotation.z = damp(O.earSpoonR.rotation.z, -perkZ - twitchR * 0.22, 18, dt);
+    O.earSpoonL.rotation.y = damp(O.earSpoonL.rotation.y, pinY, 18, dt);
+    O.earSpoonR.rotation.y = damp(O.earSpoonR.rotation.y, -pinY, 18, dt);
+  }
+  if (O.hoodL && O.hoodR) {
+    // Tapioca Basilisk cheek gill-frills flaring wide on threat coils & pounces!
+    const flare = active ? 0.52 + Math.sin(clk * 16) * 0.08 : 0.1 + Math.max(0, mResp) * 0.16;
+    O.hoodL.rotation.y = damp(O.hoodL.rotation.y, flare, 16, dt);
+    O.hoodR.rotation.y = damp(O.hoodR.rotation.y, -flare, 16, dt);
+  }
   if (O.tongue) {
-    O.tongue.scale.z = active ? 0.95 + Math.sin(minion.idleClock * 26) * 0.35 : 0.5;
+    const taste = Math.sin(clk * 2.4) > 0.84;
+    O.tongue.scale.z = active || taste ? 0.98 + Math.sin(clk * 26) * 0.36 : 0.48;
   }
   if (O.mandibleL && O.mandibleR) {
     const clack = active ? 0.26 + Math.sin(minion.idleClock * 28) * 0.18 : 0.06 + Math.sin(minion.idleClock * 5.5) * 0.05;

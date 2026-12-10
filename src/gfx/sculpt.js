@@ -31,6 +31,53 @@ export function lerpHex(h1, h2, t) {
 }
 
 /**
+ * Weld normals across coincident seam/pole vertices (e.g. `ang = 0` and `ang = 2π` on lofted/swept hulls)
+ * so smooth organic surfaces have zero sharp longitudinal seam lines in `COMPOSE_FRAG`.
+ * @param {THREE.BufferGeometry} geo
+ */
+export function weldSmoothNormals(geo) {
+  const pos = geo.attributes.position;
+  const nor = geo.attributes.normal;
+  if (!pos || !nor) return;
+  /** @type {Map<string, number[]>} */
+  const buckets = new Map();
+  const n = pos.count;
+  for (let i = 0; i < n; i++) {
+    const kx = Math.round(pos.getX(i) * 250);
+    const ky = Math.round(pos.getY(i) * 250);
+    const kz = Math.round(pos.getZ(i) * 250);
+    const key = `${kx},${ky},${kz}`;
+    let arr = buckets.get(key);
+    if (!arr) {
+      arr = [];
+      buckets.set(key, arr);
+    }
+    arr.push(i);
+  }
+  for (const arr of buckets.values()) {
+    if (arr.length < 2) continue;
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    for (let k = 0; k < arr.length; k++) {
+      const idx = arr[k];
+      sx += nor.getX(idx);
+      sy += nor.getY(idx);
+      sz += nor.getZ(idx);
+    }
+    const len = Math.hypot(sx, sy, sz);
+    if (len > 1e-5) {
+      sx /= len;
+      sy /= len;
+      sz /= len;
+      for (let k = 0; k < arr.length; k++) {
+        nor.setXYZ(arr[k], sx, sy, sz);
+      }
+    }
+  }
+}
+
+/**
  * Push a custom indexed or non-indexed BufferGeometry with pre-baked vertex colors and `aFx`
  * directly into `builder.solid` or `builder.glow`.
  * @param {import('./build.js').Builder} b
@@ -40,10 +87,14 @@ export function lerpHex(h1, h2, t) {
  * @param {number} matClass 0..8 highlight class
  * @param {number | Float32Array} [flexWeight=0]
  * @param {number} [glowMul=0]
+ * @param {boolean} [sharpFacets=false]
  */
-export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass, flexWeight = 0, glowMul = 0) {
+export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass, flexWeight = 0, glowMul = 0, sharpFacets = false) {
   indexedGeo.setAttribute('color', new THREE.BufferAttribute(vertColors, 3));
   indexedGeo.computeVertexNormals();
+  if (!sharpFacets && matClass !== 8) {
+    weldSmoothNormals(indexedGeo);
+  }
   const g = indexedGeo.index ? indexedGeo.toNonIndexed() : indexedGeo;
   const pos = g.attributes.position;
   const nor = g.attributes.normal;

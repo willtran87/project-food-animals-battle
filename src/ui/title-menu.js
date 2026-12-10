@@ -5,6 +5,8 @@
 import './title-menu.css';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_ORDER, ARENA_SPECS } from '../world/arenas.js';
+import { loadCampaignProgress } from '../campaign/campaign-courses.js';
+import { SEVEN_COURSES_INDEX } from '../campaign/comic-data.js';
 import { hexToCss, hexToRgba } from './hud-widgets.js';
 import { LivingPixelSplashScene } from './title-scene.js';
 import {
@@ -284,6 +286,9 @@ export class TitleMenu {
         <div class="title-setup-bar" id="title-setup-bar">
           <div class="title-mode-group" id="title-mode-bar">
             <span class="title-arena-lbl">MODE <kbd>B</kbd></span>
+            <button class="title-mode-chip" data-pick-mode="campaign" id="title-mode-campaign">
+              <span class="tmc-title">Story Campaign</span>
+            </button>
             <button class="title-mode-chip" data-pick-mode="duel_1v1" id="title-mode-1v1">
               <span class="tmc-title">1v1 Duel</span>
             </button>
@@ -337,7 +342,12 @@ export class TitleMenu {
 
   /** @param {KB.BattleMode} mode @param {boolean} [blip=true] */
   setSelectedMode(mode, blip = true) {
-    this.selectedMode = mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    this.selectedMode = mode === 'campaign' ? 'campaign' : mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    if (this.selectedMode === 'campaign' && this.selectedId !== 'sandwich_tortoise') {
+      this.selectedId = 'sandwich_tortoise';
+      this.scene.setFocusedTitan('sandwich_tortoise', false);
+      this.elDossier.innerHTML = renderTitleDossierHtml(TITAN_SPECS.sandwich_tortoise);
+    }
     if (blip) this._playUiBlip(350, 540, 0.055);
     this._syncModeAndRivalUi();
     this._syncCardBadges();
@@ -364,25 +374,39 @@ export class TitleMenu {
 
   _syncModeAndRivalUi() {
     const is1v1 = this.selectedMode === 'duel_1v1';
+    const isCamp = this.selectedMode === 'campaign';
     for (const el of this.modeEls) {
       el.classList.toggle('selected', el.dataset.pickMode === this.selectedMode);
     }
     this.elRivalPicker.classList.toggle('disabled', !is1v1);
+    const arenaBar = this.el.querySelector('#title-arena-bar');
+    if (arenaBar) arenaBar.classList.toggle('disabled', isCamp);
     for (const el of this.rivalEls) {
       const rid = el.dataset.pickRival || 'auto';
       const isPlayerSelf = rid === this.selectedId;
       el.classList.toggle('hidden-self', isPlayerSelf);
       el.classList.toggle('selected', rid === this.selectedRivalId && !isPlayerSelf);
     }
+    const prog = loadCampaignProgress();
+    const curNum = prog.unlockedCourse || 1;
+    const curIssue = SEVEN_COURSES_INDEX[curNum - 1] || SEVEN_COURSES_INDEX[0];
+    const startLbl = this.el.querySelector('#title-btn-start .tsb-label');
+    if (startLbl) {
+      startLbl.textContent = isCamp ? (curNum > 1 ? `CONTINUE ISSUE #${curNum}` : 'BEGIN ISSUE #1') : 'ENTER THE BREACH';
+    }
     if (this.elKickerText) {
-      this.elKickerText.innerHTML = is1v1
-        ? 'CONTAINMENT BREACH ARCHIVE &bull; 1 VS 1 APEX DUEL'
-        : 'CONTAINMENT BREACH ARCHIVE &bull; 4-WAY KAIJU BRAWL';
+      this.elKickerText.innerHTML = isCamp
+        ? `PRE-ARK EXTINCTION CHRONICLE &bull; ${curIssue.title.toUpperCase()}`
+        : is1v1
+          ? 'CONTAINMENT BREACH ARCHIVE &bull; 1 VS 1 APEX DUEL'
+          : 'CONTAINMENT BREACH ARCHIVE &bull; 4-WAY KAIJU BRAWL';
     }
     if (this.elTaglineText) {
-      this.elTaglineText.innerHTML = is1v1
-        ? 'Skilled 1-on-1 Food-Animal Duel &mdash; Read Telegraphs, Dodge &amp; Reactive Parry'
-        : 'Colossal Food-Animal Kaiju Free-For-All &mdash; Select Your Champion &amp; Battleground';
+      this.elTaglineText.innerHTML = isCamp
+        ? 'Seven Courses to Extinction &mdash; Play as Banquet Shell Through Living Comic Panels &amp; Siege Trials'
+        : is1v1
+          ? 'Skilled 1-on-1 Food-Animal Duel &mdash; Read Telegraphs, Dodge &amp; Reactive Parry'
+          : 'Colossal Food-Animal Kaiju Free-For-All &mdash; Select Your Champion &amp; Battleground';
     }
   }
 
@@ -496,7 +520,9 @@ export class TitleMenu {
         } else if (e.code === 'KeyB') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          this.setSelectedMode(this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'duel_1v1', true);
+          const nextMode =
+            this.selectedMode === 'campaign' ? 'duel_1v1' : this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'campaign';
+          this.setSelectedMode(nextMode, true);
         } else if (e.code === 'KeyV') {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -572,9 +598,10 @@ export class TitleMenu {
 
   _syncStartButtonSub() {
     if (!this.elStartSub) return;
-    const sp = TITAN_SPECS[this.selectedId] || TITAN_SPECS.sandwich_tortoise;
     const ar = ARENA_SPECS[this.selectedArenaId] || ARENA_SPECS.downtown_bayfront;
-    if (this.selectedMode === 'duel_1v1') {
+    if (this.selectedMode === 'campaign') {
+      this.elStartSub.innerHTML = `<span>Course 1 &bull; Atoll Proving Ground</span> <kbd>Enter</kbd>`;
+    } else if (this.selectedMode === 'duel_1v1') {
       const rv = TITAN_SPECS[this.resolveDuelRivalId()];
       this.elStartSub.innerHTML = `<span>1v1 vs. ${rv.name}</span> <kbd>Enter</kbd>`;
     } else {
@@ -590,6 +617,9 @@ export class TitleMenu {
   setSelectedTitan(id, notify = true, emote = false) {
     const sp = TITAN_SPECS[id] || TITAN_SPECS.sandwich_tortoise;
     this.selectedId = sp.id;
+    if (this.selectedMode === 'campaign' && sp.id !== 'sandwich_tortoise') {
+      this.selectedMode = 'duel_1v1';
+    }
     if (this.selectedRivalId === sp.id) {
       this.selectedRivalId = 'auto';
     }

@@ -4,21 +4,25 @@ import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, lerp } from '../core/util.js';
 import { TITAN_SCALE, stepFighterDefeatFX } from '../titans/defeat.js';
-import { enforce3DCityClearance } from '../titans/volumes.js';
 import {
   sample3DStrikeImpactPoint,
   stepStickyContactWeld,
   triggerHeavyWhiffQuake,
   updateFighterTelegraphAndCue,
 } from './contact.js';
-import { ArenaWeaponController, checkFighterBuildingWallSplat } from './arena-weapons.js';
+import {
+  ArenaWeaponController,
+  resolveFighterCityCollision,
+  stepPostPoseCityCollisions,
+} from './arena-weapons.js';
 import { GrappleController } from './grapple.js';
 import {
   applyCulinaryHazardReaction,
   applySpeciesSignatureDefense,
   checkMutualStrikeClash,
-  getAnatomyBreakMods,
+  getMoveHitEnvelope,
   isFighterEvading,
+  rewardCounterHit,
   rewardWhiffPunish,
   stepFighterTacticalState,
   triggerPerfectEvade,
@@ -52,7 +56,9 @@ export class CombatResolver {
     this.clockTime = 0;
     this.hitstopTimer = 0;
     this.hitSlowTimer = 0;
-    this.hitSlowDur = 0.15;
+    this.hitSlowDur = 0.14;
+    this.hasPlayerContext = false;
+    this.playerSlot = -1;
 
     this.beamClashActive = false;
     /** @type {TitanFighter | null} */
@@ -84,11 +90,17 @@ export class CombatResolver {
     return this.grapple.leverage;
   }
 
-  /** Smooth post-hitstop 60,000-ton inertia slow-mo ramp (`0.22x -> 1.0x`) so heavy slams feel truly seismic! */
+  /** Crisp player-only post-hitstop impact slow-mo ramp (`0.45x -> 1.0x`) — never stalls off-screen AI brawls! */
   get timeDilation() {
-    if (this.hitstopTimer > 0 || this.hitSlowTimer <= 0) return 1.0;
+    if (this.hitSlowTimer <= 0) return 1.0;
     const p = 1 - clamp(this.hitSlowTimer / Math.max(0.04, this.hitSlowDur), 0, 1);
-    return lerp(0.16, 1.0, p * p);
+    return lerp(0.45, 1.0, p * p);
+  }
+
+  /** @param {TitanFighter | null | undefined} a @param {TitanFighter | null | undefined} [b=null] */
+  isPlayerParticipant(a, b = null) {
+    if (!this.hasPlayerContext) return true;
+    return Boolean((a && a.slot === this.playerSlot) || (b && b.slot === this.playerSlot));
   }
 
   reset() {
@@ -221,12 +233,26 @@ export class CombatResolver {
       }
     }
 
+    // Per-fighter hitstop isolation: off-screen AI collisions never freeze the player or uninvolved rivals!
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
-      return true;
+    }
+    let livingCount = 0;
+    let frozenCount = 0;
+    for (const f of fighters) {
+      if ((f.hitstopTimer || 0) > 0) {
+        f.hitstopTimer = Math.max(0, f.hitstopTimer - dt);
+      }
+      if (f.isAlive) {
+        livingCount++;
+        if ((f.hitstopTimer || 0) > 0 || this.hitstopTimer > 0) frozenCount++;
+      }
     }
     if (this.hitSlowTimer > 0) {
       this.hitSlowTimer = Math.max(0, this.hitSlowTimer - dt);
+    }
+    if (livingCount > 0 && frozenCount === livingCount) {
+      return true;
     }
 
     if (this.hazards) {
@@ -284,24 +310,24 @@ export class CombatResolver {
     if (!this.beamClashActive) {
       // 0. Unleash once-per-swing slash trails & ranged mortar/fissure volleys on entering `active`
       for (const atk of fighters) {
-        if (!atk.isAlive || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
+        if (!atk.isAlive || (atk.hitstopTimer || 0) > 0 || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
         this._beginMeleeSwingEffects(atk);
       }
 
       // 1. Check mutual head-on heavy collisions across all non-grappling pairs
       for (let i = 0; i < fighters.length; i++) {
         const a = fighters[i];
-        if (!a.isAlive || a.phase === 'clinch' || a.phase === 'grapple') continue;
+        if (!a.isAlive || (a.hitstopTimer || 0) > 0 || a.phase === 'clinch' || a.phase === 'grapple') continue;
         for (let j = i + 1; j < fighters.length; j++) {
           const b = fighters[j];
-          if (!b.isAlive || b.phase === 'clinch' || b.phase === 'grapple') continue;
+          if (!b.isAlive || (b.hitstopTimer || 0) > 0 || b.phase === 'clinch' || b.phase === 'grapple') continue;
           this._checkMutualStrikeClash(a, b);
         }
       }
 
       // 2. Resolve melee swings, tail sweeps, leaps & third-party grapple crashes across all living opponents!
       for (const atk of fighters) {
-        if (!atk.isAlive || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
+        if (!atk.isAlive || (atk.hitstopTimer || 0) > 0 || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
         for (const def of fighters) {
           if (def === atk || !def.isAlive) continue;
           this._checkMeleeStrike(atk, def);
@@ -331,143 +357,12 @@ export class CombatResolver {
 
   /** @param {TitanFighter[]} fighters */
   resolvePostPoseCityCollisions(fighters) {
-    if (!this.city) return;
-    const G = this.grapple;
-    if (G.finisherActive && G.finisherActor && G.finisherVictim) {
-      const dx = Math.sin(G.throwStartYaw);
-      const dz = Math.cos(G.throwStartYaw);
-      const onShift = (/** @type {number} */ sx, /** @type {number} */ sz) => {
-        G.pivotX += sx;
-        G.pivotZ += sz;
-      };
-      const rA = enforce3DCityClearance(G.finisherActor, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: G.finisherVictim, onShift });
-      const rV = enforce3DCityClearance(G.finisherVictim, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: G.finisherActor, onShift });
-      if (rA.crushed + rV.crushed > 0) {
-        this.camera?.addShake(1.05);
-        this.audio?.playBuildingCrunch?.(0.94, true);
-        this.audio?.playCollapse?.(0.78);
-      }
-    } else if (G.active && G.initiator && G.defender) {
-      const cSpd = Math.hypot(G.velX, G.velZ);
-      const surging = cSpd > 2.8 || Math.abs(G.angVel) > 0.68;
-      const onShift = (/** @type {number} */ sx, /** @type {number} */ sz) => {
-        G.midX += sx;
-        G.midZ += sz;
-      };
-      const r0 = enforce3DCityClearance(G.initiator, this.city, {
-        forceTier: surging ? 3 : 0,
-        structDamage: surging ? 130 : 0,
-        partner: G.defender,
-        onShift,
-      });
-      const r1 = enforce3DCityClearance(G.defender, this.city, {
-        forceTier: surging ? 3 : 0,
-        structDamage: surging ? 130 : 0,
-        partner: G.initiator,
-        onShift,
-      });
-      if (r0.crushed + r1.crushed > 0) {
-        this.camera?.addShake(1.1);
-        this.audio?.playBuildingCrunch?.(0.92, true);
-        this.audio?.playCollapse?.(0.8);
-      }
-    }
-
-    for (const f of fighters) {
-      const koToppling = !f.isAlive && f.phase === 'toppled' && (/** @type {any} */ (f).koTime || 0) < 1.8;
-      if (!f.isAlive && !koToppling) continue;
-      if (G.isLocked && (f === G.initiator || f === G.defender || f === G.finisherActor || f === G.finisherVictim)) continue;
-      this._resolveCityCollision(f, false);
-    }
+    stepPostPoseCityCollisions(this, fighters);
   }
 
   /** @param {TitanFighter} f @param {boolean} [emitSkids=true] */
   _resolveCityCollision(f, emitSkids = true) {
-    if (!this.city) return;
-    const knockSpeed = Math.hypot(f.knockVx, f.knockVz);
-    const moveSpeed = Math.hypot(f.vx, f.vz);
-    const isToppling = f.phase === 'toppled' && (!f.isAlive || f.phaseTime < 0.95);
-    const isAirborne = (f.y || 0) > 0.45;
-    const isStaggerFall = knockSpeed > 2.4 || (f.recoilTimer || 0) > 0.05 || (f.contactWeldTimer || 0) > 0;
-    const isActiveStrike = f.phase === 'active' && !!f.currentMove && f.currentMove.kind !== 'breath';
-
-    let forceTier = moveSpeed > 3.2 ? 1 : 0;
-    if (isToppling || knockSpeed > 5.8 || (f.recoilTimer || 0) > 0.12 || (isActiveStrike && (f.currentMove?.buildingTier || 1) >= 3)) {
-      forceTier = 3;
-    } else if (f.phase === 'heave' || moveSpeed > f.spec.walkSpeed * 1.12 || f.momentum > 0.25 || isStaggerFall || isActiveStrike) {
-      forceTier = 2;
-    }
-    // #12 Sprint Hurdle Vault over intact low blocks / elevated monorail spans!
-    const fa = /** @type {any} */ (f);
-    if (f.phase === 'idle' && (f.momentum >= 0.35 || moveSpeed > f.spec.walkSpeed * 1.2) && (fa.sprintVaultTimer || 0) <= 0 && (f.y || 0) <= 0.1) {
-      const pX = f.x + (f.vx / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
-      const pZ = f.z + (f.vz / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
-      for (const bld of this.city.buildings || []) {
-        if (bld.destroyed) continue;
-        if ((bld.tier === 1 || bld.kind === 'monorail_span' || bld.kind === 'monorail_long') && Math.abs(pX - bld.x) <= bld.w * 0.5 + 3.2 && Math.abs(pZ - bld.z) <= bld.d * 0.5 + 3.2) {
-          fa.sprintVaultTimer = 0.44;
-          break;
-        }
-      }
-    }
-
-    if (emitSkids) {
-      if (f.phase === 'heave' && !f.heaveRecovering && Math.random() < 0.42) {
-        this.fx?.spawnScar?.(f.x, f.z, Math.atan2(f.heaveDirX, f.heaveDirZ), 4.4, 'skid');
-        this.fx?.dustPlume?.(f.x, f.z, 3, 7.5);
-      } else if (knockSpeed > 7.5 && Math.random() < 0.48) {
-        this.fx?.spawnScar?.(f.x, f.z, Math.atan2(f.knockVx, f.knockVz), 4.8, 'skid');
-        this.fx?.dustPlume?.(f.x, f.z, 4, 8.5);
-      } else if (f.momentum > 0.35 && moveSpeed > 18 && Math.random() < 0.32) {
-        this.fx?.dustPlume?.(f.x - Math.sin(f.yaw) * 3.0, f.z - Math.cos(f.yaw) * 3.0, 3, 8.0);
-      }
-    }
-
-    const impactStructDmg = isToppling ? 145 : knockSpeed > 7.5 ? 150 : isStaggerFall ? 85 : isActiveStrike ? 65 : forceTier >= 2 ? 48 : forceTier === 1 ? 24 : 0;
-    /** @type {KB.Building | null} */
-    let demolished = null;
-
-    if (typeof this.city.getCellStandingTopY === 'function') {
-      const dirX = knockSpeed > 1.5 ? f.knockVx / knockSpeed : Math.sin(f.yaw);
-      const dirZ = knockSpeed > 1.5 ? f.knockVz / knockSpeed : Math.cos(f.yaw);
-      const res = enforce3DCityClearance(f, this.city, {
-        isFalling: isToppling || isAirborne,
-        forceTier,
-        structDamage: impactStructDmg,
-        dirX,
-        dirZ,
-      });
-      if (res.crushed > 0) demolished = res.hitBuilding;
-      checkFighterBuildingWallSplat(this, f, knockSpeed, res.shiftX, res.shiftZ, res.hitBuilding);
-    } else {
-      const body = { x: f.x, z: f.z, radius: f.spec.radius };
-      demolished = this.city.resolveBody(body, Math.max(1, forceTier), impactStructDmg);
-      f.x = body.x;
-      f.z = body.z;
-    }
-
-    if (demolished) {
-      f.boil = clamp(f.boil + 3.5 * TUNE.boilMul, 0, 100);
-      this.camera?.addShake(demolished.tier === 3 ? 1.35 : 0.72);
-      this.camera?.addKick?.(Math.sin(f.yaw) * 0.42, Math.cos(f.yaw) * 0.42, -0.30, 0.65);
-      this.audio?.playBuildingCrunch?.(demolished.tier === 3 ? 1.0 : 0.75, true);
-      this.audio?.playCollapse(demolished.tier === 3 ? 0.85 : 0.52);
-      this.fx?.dustPlume?.(f.x + Math.sin(f.yaw) * 3.0, f.z + Math.cos(f.yaw) * 3.0, demolished.tier === 3 ? 10 : 6, 10.5);
-      if (f.phase === 'heave' && demolished.tier >= 3) {
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.024 * TUNE.hitstopMul);
-      }
-      if (f.isAlive && knockSpeed > 9 && demolished.tier >= 2 && (f.wallSplatTimer || 0) <= 0.05) {
-        const bonus = demolished.tier === 3 ? 85 : 35;
-        f.hp = Math.max(1, f.hp - bonus);
-        f.wallSplatTimer = 0.5;
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.13 * TUNE.hitstopMul);
-        f.balance = clamp(f.balance + 28 * TUNE.staggerMul, 0, f.spec.maxBalance);
-        this.onCombatCallout?.('SKYSCRAPER WALL-SPLAT!', `-${bonus} Structural Collapse`);
-        if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
-          f.triggerTopple(4.2);
-        }
-      }
-    }
+    resolveFighterCityCollision(this, f, emitSkids);
   }
 
   /** @param {TitanFighter} attacker */
@@ -526,7 +421,7 @@ export class CombatResolver {
         if (res.hits > 0) {
           attacker.boil = clamp(attacker.boil + (res.breached > 0 ? 4.5 : 2.0) * TUNE.boilMul, 0, 100);
           this.camera?.addKick?.(sinY * 0.45, cosY * 0.45, -0.26, res.breached > 0 ? 0.8 : 0.32);
-          this.hitstopTimer = Math.max(this.hitstopTimer, (res.breached > 0 ? 0.048 : 0.026) * TUNE.hitstopMul);
+          attacker.hitstopTimer = Math.max(attacker.hitstopTimer || 0, (res.breached > 0 ? 0.042 : 0.022) * TUNE.hitstopMul);
           this.audio?.playBuildingCrunch?.(res.breached > 0 ? 0.95 : 0.62, res.hasGlass);
           if (res.breached > 0) this.audio?.playCollapse(0.68);
         }
@@ -560,19 +455,9 @@ export class CombatResolver {
     const dx = defender.x - attacker.x;
     const dz = defender.z - attacker.z;
     const dist = Math.hypot(dx, dz);
-    const isTailWhip = (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk') && mv.id === 'heavy';
+    const { reach, halfArc, isTailWhip } = getMoveHitEnvelope(attacker, mv);
 
-    const maxTouchDist =
-      (mv.leapHeight
-        ? mv.range + 2.5
-        : isTailWhip
-          ? 13.4
-          : mv.kind === 'clinch_attempt'
-            ? 10.75
-            : mv.kind === 'heavy' || mv.kind === 'apex_starter' || mv.id === 'charge_smash'
-              ? 11.25
-              : 10.95) * (mv.leapHeight ? 1 : TITAN_SCALE);
-    if (dist > maxTouchDist) {
+    if (dist > reach) {
       if (mv.leapHeight) attacker._hitMask |= defBit;
       triggerHeavyWhiffQuake(this, attacker);
       return;
@@ -580,8 +465,8 @@ export class CombatResolver {
 
     const toDefYaw = Math.atan2(dx, dz);
     const offAngle = Math.abs(angleDiff(attacker.yaw, toDefYaw));
-    const effArc = mv.arc * getAnatomyBreakMods(attacker).arcMul;
-    if (offAngle > effArc * 0.5 + 0.25) {
+    const effHalfArc = defender.phase === 'clinch' ? halfArc + 0.48 : halfArc;
+    if (offAngle > effHalfArc) {
       if (mv.leapHeight) attacker._hitMask |= defBit;
       triggerHeavyWhiffQuake(this, attacker);
       return;
@@ -611,7 +496,7 @@ export class CombatResolver {
           v.receiveHit({ damage: 88, armorDamage: 62, balanceDamage: 42, knockX: nx * 21, knockZ: nz * 21, attackerX: attacker.x, attackerZ: attacker.z, clockTime: this.clockTime });
         }
         attacker.boil = clamp(attacker.boil + 22 * TUNE.boilMul, 0, 100);
-        this._emitImpact(defender.x - nx * 2.5, 10.5, defender.z - nz * 2.5, 0.19, 1.65, attacker.spec.themeColor, nx, nz);
+        this._emitImpact(defender.x - nx * 2.5, 10.5, defender.z - nz * 2.5, 0.19, 1.65, attacker.spec.themeColor, nx, nz, attacker, defender);
         this.onCombatCallout?.('DOUBLE COLLATERAL CRASH!', `${attacker.spec.name} Blasted Both Grappling Titans (+22 Boil)!`, '#ffd24c');
         return;
       }
@@ -684,23 +569,24 @@ export class CombatResolver {
     if (res.outcome === 'perfect_brace') {
       const contactX = lerp(defender.x, attacker.x, 0.42);
       const contactZ = lerp(defender.z, attacker.z, 0.42);
-      attacker.balance = clamp(attacker.balance + 56 * TUNE.staggerMul, 0, attacker.spec.maxBalance);
-      attacker.recoilTimer = 1.15;
+      attacker.balance = clamp(attacker.balance + 58 * TUNE.staggerMul, 0, attacker.spec.maxBalance);
+      attacker.recoilTimer = 1.35;
       attacker.phase = 'recovery';
       attacker.phaseTime = 0;
-      attacker.phaseDur = 1.85 * TUNE.recoveryMul;
-      attacker.knockVx -= nx * 24;
-      attacker.knockVz -= nz * 24;
+      attacker.phaseDur = 2.05 * TUNE.recoveryMul;
+      // Keep staggered attacker within close melee/clinch punish pocket instead of blasting 24 u/s out of reach!
+      attacker.knockVx -= nx * 11.5;
+      attacker.knockVz -= nz * 11.5;
       attacker._hitMask = 0xff;
       if (attacker.balance >= attacker.spec.maxBalance) attacker.triggerTopple(5.6);
       this.fx?.spawnScar?.(contactX, contactZ, defender.yaw, 6.4, 'crater');
       this.fx?.spawnScar?.(defender.x, defender.z, defender.yaw, 5.8, 'skid');
       this.fx?.clashHalo?.(contactX, 10.8, contactZ, Math.atan2(nx, nz), 14.2, 0xfff2a6);
       this.fx?.dustPlume?.(contactX, contactZ, 14, 13.8);
-      this._emitImpact(contactX, 10.8, contactZ, 0.28, 2.05, 0xfff5c0, -nx, -nz);
+      this._emitImpact(contactX, 10.8, contactZ, 0.28, 2.05, 0xfff5c0, -nx, -nz, defender, attacker);
       this.pixel?.triggerFlash(0.38, 0xfff8d8);
       this.audio?.playPerfectBrace();
-      this.onCombatCallout?.('PERFECT PARRY!', 'Attacker Staggered Wide Open — Press [LMB/RMB] for Riposte!', '#ffe885');
+      this.onCombatCallout?.('PERFECT PARRY!', 'Attacker Staggered — [LMB/RMB] Riposte, [F] Grab, or Flank!', '#ffe885');
       applySpeciesSignatureDefense(this, defender, attacker, 'perfect_brace');
       return;
     }
@@ -711,9 +597,11 @@ export class CombatResolver {
       applySpeciesSignatureDefense(this, defender, attacker, 'braced');
     }
 
-    const isSoft = res.outcome === 'soft_spot' || res.outcome === 'throat_backfire' || res.outcome === 'whiff_punish';
+    const isCounter = res.outcome === 'interrupted' || res.outcome === 'grab_stuffed' || res.outcome === 'throat_backfire';
+    const isSoft = res.outcome === 'soft_spot' || isCounter || res.outcome === 'whiff_punish';
     const isArmored = res.outcome === 'armored' || res.outcome === 'braced';
     if (res.outcome === 'whiff_punish') rewardWhiffPunish(this, attacker, defender);
+    else if (isCounter) rewardCounterHit(this, attacker, defender, res.outcome);
     attacker.boil = clamp(attacker.boil + mv.boilGain * TUNE.boilMul, 0, 100);
     attacker.hitShudder = Math.max(attacker.hitShudder, clamp(mv.hitstop * 5.2, 0.45, 1.15));
     attacker.hitShudderX = nx * 0.72;
@@ -741,7 +629,7 @@ export class CombatResolver {
     if (mv.knockback >= 11 || isArmored) {
       this.fx?.clashHalo?.(_impactPt.x, _impactPt.y, _impactPt.z, Math.atan2(nx, nz), clamp(mv.knockback * 0.45, 5.2, 10.8), impactColor);
     }
-    this._emitImpact(_impactPt.x, _impactPt.y, _impactPt.z, effHitstop, mv.knockback * (isSoft ? 0.11 : 0.095), impactColor, nx, nz);
+    this._emitImpact(_impactPt.x, _impactPt.y, _impactPt.z, effHitstop, mv.knockback * (isSoft ? 0.11 : 0.095), impactColor, nx, nz, attacker, defender);
     this.audio?.playImpact(mv.kind === 'light' ? 0.72 : 1.05, res.outcome);
 
     if (res.brokenZone) {
@@ -762,17 +650,27 @@ export class CombatResolver {
     }
   }
 
-  /** @param {number} x @param {number} y @param {number} z @param {number} hitstop @param {number} shake @param {number} color @param {number} [dirX=0] @param {number} [dirZ=0] */
-  _emitImpact(x, y, z, hitstop, shake, color, dirX = 0, dirZ = 0) {
-    this.hitstopTimer = Math.max(this.hitstopTimer, hitstop * TUNE.hitstopMul);
-    if (hitstop >= 0.11) {
-      this.hitSlowDur = clamp(hitstop * 1.56, 0.22, 0.48);
+  /** @param {number} x @param {number} y @param {number} z @param {number} hitstop @param {number} shake @param {number} color @param {number} [dirX=0] @param {number} [dirZ=0] @param {TitanFighter | null} [actorA=null] @param {TitanFighter | null} [actorB=null] */
+  _emitImpact(x, y, z, hitstop, shake, color, dirX = 0, dirZ = 0, actorA = null, actorB = null) {
+    const hs = hitstop * TUNE.hitstopMul;
+    if (actorA || actorB) {
+      if (actorA) actorA.hitstopTimer = Math.max(actorA.hitstopTimer || 0, hs);
+      if (actorB) actorB.hitstopTimer = Math.max(actorB.hitstopTimer || 0, hs);
+    } else {
+      this.hitstopTimer = Math.max(this.hitstopTimer, hs);
+    }
+    const playerInvolved = this.isPlayerParticipant(actorA, actorB);
+    if (playerInvolved && hitstop >= 0.12) {
+      this.hitSlowDur = clamp(hitstop * 0.58, 0.09, 0.15);
       this.hitSlowTimer = Math.max(this.hitSlowTimer, this.hitSlowDur);
     }
-    this.camera?.addShake(shake * 1.18);
-    const kickMag = clamp(shake * 1.45, 0.55, 2.75);
-    const zoomPunch = hitstop >= 0.11 ? clamp(shake * 2.85, 2.1, 6.4) : 0.75;
-    this.camera?.addKick?.(dirX * kickMag, dirZ * kickMag, -0.68 * clamp(shake, 0.5, 1.95), zoomPunch);
+    const camMul = playerInvolved ? 1.0 : 0.28;
+    this.camera?.addShake(shake * 1.15 * camMul);
+    if (playerInvolved) {
+      const kickMag = clamp(shake * 1.35, 0.5, 2.5);
+      const zoomPunch = hitstop >= 0.12 ? clamp(shake * 2.4, 1.8, 5.6) : 0.65;
+      this.camera?.addKick?.(dirX * kickMag, dirZ * kickMag, -0.62 * clamp(shake, 0.5, 1.85), zoomPunch);
+    }
     if (this.fx) {
       this.fx.burst(x, y, z, {
         count: 20,

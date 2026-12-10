@@ -234,13 +234,14 @@ export function pushGlandBlister(b, o) {
   const dx = nx / len;
   const dy = ny / len;
   const dz = nz / len;
+  const ry = Math.atan2(dx, dz);
+  const rx = -Math.asin(clamp(dy, -1, 1));
 
-  // Raised dermal socket collar embedded in skin/scales
-  b.ball(o.rimHex, o.r * 1.24, 1, o.x - dx * o.r * 0.24, o.y - dy * o.r * 0.24, o.z - dz * o.r * 0.24);
-  // Pulsating translucent outer gland membrane + glossy core (`flex = 2.8`)
-  b.flex(2.8);
-  b.ball(o.sacHex, o.r * 1.04, 1, o.x + dx * o.r * 0.06, o.y + dy * o.r * 0.06, o.z + dz * o.r * 0.06);
-  b.ball(o.coreHex, o.r * 0.86, 1, o.x + dx * o.r * 0.16, o.y + dy * o.r * 0.16, o.z + dz * o.r * 0.16);
+  // Sleek low-profile embedded dermal osteoderm scale/pearl (sits flush in hide instead of protruding as 3-ball warts!)
+  b.ball(o.rimHex, o.r * 1.08, 1, o.x - dx * o.r * 0.28, o.y - dy * o.r * 0.28, o.z - dz * o.r * 0.28, 1.04, 1.04, 0.48, rx, ry, 0);
+  b.flex(2.65);
+  b.ball(o.sacHex, o.r * 0.88, 1, o.x - dx * o.r * 0.12, o.y - dy * o.r * 0.12, o.z - dz * o.r * 0.12, 0.94, 0.94, 0.46, rx, ry, 0);
+  b.ball(o.coreHex, o.r * 0.68, 1, o.x - dx * o.r * 0.04, o.y - dy * o.r * 0.04, o.z - dz * o.r * 0.04, 0.82, 0.82, 0.42, rx, ry, 0);
   b.flex(0);
 }
 
@@ -367,61 +368,62 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       { tile: 10, matClass: 6 }
     );
 
-    for (let d = 0; d < 3; d++) {
-      const a0 = (d * Math.PI * 2) / 3 + 0.35;
+    for (let d = 0; d < 4; d++) {
+      const a0 = (d * Math.PI * 2) / 4 + 0.35;
       pushSweptTube(
         sb,
         [
-          [Math.cos(a0) * 0.75, 3.65, Math.sin(a0) * 0.75],
-          [Math.cos(a0 + 0.55) * 1.95, 2.35, Math.sin(a0 + 0.55) * 1.95],
-          [Math.cos(a0 + 1.05) * 2.85, 0.95, Math.sin(a0 + 1.05) * 2.85],
+          [Math.cos(a0) * 0.72, 3.65, Math.sin(a0) * 0.72],
+          [Math.cos(a0 + 0.5) * 1.92, 2.35, Math.sin(a0 + 0.5) * 1.92],
+          [Math.cos(a0 + 0.95) * 2.85, 0.85, Math.sin(a0 + 0.95) * 2.85],
         ],
-        (u) => 0.34 - u * 0.08,
-        { tubularSegs: 10, radialSegs: 7, sx: 1.35, sy: 0.55, color: PAL.compote, tile: 11, matClass: 2, flex: 2.55 }
+        (u) => 0.36 - u * 0.08,
+        { tubularSegs: 10, radialSegs: 7, sx: 1.4, sy: 0.52, color: PAL.compote, tile: 11, matClass: 2, flex: 2.55 }
       );
     }
 
-    sb.ball('berry', 0.96, 2, -1.25, 2.95, 0.92);
-    sb.ball('berry', 0.92, 2, 1.15, 2.85, 0.98);
-    sb.ball('berry', 0.88, 2, -0.15, 2.75, -1.55);
-    sb.cone('strawberry', 1.22, 2.35, 10, -0.45, 3.95, -0.25, -0.14, 0, 0.18);
-    sb.ball('strawHeart', 0.78, 1, -0.35, 3.75, 0.42, 0.95, 1.15, 0.28);
-    sb.ball('leaf', 0.95, 1, -1.45, 3.35, -0.55, 1.55, 0.28, 0.85, 0.2, 0.4, -0.3);
-    sb.ball('leaf', 0.88, 1, -0.85, 3.45, -1.25, 0.85, 0.28, 1.5, -0.25, -0.3, 0.2);
-    pushHexCrystal(sb, { x: 1.45, y: 3.75, z: -0.5, r: 0.95, len: 3.55, rx: -0.18, rz: -0.3, baseHex: PAL.ice, tipHex: PAL.iceCore, glow: 1.55 });
-
-    pushSweptTube(
-      sb,
-      [
-        [0.95, 2.15, 0.15],
-        [1.82, 4.0, 0.0],
-        [2.65, 5.85, -0.15],
+    // Natural Curved Frozen Berry-Glaze & Cryo-Quartz Dorsal Horns (replaces human Pirouline wafer-stick props!)
+    pushCurvedHorn(sb, {
+      pts: [
+        [0, 3.15, 0.05],
+        [0.12, 4.55, -0.35],
+        [0.05, 5.75, -0.95],
       ],
-      () => 0.52,
-      {
-        tubularSegs: 14,
-        radialSegs: 10,
-        color: (u, sa, ca) => (Math.sin(u * 22 + Math.atan2(sa, ca) * 2) > 0.35 ? PAL.choc : PAL.wafer),
-        tile: 15,
-        matClass: 5,
-      }
-    );
-    pushSweptTube(
-      sb,
-      [
-        [-0.75, 2.1, -0.45],
-        [-1.45, 3.65, -0.85],
-        [-2.1, 5.1, -1.2],
-      ],
-      () => 0.44,
-      {
-        tubularSegs: 12,
-        radialSegs: 9,
-        color: (u, sa, ca) => (Math.sin(u * 20 + Math.atan2(sa, ca) * 2) > 0.35 ? PAL.choc : PAL.wafer),
-        tile: 15,
-        matClass: 5,
-      }
-    );
+      r0: 0.96,
+      r1: 0.16,
+      baseHex: PAL.furBright,
+      tipHex: PAL.compote,
+      keel: 0.34,
+      tile: 10,
+      matClass: 6,
+    });
+    sb.sym((s) => {
+      pushHexCrystal(sb, {
+        x: s * 1.42,
+        y: 3.45,
+        z: -0.45,
+        r: 0.88,
+        len: 3.45,
+        rx: -0.26,
+        rz: -s * 0.34,
+        baseHex: PAL.compote,
+        tipHex: PAL.iceCore,
+        glow: 1.45,
+      });
+      pushCurvedHorn(sb, {
+        pts: [
+          [s * 1.65, 1.85, 0.35],
+          [s * 2.35, 2.95, -0.15],
+          [s * 2.75, 4.15, -0.75],
+        ],
+        r0: 0.64,
+        r1: 0.12,
+        baseHex: PAL.furCream,
+        tipHex: PAL.ice,
+        tile: 10,
+        matClass: 6,
+      });
+    });
     parfaitSwirl.add(buildChar(sb, true));
     crownIntact.add(parfaitSwirl);
   }
@@ -432,7 +434,14 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
   crownDamaged.position.set(0, 6.45, -1.55);
   {
     const b = new Builder(PAL);
-    b.gbox('compote', 1.4, 3.8, 0.42, 0.48, 0, 2.4, 1.45, 0, 0, 0.35);
+    pushVascularVein(b, {
+      pts: [[-1.6, 2.1, 1.35], [0, 2.45, 1.58], [1.65, 2.8, 1.32]],
+      r0: 0.24,
+      r1: 0.14,
+      baseHex: PAL.compote,
+      pulseHex: PAL.strawberry,
+      glow: 1.45,
+    });
     pushHexCrystal(b, { x: -1.9, y: 1.8, z: 1.2, r: 0.62, len: 2.1, rx: 0.4, rz: 0.5, baseHex: PAL.iceDark, tipHex: PAL.ice });
     crownDamaged.add(buildChar(b, false));
   }

@@ -14,9 +14,9 @@ export class KaijuRivalAI {
   /** @param {number} [seed=77] */
   constructor(seed = 77) {
     this.rnd = mulberry32(seed);
-    this.thinkTimer = 0.65;
+    this.thinkTimer = 1.15;
     this.strafeSign = 1;
-    this.strafeTimer = 2.8;
+    this.strafeTimer = 3.2;
     this.wantBraceTimer = 0;
     this.clinchWait = 0;
     /** @type {import('./fighter.js').TitanFighter | null} */
@@ -25,7 +25,7 @@ export class KaijuRivalAI {
   }
 
   reset() {
-    this.thinkTimer = 0.72;
+    this.thinkTimer = 1.25;
     this.wantBraceTimer = 0;
     this.clinchWait = 0;
     this.target = null;
@@ -209,27 +209,28 @@ export class KaijuRivalAI {
       }
     }
 
-    // Hit-Confirmed Combo Follow-ups (including new `L -> H` Launcher mix-ups!)
+    // Hit-Confirmed Combo Follow-ups (disciplined 45% commitment instead of 72% nonstop 3-hit rushdowns!)
     if (self.currentMove?.nextCombo && self.moveHitConfirmed && dist < 22.8 && self.stamina >= 18) {
       if ((self.phase === 'active' && self.phaseTime > self.phaseDur * 0.68) || (self.phase === 'recovery' && self.phaseTime < 0.22)) {
-        if (this.rnd() < 0.72) {
+        if (this.rnd() < 0.45) {
           const wantBranch = self.currentMove.id === 'light' && this.rnd() < 0.38;
           self.tryChainCombo(toFoeYaw, wantBranch);
-          this.thinkTimer = 0.95 + this.rnd() * 0.4;
+          this.thinkTimer = 1.45 + this.rnd() * 0.65;
         }
       }
-    } else if (self.phase === 'tell' && self.currentMove && !self.currentMove.isPowerStarter && self.stamina >= 24) {
-      // #2 AI Late-Tell Feint Dash-Cancel if foe suddenly rushes out of range or winds up an armored counter!
-      if (foe.phase === 'active' && (foe.currentMove?.poise || 0) >= 80 && dist < 19 && this.rnd() < 0.06) {
+    } else if (self.phase === 'tell' && self.currentMove && !self.currentMove.isPowerStarter && self.stamina >= 22) {
+      // #2 AI Late-Tell Feint Dash-Cancel if foe suddenly winds up an unstoppable armored counter or slips out of range!
+      const outOfReach = dist > (self.currentMove.range || 18) * 1.28 && self.phaseTime > self.phaseDur * 0.45;
+      if (((foe.phase === 'active' && (foe.currentMove?.poise || 0) >= 80 && dist < 19) || outOfReach) && this.rnd() < 0.055) {
         const latX = Math.cos(toFoeYaw) * this.strafeSign;
         const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
         self.tryTellDashCancel(latX, latZ);
-        this.thinkTimer = 0.65;
+        this.thinkTimer = 1.15;
       }
-    } else if (self.phase === 'heave' && !self.heaveRecovering && dist < 20 && facingErr < 0.68 && self.stamina >= 18) {
-      if (this.rnd() < 0.028) {
+    } else if (self.phase === 'heave' && !self.heaveRecovering && !/** @type {any} */ (self)._isSidestep && dist < 20 && facingErr < 0.68 && self.stamina >= 22) {
+      if (this.rnd() < 0.02) {
         self.tryDashAttack(toFoeYaw);
-        this.thinkTimer = 1.05;
+        this.thinkTimer = 1.45;
       }
     }
 
@@ -261,97 +262,114 @@ export class KaijuRivalAI {
       this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
     }
 
-    // #12 Archetype AI Personality Profiles + Anti-Dogpile Pacing
+    // #12 Archetype AI Personality Profiles + Strict Tell-Inclusive Multi-Titan Anti-Dogpile Pacing
     const arch = self.spec.id;
     const isArtillery = arch === 'boba_basilisk';
     const isAssassin = arch === 'melon_mint_mantis';
     const isGrappler = arch === 'yogurt_yeti';
     const isJuggernaut = arch === 'sandwich_tortoise';
     const otherAttackerActive = opponents.some(
-      (o) => o && o !== self && o !== foe && o.isAlive && o._preferredTarget === foe && (o.phase === 'commit' || o.phase === 'active')
+      (o) =>
+        o &&
+        o !== self &&
+        o !== foe &&
+        o.isAlive &&
+        o._preferredTarget === foe &&
+        (o.phase === 'tell' || o.phase === 'commit' || o.phase === 'active')
     );
 
-    // Deliberate stalking cadence: when AI whiffs or recoils from a parry, enforce a 0.70s-0.90s opening before acting again!
+    // Deliberate stalking cadence: when AI whiffs or recoils from a parry, enforce a clear 1.0s-1.35s opening before acting again!
     if (self.recoilTimer > 0) {
-      this.thinkTimer = Math.max(this.thinkTimer, 0.90);
+      this.thinkTimer = Math.max(this.thinkTimer, 1.3);
     } else if (self.phase === 'recovery' && !self.moveHitConfirmed) {
-      this.thinkTimer = Math.max(this.thinkTimer, 0.68);
+      this.thinkTimer = Math.max(this.thinkTimer, 0.98);
     }
 
     if (this.thinkTimer <= 0 && self.canAct) {
-      this.thinkTimer = (otherAttackerActive ? 1.85 : 1.35) + this.rnd() * 0.75;
+      this.thinkTimer = (otherAttackerActive ? 2.85 : 2.05) + this.rnd() * 0.95;
 
-      const foeAttacking = foe.phase === 'commit' || (foe.phase === 'tell' && foe.phaseTime > foe.phaseDur * 0.65);
-      const foeWhiffed = foe.phase === 'recovery' && foe.phaseDur - foe.phaseTime > 0.42;
+      // Human-realistic 320ms visual reaction delay so AI never frame-1 input-reads player startups & respects feints!
+      const foeWindElapsed =
+        foe.phase === 'tell'
+          ? foe.phaseTime
+          : foe.phase === 'commit'
+            ? (foe.currentMove?.tell || 0.45) + foe.phaseTime
+            : 0;
+      const foeAttacking = (foe.phase === 'tell' || foe.phase === 'commit') && foeWindElapsed >= 0.32;
+      const foeWhiffed = foe.phase === 'recovery' && !foe.moveHitConfirmed && foe.phaseDur - foe.phaseTime > 0.48;
       const foeBracing = foe.phase === 'brace';
 
       // Hurl held architectural weapon if carrying one, or occasionally rip up debris at mid-far range!
       if (resolver.weapons?.hasHeldWeapon(self) && facingErr < 0.45 && dist < 48) {
         resolver.weapons.hurlHeldProp(resolver, self, toFoeYaw);
-        this.thinkTimer = 0.85;
+        this.thinkTimer = 1.45;
       } else if (dist > 26 && dist < 44 && !foeAttacking && this.rnd() < 0.14 && resolver.weapons?.tryGrabOrHurlProp(resolver, self, opponents, toFoeYaw)) {
-        this.thinkTimer = 0.65;
-      } else if (otherAttackerActive && !foeAttacking && dist < 28 && !isArtillery) {
-        // Anti-dogpile hold: circle & look for ranged/flank angle instead of 3-monster pile-up!
-        if (isArtillery && self.boil >= 42 && facingErr < 0.5) self.startMove('breath', toFoeYaw);
+        this.thinkTimer = 1.05;
+      } else if (otherAttackerActive && !foeAttacking && dist < 30 && !isArtillery) {
+        // Anti-dogpile hold: circle laterally & wait your turn instead of overlapping two off-angle windups!
+        this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
       } else if (foeAttacking && dist < 22.0) {
         const isGrabPounce = foe.currentMove?.kind === 'clinch_attempt';
         const roll = this.rnd();
         if (isGrabPounce) {
-          if (roll < 0.22 && dist < 17.5 && facingErr < 0.65) {
+          if (roll < 0.24 && dist < 17.5 && facingErr < 0.65) {
             self.startMove(isAssassin ? 'backstep' : 'light', toFoeYaw);
-            this.thinkTimer = 0.95;
-          } else if (roll < 0.44 && self.stamina >= 24) {
+            this.thinkTimer = 1.45;
+          } else if (roll < 0.56 && self.stamina >= 16) {
             const latX = Math.cos(toFoeYaw) * this.strafeSign;
             const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
             self.startHeave(latX, latZ);
-            this.thinkTimer = 0.85;
+            this.thinkTimer = 1.35;
           }
-        } else if (isAssassin && roll < 0.34 && dist < 19.5) {
+        } else if (isAssassin && roll < 0.32 && dist < 19.5) {
           self.startMove('backstep', toFoeYaw);
-          this.thinkTimer = 0.78;
-        } else if (roll < (isJuggernaut ? 0.18 : 0.38) && self.stamina >= 24) {
+          this.thinkTimer = 1.35;
+        } else if (roll < (isJuggernaut ? 0.18 : 0.38) && self.stamina >= 16) {
           const latX = Math.cos(toFoeYaw) * this.strafeSign;
           const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
           self.startHeave(latX, latZ);
-          this.thinkTimer = 0.82;
-        } else if (roll < (isJuggernaut ? 0.92 : 0.84) && self.stamina >= 20) {
+          this.thinkTimer = 1.35;
+        } else if (roll < (isJuggernaut ? 0.88 : 0.78) && self.stamina >= 20) {
           this.wantBraceTimer = 0.85 + this.rnd() * 0.35;
           self.updateBraceInput(true, true, resolver.clockTime);
-          this.thinkTimer = 0.68;
+          this.thinkTimer = 1.1;
         }
-      } else if (self.boil >= 100 && dist < 24.0 && facingErr < 0.65 && this.rnd() < 0.82) {
+      } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.72) {
         self.startMove('apex_starter', toFoeYaw);
-        this.thinkTimer = 1.15;
-      } else if (foeBracing && dist < 24.5 && facingErr < 0.72 && this.rnd() < 0.86) {
+        this.thinkTimer = 1.85;
+      } else if (foeBracing && dist < 23.5 && facingErr < 0.68 && this.rnd() < 0.78) {
         self.startMove('clinch_attempt', toFoeYaw);
-        this.thinkTimer = 1.05;
-      } else if (foeWhiffed && dist < 28.5 && facingErr < 0.7) {
-        self.startMove(isAssassin ? 'dash_attack' : dist > 22.5 || (self.stamina >= 35 && this.rnd() < 0.52) ? 'charge_heavy' : 'heavy', toFoeYaw);
-        this.thinkTimer = 1.15;
+        this.thinkTimer = 1.75;
+      } else if (foeWhiffed && dist < 27.0 && facingErr < 0.68) {
+        self.startMove(isAssassin ? 'dash_attack' : dist > 21.5 || (self.stamina >= 35 && this.rnd() < 0.45) ? 'charge_heavy' : 'heavy', toFoeYaw);
+        this.thinkTimer = 1.85;
       } else if (
         self.boil >= 42 &&
-        facingErr < 0.48 &&
+        facingErr < 0.46 &&
         ((foe.currentMove?.kind === 'breath' && (foe.phase === 'commit' || foe.phase === 'active')) ||
-          (dist > (isArtillery ? 22.0 : 26.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.68 : 0.42)))
+          (dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
       ) {
         self.startMove('breath', toFoeYaw);
-        this.thinkTimer = 1.25;
-      } else if (dist > 23.5 && dist <= 34.5 && facingErr < 0.58 && self.stamina >= 36) {
+        this.thinkTimer = 2.05;
+      } else if (this.rnd() < 0.36) {
+        // Intentional Neutral Footsies Stalk / Flank-Circle Turn (36% of neutral beats): hold spacing & circle instead of spamming!
+        this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
+        this.thinkTimer = 1.35 + this.rnd() * 0.75;
+      } else if (dist > 22.5 && dist <= 33.5 && facingErr < 0.56 && self.stamina >= 36) {
         const r = this.rnd();
-        if (isArtillery || r < 0.42) self.startMove('heavy', toFoeYaw);
-        else if (r < 0.72) self.startMove('charge_heavy', toFoeYaw);
-        else self.startHeave(dx / dist, dz / dist);
-        this.thinkTimer = 1.55 + this.rnd() * 0.65;
-      } else if (dist <= 24.0 && facingErr < 0.68 && self.stamina >= 24) {
+        if (isArtillery || r < 0.44) self.startMove('heavy', toFoeYaw);
+        else if (r < 0.74) self.startMove('charge_heavy', toFoeYaw);
+        else self.startHeave(dx / dist, dz / dist, true);
+        this.thinkTimer = 2.25 + this.rnd() * 0.85;
+      } else if (dist <= 22.5 && facingErr < 0.64 && self.stamina >= 24) {
         const r = this.rnd();
-        const grabCut = isGrappler ? 0.44 : 0.24;
-        if (isArtillery && dist < 17.5 && r < 0.36) self.startMove('backstep', toFoeYaw);
-        else if (r < 0.36) self.startMove('light', toFoeYaw);
-        else if (r < 0.36 + grabCut) self.startMove('clinch_attempt', toFoeYaw);
-        else if (r < 0.86) self.startMove('heavy', toFoeYaw);
+        const grabCut = isGrappler ? 0.38 : 0.22;
+        if (isArtillery && dist < 17.5 && r < 0.34) self.startMove('backstep', toFoeYaw);
+        else if (r < 0.38) self.startMove('light', toFoeYaw);
+        else if (r < 0.38 + grabCut) self.startMove('clinch_attempt', toFoeYaw);
+        else if (r < 0.88) self.startMove('heavy', toFoeYaw);
         else self.startMove('charge_heavy', toFoeYaw);
-        this.thinkTimer = 1.45 + this.rnd() * 0.65;
+        this.thinkTimer = 2.15 + this.rnd() * 0.85;
       }
     }
 
@@ -367,18 +385,18 @@ export class KaijuRivalAI {
     const idealMin = isArtillery ? 21.5 : 15.8;
 
     if (otherAttackerActive) {
-      radial = dist > 28 ? 0.35 : -0.28;
-      tangent = 0.88;
+      radial = dist > 28 ? 0.35 : -0.32;
+      tangent = 0.92;
     } else if (dist > idealMax) {
-      radial = 0.96;
-      tangent = 0.22;
-      charge = dist > idealMax + 1.5 && self.stamina > 38;
+      radial = 0.92;
+      tangent = 0.26;
+      charge = dist > idealMax + 4.5 && self.stamina > 42;
     } else if (dist > idealMin + 5.5) {
-      radial = isArtillery ? 0.25 : 0.65;
-      tangent = 0.58;
-    } else if (dist < idealMin) {
-      radial = isArtillery ? -0.72 : -0.4;
+      radial = isArtillery ? 0.22 : 0.48;
       tangent = 0.68;
+    } else if (dist < idealMin) {
+      radial = isArtillery ? -0.72 : -0.45;
+      tangent = 0.74;
     }
 
     if (self.stamina < 22) {

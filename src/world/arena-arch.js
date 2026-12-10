@@ -14,6 +14,13 @@ import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { pushSweptTube } from '../gfx/sculpt.js';
 import { mulberry32 } from '../core/util.js';
 import { CITY_PAL } from './city-arch.js';
+import {
+  buildProvingGroundTerrainAndSkyline,
+  isProvingGroundStructure,
+  stampProvingGroundStructure,
+} from './proving-ground.js';
+import { buildCampaignTerrainA, isCampaignStructureA, stampCampaignStructureA } from './campaign-arenas-a.js';
+import { buildCampaignTerrainB, isCampaignStructureB, stampCampaignStructureB } from './campaign-arenas-b.js';
 
 export const ARENA_PAL = {
   ...CITY_PAL,
@@ -76,7 +83,12 @@ const CUSTOM_KINDS = new Set([
 
 /** @param {string} kind */
 export function isCustomArenaStructure(kind) {
-  return CUSTOM_KINDS.has(kind);
+  return (
+    CUSTOM_KINDS.has(kind) ||
+    isProvingGroundStructure(kind) ||
+    isCampaignStructureA(kind) ||
+    isCampaignStructureB(kind)
+  );
 }
 
 /**
@@ -87,6 +99,18 @@ export function isCustomArenaStructure(kind) {
  * @param {number} oz
  */
 export function stampCustomArenaStructure(b, spec, ox = 0, oz = 0) {
+  if (isProvingGroundStructure(spec.kind)) {
+    stampProvingGroundStructure(b, spec, ox, oz);
+    return;
+  }
+  if (isCampaignStructureA(spec.kind)) {
+    stampCampaignStructureA(b, spec, ox, oz);
+    return;
+  }
+  if (isCampaignStructureB(spec.kind)) {
+    stampCampaignStructureB(b, spec, ox, oz);
+    return;
+  }
   const { w, d, h, kind } = spec;
   b.at(ox, 0, oz, 0);
 
@@ -311,6 +335,22 @@ export function stampCustomArenaStructure(b, spec, ox = 0, oz = 0) {
  * @param {Array<{x:number, z:number, hw:number, hd:number}>} staticColliders
  */
 export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
+  if (arenaId === 'atoll_proving_ground') {
+    buildProvingGroundTerrainAndSkyline(root);
+    return;
+  }
+  if (arenaId === 'coastal_agro_port' || arenaId === 'subterranean_hatchery' || arenaId === 'dmz_strait_bridge') {
+    buildCampaignTerrainA(arenaId, root);
+    return;
+  }
+  if (
+    arenaId === 'capital_processing_citadel' ||
+    arenaId === 'wasteland_ark_railyard' ||
+    arenaId === 'green_ark_blastgates'
+  ) {
+    buildCampaignTerrainB(arenaId, root);
+    return;
+  }
   const b = new Builder(ARENA_PAL);
   b.inlineGlow = true;
 

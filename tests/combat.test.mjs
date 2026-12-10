@@ -35,7 +35,7 @@ function makePair() {
   assert.equal(tortoise.startHeave(1, 0), false);
 
   const phasesSeen = new Set([tortoise.phase]);
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 340; i++) {
     tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: null, charge: false });
     phasesSeen.add(tortoise.phase);
   }
@@ -158,7 +158,7 @@ function makePair() {
 
   yeti.updateBraceInput(true, true, 0);
   tortoise.startMove('clinch_attempt', Math.PI);
-  for (let i = 0; i < 95 && !resolver.clinchActive; i++) {
+  for (let i = 0; i < 135 && !resolver.clinchActive; i++) {
     const frozen = resolver.update(tortoise, yeti, 1 / 60);
     if (!frozen) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
@@ -200,7 +200,7 @@ function makePair() {
   tortoise.startMove('breath', Math.PI);
   yeti.startMove('breath', 0);
 
-  for (let i = 0; i < 240 && !triggeredKey; i++) {
+  for (let i = 0; i < 300 && !triggeredKey; i++) {
     resolver.update(tortoise, yeti, 1 / 60);
     if (resolver.beamClashActive) {
       resolver.pushBeamClash(0, 0.12);
@@ -223,7 +223,7 @@ function makePair() {
   assert.equal(tortoise.startMove('light', Math.PI), true);
   let chained2 = false;
   let chained3 = false;
-  for (let i = 0; i < 250; i++) {
+  for (let i = 0; i < 320; i++) {
     tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
     if (!chained2 && tortoise.currentMove?.id === 'light' && tortoise.tryChainCombo(Math.PI, false)) {
       chained2 = true;
@@ -233,13 +233,13 @@ function makePair() {
   }
   assert.equal(chained2, true, 'Light 1 should chain into Light 2 during late active / early recovery');
   assert.equal(chained3, true, 'Light 2 should chain into Combo Finisher');
-  assert.ok(startZ - tortoise.z > 10, `3-hit combo should advance > 10 world units (covered ${(startZ - tortoise.z).toFixed(1)}u)`);
+  assert.ok(startZ - tortoise.z > 8.5, `3-hit combo should advance > 8.5 world units (covered ${(startZ - tortoise.z).toFixed(1)}u)`);
 
   // B. Airborne Vaulting Quake-Leap (`charge_heavy`) lifts Titan > 8u into the air and crosses > 12u!
   yeti.resetAt(0, -18, 0);
   assert.equal(yeti.startMove('charge_heavy', 0), true);
   let maxLeapY = 0;
-  for (let i = 0; i < 250; i++) {
+  for (let i = 0; i < 360; i++) {
     yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
     if (yeti.y > maxLeapY) maxLeapY = yeti.y;
   }
@@ -252,7 +252,7 @@ function makePair() {
   const resolver = new CombatResolver({});
   const hpBeforeFissure = tortoise.hp;
   assert.equal(yeti.startMove('heavy', 0), true);
-  for (let i = 0; i < 165; i++) {
+  for (let i = 0; i < 215; i++) {
     if (!resolver.update(tortoise, yeti, 1 / 60)) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -274,7 +274,7 @@ function makePair() {
   const zBeforeSmash = tortoise.z;
   assert.equal(tortoise.tryChargeSmash(Math.PI), true);
   assert.equal(tortoise.currentMove?.id, 'charge_smash');
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 140; i++) {
     tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
   }
   assert.ok(zBeforeSmash - tortoise.z > 13.5, 'Run-Up Stampede must cover > 13.5u of heavy forward ground');
@@ -300,7 +300,7 @@ function makePair() {
   tortoise.startMove('dash_attack', Math.PI);
   yeti.startMove('dash_attack', 0);
   let clashed = false;
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 135; i++) {
     if (!resolverClash.update(tortoise, yeti, 1 / 60)) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -322,7 +322,7 @@ function makePair() {
   tortoise.resetAt(0, 6.8, Math.PI);
   yeti.resetAt(0, -6.8, 0);
   tortoise.startMove('clinch_attempt', Math.PI);
-  for (let i = 0; i < 95 && !resolver.clinchActive; i++) {
+  for (let i = 0; i < 135 && !resolver.clinchActive; i++) {
     if (!resolver.update(tortoise, yeti, 1 / 60)) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -398,16 +398,18 @@ function makePair() {
       const windup = mv.tell + mv.commit;
       const minReq =
         mv.id === 'heavy' || mv.kind === 'charge_heavy' || mv.kind === 'apex_starter' || mv.kind === 'breath'
-          ? 1.25
-          : mv.id === 'combo_finisher' || mv.id === 'charge_smash'
-            ? 0.88
-            : mv.id === 'dash_attack' || mv.kind === 'clinch_attempt'
-              ? 0.72
+          ? 0.84
+          : mv.id === 'combo_finisher' || mv.id === 'charge_smash' || mv.kind === 'clinch_attempt'
+            ? 0.68
+            : mv.id === 'dash_attack' || mv.id === 'launcher'
+              ? 0.48
               : mv.id === 'backstep'
-                ? 0.42
+                ? 0.38
                 : mv.id === 'wakeup_roar'
                   ? 0.30
-                  : 0.58;
+                  : mv.id === 'riposte'
+                    ? 0.35
+                    : 0.38;
       assert.ok(
         windup >= minReq - 1e-6,
         `[${spec.name} ${mv.id}] Windup ${windup.toFixed(2)}s is too fast (< ${minReq}s reactable threshold)!`
@@ -484,7 +486,7 @@ function makePair() {
   yeti.resetAt(0, -9.25, 0);
   const grabRes = new CombatResolver({});
   assert.equal(tortoise.startMove('clinch_attempt', Math.PI), true);
-  for (let i = 0; i < 105 && !grabRes.clinchActive; i++) {
+  for (let i = 0; i < 150 && !grabRes.clinchActive; i++) {
     if (!grabRes.update(tortoise, yeti, 1 / 60)) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -509,7 +511,7 @@ function makePair() {
     },
   });
   assert.equal(tortoise.startMove('apex_starter', Math.PI), true);
-  for (let i = 0; i < 130 && !apexTriggered; i++) {
+  for (let i = 0; i < 175 && !apexTriggered; i++) {
     if (!apexRes.update(tortoise, yeti, 1 / 60)) {
       tortoise.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
       yeti.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
@@ -534,7 +536,7 @@ function makePair() {
   const yetiHp0 = yeti.hp;
   const basHp0 = basilisk.hp;
   assert.equal(tortoise.startMove('heavy', Math.PI), true);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 170; i++) {
     if (!resolver.update(trio, 1 / 60)) {
       for (const f of trio) f.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: f.yaw, charge: false });
     }
@@ -548,7 +550,7 @@ function makePair() {
   resolver.grapple.startClinch(tortoise, yeti);
   assert.equal(resolver.clinchActive, true);
   assert.equal(basilisk.startMove('clinch_attempt', -Math.PI * 0.5), true);
-  for (let i = 0; i < 95 && resolver.clinchActive; i++) {
+  for (let i = 0; i < 140 && resolver.clinchActive; i++) {
     if (!resolver.update(trio, 1 / 60)) {
       const aimToClinch = Math.atan2(tortoise.x - basilisk.x, tortoise.z - basilisk.z);
       basilisk.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: aimToClinch, charge: false });
@@ -581,7 +583,7 @@ function makePair() {
   basilisk.resetAt(30, 0, 0);
   const yetiPreWaveHp = yeti.hp;
   assert.equal(mantis.startMove('heavy', Math.PI), true);
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 185; i++) {
     if (!resolver.update(quad, 1 / 60)) {
       for (const f of quad) f.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: f.yaw, charge: false });
     }

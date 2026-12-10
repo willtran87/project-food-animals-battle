@@ -39,19 +39,19 @@ export function addJointBulb(b, opts) {
       const phi = (u - 0.5) * Math.PI;
       const ring = Math.cos(phi);
       const sp = Math.sin(phi);
-      // Streamlined capsule waist (eliminates bulbous balloon-sphere silhouette while keeping axial socket seal)
-      const streamline = 0.88 + 0.06 * Math.abs(sp);
-      // Anatomical bony/tendon landmarks: posterior olecranon/heel spur, anterior patellar/deltoid crest, collateral tendon grooves
-      const olecranon = (kind === 'elbow' || kind === 'ankle') && sa < -0.25 ? Math.pow(-sa - 0.25, 1.5) * 0.22 * ring : 0;
-      const patella = (kind === 'knee' || kind === 'shoulder') && sa > 0.25 ? Math.pow(sa - 0.25, 1.5) * 0.18 * ring : 0;
-      const collateralGroove = Math.exp(-sa * sa * 10) * Math.pow(Math.abs(ca), 1.6) * 0.085 * ring;
+      // Recessed internal anatomical condyle (seals ±105° joint rotations internally WITHOUT protruding as an action-figure ball!)
+      const streamline = 0.74 + 0.05 * Math.abs(sp);
+      // Anatomical bony/tendon landmarks: posterior olecranon/calcaneal spur, anterior patellar ridge, collateral tendon grooves
+      const olecranon = (kind === 'elbow' || kind === 'ankle') && sa < -0.25 ? Math.pow(-sa - 0.25, 1.5) * 0.26 * ring : 0;
+      const patella = (kind === 'knee' || kind === 'shoulder') && sa > 0.25 ? Math.pow(sa - 0.25, 1.5) * 0.16 * ring : 0;
+      const collateralGroove = Math.exp(-sa * sa * 10) * Math.pow(Math.abs(ca), 1.6) * 0.1 * ring;
       // Dermal flexion wrinkle rings + subtle muscle fiber fluting
-      const wrinkle = 0.032 * Math.cos(u * Math.PI * 7) * ring;
-      const tendonFlute = ruff * 0.55 * Math.cos(ang * 8) * ring;
+      const wrinkle = 0.025 * Math.cos(u * Math.PI * 5) * ring;
+      const tendonFlute = ruff * 0.4 * Math.cos(ang * 6) * ring;
       const radScale = streamline + olecranon + patella - collateralGroove + wrinkle + tendonFlute;
 
       const x = ox + ca * ring * opts.rx * radScale;
-      const y = oy + sp * opts.ry * 1.04;
+      const y = oy + sp * opts.ry * 0.92;
       const z = oz + sa * ring * opts.rz * radScale;
       const creaseAo = clamp(collateralGroove * 2.4 - wrinkle * 2.2, 0, 0.28);
       const shadeT = clamp((sp + 1) * 0.5 - creaseAo * 0.55 + patella * 0.35, 0, 1);
@@ -131,5 +131,65 @@ export function createFootShadowMesh() {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = 0.06;
+  return mesh;
+}
+
+/**
+ * Create a 3D world-space ground footprint & directional aim-chevron compass ring (`r = 1.0`) for the player Titan.
+ * Depth-tested in the pixel-art scene so the Titan's feet stand cleanly inside and on top of the ring!
+ */
+export function createPlayerGroundCompassMesh() {
+  const segs = 32;
+  const rIn = 0.93;
+  const rOut = 1.0;
+  /** @type {number[]} */
+  const verts = [];
+  const pushTriXZ = (
+    /** @type {number} */ ax,
+    /** @type {number} */ az,
+    /** @type {number} */ bx,
+    /** @type {number} */ bz,
+    /** @type {number} */ cx,
+    /** @type {number} */ cz
+  ) => {
+    // Ensure +Y normal: cross(B - A, C - A).y = (bz - az)*(cx - ax) - (bx - ax)*(cz - az) > 0
+    const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    if (ny >= 0) {
+      verts.push(ax, 0, az, bx, 0, bz, cx, 0, cz);
+    } else {
+      verts.push(ax, 0, az, cx, 0, cz, bx, 0, bz);
+    }
+  };
+
+  for (let i = 0; i < segs; i++) {
+    // Leave subtle 4-degree cardinal micro-breaks on the back/flanks for a crisp tactical ring read
+    if (i === 8 || i === 16 || i === 24) continue;
+    const a0 = (i / segs) * Math.PI * 2;
+    const a1 = ((i + 1) / segs) * Math.PI * 2;
+    const s0 = Math.sin(a0);
+    const c0 = Math.cos(a0);
+    const s1 = Math.sin(a1);
+    const c1 = Math.cos(a1);
+    pushTriXZ(s0 * rIn, c0 * rIn, s1 * rIn, c1 * rIn, s1 * rOut, c1 * rOut);
+    pushTriXZ(s0 * rIn, c0 * rIn, s1 * rOut, c1 * rOut, s0 * rOut, c0 * rOut);
+  }
+
+  // Bold forward directional aim chevron pointing toward +Z (`yaw = 0` forward in local Titan space)
+  pushTriXZ(-0.22, 1.03, 0.0, 1.11, 0.0, 1.32);
+  pushTriXZ(0.0, 1.11, 0.22, 1.03, 0.0, 1.32);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x8ef4ff,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.y = 0.09;
   return mesh;
 }

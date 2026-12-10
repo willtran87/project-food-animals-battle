@@ -275,19 +275,20 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
   const pos = /** @type {Float32Array} */ (tg.posAttr.array);
   const col = /** @type {Float32Array} */ (tg.colAttr.array);
   const p = Math.max(0.06, Math.min(1, progress));
-  const lockedStage2 = p >= 0.74;
-  const readyFlash = lockedStage2 ? 0.65 + 0.35 * Math.sin(performance.now() * 0.05) : 0;
+  const lockedStage2 = p >= 0.64;
+  const readyFlash = lockedStage2 ? 0.68 + 0.32 * Math.sin(performance.now() * 0.055) : 0;
 
   // Color-coded Counterplay Grammar: Crimson = Unblockable Grab, Cyan = Breath/Beam, Amber = Parryable Strike!
   const baseHex = kind === 'grab' ? 0xff3424 : kind === 'line' ? 0x46eaff : 0xffaa22;
   _c.setHex(baseHex);
-  const cr = _c.r + (1 - _c.r) * readyFlash * 0.82;
-  const cg = _c.g + (1 - _c.g) * readyFlash * 0.82;
-  const cb = _c.b + (1 - _c.b) * readyFlash * 0.82;
+  const cr = _c.r + (1 - _c.r) * readyFlash * 0.86;
+  const cg = _c.g + (1 - _c.g) * readyFlash * 0.86;
+  const cb = _c.b + (1 - _c.b) * readyFlash * 0.86;
 
-  const halfArc = kind === 'ring' || kind === 'target' ? Math.PI : Math.max(0.42, Math.min(Math.PI * 0.96, arc * 0.55));
+  // Exact 1:1 angular parity (`arc * 0.5`) with `_checkMeleeStrike`'s `getMoveHitEnvelope`!
+  const halfArc = kind === 'ring' || kind === 'target' ? Math.PI : Math.max(0.2, Math.min(Math.PI * 0.98, arc * 0.5));
   const rOuter = Math.max(2.5, radius);
-  const rimW = (kind === 'target' ? 0.85 : 0.68) * (lockedStage2 ? 1.38 : 1.0);
+  const rimW = (kind === 'target' ? 0.9 : 0.74) * (lockedStage2 ? 1.45 : 1.0);
 
   for (let i = 0; i <= segs; i++) {
     const u = i / segs;
@@ -314,17 +315,18 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
       const ca = Math.cos(ang);
       const rStart = kind === 'ring' || kind === 'target' ? 0.8 : 2.6;
       const rWave = rStart + (rOuter - rStart) * p;
-      const chevron = kind === 'grab' ? 1 + (1 - Math.abs(u - 0.5) * 2) * 0.16 : 1;
+      const waveNotch = kind === 'grab' ? 0.9 + (1 - Math.abs(u - 0.5) * 2) * 0.1 : 1;
       pos[vFill0 * 3] = sa * rStart; pos[vFill0 * 3 + 1] = 0; pos[vFill0 * 3 + 2] = ca * rStart;
-      pos[vFill1 * 3] = sa * rWave * chevron; pos[vFill1 * 3 + 1] = 0; pos[vFill1 * 3 + 2] = ca * rWave * chevron;
+      pos[vFill1 * 3] = sa * rWave * waveNotch; pos[vFill1 * 3 + 1] = 0; pos[vFill1 * 3 + 2] = ca * rWave * waveNotch;
 
-      pos[vRim0 * 3] = sa * (rOuter - rimW) * chevron; pos[vRim0 * 3 + 1] = 0.01; pos[vRim0 * 3 + 2] = ca * (rOuter - rimW) * chevron;
-      pos[vRim1 * 3] = sa * rOuter * chevron; pos[vRim1 * 3 + 1] = 0.01; pos[vRim1 * 3 + 2] = ca * rOuter * chevron;
+      // Outer threshold ring stays fixed at exact `rOuter` so stepping outside the border ALWAYS evades!
+      pos[vRim0 * 3] = sa * (rOuter - rimW); pos[vRim0 * 3 + 1] = 0.01; pos[vRim0 * 3 + 2] = ca * (rOuter - rimW);
+      pos[vRim1 * 3] = sa * rOuter; pos[vRim1 * 3 + 1] = 0.01; pos[vRim1 * 3 + 2] = ca * rOuter;
     }
 
-    const innerI = 0.14 + p * 0.16;
-    const waveI = 0.36 + p * 0.48 + readyFlash * 0.35;
-    const rimI = 0.62 + p * 0.38 + readyFlash * 0.4;
+    const innerI = 0.16 + p * 0.18;
+    const waveI = 0.42 + p * 0.46 + readyFlash * 0.38;
+    const rimI = 0.72 + p * 0.28 + readyFlash * 0.48;
     col[vFill0 * 3] = cr * innerI; col[vFill0 * 3 + 1] = cg * innerI; col[vFill0 * 3 + 2] = cb * innerI;
     col[vFill1 * 3] = cr * waveI; col[vFill1 * 3 + 1] = cg * waveI; col[vFill1 * 3 + 2] = cb * waveI;
     col[vRim0 * 3] = cr * rimI; col[vRim0 * 3 + 1] = cg * rimI; col[vRim0 * 3 + 2] = cb * rimI;

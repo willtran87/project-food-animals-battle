@@ -9,6 +9,7 @@ import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
+import { getMoveHitEnvelope } from './tactics.js';
 export { startBreathBlastFinisher, stepBreathBlastFinisher } from './projectiles.js';
 
 const _handPos = new THREE.Vector3();
@@ -732,35 +733,35 @@ export function updateFighterTelegraphAndCue(resolver, slot, f) {
   const sinY = Math.sin(f.yaw);
   const cosY = Math.cos(f.yaw);
 
-  // Stage 2 (~300ms Lock Window): telegraph locks at 0% tracking + bright strike glint + audio alert!
-  if (f.phase === 'commit' && !f.windupCuePlayed && f.phaseDur - f.phaseTime <= 0.30) {
+  // Stage 2 (360ms Commit Lock Glint): direction is 0%-tracking locked -> bright strike glint + audio alert!
+  if (f.phase === 'commit' && !f.windupCuePlayed && f.phaseDur - f.phaseTime <= 0.36) {
     f.windupCuePlayed = true;
-    f.hitFlashTimer = Math.max(f.hitFlashTimer || 0, 0.16);
+    f.hitFlashTimer = Math.max(f.hitFlashTimer || 0, 0.18);
     resolver.audio?.playWindupAlert?.(f.spec.id, mv.kind === 'clinch_attempt');
     resolver.fx.clashHalo?.(
       f.x + sinY * 4.2,
       11.8,
       f.z + cosY * 4.2,
       f.yaw,
-      8.2,
+      8.8,
       mv.kind === 'clinch_attempt' ? 0xff4c40 : 0xfff4a8
     );
     resolver.fx.dustPlume?.(f.x - sinY * 3.0, f.z - cosY * 3.0, 5, 7.4);
   }
 
-  // Honest 1:1 ground telegraph footprint matching TITAN_SCALE 3D melee reach (`maxTouchDist`)
-  const reachScale = TITAN_SCALE / 1.24;
+  // Exact 1:1 ground telegraph footprint matching `_checkMeleeStrike`'s `getMoveHitEnvelope`!
+  const env = getMoveHitEnvelope(f, mv);
   if (mv.kind === 'breath') {
     resolver.fx.setTelegraph(slot, true, f.x, f.z, f.yaw, mv.range, 'line', prog, mv.arc);
   } else if (mv.leapHeight) {
     const remTime = f.phase === 'active' ? Math.max(0, f.phaseDur - f.phaseTime) : mv.active * 0.85;
     const lx = f.x + sinY * mv.lungeSpeed * remTime * 0.72;
     const lz = f.z + cosY * mv.lungeSpeed * remTime * 0.72;
-    resolver.fx.setTelegraph(slot, true, lx, lz, f.yaw, (mv.range + 2.5) * 0.62, 'target', prog, Math.PI * 2);
+    resolver.fx.setTelegraph(slot, true, lx, lz, f.yaw, env.reach * 0.62, 'target', prog, Math.PI * 2);
   } else if (mv.kind === 'clinch_attempt') {
-    resolver.fx.setTelegraph(slot, true, f.x, f.z, f.yaw, mv.range * 0.8 * reachScale, 'grab', prog, mv.arc);
+    resolver.fx.setTelegraph(slot, true, f.x, f.z, f.yaw, env.reach, 'grab', prog, env.effArc);
   } else {
-    resolver.fx.setTelegraph(slot, true, f.x, f.z, f.yaw, mv.range * 0.84 * reachScale, 'cone', prog, mv.arc);
+    resolver.fx.setTelegraph(slot, true, f.x, f.z, f.yaw, env.reach, 'cone', prog, env.effArc);
   }
 }
 
