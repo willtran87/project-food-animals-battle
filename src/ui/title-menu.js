@@ -24,6 +24,7 @@ export class TitleMenu {
    *   initialArena?: KB.ArenaId,
    *   initialMode?: KB.BattleMode,
    *   initialRival?: KB.TitanId | null,
+   *   startOpen?: boolean,
    *   isMuted: () => boolean,
    *   onStartBrawl: (titanId: KB.TitanId, arenaId?: KB.ArenaId, mode?: KB.BattleMode, rivalId?: KB.TitanId) => void,
    *   onPreviewTitan?: (titanId: KB.TitanId) => void,
@@ -47,15 +48,20 @@ export class TitleMenu {
     this.selectedMode = opts.initialMode || 'four_way_ffa';
     /** @type {KB.TitanId | 'auto'} */
     this.selectedRivalId = opts.initialRival && opts.initialRival !== this.selectedId ? opts.initialRival : 'auto';
-    this.isOpen = false;
+    const openAtBirth = Boolean(opts.startOpen);
+    this.isOpen = openAtBirth;
     this.artPreview = false;
     this.controlsOpen = false;
     this._resetArmed = false;
     /** @type {{ l: boolean, r: boolean, lb: boolean, rb: boolean, y: boolean, go: boolean } | null} */
     this._gpPrev = null;
 
+    if (openAtBirth && typeof document !== 'undefined') {
+      document.body.classList.add('title-open');
+    }
+
     this.el = document.createElement('div');
-    this.el.className = 'title-screen hidden';
+    this.el.className = openAtBirth ? 'title-screen no-intro-fade' : 'title-screen hidden';
     this.el.id = 'title-screen';
     this.parent.appendChild(this.el);
 
@@ -658,7 +664,8 @@ export class TitleMenu {
     else this._syncModeAndRivalUi();
     this.artPreview = false;
     this.toggleControls(false);
-    this.el.classList.remove('art-preview', 'launching', 'hidden');
+    if (typeof document !== 'undefined') document.body.classList.add('title-open');
+    this.el.classList.remove('art-preview', 'launching', 'hidden', 'no-intro-fade');
     this.elBtnArt.classList.remove('active');
     const lbl = this.elBtnArt.querySelector('.tpb-label');
     if (lbl) lbl.textContent = 'Watch Scene';
@@ -671,7 +678,8 @@ export class TitleMenu {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.toggleControls(false);
-    this.el.classList.remove('launching');
+    if (typeof document !== 'undefined') document.body.classList.remove('title-open');
+    this.el.classList.remove('launching', 'no-intro-fade');
     this.el.classList.add('hidden');
   }
 
@@ -679,8 +687,10 @@ export class TitleMenu {
     if (!this.isOpen) return;
     this._playUiBlip(260, 680, 0.11);
     this.toggleControls(false);
+    this.el.classList.remove('no-intro-fade');
     this.el.classList.add('launching');
     this.isOpen = false;
+    if (typeof document !== 'undefined') document.body.classList.remove('title-open');
     let duelRival = this.resolveDuelRivalId();
     if (this.selectedMode === 'duel_1v1' && this.selectedRivalId === 'auto') {
       const valid = ROSTER_ORDER.filter((id) => id !== this.selectedId);

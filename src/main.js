@@ -35,6 +35,7 @@ import { PowerMoveDirector } from './combat/powermoves.js';
 import { KaijuRivalAI } from './combat/ai.js';
 import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
+import { parseInitialBootParams, runInitialBootSequence } from './ui/boot-loader.js';
 import { TunePanel } from './ui/tunepanel.js';
 import { CampaignDirector } from './campaign/campaign-director.js';
 import { getUnlockedSkirmishArenas } from './campaign/campaign-boss-ai.js';
@@ -240,38 +241,27 @@ class KaijuBattleGame {
 
     this.input.onSpecialKey = (code) => handleGameSpecialKey(this, code);
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('mute') === '1') this.audio.muted = true;
-    const qTitan = /** @type {KB.TitanId | null} */ (params.get('titan'));
-    /** @type {KB.TitanId} */
-    const initialTitan = qTitan && TITAN_SPECS[qTitan] ? qTitan : 'sandwich_tortoise';
-    const qArena = /** @type {KB.ArenaId | null} */ (params.get('arena'));
-    /** @type {KB.ArenaId} */
-    const initialArena = qArena && ARENA_SPECS[qArena] ? qArena : 'downtown_bayfront';
-    const qMode = params.get('mode');
-    /** @type {KB.BattleMode} */
-    const initialMode = qMode === 'campaign' ? 'campaign' : qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
-    const qRival = /** @type {KB.TitanId | null} */ (params.get('rival'));
-    const initialRival = qRival && TITAN_SPECS[qRival] && qRival !== initialTitan ? qRival : null;
+    const boot = parseInitialBootParams(window.location.search, TITAN_SPECS, ARENA_SPECS);
+    if (boot.muted) this.audio.muted = true;
+    const { initialTitan, initialArena, initialMode, initialRival, skipTitle, menuMode } = boot;
     this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
     this.preferredDuelRivalId = initialRival;
     this.campaign = new CampaignDirector(this, uiRoot);
 
     this.held = false;
+    this._shadersWarmed = false;
     this._lastRaf = performance.now();
 
     this.city.setArena(initialArena);
     this.pixel.applyArenaLighting(ARENA_SPECS[initialArena].lighting, initialArena);
     this.selectPlayerTitan(initialTitan, initialRival || undefined);
-    this._warmAllAssets();
-    this._syncActiveRoster();
-    this.pixel.render(this.scene, 1 / 60);
 
     this.titleMenu = new TitleMenu(uiRoot, {
       initialTitan,
       initialArena,
-      initialMode,
+      initialMode: skipTitle ? initialMode : menuMode,
       initialRival,
+      startOpen: !skipTitle,
       isMuted: () => this.audio.muted,
       onPreviewTitan: (id) => {
         if (!this.titleMenu?.isOpen) {
@@ -286,6 +276,7 @@ class KaijuBattleGame {
         }
       },
       onStartBrawl: (id, arenaId, mode, rivalId) => {
+        this.ensureShadersWarmed();
         if (mode === 'campaign') {
           this.campaign.startCourse(0, false);
           this.pixel.render(this.scene, 1 / 60);
@@ -314,17 +305,16 @@ class KaijuBattleGame {
       },
     });
 
-    const forceTitle = params.get('title') === '1';
-    const skipTitle = !forceTitle && (params.get('autostart') === '1' || Boolean(navigator.webdriver));
-    if (initialMode === 'campaign' && skipTitle) {
-      this.campaign.startCourse(Number(params.get('course')) || 1, params.get('skipComic') === '1');
-    } else if (!skipTitle) {
-      const menuMode = qMode ? initialMode : 'campaign';
-      this.titleMenu.open(initialTitan, initialArena, menuMode, initialRival);
-    }
+    runInitialBootSequence(this, boot);
 
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
+  }
+
+  ensureShadersWarmed() {
+    if (this._shadersWarmed) return;
+    this._shadersWarmed = true;
+    this._warmAllAssets();
   }
 
   _warmAllAssets() {

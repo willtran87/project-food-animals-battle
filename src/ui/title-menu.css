@@ -25,6 +25,10 @@
   pointer-events: none;
 }
 
+.title-screen.no-intro-fade {
+  transition: none !important;
+}
+
 /* Cinematic Launch Zoom-Surge into 3D Isometric Arena */
 .title-screen.launching {
   opacity: 0;

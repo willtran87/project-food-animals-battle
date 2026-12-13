@@ -1,0 +1,146 @@
+// @ts-check
+/**
+ * Flash-Free Initial Boot & Title Diorama Preload Coordinator (`src/ui/boot-loader.js`).
+ * Keeps `#game-canvas` and the 4-way Battle HUD strictly hidden behind `#boot-curtain` while warming
+ * 3D WebGL shaders and decoding all 12 Title Diorama pixel-art plates & optical-flow Kaiju sprite sheets,
+ * then smoothly dissolves directly into the fully assembled Title Screen (zero 4-way battle flash or pop-in).
+ */
+
+/**
+ * Parse URL query parameters for initial boot configuration.
+ * @param {string} search
+ * @param {Record<string, any>} titanSpecs
+ * @param {Record<string, any>} arenaSpecs
+ */
+export function parseInitialBootParams(search, titanSpecs, arenaSpecs) {
+  const params = new URLSearchParams(search);
+  const qTitan = /** @type {KB.TitanId | null} */ (params.get('titan'));
+  /** @type {KB.TitanId} */
+  const initialTitan = qTitan && titanSpecs[qTitan] ? qTitan : 'sandwich_tortoise';
+  const qArena = /** @type {KB.ArenaId | null} */ (params.get('arena'));
+  /** @type {KB.ArenaId} */
+  const initialArena = qArena && arenaSpecs[qArena] ? qArena : 'downtown_bayfront';
+  const qMode = params.get('mode');
+  /** @type {KB.BattleMode} */
+  const initialMode =
+    qMode === 'campaign' ? 'campaign' : qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+  const qRival = /** @type {KB.TitanId | null} */ (params.get('rival'));
+  const initialRival = qRival && titanSpecs[qRival] && qRival !== initialTitan ? qRival : null;
+  const forceTitle = params.get('title') === '1';
+  const skipTitle = !forceTitle && (params.get('autostart') === '1' || Boolean(navigator.webdriver));
+  /** @type {KB.BattleMode} */
+  const menuMode = qMode ? initialMode : 'campaign';
+  return {
+    muted: params.get('mute') === '1',
+    initialTitan,
+    initialArena,
+    initialMode,
+    initialRival,
+    skipTitle,
+    menuMode,
+    courseNum: Number(params.get('course')) || 1,
+    skipComic: params.get('skipComic') === '1',
+  };
+}
+
+/**
+ * Dismiss `#boot-curtain` immediately (used for WebDriver / early match launch).
+ * @param {boolean} [instant=false]
+ */
+export function dismissBootCurtain(instant = false) {
+  if (typeof document === 'undefined') return;
+  document.body.classList.remove('boot-curtain-active');
+  const curtain = document.getElementById('boot-curtain');
+  if (!curtain) return;
+  if (instant) {
+    curtain.remove();
+    return;
+  }
+  if (curtain.classList.contains('boot-curtain-out')) return;
+  curtain.classList.add('boot-curtain-out');
+  setTimeout(() => curtain.remove(), 390);
+}
+
+/**
+ * Coordinate initial shader warm-up and Title Diorama asset readiness behind `#boot-curtain`.
+ * @param {any} game
+ * @param {{ skipTitle: boolean, initialMode: KB.BattleMode, courseNum: number, skipComic: boolean }} opts
+ */
+export function runInitialBootSequence(game, opts) {
+  const isWebDriver = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+
+  if (opts.skipTitle) {
+    game.ensureShadersWarmed();
+    game._syncActiveRoster();
+    if (opts.initialMode === 'campaign') {
+      game.campaign.startCourse(opts.courseNum, opts.skipComic);
+    }
+    game.pixel.render(game.scene, 1 / 60);
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('title-open');
+    }
+    dismissBootCurtain(true);
+    return;
+  }
+
+  const barEl = typeof document !== 'undefined' ? document.getElementById('boot-bar-fill') : null;
+  const pctEl = typeof document !== 'undefined' ? document.getElementById('boot-pct') : null;
+  const statusEl = typeof document !== 'undefined' ? document.getElementById('boot-status') : null;
+
+  /**
+   * @param {number} pct
+   * @param {string} label
+   */
+  const setProgress = (pct, label) => {
+    const clamped = Math.max(12, Math.min(100, Math.round(pct)));
+    if (barEl) barEl.style.width = `${clamped}%`;
+    if (pctEl) pctEl.textContent = `${clamped}%`;
+    if (statusEl) statusEl.textContent = label;
+  };
+
+  const startedAt = performance.now();
+  const MAX_WAIT_MS = isWebDriver ? 1400 : 2800;
+  let stage = 0;
+
+  const tick = () => {
+    // If user or test already launched out of Title Menu early, finish immediately
+    if (!game.titleMenu?.isOpen) {
+      game.ensureShadersWarmed();
+      dismissBootCurtain(true);
+      return;
+    }
+
+    if (stage === 0) {
+      setProgress(26, 'Warming 3D Shaders...');
+      stage = 1;
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    if (stage === 1) {
+      game.ensureShadersWarmed();
+      game._syncActiveRoster();
+      stage = 2;
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    const prog = game.titleMenu.scene.getLoadProgress();
+    const ratio = prog.total > 0 ? prog.loaded / prog.total : 1;
+    const pct = 34 + ratio * 66;
+    setProgress(pct, prog.ready ? 'Ready' : `Staging Kaiju Diorama (${prog.loaded}/${prog.total})...`);
+
+    const timedOut = performance.now() - startedAt >= MAX_WAIT_MS;
+    if (!prog.ready && !timedOut) {
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    setProgress(100, 'Ready');
+    game.titleMenu.scene.update(1 / 60);
+    game.titleMenu.el.classList.remove('no-intro-fade');
+    dismissBootCurtain(isWebDriver);
+  };
+
+  requestAnimationFrame(tick);
+}
