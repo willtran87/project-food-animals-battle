@@ -95,6 +95,29 @@ export class LivingPixelSplashScene {
     });
   }
 
+  /** @returns {{ loaded: number, total: number, ready: boolean }} */
+  getLoadProgress() {
+    const imgs = [
+      this.els.sky,
+      this.els.cloudsFarA,
+      this.els.cityFar,
+      this.els.street,
+      this.els.fgLeft,
+      this.els.fgRight,
+      this.els.wingFR,
+    ];
+    let loaded = this.logo.settled ? 1 : 0;
+    for (const el of imgs) {
+      const img = /** @type {HTMLImageElement} */ (el);
+      if (img && img.complete) loaded++;
+    }
+    for (const p of Object.values(this.puppets)) {
+      if (p.settled) loaded++;
+    }
+    const total = 1 + imgs.length + 4;
+    return { loaded, total, ready: loaded >= total };
+  }
+
   /** @param {KB.ArenaId} arenaId */
   setArenaTheme(arenaId) {
     this.els.stage.dataset.arenaMood = arenaId;

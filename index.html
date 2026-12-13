@@ -5,9 +5,103 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="96x96" href="./favicon.png" />
+  <link rel="preload" as="image" href="./splash/logo-off-the-menu.png" />
+  <link rel="preload" as="image" href="./splash/layer-sky.jpg" />
+  <link rel="preload" as="image" href="./splash/layer-street.png" />
   <title>Off the Menu</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #080713;
+    }
+    /* Prevent 3D combat canvas or 4-way Battle HUD from ever flashing during boot or behind Title Menu */
+    body.boot-curtain-active #game-canvas,
+    body.title-open #game-canvas,
+    body.boot-curtain-active #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#comic-overlay):not(.tune-panel),
+    body.title-open #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#comic-overlay):not(.tune-panel) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
+    #boot-curtain {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background:
+        radial-gradient(circle at 50% 44%, rgba(62, 34, 88, 0.38) 0%, rgba(14, 11, 28, 0.92) 56%, #080713 100%);
+      color: #f6ead4;
+      font-family: 'Silkscreen', 'Pixelify Sans', ui-monospace, monospace;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #boot-curtain.boot-curtain-out {
+      opacity: 0;
+    }
+    .boot-badge {
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #ffbe5c;
+      padding: 4px 10px;
+      border: 1px solid rgba(255, 190, 92, 0.36);
+      background: rgba(18, 13, 32, 0.85);
+    }
+    .boot-title {
+      font-size: clamp(24px, 3.6vw, 40px);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: #ffe39e;
+      text-shadow: 0 3px 0 #3a1d08, 0 0 24px rgba(255, 164, 40, 0.32);
+    }
+    .boot-track {
+      width: min(320px, 72vw);
+      height: 12px;
+      padding: 2px;
+      background: rgba(10, 8, 20, 0.95);
+      border: 1px solid rgba(255, 210, 122, 0.45);
+      box-shadow: 0 0 18px rgba(255, 164, 40, 0.16);
+    }
+    .boot-fill {
+      width: 12%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        90deg,
+        #ffa428 0px,
+        #ffd46e 18px,
+        #181228 18px,
+        #181228 21px
+      );
+      transition: width 0.14s ease-out;
+    }
+    .boot-meta {
+      display: flex;
+      justify-content: space-between;
+      width: min(320px, 72vw);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(244, 232, 210, 0.76);
+    }
+  </style>
 </head>
-<body>
+<body class="boot-curtain-active">
+  <div id="boot-curtain" aria-hidden="true">
+    <div class="boot-badge">Containment Archive</div>
+    <div class="boot-title">OFF THE MENU</div>
+    <div class="boot-track"><div class="boot-fill" id="boot-bar-fill"></div></div>
+    <div class="boot-meta">
+      <span id="boot-status">Staging Kaiju Diorama...</span>
+      <span id="boot-pct">12%</span>
+    </div>
+  </div>
   <canvas id="game-canvas"></canvas>
   <div id="ui-root"></div>
   <script type="module" src="/src/main.js"></script>

@@ -12,6 +12,7 @@ export class PixelLogoEmblem {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.ready = false;
+    this.settled = false;
     this.w = 624;
     this.h = 147;
     this.canvas.width = this.w;
@@ -19,6 +20,9 @@ export class PixelLogoEmblem {
 
     const img = new Image();
     img.decoding = 'async';
+    img.onerror = () => {
+      this.settled = true;
+    };
     img.src = './splash/logo-off-the-menu.png';
     img
       .decode()
@@ -37,11 +41,15 @@ export class PixelLogoEmblem {
     this.canvas.width = W;
     this.canvas.height = H;
 
-    if (!this.ctx) return;
+    if (!this.ctx) {
+      this.settled = true;
+      return;
+    }
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.clearRect(0, 0, W, H);
     this.ctx.drawImage(img, 0, 0, W, H);
     this.ready = true;
+    this.settled = true;
   }
 
   /** @param {number} _t */

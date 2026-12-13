@@ -77,6 +77,7 @@ export class PixelPuppet {
     this.kind = kind;
     this.hooks = hooks;
     this.ready = false;
+    this.settled = false;
     this.w = SHEET_CELL;
     this.h = SHEET_CELL;
 
@@ -136,7 +137,9 @@ export class PixelPuppet {
       .then(([sheetImg, flowImg]) => {
         this._initFromAssets(sheetImg, flowImg);
       })
-      .catch(() => {});
+      .catch(() => {
+        this.settled = true;
+      });
   }
 
   /** Trigger a subtle, weighty focus breath swell when selecting this Titan (no abrupt pose/hand jumps). */
@@ -225,6 +228,7 @@ export class PixelPuppet {
 
     if (this.portraitCanvas) this._drawPortrait();
     this.ready = true;
+    this.settled = true;
     this.render(0, 1 / 60, 1, false);
   }
 
