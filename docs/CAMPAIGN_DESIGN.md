@@ -1,8 +1,8 @@
-# Wild Harvest — Narrative Campaign & Living Comic-Book Storytelling Design Document
+# Off the Menu — Narrative Campaign & Living Comic-Book Storytelling Design Document
 
-> **Subtitle:** *Seven Courses to Extinction*  
-> **Protagonist:** `ASSET BANQUET-01` — **Banquet Shell** (*The Berserk Sandwich Tortoise*, 142 m / 192,000 tons)  
-> **Chronology:** ~38 Months to 0 Months before the sealing of **Project Green Ark** (184+ years prior to *Harvest Friends* and *Harvest Protocol*)  
+> **Tagline:** *Seven-Course Extinction Chronicle*  
+> **Protagonist:** `ASSET BANQUET-01` — **Banquet Shell** (*The Berserk Sandwich Tortoise*, 142 m / 192,000 tons) + `Butterback-07` (**"Pip"**)  
+> **Chronology:** 38M → 29M → 20M → 12M → 5M → 3W → Hour Zero before the sealing of **Project Green Ark** (184+ years prior to *Harvest Friends* and *Harvest Protocol*)  
 > **Encounter Scale Cap:** Strictly purposeful `1v0` (Facility Siege), `1vPack` (Mini-Titan Broods), `1v1` (Rival Flagship Duel), and `1v2` (Staggered Coalition Gauntlet) — **no 4-way free-for-alls in Campaign Mode**.
 
 ---

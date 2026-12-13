@@ -7,9 +7,19 @@
  */
 import { clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
+import {
+  applyDirectionalHitZonePose,
+  ballisticSnap,
+  heavySettle,
+  springJoint,
+  updateSecondarySprings,
+} from './anim-curves.js';
 import { applyCoupledArmIK } from './arm-ik.js';
+
+export { ballisticSnap, heavySettle, springJoint, updateSecondarySprings };
 import { applyPlantedLegIK, snapGaitFeet, stepPlantedGait } from './ik.js';
 import { enforce3DGroundFloor } from './volumes.js';
+import { applyTortoiseHindLegShellTuck } from './tortoise-actuation.js';
 import { TITAN_SCALE } from './defeat.js';
 
 /** @param {any} fighter */
@@ -35,32 +45,6 @@ export function ensureActuationState(fighter) {
     springStates: Array.from({ length: springCount }, () => ({ ax: 0, az: 0, vx: 0, vz: 0 })),
   };
   return fighter._act;
-}
-
-/**
- * @param {Record<string, number>} vMap @param {string} key @param {number} cur @param {number} target
- * @param {number} omega @param {number} zeta @param {number} dt
- */
-export function springJoint(vMap, key, cur, target, omega, zeta, dt) {
-  let v = vMap[key] || 0;
-  const force = omega * omega * (target - cur) - 2 * zeta * omega * v;
-  v += force * dt;
-  vMap[key] = clamp(v, -26, 26);
-  return cur + vMap[key] * dt;
-}
-
-/** @param {number} t */
-export function ballisticSnap(t) {
-  const x = clamp(t, 0, 1);
-  if (x < 0.08) return x * x * 3.5;
-  const u = (x - 0.08) / 0.92;
-  return 0.0224 + 0.9776 * (1 - Math.pow(1 - u, 3.6));
-}
-
-/** @param {number} pNorm @param {number} [hold=0.38] */
-export function heavySettle(pNorm, hold = 0.38) {
-  if (pNorm <= hold) return 1.0;
-  return 1 - smoother((pNorm - hold) / Math.max(0.05, 1 - hold));
 }
 
 /**
@@ -416,7 +400,12 @@ export function applyCoupledGrapplePose(fighter, isTortoise, P) {
     const k = p < 0.16 ? smoother(p / 0.16) : p > 0.82 ? 1 - smoother((p - 0.82) / 0.18) * 0.5 : 1;
     P.pelvisY -= 1.08 * k;
     P.spinePitch = 0.08 * k;
+    P.spineYaw = 0;
     P.torsoPitch = 0.12 * k;
+    P.torsoYaw = 0;
+    P.torsoRoll = 0;
+    P.neck1Yaw = 0;
+    P.neck2Yaw = 0;
     P.headPitch = -0.24 * k;
     P.headYaw = 0;
     P.armLPitch = -1.25 * k;
@@ -437,8 +426,8 @@ export function applyCoupledGrapplePose(fighter, isTortoise, P) {
     P.headYaw = 0;
     P.armLPitch = -0.82 + 0.18 * recoil;
     P.armRPitch = -0.82 + 0.18 * recoil;
-    P.armLRoll = 0.86 * recoil;
-    P.armRRoll = -0.86 * recoil;
+    P.armLRoll = 0.58 + 0.45 * recoil;
+    P.armRRoll = -0.58 - 0.45 * recoil;
     P.foreLPitch = -0.42;
     P.foreRPitch = -0.42;
     P.clawLCurl = -0.42 * recoil;
@@ -513,9 +502,9 @@ export function applyContactLeanAndHitFold(fighter, act, P, inHitstop, safeDt) {
     if (rDist < 14.5 * TITAN_SCALE) {
       const prox = smoother(clamp((14.5 * TITAN_SCALE - rDist) / (6.2 * TITAN_SCALE), 0, 1));
       const snarl = Math.sin((fighter.animTime || 0) * 6.5);
-      P.pelvisY -= 0.52 * prox;
-      P.spinePitch += 0.1 * prox;
-      P.torsoPitch += 0.14 * prox;
+      P.pelvisY -= 0.22 * prox;
+      P.spinePitch += 0.02 * prox;
+      P.torsoPitch += 0.03 * prox;
       P.armLPitch = lerp(P.armLPitch, -0.92 + snarl * 0.12, prox * 0.72);
       P.armRPitch = lerp(P.armRPitch, -0.92 - snarl * 0.12, prox * 0.72);
       P.foreLPitch = lerp(P.foreLPitch, -0.62, prox * 0.65);
@@ -560,37 +549,40 @@ export function applyContactLeanAndHitFold(fighter, act, P, inHitstop, safeDt) {
     P.torsoPitch += 0.22 * cw;
   }
 
-  // 2. Frame-1 Directional Impact Fold (caves victim's hips, spine, ribs & skull IMMEDIATELY even during hitstop!)
+  // 2. Frame-1 Directional Impact Fold + Anatomical Hit-Zone Decomposition (`high` / `gut` / `flank` / `low` / `rear`)!
   const hft = fighter.hitFoldTimer || 0;
   if (hft > 0) {
     if (inHitstop) {
       fighter.hitFoldTimer = Math.max(0.1, hft - safeDt * 0.2);
     }
     const hf = smoother(clamp(hft / 0.28, 0, 1));
-    P.pelvisY -= 1.05 * hf;
-    P.pelvisZ = (P.pelvisZ || 0) - 0.92 * hf;
-    P.pelvisX = (P.pelvisX || 0) - (fighter.hitFoldRoll || 0) * 1.35 * hf;
-    P.wantSquashY = Math.min(P.wantSquashY, 1 - 0.18 * hf);
-    P.spinePitch += (fighter.hitFoldPitch || 0) * 0.82 * hf;
-    P.torsoPitch += (fighter.hitFoldPitch || 0) * 1.42 * hf;
-    P.spineRoll += (fighter.hitFoldRoll || 0) * 0.95 * hf;
-    P.torsoYaw += (fighter.hitFoldYaw || 0) * 1.38 * hf;
-    P.headPitch -= (fighter.hitFoldPitch || 0) * 1.05 * hf;
-    P.headYaw += (fighter.hitFoldYaw || 0) * 0.75 * hf;
+    P.pelvisY -= 0.72 * hf;
+    P.pelvisZ = (P.pelvisZ || 0) - 0.68 * hf;
+    P.pelvisX = (P.pelvisX || 0) - (fighter.hitFoldRoll || 0) * 0.95 * hf;
+    P.wantSquashY = Math.min(P.wantSquashY, 1 - 0.16 * hf);
+    P.spinePitch += (fighter.hitFoldPitch || 0) * 0.56 * hf;
+    P.torsoPitch += (fighter.hitFoldPitch || 0) * 0.88 * hf;
+    P.spineRoll += (fighter.hitFoldRoll || 0) * 0.72 * hf;
+    P.torsoYaw += (fighter.hitFoldYaw || 0) * 0.96 * hf;
+    P.headPitch -= (fighter.hitFoldPitch || 0) * 0.72 * hf;
+    P.headYaw += (fighter.hitFoldYaw || 0) * 0.56 * hf;
     P.jawOpen = Math.max(P.jawOpen, 0.88 * hf);
+    applyDirectionalHitZonePose(fighter, P, hf * 0.68);
   }
 
-  // 3. Asymmetric Hitstop Contrast: Attacker freezes ROCK-SOLID at peak extension during hitstop while
-  //    ONLY the struck victim shudders violently at 28 Hz (`0.46u`) around the buried limb!
+  // 3. Asymmetric Pixel-Crisp Hitstop Contrast: Attacker freezes ROCK-SOLID at peak accent plateau during hitstop
+  //    while ONLY the struck defender buzzes strictly along the incoming impact vector (`±0.26..0.44u`)!
   act.shudderClock = (act.shudderClock || 0) + safeDt;
   const sh = fighter.hitShudder || 0;
   const isFrozenAttacker = inHitstop && hft <= 0.01 && ((fighter._strikePinTimer || 0) > 0 || cwt > 0);
   if (sh > 0.02 && fighter.rig?.root && !isFrozenAttacker) {
     if (inHitstop) {
-      fighter.hitShudder = Math.max(0.22, sh - safeDt * 0.8);
+      fighter.hitShudder = Math.max(0.24, sh - safeDt * 0.75);
     }
-    const osc = Math.sin(act.shudderClock * 176);
-    const amp = clamp(sh * (inHitstop ? 0.44 : 0.19), 0, 0.52);
+    const rawSin = Math.sin(act.shudderClock * 188);
+    // Sharp stepped arcade hitstop buzz during hitstop, smooth decay afterward!
+    const osc = inHitstop ? Math.sign(rawSin) * (0.72 + 0.28 * Math.abs(rawSin)) : rawSin;
+    const amp = clamp(sh * (inHitstop ? 0.42 : 0.18), 0, 0.48);
     fighter.rig.root.position.x = fighter.x + (fighter.hitShudderX || 0) * osc * amp;
     fighter.rig.root.position.z = fighter.z + (fighter.hitShudderZ || 0) * osc * amp;
   }
@@ -607,7 +599,7 @@ export function applyFullCinePose(fighter, J, _isTortoise, dt) {
   const cp = fighter.cinePose;
   const eb = clamp(cp._entryBlend || 0, 0, 1);
   const ep = eb > 0.001 ? fighter._cineEntryPose : null;
-  const k = 19;
+  const k = cp.snapStiffness ?? 19;
   const baseY = fighter.rig?.ikSpec?.hipY ?? 7.15;
   const isVictim = fighter.phase === 'power_victim';
   fighter.animTime = (fighter.animTime || 0) + dt;
@@ -627,6 +619,10 @@ export function applyFullCinePose(fighter, J, _isTortoise, dt) {
   const wantPz = ep ? lerp(cp.pelvisZ || 0, ep.pelvisZ, eb) : cp.pelvisZ || 0;
   const wantPpitch = ep ? lerp(cp.pelvisPitch || 0, ep.pelvisPitch, eb) : cp.pelvisPitch || 0;
   const wantProll = ep ? lerp(cp.pelvisRoll || 0, ep.pelvisRoll, eb) : cp.pelvisRoll || 0;
+
+  const prevCineTp = J.torso.rotation.x;
+  const prevCineTy = J.torso.rotation.y;
+  const prevCinePy = J.pelvis.position.y;
 
   J.pelvis.position.x = damp(J.pelvis.position.x, wantPx, k, dt);
   J.pelvis.position.y = damp(J.pelvis.position.y, baseY + wantPy, k, dt);
@@ -651,35 +647,48 @@ export function applyFullCinePose(fighter, J, _isTortoise, dt) {
   J.torso.rotation.y = damp(J.torso.rotation.y, ty * 0.68, k, dt);
   J.torso.rotation.z = damp(J.torso.rotation.z, tr * 0.55, k, dt);
 
+  if (fighter._act) {
+    fighter._act.torsoPitchVel = (J.torso.rotation.x - prevCineTp) / Math.max(0.001, dt);
+    fighter._act.torsoYawVel = (J.torso.rotation.y - prevCineTy) / Math.max(0.001, dt);
+    fighter._act.pelvisYVel = (J.pelvis.position.y - prevCinePy) / Math.max(0.001, dt);
+  }
+
   const sq = cp.squashY ?? (1 + Math.sin(t * 12) * (isVictim ? 0.04 : 0.028));
   const invSq = 1 / Math.sqrt(Math.max(0.76, sq));
   J.torso.scale.set(invSq, sq, invSq);
 
+  const shellTuck = _isTortoise ? clamp(cp.shellTuck || 0, 0, 1) : 0;
   const hp = cp.headPitch || 0;
   const hy = (cp.headYaw ?? laneHeadYaw) + (isVictim ? -thrash * 0.22 : 0);
   if (J.neck1) {
-    J.neck1.rotation.x = damp(J.neck1.rotation.x, hp * 0.32, k, dt);
-    J.neck1.rotation.y = damp(J.neck1.rotation.y, hy * 0.4, k, dt);
+    J.neck1.rotation.x = damp(J.neck1.rotation.x, lerp(hp * 0.32, -0.54, shellTuck), k, dt);
+    J.neck1.rotation.y = damp(J.neck1.rotation.y, hy * 0.4 * (1 - shellTuck), k, dt);
   }
-  J.neck.rotation.x = damp(J.neck.rotation.x, hp * 0.36, k, dt);
-  J.neck.rotation.y = damp(J.neck.rotation.y, hy * 0.5, k, dt);
-  J.head.rotation.x = damp(J.head.rotation.x, hp * 0.6, k, dt);
-  J.head.rotation.y = damp(J.head.rotation.y, hy * 0.55, k, dt);
+  J.neck.rotation.x = damp(J.neck.rotation.x, lerp(hp * 0.36, 0.38, shellTuck), k, dt);
+  J.neck.rotation.y = damp(J.neck.rotation.y, hy * 0.5 * (1 - shellTuck), k, dt);
+  J.head.rotation.x = damp(J.head.rotation.x, lerp(hp * 0.6, 0.34, shellTuck), k, dt);
+  J.head.rotation.y = damp(J.head.rotation.y, hy * 0.55 * (1 - shellTuck), k, dt);
   if (J.brow) J.brow.rotation.x = damp(J.brow.rotation.x, isVictim ? -0.18 : 0.36, k, dt);
   J.jaw.rotation.x = damp(J.jaw.rotation.x, (cp.jawOpen ?? 0.35) + (isVictim ? Math.abs(thrash) * 0.18 : 0), 24, dt);
 
-  if (J.clavicleL) J.clavicleL.rotation.y = damp(J.clavicleL.rotation.y, cp.clavLYaw ?? -0.24, k, dt);
-  if (J.clavicleR) J.clavicleR.rotation.y = damp(J.clavicleR.rotation.y, cp.clavRYaw ?? 0.24, k, dt);
+  if (J.clavicleL) J.clavicleL.rotation.y = damp(J.clavicleL.rotation.y, lerp(cp.clavLYaw ?? -0.24, -0.46, shellTuck), k, dt);
+  if (J.clavicleR) J.clavicleR.rotation.y = damp(J.clavicleR.rotation.y, lerp(cp.clavRYaw ?? 0.24, 0.46, shellTuck), k, dt);
 
   const flailArm = isVictim ? thrash * 0.42 : 0;
-  J.armL.rotation.x = damp(J.armL.rotation.x, (cp.armLPitch ?? -0.95) + flailArm, k, dt);
-  J.armR.rotation.x = damp(J.armR.rotation.x, (cp.armRPitch ?? -0.95) - flailArm, k, dt);
+  const wantArmL = lerp(cp.armLPitch ?? -0.95, -0.52, shellTuck);
+  const wantArmR = lerp(cp.armRPitch ?? -0.95, -0.52, shellTuck);
+  const wantRollL = lerp(cp.armLRoll ?? (isVictim ? 0.58 : 0.25), -0.76, shellTuck);
+  const wantRollR = lerp(cp.armRRoll ?? (isVictim ? -0.58 : -0.25), 0.76, shellTuck);
+  const wantForeL = lerp(cp.foreLPitch ?? (isVictim ? -0.35 + flailArm * 0.35 : -0.42), -1.32, shellTuck);
+  const wantForeR = lerp(cp.foreRPitch ?? (isVictim ? -0.35 - flailArm * 0.35 : -0.42), -1.32, shellTuck);
+  J.armL.rotation.x = damp(J.armL.rotation.x, wantArmL + flailArm, k, dt);
+  J.armR.rotation.x = damp(J.armR.rotation.x, wantArmR - flailArm, k, dt);
   J.armL.rotation.y = damp(J.armL.rotation.y, 0, k, dt);
   J.armR.rotation.y = damp(J.armR.rotation.y, 0, k, dt);
-  J.armL.rotation.z = damp(J.armL.rotation.z, cp.armLRoll ?? (isVictim ? 0.58 : 0.25), k, dt);
-  J.armR.rotation.z = damp(J.armR.rotation.z, cp.armRRoll ?? (isVictim ? -0.58 : -0.25), k, dt);
-  J.forearmL.rotation.x = damp(J.forearmL.rotation.x, cp.foreLPitch ?? (isVictim ? -0.35 + flailArm * 0.35 : -0.42), k, dt);
-  J.forearmR.rotation.x = damp(J.forearmR.rotation.x, cp.foreRPitch ?? (isVictim ? -0.35 - flailArm * 0.35 : -0.42), k, dt);
+  J.armL.rotation.z = damp(J.armL.rotation.z, wantRollL, k, dt);
+  J.armR.rotation.z = damp(J.armR.rotation.z, wantRollR, k, dt);
+  J.forearmL.rotation.x = damp(J.forearmL.rotation.x, wantForeL, k, dt);
+  J.forearmR.rotation.x = damp(J.forearmR.rotation.x, wantForeR, k, dt);
   J.forearmL.rotation.y = damp(J.forearmL.rotation.y, 0, k, dt);
   J.forearmR.rotation.y = damp(J.forearmR.rotation.y, 0, k, dt);
   J.forearmL.rotation.z = damp(J.forearmL.rotation.z, 0, k, dt);
@@ -704,15 +713,32 @@ export function applyFullCinePose(fighter, J, _isTortoise, dt) {
   for (let i = 0; i < 5; i++) {
     const tj = tailJoints[i];
     if (!tj) continue;
-    const tyaw = Math.sin(t * tailFreq - i * 0.55) * (tailAmp + i * 0.09) - ty * 0.35;
-    const tpitch = -0.06 + Math.cos(t * (tailFreq * 0.7) - i * 0.4) * 0.09;
+    const tyaw = (Math.sin(t * tailFreq - i * 0.55) * (tailAmp + i * 0.09) - ty * 0.35) * (1 - shellTuck);
+    const tpitch = lerp(-0.06 + Math.cos(t * (tailFreq * 0.7) - i * 0.4) * 0.09, -0.22, shellTuck);
     tj.rotation.y = damp(tj.rotation.y, tyaw, 16 - i * 1.3, dt);
     tj.rotation.x = damp(tj.rotation.x, tpitch, 14, dt);
   }
 
-  if ((fighter.y || 0) < 0.85 && Math.abs(cp.pelvisPitch || 0) < 0.65 && (cp.pelvisY || 0) > -2.8) {
+  if (shellTuck > 0.02) {
+    applyTortoiseHindLegShellTuck(fighter, J, shellTuck, dt);
+  } else if ((fighter.y || 0) < 0.85 && Math.abs(cp.pelvisPitch || 0) < 0.65 && (cp.pelvisY || 0) > -2.8) {
     stepPlantedGait(fighter, dt, null);
     applyPlantedLegIK(fighter);
+    // Feather out hyper-folded two-bone leg IK when a victim's pelvis is crushed deep (`pelvisY < -1.05`)
+    // so thighs splay naturally across the asphalt with zero hip/groin radial vertex fan-pinching!
+    const crushDepth = -(cp.pelvisY || 0);
+    if (crushDepth > 1.35) {
+      const splayW = smoother(clamp((crushDepth - 1.35) / 0.85, 0, 1)) * 0.65;
+      const kick = isVictim ? Math.sin(t * 18) * 0.12 * splayW : 0;
+      J.hipL.rotation.x = lerp(J.hipL.rotation.x, -0.44 + kick, splayW);
+      J.hipR.rotation.x = lerp(J.hipR.rotation.x, -0.4 - kick, splayW);
+      J.hipL.rotation.z = lerp(J.hipL.rotation.z, 0.26, splayW);
+      J.hipR.rotation.z = lerp(J.hipR.rotation.z, -0.26, splayW);
+      J.kneeL.rotation.x = lerp(J.kneeL.rotation.x, 0.92, splayW);
+      J.kneeR.rotation.x = lerp(J.kneeR.rotation.x, 0.88, splayW);
+      if (J.ankleL) J.ankleL.rotation.x = lerp(J.ankleL.rotation.x, -0.22, splayW);
+      if (J.ankleR) J.ankleR.rotation.x = lerp(J.ankleR.rotation.x, -0.22, splayW);
+    }
   } else {
     const kick = isVictim ? Math.sin(t * 22) * 0.56 : 0;
     J.hipL.rotation.x = damp(J.hipL.rotation.x, (cp.legLPitch ?? -0.52) + kick, k, dt);
@@ -726,43 +752,4 @@ export function applyFullCinePose(fighter, J, _isTortoise, dt) {
 
   enforce3DGroundFloor(fighter);
   applyCoupledArmIK(fighter);
-}
-
-/** @param {any} fighter @param {any} act @param {number} dt */
-export function updateSecondarySprings(fighter, act, dt) {
-  if (fighter.rig?.mat?.userData?.hitFlash) {
-    const hft = fighter.hitFlashTimer || 0;
-    fighter.rig.mat.userData.hitFlash.value = hft > 0 ? clamp(hft / 0.11, 0, 1) : 0;
-  }
-  const springs = fighter.rig?.springs;
-  if (!springs || !springs.length) return;
-
-  const totVx = (fighter.vx || 0) + (fighter.knockVx || 0);
-  const totVz = (fighter.vz || 0) + (fighter.knockVz || 0);
-  const dvx = (totVx - act.prevVx) / dt;
-  const dvz = (totVz - act.prevVz) / dt;
-  const dAng = ((fighter.angVel || 0) - act.prevAngVel) / dt;
-  act.prevVx = totVx;
-  act.prevVz = totVz;
-  act.prevAngVel = fighter.angVel || 0;
-
-  const sinY = Math.sin(fighter.yaw);
-  const cosY = Math.cos(fighter.yaw);
-  const fwdAcc = clamp(dvx * sinY + dvz * cosY, -165, 165);
-  const latAcc = clamp(dvx * cosY - dvz * sinY, -165, 165);
-
-  for (let i = 0; i < springs.length; i++) {
-    const sp = springs[i];
-    const st = act.springStates[i];
-    const forceX = -sp.stiffness * st.ax - sp.damping * st.vx - fwdAcc * sp.linGain * 1.45 + act.flinchVp * 11.8;
-    const forceZ = -sp.stiffness * st.az - sp.damping * st.vz + latAcc * sp.linGain * 1.45 - dAng * sp.angGain * 1.45 + act.flinchVr * 11.8;
-
-    st.vx += forceX * dt;
-    st.vz += forceZ * dt;
-    st.ax = clamp(st.ax + st.vx * dt, -0.68, 0.68);
-    st.az = clamp(st.az + st.vz * dt, -0.68, 0.68);
-
-    sp.node.rotation.x = sp.restX + st.ax;
-    sp.node.rotation.z = sp.restZ + st.az;
-  }
 }

@@ -36,6 +36,7 @@ export const ARENA_PAL = {
   contAmber: 0xe08e26,
   contRed: 0xc43c34,
   cryoWhite: 0xe2edf6,
+  snowSlate: 0x9cbcd4,
   cryoCyan: 0x52dcff,
   oceanSunset: 0x1e6288,
   oceanDeep: 0x113b59,
@@ -280,7 +281,9 @@ export function stampCustomArenaStructure(b, spec, ox = 0, oz = 0) {
       b.cyl(t % 2 === 0 ? 'cryoWhite' : 'craneRed', rT, rB, segH, 10, 0, y0 + segH * 0.5, 0);
     }
     b.cyl('hullDark', w * 0.24, w * 0.24, 0.6, 10, 0, h - 2.0, 0);
+    b.flex(5.0);
     b.gcyl('neonAmber', 2.0, w * 0.18, w * 0.18, 1.8, 10, 0, h - 0.9, 0);
+    b.flex(0);
     b.cone('craneRed', w * 0.26, 1.8, 10, 0, h + 0.8, 0);
   } else if (kind === 'transit_shed') {
     b.box('dockConcrete', w * 1.04, 1.1, d * 1.04, 0, 0.55, 0);
@@ -318,7 +321,21 @@ export function stampCustomArenaStructure(b, spec, ox = 0, oz = 0) {
     b.gbox('neonCyan', 1.75, w * 0.96, 0.24, d * 1.02, 0, h * 0.74, 0);
   }
 
-  if (b.subdiv) {
+  const openFrame =
+    kind === 'gantry_crane' ||
+    kind === 'torii_gate' ||
+    kind === 'monorail_span' ||
+    kind === 'monorail_long' ||
+    kind === 'skyrail_span' ||
+    kind === 'power_substation' ||
+    kind === 'radar_mast' ||
+    kind === 'harbor_lighthouse' ||
+    kind === 'suspension_pylon' ||
+    kind === 'ark_umbilical_pylon' ||
+    kind === 'cloning_vat' ||
+    kind === 'nursery_pen' ||
+    kind === 'broiler_gantry';
+  if (b.subdiv && !openFrame) {
     const stepY = h > 15 ? 4.2 : 3.2;
     for (let fy = stepY; fy < h - 1.2; fy += stepY) {
       b.box('concreteDark', w * 0.84, 0.24, d * 0.84, 0, fy, 0);
@@ -340,7 +357,7 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     return;
   }
   if (arenaId === 'coastal_agro_port' || arenaId === 'subterranean_hatchery' || arenaId === 'dmz_strait_bridge') {
-    buildCampaignTerrainA(arenaId, root);
+    buildCampaignTerrainA(arenaId, root, staticColliders);
     return;
   }
   if (
@@ -348,7 +365,7 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     arenaId === 'wasteland_ark_railyard' ||
     arenaId === 'green_ark_blastgates'
   ) {
-    buildCampaignTerrainB(arenaId, root);
+    buildCampaignTerrainB(arenaId, root, staticColliders);
     return;
   }
   const b = new Builder(ARENA_PAL);
@@ -381,6 +398,10 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
       b.cyl('craneYellow', 0.48, 0.58, 1.3, 8, 22.0, 0.65, z);
       b.box('hullDark', 0.75, 1.4, 2.4, 22.9, -0.35, z);
       b.box('oceanFoam', 1.8, 0.1, 7.8, 24.4, -1.0, z);
+      if (z % 22 === 0) {
+        b.cyl('steel', 0.16, 0.22, 7.5, 6, 20.6, 3.8, z);
+        b.gball('neonAmber', 1.9, 0.58, 0, 20.6, 7.8, z);
+      }
     }
 
     // Painted Cargo Staging Bays, Twin Gantry Steel Rail Tracks & Glowing Sub-Deck Cryo Conduits (rich tactical pier floor!)
@@ -409,13 +430,29 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     staticColliders.push({ x: 30.5, z: 26.5, hw: 8.4, hd: 11.5 });
     b.cyl('dockConcrete', 5.2, 6.2, 1.5, 12, -28.5, -0.55, -34.5);
     b.gtorus('oceanFoam', 1.35, 5.8, 0.16, -28.5, -0.95, -34.5, Math.PI * 0.5, 0, 0, 16);
+    // Stone/Timber Breakwater Causeway linking North Quay to NW Lighthouse
+    b.box('dockConcrete', 11.5, 1.4, 6.4, -23.2, -0.55, -34.5);
+    b.box('dockEdge', 11.2, 0.45, 0.7, -23.2, 0.35, -31.5);
+    b.box('dockEdge', 11.2, 0.45, 0.7, -23.2, 0.35, -37.5);
 
-    // Distant Golden-Gate Style Harbor Suspension Bridge & Harbor Lighthouse across the sunset bay
+    // Distant Golden-Gate Style Harbor Suspension Bridge with Catenary Cables, Aviation Strobes & Channel Buoys!
     b.box('craneRed', 4.8, 66, 4.8, 132, 31, -78);
     b.box('craneRed', 4.8, 66, 4.8, 132, 31, 14);
     b.box('steel', 2.8, 2.0, 158, 132, 23, -32);
-    b.gball('neonAmber', 2.0, 1.3, 0, 132, 65, -78);
-    b.gball('neonAmber', 2.0, 1.3, 0, 132, 65, 14);
+    pushSweptTube(
+      b,
+      [[132, 62, -78], [132, 34, -32], [132, 62, 14]],
+      () => 0.72,
+      { tubularSegs: 12, radialSegs: 5, color: ARENA_PAL.craneRed }
+    );
+    b.flex(5.0);
+    b.gball('neonAmber', 2.15, 1.35, 0, 132, 65, -78);
+    b.gball('neonAmber', 2.15, 1.35, 0, 132, 65, 14);
+    for (const [bx, bz, col] of [[68, -42, 'lanternRed'], [72, 38, 'sapGreen'], [46, -56, 'neonAmber']]) {
+      b.cyl('hullDark', 1.1, 1.4, 2.2, 8, /** @type {number} */ (bx), -0.4, /** @type {number} */ (bz));
+      b.gball(/** @type {string} */ (col), 2.0, 0.68, 0, /** @type {number} */ (bx), 1.4, /** @type {number} */ (bz));
+    }
+    b.flex(0);
   } else if (arenaId === 'eden_domes') {
     // === SOLARPUNK HYDROPONIC MARBLE & GLASS PALACE + WIDE BIOLUMINESCENT AQUA LAGOON MOAT! ===
     b.box('turfLush', 240, 2.0, 240, 0, -1.0, 0);
@@ -438,10 +475,41 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
       b.gbox('sapGreen', 1.45, 0.42, 0.1, 16.0, Math.cos(ha) * 32.5, 0.12, Math.sin(ha) * 32.5, 0, -ha + Math.PI * 0.5, 0);
     }
 
-    // Outer Concentric White-Marble & Gold Ring Promenades (`r = 35u` and `r = 56u`)
+    // Outer Concentric White-Marble & Gold Ring Promenades (`r = 35u` and `r = 56u`) + Sunlit Pollen Pedestals & Outer Hedges!
     b.torus('whiteSteel', 35.0, 3.8, 0, -0.28, 0, Math.PI * 0.5, 0, 0, 44);
     b.gtorus('domeGlow', 1.45, 35.0, 0.22, 0, 0.18, 0, Math.PI * 0.5, 0, 0, 44);
     b.torus('marbleWarm', 56.0, 2.8, 0, -0.2, 0, Math.PI * 0.5, 0, 0, 44);
+    for (let h = 0; h < 8; h++) {
+      const ha = (h / 8) * Math.PI * 2 + Math.PI * 0.125;
+      const hx = Math.cos(ha) * 61.5;
+      const hz = Math.sin(ha) * 61.5;
+      b.rbox('turfDark', 8.4, 1.35, 2.6, hx, 0.68, hz, 0.2, 0, -ha + Math.PI * 0.5, 0);
+      b.rbox('turfBright', 7.4, 0.45, 2.0, hx, 1.48, hz, 0.2, 0, -ha + Math.PI * 0.5, 0);
+    }
+    for (let i = 0; i < 8; i++) {
+      const pa = (i / 8) * Math.PI * 2 + Math.PI * 0.125;
+      const px = Math.cos(pa) * 35.0;
+      const pz = Math.sin(pa) * 35.0;
+      b.cyl('marbleWarm', 0.85, 1.05, 1.8, 8, px, 0.9, pz);
+      b.flex(6.0);
+      b.gball('lanternGold', 1.95, 0.68, 0, px, 2.2, pz);
+      b.flex(0);
+      if (i % 2 === 0) {
+        // Cascading Class-10 Turquoise Terrace Waterfalls feeding the circular Aqua Moat!
+        b.box('riverAqua', 4.2, 0.16, 10.5, Math.cos(pa) * 29.5, 0.11, Math.sin(pa) * 29.5, 0, -pa + Math.PI * 0.5, 0);
+      }
+    }
+    // Sweeping Solarpunk Outer Conservatory Arch Ribs framing the sanctuary horizon (`r = 84u`)!
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      pushSweptTube(
+        b,
+        [[ca * 88, 0, sa * 88], [ca * 74, 34, sa * 74], [ca * 58, 52, sa * 58]],
+        (u) => 1.6 - u * 0.4,
+        { tubularSegs: 8, radialSegs: 6, color: ARENA_PAL.whiteSteel }
+      );
+    }
 
     // 4 Sculpted White-and-Gold Arched Conservatory Bridges spanning the Aqua Moat at N / S / E / W!
     for (let i = 0; i < 4; i++) {
@@ -461,6 +529,13 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     b.box('jadeWater', 560, 1.2, 560, 0, -0.72, 0);
     for (const [wx, wz] of [[16, -16], [-16, -16], [16, 16], [-16, 16]]) {
       b.gtorus('lanternGold', 1.35, 4.8, 0.12, wx * 0.82, -0.1, wz * 0.82, Math.PI * 0.5, 0, 0, 16);
+      // Floating Glowing Festival Lotus Lanterns flickering gently on the Jade Lagoon!
+      for (const [ox, oz] of [[-4.2, -2.5], [3.8, -3.4], [-2.4, 4.1], [4.5, 2.8]]) {
+        b.cyl('sapGreen', 0.95, 0.95, 0.12, 8, wx + ox, -0.08, wz + oz);
+        b.flex(6.0);
+        b.gball(ox > 0 ? 'lanternGold' : 'lanternRed', 2.0, 0.45, 0, wx + ox, 0.25, wz + oz);
+        b.flex(0);
+      }
     }
     b.box('sandstone', 196, 2.0, 56, 0, -0.9, -69);
     b.box('sandstone', 196, 2.0, 56, 0, -0.9, 69);
@@ -501,11 +576,18 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
         () => 0.12,
         { tubularSegs: 10, radialSegs: 5, color: ARENA_PAL.timberDark }
       );
+      b.flex(6.0);
       for (let lx = -14; lx <= 14; lx += 4.6) {
-        b.gball(Math.abs(lx) > 7 ? 'lanternRed' : 'lanternGold', 1.95, 0.72, 1, lx, 20.7 + (lx * lx) / 145, -8.5, 0.88, 1.35, 0.88);
+        b.gball(Math.abs(lx) > 7 ? 'lanternRed' : 'lanternGold', 2.05, 0.72, 1, lx, 20.7 + (lx * lx) / 145, -8.5, 0.88, 1.35, 0.88);
       }
+      b.flex(0);
     }
+    // Solid Stone & Timber Piers supporting all 6 Lagoon Firework Carts (`+0` DC!)
     b.at(0, 0, 0, 0);
+    for (const [rx, rz] of [[9.2, 15.2], [-9.2, -15.2], [15.2, -9.2], [-15.2, 9.2], [9.2, 34.5], [-9.2, -34.5]]) {
+      b.cyl('sandstone', 3.0, 3.5, 1.25, 8, rx, -0.62, rz);
+      b.box('timberDark', 4.5, 0.22, 3.6, rx, -0.02, rz);
+    }
   }
 
   const groundGroup = b.build(WORLD_TOON, { shadow: false, receiveShadow: true });
@@ -521,10 +603,9 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
   const rnd = mulberry32(arenaId === 'harbor_pier' ? 4411 : arenaId === 'eden_domes' ? 7723 : 8839);
 
   if (arenaId === 'harbor_pier') {
-    // Western landward port rail-yard warehouses (`X < -48`) while East & North stay open ocean!
-    for (let z = -72; z <= 78; z += 26) {
-      stampCustomArenaStructure(sb, { w: 18, d: 18, h: 11 + rnd() * 5, kind: z % 2 === 0 ? 'cryo_warehouse' : 'container_stack' }, -76, z);
-      staticColliders.push({ x: -76, z, hw: 9, hd: 9 });
+    // Distant mainland port cranes & grain silos far across the western shipping channel (`X = -126`, outside playable pier!)
+    for (let z = -84; z <= 84; z += 34) {
+      stampCustomArenaStructure(sb, { w: 18, d: 18, h: 14 + rnd() * 6, kind: z % 2 === 0 ? 'cryo_warehouse' : 'gantry_crane' }, -126, z);
     }
   } else if (arenaId === 'eden_domes') {
     for (let i = 0; i < 16; i++) {

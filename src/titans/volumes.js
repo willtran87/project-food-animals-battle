@@ -90,13 +90,13 @@ export function sample3DBodySpheres(fighter, out = []) {
     setJointSphere(out, 8, J.tail2 || J.pelvis, 0, 0, -1.3, 1.32, 'tailMid');
     setJointSphere(out, 9, J.tail5 || J.pelvis, 0, 0.12, -2.55, 1.58, 'tailMace');
   } else if (isBas) {
-    // Boba Basilisk: Tapered Volcanic Taro Caldera + ALL THREE Hydra Heads (`headL`, `head`, `headR`) + Pearl Tail!
-    setJointSphere(out, 4, J.torso, 0, 2.95, -2.55, 2.45, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 6.05, -3.35, 2.24, 'dorsalUpper');
-    setJointSphere(out, 6, J.headL || J.head, 0, 0.95, 1.15, 1.58, 'headLeft');
-    setJointSphere(out, 7, J.head, 0, 1.12, 1.35, 1.82, 'headSnout');
-    setJointSphere(out, 8, J.tail3 || J.pelvis, 0, 0.05, -1.1, 1.26, 'tailMid');
-    setJointSphere(out, 9, J.headR || J.head, 0, 0.95, 1.15, 1.58, 'headRight');
+    // Boba Basilisk: Massive Tilted Boba Tea Cup + ALL THREE Fierce Hydra Heads (`headL`, `head`, `headR`) + Pearl Tail!
+    setJointSphere(out, 4, J.torso, 0, 2.85, -2.85, 2.75, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 7.25, -5.25, 2.72, 'dorsalUpper');
+    setJointSphere(out, 6, J.headL || J.head, 0, 0.9, 0.92, 1.42, 'headLeft');
+    setJointSphere(out, 7, J.head, 0, 1.05, 1.05, 1.56, 'headSnout');
+    setJointSphere(out, 8, J.tail3 || J.pelvis, 0, 0.05, -1.1, 1.18, 'tailMid');
+    setJointSphere(out, 9, J.headR || J.head, 0, 0.9, 0.92, 1.42, 'headRight');
   } else if (isMantis) {
     // Melon Mint Mantis: Dorsal Mint-Leaf Elytra Wings, Sleek Honeydew-Melon Gaster (`tail2/tail4`), Compound-Eye Skull & Crown!
     setJointSphere(out, 4, J.torso, 0, 3.15, -2.15, 2.28, 'dorsalLower');
@@ -115,8 +115,9 @@ export function sample3DBodySpheres(fighter, out = []) {
     setJointSphere(out, 9, J.head, 0, 4.15, 0.78, 1.48, 'horns');
   }
 
-  setJointSphere(out, 10, J.forearmL || J.torso, 0, -1.55, 0.22, 1.32, 'forearmL', true);
-  setJointSphere(out, 11, J.forearmR || J.torso, 0, -1.55, 0.22, 1.32, 'forearmR', true);
+  const basArmR = isBas ? 1.12 : 1.32;
+  setJointSphere(out, 10, J.forearmL || J.torso, 0, isBas ? -1.3 : -1.55, 0.22, basArmR, 'forearmL', true);
+  setJointSphere(out, 11, J.forearmR || J.torso, 0, isBas ? -1.3 : -1.55, 0.22, basArmR, 'forearmR', true);
 
   const rigScale = rig.root.scale?.y || 1;
   if (rigScale !== 1) {
@@ -190,10 +191,8 @@ export function enforce3DPairClearance(a, b) {
     a.phase !== 'toppled' &&
     b.phase !== 'toppled';
   const count = intentionalGrip || neutralGrounded ? 10 : 12;
-  const aIsBas = a.spec?.id === 'boba_basilisk';
-  const bIsBas = b.spec?.id === 'boba_basilisk';
 
-  const maxIter = a.cinePose || b.cinePose ? 6 : 4;
+  const maxIter = intentionalGrip || a.cinePose || b.cinePose ? 6 : 4;
   let peakPen = 0;
   for (let iter = 0; iter < maxIter; iter++) {
     sample3DBodySpheres(a, _spA);
@@ -201,17 +200,21 @@ export function enforce3DPairClearance(a, b) {
 
     let worstPen = 0;
     let ny = 0;
+    let wDx = 0;
+    let wDz = 0;
 
     for (let i = 0; i < count; i++) {
-      if (neutralGrounded && (i === 8 || (i === 9 && !aIsBas))) continue;
+      // In neutral grounded combat, ONLY core upright trunk spheres (0: pelvis, 3: chest) push roots apart (`~7.2-8.2u` true touch),
+      // eliminating the 15.4u invisible wall caused by overhanging dorsal shells/snouts while keeping 100% 12-sphere clearance in grapples/cutscenes!
+      if (neutralGrounded && i !== 0 && i !== 3) continue;
       const sa = _spA[i];
       for (let j = 0; j < count; j++) {
-        if (neutralGrounded && (j === 8 || (j === 9 && !bIsBas))) continue;
+        if (neutralGrounded && j !== 0 && j !== 3) continue;
         const sb = _spB[j];
         const dx = sb.x - sa.x;
         const dy = sb.y - sa.y;
         const dz = sb.z - sa.z;
-        const minR = sa.r + sb.r; // Strict 1.00x zero-slack outer vertex boundary!
+        const minR = (sa.r + sb.r) * (neutralGrounded ? 0.9 : 1.0);
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 >= minR * minR) continue;
         const d = Math.sqrt(d2) || 0.001;
@@ -219,6 +222,8 @@ export function enforce3DPairClearance(a, b) {
         if (pen > worstPen) {
           worstPen = pen;
           ny = dy / d;
+          wDx = dx;
+          wDz = dz;
         }
       }
     }
@@ -230,11 +235,14 @@ export function enforce3DPairClearance(a, b) {
     const bAir = (b.y || 0) > (a.y || 0) + 1.6;
     const upperSignY = bAir ? ny : -ny;
 
+    const inCine = Boolean(a.cinePose || b.cinePose);
     if ((aAir || bAir) && upperSignY > 0.34) {
       const upper = bAir ? b : a;
       const lower = bAir ? a : b;
-      const rdx = upper.x - lower.x;
-      const rdz = upper.z - lower.z;
+      const sSign = bAir ? 1 : -1;
+      const sLen = Math.hypot(wDx, wDz);
+      const rdx = !inCine && sLen > 0.35 ? wDx * sSign : upper.x - lower.x;
+      const rdz = !inCine && sLen > 0.35 ? wDz * sSign : upper.z - lower.z;
       const rLen = Math.hypot(rdx, rdz) || 1;
       const outX = rdx / rLen;
       const outZ = rdz / rLen;
@@ -243,8 +251,9 @@ export function enforce3DPairClearance(a, b) {
       upper.x += outX * hPush;
       upper.z += outZ * hPush;
     } else {
-      const rdx = b.x - a.x;
-      const rdz = b.z - a.z;
+      const sLen = Math.hypot(wDx, wDz);
+      const rdx = !inCine && sLen > 0.35 ? wDx : b.x - a.x;
+      const rdz = !inCine && sLen > 0.35 ? wDz : b.z - a.z;
       const rLen = Math.hypot(rdx, rdz) || 1;
       const outX = rdx / rLen;
       const outZ = rdz / rLen;
@@ -336,7 +345,7 @@ export function clipBeamRayAgainstTitans(origin, rawEnd, caster, fighters, outEn
       const perp2 = d2 - proj * proj;
       if (perp2 > rSurf * rSurf) continue;
       const thc = Math.sqrt(Math.max(0, rSurf * rSurf - perp2));
-      const tEntry = Math.max(0.64, proj - thc);
+      const tEntry = Math.max(0.28, proj - thc);
       if (tEntry < bestT) {
         bestT = tEntry;
         bestTarget = target;
@@ -430,6 +439,26 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
     for (const bld of city.buildings) {
       if (!crushAll && !isFalling && (isNavMode ? forceTier < bld.tier : forceTier < bld.tier && structDamage <= 0)) continue;
+      // Prevent campaign AI bosses from accidentally strafing through and self-sabotaging their own objective pylons/towers!
+      if (
+        fighter.slot > 0 &&
+        !isFalling &&
+        !crushAll &&
+        (bld.kind === 'ark_umbilical_pylon' ||
+          bld.kind === 'desalination_tower' ||
+          bld.kind === 'cloning_vat' ||
+          bld.kind === 'seawall_gate' ||
+          bld.kind === 'nursery_pen' ||
+          bld.kind === 'power_substation' ||
+          bld.kind === 'proto_warframe_turret' ||
+          bld.kind === 'radar_mast' ||
+          bld.kind === 'mock_block' ||
+          bld.kind === 'ark_train_loader' ||
+          bld.kind === 'broiler_gantry' ||
+          bld.kind === 'suspension_pylon')
+      ) {
+        continue;
+      }
       if (
         Math.abs(fighter.x - bld.x) > bld.w * 0.5 + 24.5 ||
         Math.abs(fighter.z - bld.z) > bld.d * 0.5 + 24.5
@@ -457,7 +486,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
             sx = fighter.x;
             sy = fy + baseR * 0.75;
             sz = fighter.z;
-            sr = isNavMode ? baseR * 0.96 : baseR * 0.92;
+            sr = isNavMode ? baseR * 1.14 : baseR * 0.94;
           }
 
           const yBot = isNavMode ? 0 : Math.max(0, sy - sr * 0.92);
@@ -514,7 +543,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   let totalShiftZ = 0;
 
   if (isNavMode && fy <= 3.5) {
-    const navR = baseR * 0.80;
+    const navR = baseR * 0.76;
     const navY = fy + navR * 0.6;
     for (let iter = 0; iter < 2; iter++) {
       for (const bld of city.buildings) {
@@ -660,6 +689,16 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   // crunch the pinched compartment story rather than letting the 3D model clip inside intact building geometry!
   for (const bld of city.buildings) {
     if (
+      fighter.slot > 0 &&
+      (bld.kind === 'ark_umbilical_pylon' ||
+        bld.kind === 'desalination_tower' ||
+        bld.kind === 'cloning_vat' ||
+        bld.kind === 'seawall_gate' ||
+        bld.kind === 'nursery_pen')
+    ) {
+      continue;
+    }
+    if (
       Math.abs(fighter.x - bld.x) > bld.w * 0.5 + 23.5 ||
       Math.abs(fighter.z - bld.z) > bld.d * 0.5 + 23.5
     ) {
@@ -697,33 +736,64 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
-  // Outer perimeter static colliders & circular arena boundary
-  if (Math.abs(fighter.x) > 62 || Math.abs(fighter.z) > 62) {
-    for (const sc of city.staticColliders || []) {
-      const cx = Math.max(sc.x - sc.hw, Math.min(sc.x + sc.hw, fighter.x));
-      const cz = Math.max(sc.z - sc.hd, Math.min(sc.z + sc.hd, fighter.z));
-      const dx = fighter.x - cx;
-      const dz = fighter.z - cz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < baseR * baseR && d2 > 0.00001) {
-        const dist = Math.sqrt(d2);
-        const push = baseR - dist;
-        const px = (dx / dist) * push;
-        const pz = (dz / dist) * push;
-        fighter.x += px;
-        fighter.z += pz;
-        totalShiftX += px;
-        totalShiftZ += pz;
-      }
+  // Static landmark & perimeter colliders (checked across entire arena so bridges, gates & blast-doors are solid!)
+  for (const sc of city.staticColliders || []) {
+    const cx = Math.max(sc.x - sc.hw, Math.min(sc.x + sc.hw, fighter.x));
+    const cz = Math.max(sc.z - sc.hd, Math.min(sc.z + sc.hd, fighter.z));
+    const dx = fighter.x - cx;
+    const dz = fighter.z - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < baseR * baseR && d2 > 0.00001) {
+      const dist = Math.sqrt(d2);
+      const push = baseR - dist;
+      const px = (dx / dist) * push;
+      const pz = (dz / dist) * push;
+      fighter.x += px;
+      fighter.z += pz;
+      totalShiftX += px;
+      totalShiftZ += pz;
     }
   }
 
-  const dCenter = Math.hypot(fighter.x, fighter.z);
-  const arenaR = city.arenaRadius || 82;
-  if (dCenter > arenaR) {
-    const k = arenaR / dCenter;
-    const nx = fighter.x * k;
-    const nz = fighter.z * k;
+  // Exact per-arena spatial clamps so Titans never walk onto bridge oceans or clip through blast-doors/tunnels!
+  const aid = city.arenaId;
+  let nx = fighter.x;
+  let nz = fighter.z;
+  if (aid === 'dmz_strait_bridge') {
+    nx = Math.max(-22.8, Math.min(22.8, nx));
+    nz = Math.max(-86.0, Math.min(86.0, nz));
+  } else if (aid === 'coastal_agro_port') {
+    nx = Math.max(-84.0, Math.min(84.0, nx));
+    nz = Math.max(-60.0, Math.min(50.0, nz));
+  } else if (aid === 'green_ark_blastgates') {
+    nx = Math.max(-72.0, Math.min(72.0, nx));
+    nz = Math.max(-56.5, Math.min(74.0, nz));
+  } else if (aid === 'wasteland_ark_railyard') {
+    nx = Math.max(-74.0, Math.min(74.0, nx));
+    nz = Math.max(-57.5, Math.min(74.0, nz));
+  } else if (aid === 'harbor_pier') {
+    nx = Math.max(-89.5, Math.min(62.5, nx));
+    nz = Math.max(-64.5, Math.min(90.5, nz));
+  } else if (aid === 'downtown_bayfront' || aid === 'lantern_market') {
+    nx = Math.max(-91.5, Math.min(91.5, nx));
+    nz = Math.max(-91.5, Math.min(91.5, nz));
+  } else {
+    const arenaR =
+      aid === 'atoll_proving_ground'
+        ? 75.0
+        : aid === 'subterranean_hatchery'
+          ? 75.5
+          : aid === 'eden_domes'
+            ? 86.0
+            : city.arenaRadius || 84;
+    const dCenter = Math.hypot(nx, nz);
+    if (dCenter > arenaR) {
+      const k = arenaR / dCenter;
+      nx *= k;
+      nz *= k;
+    }
+  }
+  if (nx !== fighter.x || nz !== fighter.z) {
     totalShiftX += nx - fighter.x;
     totalShiftZ += nz - fighter.z;
     fighter.x = nx;

@@ -551,33 +551,87 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
 /**
  * Apply cross-culinary elemental hazard reaction effects across fighters (#7).
  * @param {CombatResolver} resolver
- * @param {{ reaction: 'thermal_shatter'|'brulee_glaze'|'cryo_brine', x: number, z: number, radius: number, ownerId: number }} rx
+ * @param {{ reaction: 'thermal_shatter'|'brulee_glaze'|'cryo_brine'|'grease_blaze'|'caustic_pop', x: number, z: number, radius: number, ownerId: number }} rx
  * @param {TitanFighter[]} fighters
  */
 export function applyCulinaryHazardReaction(resolver, rx, fighters) {
+  const caster = fighters.find((c) => c.slot === rx.ownerId) || null;
   for (const f of fighters) {
     if (!f.isAlive || Math.hypot(f.x - rx.x, f.z - rx.z) > rx.radius + f.spec.radius * 0.6) continue;
-    if (rx.reaction === 'thermal_shatter' && f.slot !== rx.ownerId) {
-      f.hp = Math.max(1, f.hp - 64);
+    if (f.slot === rx.ownerId) continue;
+    if (resolver.campaignMode && rx.ownerId > 0 && f.slot > 0) continue;
+    let dmg = 0;
+    let popupOut = 'clean';
+    if (rx.reaction === 'thermal_shatter') {
+      dmg = 64;
+      f.hp = Math.max(1, f.hp - dmg);
       f.balance = clamp(f.balance + 38 * TUNE.staggerMul, 0, f.spec.maxBalance);
-      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') f.triggerTopple(5.2);
-    } else if (rx.reaction === 'brulee_glaze' && f.slot !== rx.ownerId) {
+      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
+        f.triggerTopple(5.2);
+        popupOut = 'topple';
+      }
+    } else if (rx.reaction === 'brulee_glaze') {
       /** @type {any} */ (f).rootGlazeTimer = 2.6;
+    } else if (rx.reaction === 'grease_blaze') {
+      dmg = 58;
+      f.hp = Math.max(1, f.hp - dmg);
+      f.balance = clamp(f.balance + 28 * TUNE.staggerMul, 0, f.spec.maxBalance);
+      for (const z of f.armorZones || []) {
+        if (!z.broken) {
+          z.hp = Math.max(0, z.hp - 34);
+          if (z.hp <= 0) {
+            z.broken = true;
+            popupOut = 'part_break';
+          }
+          f._syncArmorMesh?.(z);
+        }
+      }
+    } else if (rx.reaction === 'caustic_pop') {
+      dmg = 60;
+      f.hp = Math.max(1, f.hp - dmg);
+      f.balance = clamp(f.balance + 42 * TUNE.staggerMul, 0, f.spec.maxBalance);
+      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
+        f.triggerTopple(5.0);
+        popupOut = 'topple';
+      }
+    }
+    if (dmg > 0) {
+      f.damageTaken = (f.damageTaken || 0) + dmg;
+      if (caster) caster.damageDealt = (caster.damageDealt || 0) + dmg;
+      f.hitFlashTimer = Math.max(f.hitFlashTimer || 0, 0.22);
+      f.hitShudder = Math.max(f.hitShudder || 0, 0.55);
+      f.hitSeq = (f.hitSeq || 0) + 1;
+      f.lastHitPopup = { dmg, outcome: popupOut, mitPct: 0, lateMs: 0, relSigned: 0 };
     }
   }
-  resolver.camera?.addShake(0.85);
+  resolver.camera?.addShake(0.95);
+  resolver.camera?.addKick?.(0, 0, -0.75, 3.6);
+  resolver.audio?.playCulinaryReaction?.(rx.reaction);
+  resolver.fx?.spawnScar?.(rx.x, rx.z, 0, Math.min(8.5, rx.radius * 0.72), rx.reaction === 'thermal_shatter' ? 'frost_crater' : rx.reaction === 'caustic_pop' ? 'taro_scorch' : 'scorch');
+  resolver.pixel?.triggerShockwave?.({ x: rx.x, y: 2.5, z: rx.z }, 0.026);
+  const lightHex =
+    rx.reaction === 'grease_blaze' ? 0xffc838 : rx.reaction === 'caustic_pop' ? 0xd478ff : rx.reaction === 'cryo_brine' ? 0x72ffd4 : 0xffe484;
+  resolver.pixel?.pulseWorldLight?.(rx.x, 7.5, rx.z, lightHex, 1.45);
   const title =
     rx.reaction === 'thermal_shatter'
       ? 'THERMAL FLASH-SHATTER!'
       : rx.reaction === 'brulee_glaze'
         ? 'CARAMEL BRULEE GLAZE!'
-        : 'CRYO-MINT CORROSIVE BRINE!';
+        : rx.reaction === 'grease_blaze'
+          ? 'FLAMBÉ GREASE BLAZE!'
+          : rx.reaction === 'caustic_pop'
+            ? 'CAUSTIC BOBA DETONATION!'
+            : 'CRYO-MINT CORROSIVE BRINE!';
   const sub =
     rx.reaction === 'thermal_shatter'
       ? 'Butter + Frost Steam Explosion (+38 Posture)!'
       : rx.reaction === 'brulee_glaze'
         ? 'Rooted in Brittle Crust — Next Hit 1.4x!'
-        : 'Armor Mitigation Reduced by 35%!';
+        : rx.reaction === 'grease_blaze'
+          ? 'Butter + Mint-Acid Flash Fire (Armor Shred)!'
+          : rx.reaction === 'caustic_pop'
+            ? 'Tapioca + Acid Chain-Pop (+42 Posture Surge)!'
+            : 'Armor Mitigation Reduced by 35%!';
   resolver.onCombatCallout?.(title, sub, '#ffe484');
 }
 
@@ -693,9 +747,10 @@ export function isFighterEvading(f) {
  * zero damage, +18 Stamina, +18 Boil, 1.35s Counter-Riposte window, brief slow-mo beat & popup!
  * @param {CombatResolver} resolver
  * @param {TitanFighter} defender
- * @param {TitanFighter} attacker
+ * @param {TitanFighter | null} [attacker=null]
+ * @param {string} [sourceName='Hazard']
  */
-export function triggerPerfectEvade(resolver, defender, attacker) {
+export function triggerPerfectEvade(resolver, defender, attacker = null, sourceName = 'Hazard') {
   const defAny = /** @type {any} */ (defender);
   if (resolver.clockTime - (defAny._lastEvadeRewardAt || -9) < 0.28) return;
   defAny._lastEvadeRewardAt = resolver.clockTime;
@@ -719,9 +774,10 @@ export function triggerPerfectEvade(resolver, defender, attacker) {
   resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.2);
   resolver.pixel?.triggerFlash?.(0.18, 0xc8ffff);
   resolver.audio?.playPerfectBrace?.();
+  const foeName = attacker?.spec?.name || sourceName;
   resolver.onCombatCallout?.(
     'PERFECT EVADE!',
-    `${defender.spec.name} Dodged ${attacker.spec.name} — Press [LMB/RMB] for Riposte!`,
+    `${defender.spec.name} Dodged ${foeName} — Press [LMB/RMB] for Riposte!`,
     '#8ef8ff'
   );
 }

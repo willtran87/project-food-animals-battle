@@ -11,16 +11,26 @@ import * as THREE from 'three';
 import {
   buildDoubleHelixGeo,
   buildDualSlashArcGeo,
+  buildIceSpikeClusterGeo,
+  buildImpactStarHaloGeo,
+  buildJaggedScarGeo,
+  buildMortarBombGeo,
   createBeamGroup,
   createClinchGaugeMesh,
   createTelegraphEntry,
+  getBiomeStompPalette,
+  orientStretchedSpark,
+  resolveScarColor,
   updateBeamGroup,
   updateTelegraphBuffers,
 } from './fx-geo.js';
+import { createWeaponRibbonPool, stepWeaponRibbonPool, updateWeaponRibbonPool } from './weapon-ribbons.js';
+import { BiomeWeather } from './weather.js';
 
-const PARTICLE_POOL_SIZE = 260;
+const PARTICLE_POOL_SIZE = 384;
+const PRIORITY_PARTICLE_SLOTS = 48;
 const SPIKE_POOL_SIZE = 32;
-const SCAR_POOL_SIZE = 36;
+const SCAR_POOL_SIZE = 56;
 const RING_POOL_SIZE = 16;
 const SLASH_POOL_SIZE = 6;
 const HALO_POOL_SIZE = 3;
@@ -74,10 +84,9 @@ export class FxManager {
     scene.add(this.instMesh);
     this._activeParticleCount = 0;
 
-    // 2. Single-draw-call InstancedMesh for 32 Erupting 3D Permafrost Crystal Spikes!
-    const spikeGeo = new THREE.ConeGeometry(1.08, 4.9, 5);
-    spikeGeo.translate(0, 2.25, 0);
-    this.spikeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    // 2. 1-call InstancedMesh for 32 3D Permafrost Crystal Clusters!
+    const spikeGeo = buildIceSpikeClusterGeo();
+    this.spikeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
     this.spikeInst = new THREE.InstancedMesh(spikeGeo, this.spikeMat, SPIKE_POOL_SIZE);
     this.spikeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.spikeInst.frustumCulled = false;
@@ -85,7 +94,7 @@ export class FxManager {
     this.spikes = [];
     for (let i = 0; i < SPIKE_POOL_SIZE; i++) {
       this.spikeInst.setMatrixAt(i, _zeroM);
-      this.spikeInst.setColorAt(i, _dummyC.setHex(i % 2 === 0 ? 0xa6f8ff : 0x48c4f8));
+      this.spikeInst.setColorAt(i, _dummyC.setHex(i % 2 === 0 ? 0xffffff : 0xb2f2ff));
       this.spikes.push({ x: 0, z: 0, yaw: 0, tilt: 0, scale: 1, life: 0, maxLife: 1.65 });
     }
     this.spikeInst.instanceMatrix.needsUpdate = true;
@@ -93,13 +102,14 @@ export class FxManager {
     scene.add(this.spikeInst);
     this._activeSpikeCount = 0;
 
-    // 3. Single-draw-call Ring-Buffered InstancedMesh for 36 Persistent Asphalt Craters & Skid Trenches!
-    const scarGeo = new THREE.RingGeometry(0.30, 1.0, 9);
-    scarGeo.rotateX(-Math.PI / 2);
+    // 3. Single-draw-call Ring-Buffered InstancedMesh for 56 Jagged Elemental Impact Craters & Skid Trenches!
+    const scarGeo = buildJaggedScarGeo();
     this.scarMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
+      vertexColors: true,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
     });
@@ -114,37 +124,52 @@ export class FxManager {
     if (this.scarInst.instanceColor) this.scarInst.instanceColor.needsUpdate = true;
     scene.add(this.scarInst);
     this._scarHead = 0;
+    this._scarCraterHex = 0x10121a;
+    this._scarSkidHex = 0x161924;
+    this._weatherLookX = 0;
+    this._weatherLookZ = 0;
+    this._weatherYaw = 0.785;
+    this.weather = new BiomeWeather(scene);
 
-    // 4. Pooled Ground Shockwave Rings
+    // 4. Single-draw-call InstancedMesh for Pooled Ground Shockwave Rings (`-8..-15` peak calls!)
     this.ringGeo = new THREE.RingGeometry(0.75, 1.0, 26);
     this.ringGeo.rotateX(-Math.PI / 2);
-    /** @type {Array<{mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, life:number, maxLife:number, r0:number, r1:number}>} */
+    this.ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.ringInst = new THREE.InstancedMesh(this.ringGeo, this.ringMat, RING_POOL_SIZE);
+    this.ringInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.ringInst.frustumCulled = false;
+    this.ringInst.visible = false;
+    /** @type {Array<{x:number, y:number, z:number, hex:number, life:number, maxLife:number, r0:number, r1:number}>} */
     this.rings = [];
     for (let i = 0; i < RING_POOL_SIZE; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.88,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        toneMapped: false,
-      });
-      const mesh = new THREE.Mesh(this.ringGeo, mat);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      this.rings.push({ mesh, life: 0, maxLife: 0.42, r0: 1, r1: 8 });
+      this.ringInst.setMatrixAt(i, _zeroM);
+      this.ringInst.setColorAt(i, _dummyC.setHex(0xffffff));
+      this.rings.push({ x: 0, y: 0.14, z: 0, hex: 0xffffff, life: 0, maxLife: 0.42, r0: 1, r1: 8 });
     }
+    this.ringInst.instanceMatrix.needsUpdate = true;
+    if (this.ringInst.instanceColor) this.ringInst.instanceColor.needsUpdate = true;
+    scene.add(this.ringInst);
+    this._activeRingCount = 0;
 
-    // 5. Upright 3D Parry & Mutual-Clash Shock-Halos (vertical ring in XY plane, rotated to face collision normal!)
-    this.haloGeo = new THREE.RingGeometry(0.68, 1.0, 24);
+    // 5. Upright 3D Impact Star-Halos
+    this.haloGeo = buildImpactStarHaloGeo();
     /** @type {Array<{mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, life:number, maxLife:number, r0:number, r1:number}>} */
     this.halos = [];
     for (let i = 0; i < HALO_POOL_SIZE; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xfff2a8,
+        vertexColors: true,
         transparent: true,
         opacity: 0.95,
+        blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
         toneMapped: false,
@@ -177,14 +202,14 @@ export class FxManager {
       this.slashes.push({ mesh, life: 0, maxLife: 0.27, baseYaw: 0, flip: 1, r0: 10 });
     }
 
-    // 7. Pooled Flying Molten Cheddar & Boba Tapioca Pearl Mortar Globules
-    const mortarGeo = new THREE.IcosahedronGeometry(1.18, 1);
-    this.mortarMat = new THREE.MeshBasicMaterial({ color: 0xffcc38, toneMapped: false });
-    this.bobaMortarMat = new THREE.MeshBasicMaterial({ color: 0x3b1038, toneMapped: false });
+    // 7. Pooled Molten Cheddar & Pearl-Studded Taro Boba Mortar Bombs
+    this.cheddarMortarGeo = buildMortarBombGeo(false);
+    this.bobaMortarGeo = buildMortarBombGeo(true);
+    this.mortarMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
     /** @type {THREE.Mesh[]} */
     this.mortars = [];
     for (let i = 0; i < MORTAR_POOL_SIZE; i++) {
-      const mesh = new THREE.Mesh(mortarGeo, this.mortarMat);
+      const mesh = new THREE.Mesh(this.cheddarMortarGeo, this.mortarMat);
       mesh.visible = false;
       mesh.frustumCulled = false;
       scene.add(mesh);
@@ -215,6 +240,7 @@ export class FxManager {
       [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
     ];
     this.clashSphere = this._makeClashSphere();
+    this.ribbons = createWeaponRibbonPool(scene);
     this._beamWakeTick = 0;
   }
 
@@ -222,37 +248,24 @@ export class FxManager {
     const group = new THREE.Group();
     const core = new THREE.Mesh(
       new THREE.IcosahedronGeometry(2.05, 2),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0xffffff).multiplyScalar(1.45),
-        toneMapped: false,
-      })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.45), toneMapped: false })
     );
     const shell = new THREE.Mesh(
       new THREE.IcosahedronGeometry(3.45, 1),
       new THREE.MeshBasicMaterial({
         color: new THREE.Color(0xffd074).multiplyScalar(1.05),
-        transparent: true,
-        opacity: 0.65,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        wireframe: true,
-        toneMapped: false,
+        transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true, toneMapped: false,
       })
     );
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(4.0, 5.05, 28),
       new THREE.MeshBasicMaterial({
         color: new THREE.Color(0x9ef6ff).multiplyScalar(1.1),
-        transparent: true,
-        opacity: 0.58,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        toneMapped: false,
+        transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
       })
     );
     ring.rotation.x = Math.PI * 0.36;
-    for (const m of [core, shell, ring]) m.frustumCulled = false;
+    core.frustumCulled = shell.frustumCulled = ring.frustumCulled = false;
     group.add(core, shell, ring);
     group.visible = false;
     this.scene.add(group);
@@ -281,7 +294,19 @@ export class FxManager {
 
   /** @param {boolean} on */
   setWarmVisibility(on) {
-    this.rings[0].mesh.visible = on;
+    if (on) {
+      _dummyP.set(0, 0.2, 0);
+      _dummyQ.identity();
+      _dummyS.setScalar(2.0);
+      _dummyM.compose(_dummyP, _dummyQ, _dummyS);
+      this.ringInst.setMatrixAt(0, _dummyM);
+      this.ringInst.instanceMatrix.needsUpdate = true;
+      this.ringInst.visible = true;
+    } else {
+      this.ringInst.setMatrixAt(0, _zeroM);
+      this.ringInst.instanceMatrix.needsUpdate = true;
+      this.ringInst.visible = this._activeRingCount > 0;
+    }
     this.halos[0].mesh.visible = on;
     this.slashes[0].mesh.visible = on;
     this.mortars[0].visible = on;
@@ -292,6 +317,12 @@ export class FxManager {
     this.beams[1].group.visible = on;
     this.sideBeams[2][0].group.visible = on;
     this.clashSphere.visible = on;
+    if (this.ribbons[0]) this.ribbons[0].mesh.visible = on;
+  }
+
+  /** @param {any[]} fighters */
+  stepWeaponRibbons(fighters) {
+    stepWeaponRibbonPool(this.ribbons, fighters);
   }
 
   clearArenaScars() {
@@ -310,20 +341,46 @@ export class FxManager {
   }
 
   /**
-   * @param {number} x @param {number} z @param {number} yaw @param {number} radius @param {'crater'|'skid'} kind
+   * Update biome-matched crater scar colors and 3D ambient weather particles (`0` late compiles).
+   * @param {string} arenaId
+   */
+  setArenaTheme(arenaId) {
+    this.weather.setArena(arenaId);
+    this._stompCols = getBiomeStompPalette(arenaId);
+    if (arenaId === 'green_ark_blastgates') {
+      this._scarCraterHex = 0x3b6078;
+      this._scarSkidHex = 0x527b96;
+    } else if (arenaId === 'capital_processing_citadel' || arenaId === 'wasteland_ark_railyard') {
+      this._scarCraterHex = 0x421a12;
+      this._scarSkidHex = 0x261518;
+    } else if (arenaId === 'subterranean_hatchery' || arenaId === 'eden_domes') {
+      this._scarCraterHex = 0x143326;
+      this._scarSkidHex = 0x1c3d30;
+    } else if (arenaId === 'atoll_proving_ground') {
+      this._scarCraterHex = 0x3c3024;
+      this._scarSkidHex = 0x4d3f30;
+    } else {
+      this._scarCraterHex = 0x10121a;
+      this._scarSkidHex = 0x161924;
+    }
+  }
+
+  /**
+   * @param {number} x @param {number} z @param {number} yaw @param {number} radius
+   * @param {'crater'|'skid'|'scorch'|'frost_crater'|'acid_burn'|'taro_scorch'} kind
    */
   spawnScar(x, z, yaw, radius, kind) {
     const i = this._scarHead % SCAR_POOL_SIZE;
     this._scarHead++;
-    _dummyP.set(x, 0.045 + (i % 4) * 0.004, z);
+    _dummyP.set(x, 0.045 + (i % 5) * 0.004, z);
     _dummyE.set(0, yaw, 0);
     _dummyQ.setFromEuler(_dummyE);
     if (kind === 'skid') {
       _dummyS.set(radius * 0.44, 1, radius * 1.55);
-      this.scarInst.setColorAt(i, _dummyC.setHex(0x13151e));
+      this.scarInst.setColorAt(i, _dummyC.setHex(this._scarSkidHex));
     } else {
       _dummyS.set(radius, 1, radius * 0.94);
-      this.scarInst.setColorAt(i, _dummyC.setHex(0x0f1118));
+      this.scarInst.setColorAt(i, _dummyC.setHex(resolveScarColor(kind, this._scarCraterHex)));
     }
     _dummyM.compose(_dummyP, _dummyQ, _dummyS);
     this.scarInst.setMatrixAt(i, _dummyM);
@@ -381,7 +438,7 @@ export class FxManager {
    * @param {number} x @param {number} z @param {number} [count=6] @param {number} [speed=8]
    */
   dustPlume(x, z, count = 6, speed = 8) {
-    const dustCols = [0xd4cabd, 0xa2a6b6, 0x7e8294];
+    const dustCols = this._stompCols || [0xd4cabd, 0xa2a6b6, 0x7e8294];
     for (let k = 0; k < count; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = speed * (0.55 + Math.random() * 0.7);
@@ -407,8 +464,9 @@ export class FxManager {
    * @param {number} vx @param {number} vy @param {number} vz
    * @param {number} life @param {number} s0 @param {number} grav @param {number} drag @param {number} grow @param {number} hex
    */
-  _spawnSingleParticle(x, y, z, vx, vy, vz, life, s0, grav, drag, grow, hex) {
-    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+  _spawnSingleParticle(x, y, z, vx, vy, vz, life, s0, grav, drag, grow, hex, priority = false) {
+    const startIdx = priority ? 0 : PRIORITY_PARTICLE_SLOTS;
+    for (let i = startIdx; i < PARTICLE_POOL_SIZE; i++) {
       const p = this.particles[i];
       if (p.life > 0) continue;
       p.x = x;
@@ -432,7 +490,11 @@ export class FxManager {
       _dummyS.setScalar(s0);
       _dummyM.compose(_dummyP, _dummyQ, _dummyS);
       this.instMesh.setMatrixAt(i, _dummyM);
-      this.instMesh.setColorAt(i, _dummyC.setHex(hex));
+      _dummyC.setHex(hex);
+      const mx = Math.max(_dummyC.r, _dummyC.g, _dummyC.b);
+      const mn = Math.min(_dummyC.r, _dummyC.g, _dummyC.b);
+      if (mx > 0.72 && (mx - mn > 0.34 || mx > 0.94)) _dummyC.multiplyScalar(1.58);
+      this.instMesh.setColorAt(i, _dummyC);
       this._activeParticleCount++;
       this.instMesh.instanceMatrix.needsUpdate = true;
       if (this.instMesh.instanceColor) this.instMesh.instanceColor.needsUpdate = true;
@@ -522,8 +584,8 @@ export class FxManager {
     if (!m) return;
     m.visible = active;
     if (active) {
-      const wantMat = isBoba ? this.bobaMortarMat : this.mortarMat;
-      if (m.material !== wantMat) m.material = wantMat;
+      const wantGeo = isBoba ? this.bobaMortarGeo : this.cheddarMortarGeo;
+      if (m.geometry !== wantGeo) m.geometry = wantGeo;
       m.position.set(x, y, z);
       m.scale.setScalar(scale);
       m.rotation.x += 0.22;
@@ -551,7 +613,7 @@ export class FxManager {
 
   /**
    * @param {number} x @param {number} y @param {number} z
-   * @param {{ count?: number, colors?: number[], speed?: number, size?: number, life?: number, grav?: number, upBias?: number, dirX?: number, dirZ?: number }} [opts]
+   * @param {{ count?: number, colors?: number[], speed?: number, size?: number, life?: number, grav?: number, upBias?: number, dirX?: number, dirZ?: number, priority?: boolean }} [opts]
    */
   burst(x, y, z, opts = {}) {
     const count = opts.count ?? 12;
@@ -563,9 +625,10 @@ export class FxManager {
     const upBias = opts.upBias ?? 0.55;
     const dirX = opts.dirX ?? 0;
     const dirZ = opts.dirZ ?? 0;
+    const startIdx = opts.priority || speed >= 20 ? 0 : PRIORITY_PARTICLE_SLOTS;
 
     let spawned = 0;
-    for (let i = 0; i < PARTICLE_POOL_SIZE && spawned < count; i++) {
+    for (let i = startIdx; i < PARTICLE_POOL_SIZE && spawned < count; i++) {
       const p = this.particles[i];
       if (p.life > 0) continue;
       const a = Math.random() * Math.PI * 2;
@@ -591,7 +654,11 @@ export class FxManager {
       _dummyS.setScalar(p.s0);
       _dummyM.compose(_dummyP, _dummyQ, _dummyS);
       this.instMesh.setMatrixAt(i, _dummyM);
-      this.instMesh.setColorAt(i, _dummyC.setHex(colors[spawned % colors.length]));
+      _dummyC.setHex(colors[spawned % colors.length]);
+      const mx = Math.max(_dummyC.r, _dummyC.g, _dummyC.b);
+      const mn = Math.min(_dummyC.r, _dummyC.g, _dummyC.b);
+      if (mx > 0.72 && (mx - mn > 0.34 || mx > 0.94)) _dummyC.multiplyScalar(1.58);
+      this.instMesh.setColorAt(i, _dummyC);
       spawned++;
     }
 
@@ -606,17 +673,27 @@ export class FxManager {
    * @param {number} x @param {number} z @param {number} r0 @param {number} r1 @param {number} [hex=0xfff0d0] @param {number} [dur=0.42] @param {number} [y=0.14]
    */
   ring(x, z, r0, r1, hex = 0xfff0d0, dur = 0.42, y = 0.14) {
-    for (const rg of this.rings) {
+    for (let i = 0; i < RING_POOL_SIZE; i++) {
+      const rg = this.rings[i];
       if (rg.life > 0) continue;
+      rg.x = x;
+      rg.y = y;
+      rg.z = z;
+      rg.hex = hex;
       rg.life = dur;
       rg.maxLife = dur;
       rg.r0 = r0;
       rg.r1 = r1;
-      rg.mesh.position.set(x, y, z);
-      rg.mesh.scale.setScalar(r0);
-      rg.mesh.material.color.setHex(hex);
-      rg.mesh.material.opacity = 0.92;
-      rg.mesh.visible = true;
+      _dummyP.set(x, y, z);
+      _dummyQ.identity();
+      _dummyS.setScalar(r0);
+      _dummyM.compose(_dummyP, _dummyQ, _dummyS);
+      this.ringInst.setMatrixAt(i, _dummyM);
+      this.ringInst.setColorAt(i, _dummyC.setHex(hex));
+      this.ringInst.instanceMatrix.needsUpdate = true;
+      if (this.ringInst.instanceColor) this.ringInst.instanceColor.needsUpdate = true;
+      this.ringInst.visible = true;
+      this._activeRingCount++;
       return;
     }
   }
@@ -652,6 +729,18 @@ export class FxManager {
     const cHex = coreHex ?? 0xffffff;
     const dx = (end.x - start.x) / dist;
     const dz = (end.z - start.z) / dist;
+
+    if (dist > 3.5 && (this._beamWakeTick % 12) === 0) {
+      const scarKind =
+        pHex === 0x58e4ff || pHex === 0x7ef4ff
+          ? 'frost_crater'
+          : pHex === 0x4dff9e || pHex === 0x58ffa8
+            ? 'acid_burn'
+            : pHex === 0xc864ff || pHex === 0xa858ff
+              ? 'taro_scorch'
+              : 'scorch';
+      this.spawnScar(end.x, end.z, Math.atan2(dx, dz), 3.6 * distScale, scarKind);
+    }
 
     if (dist > 3.5 && (this._beamWakeTick % 3) === 0) {
       const f = 0.2 + Math.random() * 0.68;
@@ -770,7 +859,8 @@ export class FxManager {
         _dummyE.set(p.rx, p.ry, 0);
         _dummyQ.setFromEuler(_dummyE);
         _dummyP.set(p.x, p.y, p.z);
-        _dummyS.setScalar(sizeScale);
+        if (p.grav >= 12 && p.grow === 0) orientStretchedSpark(_dummyQ, _dummyS, p.vx, p.vy, p.vz, sizeScale);
+        else _dummyS.setScalar(sizeScale);
         _dummyM.compose(_dummyP, _dummyQ, _dummyS);
         this.instMesh.setMatrixAt(i, _dummyM);
       }
@@ -830,17 +920,41 @@ export class FxManager {
       h.mesh.material.opacity = (1 - t) * 0.95;
     }
 
-    for (const rg of this.rings) {
-      if (rg.life <= 0) continue;
-      rg.life -= dt;
-      if (rg.life <= 0) {
-        rg.mesh.visible = false;
-        continue;
+    if (this._activeRingCount > 0) {
+      let aliveRings = 0;
+      for (let i = 0; i < RING_POOL_SIZE; i++) {
+        const rg = this.rings[i];
+        if (rg.life <= 0) continue;
+        rg.life -= dt;
+        if (rg.life <= 0) {
+          this.ringInst.setMatrixAt(i, _zeroM);
+          continue;
+        }
+        aliveRings++;
+        const t = 1 - rg.life / rg.maxLife;
+        const rad = rg.r0 + (rg.r1 - rg.r0) * (1 - (1 - t) * (1 - t));
+        _dummyP.set(rg.x, rg.y, rg.z);
+        _dummyQ.identity();
+        _dummyS.setScalar(rad);
+        _dummyM.compose(_dummyP, _dummyQ, _dummyS);
+        this.ringInst.setMatrixAt(i, _dummyM);
+        this.ringInst.setColorAt(i, _dummyC.setHex(rg.hex).multiplyScalar(1 - t));
       }
-      const t = 1 - rg.life / rg.maxLife;
-      const rad = rg.r0 + (rg.r1 - rg.r0) * (1 - (1 - t) * (1 - t));
-      rg.mesh.scale.setScalar(rad);
-      rg.mesh.material.opacity = (1 - t) * 0.9;
+      this._activeRingCount = aliveRings;
+      this.ringInst.visible = aliveRings > 0;
+      this.ringInst.instanceMatrix.needsUpdate = true;
+      if (this.ringInst.instanceColor) this.ringInst.instanceColor.needsUpdate = true;
     }
+
+    updateWeaponRibbonPool(this.ribbons, dt);
+    this.weather.update(dt, this._weatherLookX, this._weatherLookZ, this._weatherYaw);
+  }
+
+  /** @param {number} lookX @param {number} lookZ @param {number} yaw */
+  setWeatherFocus(lookX, lookZ, yaw) {
+    this._weatherLookX = lookX;
+    this._weatherLookZ = lookZ;
+    this._weatherYaw = yaw;
+    /** @type {any} */ (this)._audio?.setListener?.(lookX, lookZ, Math.cos(yaw), -Math.sin(yaw));
   }
 }

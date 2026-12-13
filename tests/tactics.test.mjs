@@ -267,7 +267,7 @@ function makeRoster() {
   }
   assert.ok(Math.hypot(t.vx, t.vz) > t.spec.walkSpeed * 1.15, 'Holding WASD steadily for >0.42s must engage Automatic Travel Cruise');
 
-  // B. Decoupled Locomotion Facing vs. Lock-On (no sluggish backward moonwalking!) + Fast Spot-Pivot Agility
+  // B. Decoupled Locomotion Facing vs. Lock-On
   t.resetAt(0, 0, Math.PI); // facing -Z toward locked rival at (0, -25)
   t.rivalX = 0;
   t.rivalZ = -25;
@@ -278,7 +278,7 @@ function makeRoster() {
   }
   assert.ok(Math.abs(t.yaw) < 0.75, `Retreating away from lock-on must pivot body rapidly into travel direction (+Z / yaw~0), got ${t.yaw.toFixed(2)}`);
 
-  // C. Smart Point-Blank Neutral Back-Hop + Mid-Dash Steering + Seamless Walk Carry-Over + Monorail Vault!
+  // C. Neutral Back-Hop, Mid-Dash Steering & Monorail Vault
   t.resetAt(0, 5.0 * TITAN_SCALE, Math.PI);
   t.rivalX = 0;
   t.rivalZ = -5.0 * TITAN_SCALE;
@@ -286,7 +286,7 @@ function makeRoster() {
   assert.equal(t.startHeave(0, 0), true, 'Neutral [Space] at point-blank must trigger Combat Back-Hop');
   assert.ok(t.heaveDirZ > 0.8, 'Point-blank neutral [Space] must hop backward away from rival');
 
-  // Surge Dash toward Z = -38 elevated monorail span triggers parabolic Hurdle Vault (`y > 4`) AND carries directly into walk!
+  // Monorail Surge Dash Hurdle Vault
   t.resetAt(0, -24.5, Math.PI);
   t._hasRivalTarget = false;
   assert.equal(t.startHeave(0, -1), true);
@@ -309,14 +309,26 @@ function makeRoster() {
   const bMid = cam.getScreenBasisXZ(true);
   assert.ok(Math.abs(b0.upX - bMid.upX) < 1e-6 && Math.abs(b0.upZ - bMid.upZ) < 1e-6, 'Held WASD basis must stay latched during camera rotation');
 
-  // E. Tangential Wall-Sliding (against intact Tier-3 tower) & Walk-Through Tier-1 Storefront Crush!
+  // E. Diagonal Tier-3 Walk-Through Crush & Wall-Slide
   const tier3Wall = city.buildings.find((bld) => bld.tier === 3 && !bld.destroyed);
   assert.ok(tier3Wall, 'Expected Tier-3 skyscraper');
-  t.resetAt(tier3Wall.x, tier3Wall.z + tier3Wall.d * 0.5 + 3.8, Math.PI);
+  t.resetAt(tier3Wall.x, tier3Wall.z + tier3Wall.d * 0.5 + 3.6, Math.PI);
   t.vx = 5.5;
   t.vz = -12.0;
   resolver.update([t, y], 1 / 60);
-  assert.ok(t.vx >= 5.5 && t.vz > -10.5, `Tangential velocity parallel to Tier-3 facade must slide/deflect cleanly around wall (vx=${t.vx.toFixed(2)}, vz=${t.vz.toFixed(2)})`);
+  assert.ok(
+    tier3Wall.damaged && t.vx >= 5.5 && t.vz <= -11.9,
+    `Diagonal Godzilla walk must crush Tier-3 skyscraper bay with zero speed loss (damaged=${tier3Wall.damaged}, vx=${t.vx.toFixed(2)}, vz=${t.vz.toFixed(2)})`
+  );
+
+  const tier3Brush = city.buildings.find((bld) => bld.tier === 3 && !bld.destroyed && !bld.damaged);
+  if (tier3Brush) {
+    t.resetAt(tier3Brush.x, tier3Brush.z + tier3Brush.d * 0.5 + 3.6, Math.PI);
+    t.vx = 0.45;
+    t.vz = -0.85;
+    resolver.update([t, y], 1 / 60);
+    assert.ok(t.vx >= 0.45 && t.vz > -0.75, 'Feather-slow idle brush (<1.05 u/s) must glide tangentially along intact facade');
+  }
 
   const tier1 = city.buildings.find((bld) => bld.tier === 1 && !bld.destroyed);
   assert.ok(tier1, 'Expected Tier-1 corner retail building');
@@ -502,7 +514,7 @@ function makeRoster() {
   }
   assert.equal(y.yaw, lockedGrabYaw, 'Grapple pounce rotation must stay 0%-tracking locked across the full 360ms Commit Lock Window');
 
-  // Zero magnetic `gapBoost` vacuuming: swinging `light` with a distant rival ahead travels the EXACT same physical lunge as empty air & whiffs out-of-range!
+  // Zero magnetic gapBoost vacuuming
   t.resetAt(0, 0, 0);
   t._hasRivalTarget = false;
   t.startMove('light', 0);
@@ -524,7 +536,7 @@ function makeRoster() {
   assert.ok(Math.abs(t.z - emptyAirLungeZ) < 0.05, `Target ahead must add 0.00u of magnetic gapBoost homing (${t.z.toFixed(2)} vs ${emptyAirLungeZ.toFixed(2)})`);
   assert.equal(y.hp, y.spec.maxHp, 'Out-of-range light swing must honestly whiff without vacuuming onto distant defender');
 
-  // C. Two-Gear Engagement Stride (no involuntary Auto-Cruise < 27.5 * TITAN_SCALE) & 14-Stamina In-Pocket Tactical Sidestep!
+  // C. Two-Gear Engagement Stride & 14-Stamina In-Pocket Tactical Sidestep
   t.resetAt(0, 0, 0);
   t.rivalX = 0;
   t.rivalZ = 16.0;
@@ -577,7 +589,7 @@ function makeRoster() {
   assert.equal(counterHit.finalDamage, Math.round(idleHit.finalDamage * 1.28), 'Stuffing a rival tell windup must deal 1.28x Counter-Hit damage');
   assert.ok(y.recoilTimer >= 0.5 && y.phaseDur >= 1.0, 'Counter-stuffed attacker must suffer 1.05s staggered crumple');
 
-  // Asymmetric Whiff Recovery: whiffed `heavy` recovery lasts 1.42x longer than hit-confirmed `heavy` recovery & blocks early guard-cancel!
+  // Asymmetric Whiff Recovery (1.42x)
   t.resetAt(0, 0, 0);
   t.startMove('heavy', 0);
   t.phase = 'active';
@@ -608,7 +620,7 @@ function makeRoster() {
   ai1.update(y, [t], resolver, 1 / 60, () => false);
   assert.notEqual(y.phase, 'brace', 'AI must not frame-1 input-read and parry an 80ms-old player windup');
 
-  // Multi-AI Anti-Dogpile: when Yeti is in `tell` targeting Tortoise, Basilisk holds off starting a simultaneous melee windup on Tortoise!
+  // Multi-AI Anti-Dogpile
   const ai2 = new KaijuRivalAI(202);
   t.resetAt(0, 0, 0);
   y.resetAt(0, 15, Math.PI);
@@ -623,10 +635,7 @@ function makeRoster() {
   ai2.update(m, [t, y], resolver, 1 / 60, () => false);
   assert.equal(m.phase, 'idle', 'Second AI must hold off attacking while another AI is already winding up (`tell`) on the same target');
 
-  // F. Fluid Combat & Smooth Navigation Audit:
-  //  1) Off-screen AI-vs-AI hitstop NEVER freezes the Player Titan!
-  //  2) Stamina-taxed Whiff Recovery Dodge-Cancel (`>= 50%` recovery) + Frame-1 `heaveRecovering` action flow!
-  //  3) Rotating 360° next to an intact Tier-3 tower causes 0.000u limb/head snag displacement!
+  // F. Fluid Combat & Smooth Navigation Audit
   t.resetAt(0, 40, 0);
   y.resetAt(-30, -30, 0);
   b.resetAt(-30, -18, Math.PI);
@@ -660,7 +669,7 @@ function makeRoster() {
   assert.equal(t.canAct, true, 'Post-dash heaveRecovering must allow frame-1 attack/guard/grapple flow');
   assert.equal(t.startMove('light', 0), true);
 
-  // Single-cylinder smooth navigation hull: rotating 360° while standing flush beside a Tier-3 tower causes 0.000u snag shift!
+  // Single-cylinder smooth navigation hull
   const navScene = new THREE.Scene();
   const navCity = new CityArena(navScene, mockFx);
   const tower = navCity.buildings.find((bld) => bld.tier === 3 && !bld.destroyed);
@@ -680,13 +689,12 @@ function makeRoster() {
     'Turning 360° beside a skyscraper in neutral locomotion must cause 0.00u head/shoulder snag pushout'
   );
 
-  // G. Zero Invisible-Wall Contact (Front / Flank / Rear Light & Grapple) + Effortless Tier-2 & Tier-3 Building Breach!
+  // G. Zero Invisible-Wall Contact & Grounded Building Breach
   for (const defYaw of [Math.PI, Math.PI * 0.5, 0]) {
     for (const moveId of ['light', 'clinch_attempt']) {
       resolver.reset();
       t.resetAt(0, 0, 0);
       y.resetAt(0, 15.5, defYaw);
-      // Walk into natural physical body contact first (ensures no invisible wall pushes attacker beyond attack/grapple reach!)
       for (let k = 0; k < 40; k++) {
         t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
         resolver.update([t, y], 1 / 60);
@@ -709,7 +717,20 @@ function makeRoster() {
     }
   }
 
-  // Normal walking plows straight through Tier-2 buildings; sustained forward walk breaches Tier-3 skyscrapers with zero ghost-wall!
+  // Grounded building plow (`f.y === 0`) across Tier-1, Tier-2 & Tier-3
+  const tier1Bld = navCity.buildings.find((bld) => bld.tier === 1 && !bld.destroyed);
+  assert.ok(tier1Bld, 'Expected Tier-1 building');
+  t.resetAt(tier1Bld.x, tier1Bld.z - tier1Bld.d * 0.5 - 8.5, 0);
+  t._hasRivalTarget = false;
+  let maxWalkY = 0;
+  for (let k = 0; k < 100; k++) {
+    t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: k > 35 });
+    navRes0.update([t], 1 / 60);
+    if ((t.y || 0) > maxWalkY) maxWalkY = t.y || 0;
+  }
+  assert.equal(maxWalkY, 0, `Walking/sprinting through Tier-1 building must cause 0.00u vertical bounce (got y=${maxWalkY.toFixed(3)})`);
+  assert.ok(t.z > tier1Bld.z + 1.5, 'Titan must plow straight through Tier-1 building at ground level');
+
   const tier2Bld = navCity.buildings.find((bld) => bld.tier === 2 && !bld.destroyed);
   assert.ok(tier2Bld, 'Expected Tier-2 building');
   t.resetAt(tier2Bld.x, tier2Bld.z - tier2Bld.d * 0.5 - 3.5, 0);
@@ -717,16 +738,21 @@ function makeRoster() {
   for (let k = 0; k < 75; k++) {
     t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
     navRes0.update([t], 1 / 60);
+    assert.equal(t.y || 0, 0, 'Walking through Tier-2 building must keep Titan grounded at y=0');
   }
   assert.ok(t.z > tier2Bld.z + 1.5 && t.z - startZ2 > 11.0, `Walking Titan must plow straight through Tier-2 building effortlessly (z=${t.z.toFixed(2)} vs bldZ=${tier2Bld.z.toFixed(2)})`);
 
   const tier3Breach = navCity.buildings.find((bld) => bld.tier === 3 && !bld.destroyed);
   assert.ok(tier3Breach, 'Expected Tier-3 skyscraper for sustained breach');
   t.resetAt(tier3Breach.x, tier3Breach.z - tier3Breach.d * 0.5 - 3.2, 0);
+  const preWalkHp = t.hp;
   for (let k = 0; k < 95; k++) {
     t.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
     navRes0.update([t], 1 / 60);
+    assert.equal(t.y || 0, 0, 'Walking through Tier-3 skyscraper must keep Titan grounded at y=0');
+    assert.equal(t.wallSplatTimer || 0, 0, 'Walking through Tier-3 skyscraper must never self-trigger wall-splat squash bounce');
   }
+  assert.equal(t.hp, preWalkHp, 'Walking through a building must never self-inflict skyscraper avalanche damage/knockback');
   assert.ok(t.z > tier3Breach.z + 1.0, `Sustained forward walk (>=0.16s) must breach Tier-3 skyscraper with zero ghost-wall stalling (z=${t.z.toFixed(2)} vs bldZ=${tier3Breach.z.toFixed(2)})`);
 }
 

@@ -332,9 +332,9 @@ export const TITAN_SPECS = {
         armorDamage: 220,
         hazard: 'butter',
         shots: [
-          { t0: 0.0, t1: 1.4, camOffset: [24, 14, 14], lookOffset: [0, 12, 4], fov: 48, isoYawOffset: 0.78, isoElevDeg: 26, isoViewHeight: 30, shake: 0.8 },
-          { t0: 1.4, t1: 3.15, camOffset: [-28, 26, -12], lookOffset: [0, 16, 8], fov: 52, isoYawOffset: -0.82, isoElevDeg: 32, isoViewHeight: 40, shake: 1.0 },
-          { t0: 3.15, t1: 5.1, camOffset: [26, 16, 22], lookOffset: [0, 8.5, 10], fov: 50, isoYawOffset: 0.68, isoElevDeg: 27, isoViewHeight: 32, shake: 2.5, flash: 0.85 },
+          { t0: 0.0, t1: 1.4, camOffset: [24, 14, 14], lookOffset: [0, 12, 4], fov: 48, isoYawOffset: 0.78, isoElevDeg: 27, isoViewHeight: 44, shake: 0.8 },
+          { t0: 1.4, t1: 3.15, camOffset: [-28, 26, -12], lookOffset: [0, 16, 8], fov: 52, isoYawOffset: -0.82, isoElevDeg: 31, isoViewHeight: 54, shake: 1.0 },
+          { t0: 3.15, t1: 5.1, camOffset: [26, 16, 22], lookOffset: [0, 8.5, 10], fov: 50, isoYawOffset: 0.68, isoElevDeg: 27, isoViewHeight: 48, shake: 2.5, flash: 0.85 },
         ],
       },
       landmark: {

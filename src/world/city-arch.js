@@ -67,11 +67,11 @@ export const ARENA_BUILDING_LAYOUT = [
   { x: -14.6, z: 27.6, w: 10.0, d: 10.4, h: 7.5, tier: 1, kind: 'corner_retail' },
   { x: -27.6, z: 27.6, w: 10.4, d: 10.4, h: 22.5, tier: 3, kind: 'glass_tower', shadow: true },
 
-  // SE Inner Block (+X, +Z)
-  { x: 14.6, z: 14.6, w: 9.8, d: 9.8, h: 8.0, tier: 1, kind: 'corner_retail' },
-  { x: 27.6, z: 14.6, w: 10.4, d: 10.2, h: 14.6, tier: 2, kind: 'midrise_office' },
-  { x: 14.6, z: 27.6, w: 10.0, d: 10.4, h: 21.5, tier: 3, kind: 'teal_skyscraper', shadow: true },
-  { x: 27.6, z: 27.6, w: 10.4, d: 10.4, h: 17.0, tier: 2, kind: 'stepped_artdeco' },
+  // SE Inner Block (+X, +Z) — terraced lower to preserve clean default NE isometric sightlines & cut rtOcc churn!
+  { x: 14.6, z: 14.6, w: 9.8, d: 9.8, h: 7.6, tier: 1, kind: 'corner_retail' },
+  { x: 27.6, z: 14.6, w: 10.4, d: 10.2, h: 11.2, tier: 2, kind: 'midrise_office' },
+  { x: 14.6, z: 27.6, w: 10.0, d: 10.4, h: 11.8, tier: 2, kind: 'brick_midrise' },
+  { x: 27.6, z: 27.6, w: 10.4, d: 10.4, h: 12.6, tier: 2, kind: 'stepped_artdeco' },
 
   // === 8 MID-RING DOWNTOWN BLOCKS (`[±43.2 .. ±63.9] x [±7.4 .. ±32.8]`, 2 wide parcels per block = 16) ===
   { x: -53.5, z: -13.2, w: 20.2, d: 11.8, h: 25.0, tier: 3, kind: 'glass_tower' },
@@ -104,6 +104,35 @@ export const ARENA_BUILDING_LAYOUT = [
   { x: -40.5, z: -38, w: 53.8, d: 3.1, h: 5.8, tier: 2, kind: 'monorail_long' },
   { x: 0, z: -38, w: 26.8, d: 3.1, h: 5.8, tier: 2, kind: 'monorail_span' },
   { x: 40.5, z: -38, w: 53.8, d: 3.1, h: 5.8, tier: 2, kind: 'monorail_long' },
+
+  // === 20 OUTER PERIMETER EDGE BLOCKS (`[±70.9 .. ±93.6]`, 100% Compartmentalized Destructible Peninsula Rim!) ===
+  // North Rim (`Z = -82.25`, across all 6 X block bands)
+  { x: -82.2, z: -82.2, w: 20.3, d: 20.3, h: 19.5, tier: 3, kind: 'corner_twin_teal' },
+  { x: -53.5, z: -82.2, w: 20.3, d: 20.3, h: 15.2, tier: 2, kind: 'brick_midrise' },
+  { x: -19.7, z: -82.2, w: 26.2, d: 20.3, h: 17.6, tier: 2, kind: 'stepped_artdeco' },
+  { x: 19.7, z: -82.2, w: 26.2, d: 20.3, h: 16.4, tier: 2, kind: 'midrise_office' },
+  { x: 53.5, z: -82.2, w: 20.3, d: 20.3, h: 14.8, tier: 2, kind: 'midrise_commercial' },
+  { x: 82.2, z: -82.2, w: 20.3, d: 20.3, h: 20.5, tier: 3, kind: 'corner_twin_glass' },
+
+  // South Foreground Rim (`Z = +82.25`, low-to-mid height for clean isometric sightlines + full occlusion cutaway!)
+  { x: -82.2, z: 82.2, w: 20.3, d: 20.3, h: 15.0, tier: 2, kind: 'brick_midrise' },
+  { x: -53.5, z: 82.2, w: 20.3, d: 20.3, h: 11.4, tier: 2, kind: 'midrise_commercial' },
+  { x: -19.7, z: 82.2, w: 26.2, d: 20.3, h: 9.2, tier: 1, kind: 'corner_retail' },
+  { x: 19.7, z: 82.2, w: 26.2, d: 20.3, h: 9.6, tier: 1, kind: 'corner_retail' },
+  { x: 53.5, z: 82.2, w: 20.3, d: 20.3, h: 11.2, tier: 2, kind: 'brick_midrise' },
+  { x: 82.2, z: 82.2, w: 20.3, d: 20.3, h: 13.6, tier: 2, kind: 'stepped_artdeco' },
+
+  // West Rim (`X = -82.25`, inner 4 Z bands)
+  { x: -82.2, z: -53.5, w: 20.3, d: 20.3, h: 16.8, tier: 2, kind: 'stepped_artdeco' },
+  { x: -82.2, z: -19.7, w: 20.3, d: 26.2, h: 14.6, tier: 2, kind: 'brick_midrise' },
+  { x: -82.2, z: 19.7, w: 20.3, d: 26.2, h: 15.4, tier: 2, kind: 'midrise_office' },
+  { x: -82.2, z: 53.5, w: 20.3, d: 20.3, h: 13.8, tier: 2, kind: 'midrise_commercial' },
+
+  // East Foreground Rim (`X = +82.25`, inner 4 Z bands)
+  { x: 82.2, z: -53.5, w: 20.3, d: 20.3, h: 13.4, tier: 2, kind: 'midrise_office' },
+  { x: 82.2, z: -19.7, w: 20.3, d: 26.2, h: 9.8, tier: 1, kind: 'corner_retail' },
+  { x: 82.2, z: 19.7, w: 20.3, d: 26.2, h: 9.4, tier: 1, kind: 'corner_retail' },
+  { x: 82.2, z: 53.5, w: 20.3, d: 20.3, h: 11.8, tier: 2, kind: 'brick_midrise' },
 ];
 
 /**
@@ -161,13 +190,20 @@ export function stampBuildingGeometry(b, spec, ox = 0, oz = 0) {
     b.box('whiteLine', padR * 0.16, 0.08, 0.2, 0, h + 1.96, 0);
     b.gbox(kind === 'teal_skyscraper' ? 'neonCyan' : 'neonAmber', 1.45, w * 0.96, 0.32, d * 0.96, 0, h - 0.4, 0);
     b.cyl('steel', 0.11, 0.2, 3.0, 6, w * 0.28, h + 3.1, -d * 0.28);
-    b.gball('carRed', 2.0, 0.32, 0, w * 0.28, h + 4.7, -d * 0.28);
+    b.flex(5.0);
+    b.gball('carRed', 2.15, 0.32, 0, w * 0.28, h + 4.7, -d * 0.28);
+    b.flex(0);
   } else if (kind === 'stepped_artdeco') {
     const h1 = h * 0.46;
     const h2 = h * 0.32;
     const h3 = h - h1 - h2;
     b.box('concreteDark', w * 1.02, 2.4, d * 1.02, 0, 1.2, 0);
     b.box('sandstone', w, h1 - 2.4, d, 0, 2.4 + (h1 - 2.4) * 0.5, 0);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        b.box('concreteWarm', 0.62, h1 - 2.2, 0.62, sx * w * 0.48, 2.4 + (h1 - 2.2) * 0.5, sz * d * 0.48);
+      }
+    }
     b.box('glass', w * 0.86, h1 - 3.4, d * 1.01, 0, 2.6 + (h1 - 3.4) * 0.5, 0);
     b.box('glass', w * 1.01, h1 - 3.4, d * 0.86, 0, 2.6 + (h1 - 3.4) * 0.5, 0);
     b.box('concreteDark', w * 1.03, 0.45, d * 1.03, 0, h1, 0);
@@ -181,6 +217,9 @@ export function stampBuildingGeometry(b, spec, ox = 0, oz = 0) {
     b.gbox('neonAmber', 1.35, w * 0.60, 0.3, d * 0.60, 0, h - 0.3, 0);
     b.box('concreteWarm', w * 0.34, 1.4, d * 0.34, 0, h + 0.7, 0);
     b.cyl('steel', 0.09, 0.2, 2.8, 6, 0, h + 2.7, 0);
+    b.flex(5.0);
+    b.gball('carRed', 2.1, 0.28, 0, 0, h + 4.2, 0);
+    b.flex(0);
   } else if (kind === 'brick_midrise') {
     const bodyCol = ((ox + oz) | 0) % 2 === 0 ? 'brick' : 'terracotta';
     b.box('concreteDark', w * 1.02, 2.3, d * 1.02, 0, 1.15, 0);
@@ -194,8 +233,15 @@ export function stampBuildingGeometry(b, spec, ox = 0, oz = 0) {
     }
     b.box('sandstone', w * 1.04, 0.65, d * 1.04, 0, h + 0.32, 0);
     b.box('steel', w * 0.28, 1.1, d * 0.26, w * 0.2, h + 1.1, d * 0.16);
-    b.cyl('wood', 0.72, 0.72, 1.35, 8, -w * 0.22, h + 1.55, -d * 0.22);
-    b.cone('concreteDark', 0.82, 0.55, 8, -w * 0.22, h + 2.5, -d * 0.22);
+    b.cyl('concreteDark', 0.44, 0.44, 0.32, 8, w * 0.2, h + 1.72, d * 0.16);
+    for (const sx of [-0.42, 0.42]) {
+      for (const sz of [-0.42, 0.42]) {
+        b.box('steel', 0.15, 0.95, 0.15, -w * 0.22 + sx, h + 0.95, -d * 0.22 + sz);
+      }
+    }
+    b.cyl('wood', 0.72, 0.72, 1.35, 8, -w * 0.22, h + 1.92, -d * 0.22);
+    b.torus('steel', 0.74, 0.06, -w * 0.22, h + 1.92, -d * 0.22, Math.PI * 0.5, 0, 0, 10);
+    b.cone('concreteDark', 0.82, 0.55, 8, -w * 0.22, h + 2.86, -d * 0.22);
   } else if (kind === 'corner_retail') {
     const upperCol = ((ox * 3 + oz) | 0) % 2 === 0 ? 'sandstone' : 'terracotta';
     const awnCol = ((ox + oz * 2) | 0) % 2 === 0 ? 'awningRed' : 'awningGreen';
@@ -210,7 +256,15 @@ export function stampBuildingGeometry(b, spec, ox = 0, oz = 0) {
       b.box('glass', w * 1.012, 0.95, d * 0.84, 0, fy, 0);
     }
     b.box('concreteDark', w * 1.04, 0.55, d * 1.04, 0, h + 0.27, 0);
-    b.gbox(awnCol === 'awningRed' ? 'neonAmber' : 'neonCyan', 1.35, w * 0.62, 0.42, 0.32, 0, h + 0.85, d * 0.44);
+    b.flex(6.0);
+    b.gbox(awnCol === 'awningRed' ? 'neonAmber' : 'neonCyan', 1.55, w * 0.62, 0.42, 0.32, 0, h + 0.85, d * 0.44);
+    b.flex(0);
+    // Bespoke Rooftop Burger / Ramen Diner Billboard Sign (+0 DC)
+    const signX = w * 0.24;
+    b.box('steel', 0.22, 1.5, 0.22, signX - 0.8, h + 1.15, -d * 0.22);
+    b.box('steel', 0.22, 1.5, 0.22, signX + 0.8, h + 1.15, -d * 0.22);
+    b.box(awnCol === 'awningRed' ? 'awningRed' : 'glassTeal', 2.4, 1.15, 0.26, signX, h + 1.85, -d * 0.22);
+    b.gbox(awnCol === 'awningRed' ? 'neonCyan' : 'neonAmber', 1.75, 2.0, 0.45, 0.36, signX, h + 1.85, -d * 0.22);
     b.box('steel', w * 0.26, 0.85, d * 0.24, -w * 0.18, h + 0.95, -d * 0.15);
     b.box('steel', w * 0.20, 0.68, d * 0.20, w * 0.2, h + 0.86, -d * 0.12);
   } else {
@@ -223,8 +277,12 @@ export function stampBuildingGeometry(b, spec, ox = 0, oz = 0) {
     }
     b.box('concreteDark', w * 1.04, 0.64, d * 1.04, 0, h + 0.32, 0);
     b.box('steel', w * 0.32, 1.15, d * 0.28, w * 0.2, h + 1.1, -d * 0.18);
+    b.cyl('concreteDark', 0.48, 0.48, 0.34, 8, w * 0.2, h + 1.76, -d * 0.18);
     b.box('glassLit', w * 0.28, 0.52, d * 0.28, -w * 0.2, h + 0.86, d * 0.18);
     b.gbox('neonAmber', 1.25, w * 0.86, 0.34, d * 1.025, 0, 2.35, 0);
+    b.flex(6.0);
+    b.gbox('neonCyan', 1.45, 0.36, 2.4, 0.28, w * 0.48, h * 0.68, d * 0.51);
+    b.flex(0);
   }
 
   if (b.subdiv && kind !== 'monorail_span' && kind !== 'monorail_long') {
@@ -261,6 +319,13 @@ export function buildGroundAndGrid(root) {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     b.box('yellowLine', 1.25, 0.06, 0.36, Math.cos(a) * 8.0, 0.032, Math.sin(a) * 8.0, 0, -a, 0);
+  }
+  // Glowing Neon Boulevard Median Strips & Bayfront Seawall Navigation Beacons (0 extra draw calls!)
+  for (const s of [-1, 1]) {
+    b.gbox('neonCyan', 1.45, 0.36, 0.09, 26.0, 0, 0.06, s * 22.0);
+    b.gbox('neonCyan', 1.45, 26.0, 0.09, 0.36, s * 22.0, 0.06, 0);
+    b.gball('neonAmber', 1.8, 0.65, 0, s * 95.5, 1.35, -95.5);
+    b.gball('neonAmber', 1.8, 0.65, 0, s * 95.5, 1.35, 95.5);
   }
 
   const streets = [
@@ -326,12 +391,16 @@ export function buildGroundAndGrid(root) {
   for (const ave of [-38, 0, 38]) {
     const curb = (ave === 0 ? 5.4 : 4.0) + 0.55;
     for (let t = -82; t <= 82; t += 18) {
-      if (nearAnyIntersection(t)) continue;
+      if (nearAnyIntersection(t) || Math.abs(t) <= 72) continue;
       b.cyl('steel', 0.08, 0.11, 2.9, 5, ave + curb, 1.45, t);
       b.gball('neonAmber', 1.85, 0.20, 0, ave + curb, 2.95, t);
       b.cyl('steel', 0.08, 0.11, 2.9, 5, t, 1.45, ave - curb);
       b.gball('neonAmber', 1.85, 0.20, 0, t, 2.95, ave - curb);
     }
+  }
+  // Subtle Class-10 twilight boulevard rain-puddles catching neon + atomic beam reflections along central avenues!
+  for (const [px, pz, pw, pd] of [[-18, 0, 5.2, 3.2], [18, 0, 4.8, 3.4], [0, 19, 3.6, 5.4], [0, -19, 3.4, 5.0], [38, 16, 3.2, 4.6], [-38, -16, 3.2, 4.6]]) {
+    b.box('water', pw, 0.04, pd, px, 0.022, pz);
   }
   for (let p = -84; p <= 84; p += 28) {
     b.gball('neonCyan', 1.65, 0.22, 0, p, 0.85, -94.6);
@@ -350,38 +419,14 @@ export function buildGroundAndGrid(root) {
 
 /**
  * @param {import('three').Group} root
- * @param {Array<{x:number, z:number, hw:number, hd:number}>} staticColliders
+ * @param {Array<{x:number, z:number, hw:number, hd:number}>} _staticColliders
  */
-export function buildOuterDistrictAndSkyline(root, staticColliders) {
+export function buildOuterDistrictAndSkyline(root, _staticColliders) {
   const b = new Builder(CITY_PAL);
   b.inlineGlow = true;
   const rnd = mulberry32(9912);
-  const kinds = ['brick_midrise', 'midrise_office', 'midrise_commercial', 'corner_retail', 'stepped_artdeco'];
 
-  for (let bi = 0; bi < 6; bi++) {
-    for (let bj = 0; bj < 6; bj++) {
-      if (bi > 0 && bi < 5 && bj > 0 && bj < 5) continue;
-      const [x0, x1] = BLOCK_BANDS[bi];
-      const [z0, z1] = BLOCK_BANDS[bj];
-      const cx = (x0 + x1) * 0.5;
-      const cz = (z0 + z1) * 0.5;
-      const bw = x1 - x0 - 2.4;
-      const bd = z1 - z0 - 2.4;
-      const isForegroundEdge = cx > 65 || cz > 65;
-      const splitX = bw >= bd;
-      for (const s of [-1, 1]) {
-        const pw = splitX ? bw * 0.46 : bw * 0.94;
-        const pd = splitX ? bd * 0.94 : bd * 0.46;
-        const px = cx + (splitX ? s * (bw * 0.265) : 0);
-        const pz = cz + (splitX ? 0 : s * (bd * 0.265));
-        const ph = isForegroundEdge ? 6.4 + rnd() * 4.2 : 8.6 + rnd() * 9.5;
-        const kind = kinds[(rnd() * kinds.length) | 0];
-        stampBuildingGeometry(b, { w: pw, d: pd, h: ph, kind }, px, pz);
-        staticColliders.push({ x: px, z: pz, hw: pw * 0.5, hd: pd * 0.5 });
-      }
-    }
-  }
-
+  // Far across-the-bay horizon skyline silhouettes (`dist = 132..190`, outside the playable peninsula seawall!)
   const skyCols = ['concreteDark', 'glass', 'glassTeal', 'brick', 'sandstone'];
   for (let i = 0; i < 72; i++) {
     const ang = (i / 72) * Math.PI * 2 + (rnd() - 0.5) * 0.04;
@@ -395,6 +440,14 @@ export function buildOuterDistrictAndSkyline(root, staticColliders) {
     b.box(col, w, h, d, x, h * 0.5 - 1.6, z);
     if (h > 32) b.box(col, w * 0.68, 5.5, d * 0.68, x, h + 1.1, z);
     if (rnd() < 0.58) b.gbox(i % 3 === 0 ? 'neonCyan' : 'neonAmber', 1.35, w * 0.92, 0.42, d * 0.92, x, h - 2.2, z);
+    if (h > 22 && i % 2 === 0) b.gbox(i % 4 === 0 ? 'glassLit' : 'neonAmber', 1.25, w * 0.96, 0.55, d * 0.96, x, h * 0.52, z);
+  }
+  // 4 Silhouetted Bayfront Ferry Piers & Moored Boats outside the ±96 seawall
+  for (const [bx, bz, yaw] of [[108, -32, 0.15], [108, 36, -0.2], [-34, -108, 1.5], [38, -108, 1.65]]) {
+    b.at(bx, 0, bz, yaw);
+    b.box('steel', 3.4, 2.2, 11.5, 0, 0.2, 0);
+    b.box('concreteWarm', 2.4, 2.2, 3.6, 0, 2.0, -2.0);
+    b.gball('neonAmber', 1.8, 0.35, 0, 0, 3.4, -2.0);
   }
 
   const skyGroup = b.build(WORLD_TOON, { shadow: false, receiveShadow: true });

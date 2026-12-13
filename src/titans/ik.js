@@ -13,6 +13,9 @@ import { smoother } from '../gfx/sculpt.js';
 const _invPelvis = new THREE.Matrix4();
 const _targetWorld = new THREE.Vector3();
 const _targetPelvis = new THREE.Vector3();
+const _qKneeW = new THREE.Quaternion();
+const _qFootW = new THREE.Quaternion();
+const _eFootW = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /** @param {any} fighter */
 export function createGaitState(fighter) {
@@ -26,25 +29,31 @@ export function createGaitState(fighter) {
   const hL = spec ? spec.homeL : [2.85, 0, 0.3];
   const hR = spec ? spec.homeR : [-2.85, 0, 0.3];
 
-  const makeFoot = (/** @type {[number,number,number]} */ home, /** @type {0|1} */ idx) => ({
-    idx,
-    homeX: home[0] * rigScale,
-    homeZ: home[2] * rigScale,
-    wx: fighter.x + rightX * home[0] * rigScale + sinY * home[2] * rigScale,
-    wy: 0,
-    wz: fighter.z + rightZ * home[0] * rigScale + cosY * home[2] * rigScale,
-    wyaw: fighter.yaw,
-    fromX: 0,
-    fromZ: 0,
-    fromYaw: fighter.yaw,
-    toX: 0,
-    toZ: 0,
-    toYaw: fighter.yaw,
-    stepping: false,
-    t: 1,
-    stepDur: 0.36,
-    anklePitch: 0,
-  });
+  const makeFoot = (/** @type {[number,number,number]} */ home, /** @type {0|1} */ idx) => {
+    const sideSign = idx === 0 ? 1 : -1;
+    const restStagger = sideSign * 0.34 * rigScale;
+    const footZ = home[2] * rigScale + restStagger;
+    return {
+      idx,
+      homeX: home[0] * rigScale,
+      homeZ: home[2] * rigScale,
+      wx: fighter.x + rightX * home[0] * rigScale + sinY * footZ,
+      wy: 0,
+      wz: fighter.z + rightZ * home[0] * rigScale + cosY * footZ,
+      wyaw: fighter.yaw + sideSign * 0.08,
+      fromX: 0,
+      fromZ: 0,
+      fromYaw: fighter.yaw + sideSign * 0.08,
+      toX: 0,
+      toZ: 0,
+      toYaw: fighter.yaw + sideSign * 0.08,
+      stepping: false,
+      t: 1,
+      stepDur: 0.36,
+      anklePitch: 0,
+      padSquash: 0,
+    };
+  };
 
   return {
     feet: [makeFoot(hL, 0), makeFoot(hR, 1)],
@@ -77,14 +86,18 @@ export function snapGaitFeet(fighter) {
   const rightX = cosY;
   const rightZ = -sinY;
 
+  const rigScale = fighter.rig?.root?.scale?.y || 1;
   for (const f of g.feet) {
-    f.wx = fighter.x + rightX * f.homeX + sinY * f.homeZ;
+    const sideSign = f.idx === 0 ? 1 : -1;
+    const footZ = f.homeZ + sideSign * 0.34 * rigScale;
+    f.wx = fighter.x + rightX * f.homeX + sinY * footZ;
     f.wy = 0;
-    f.wz = fighter.z + rightZ * f.homeX + cosY * f.homeZ;
-    f.wyaw = fighter.yaw;
+    f.wz = fighter.z + rightZ * f.homeX + cosY * footZ;
+    f.wyaw = fighter.yaw + sideSign * 0.08;
     f.stepping = false;
     f.t = 1;
     f.anklePitch = 0;
+    f.padSquash = 0;
   }
   g.hipSwayX = 0;
   g.contrapposto = 0;
@@ -124,8 +137,12 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
   const rawFwdVel = totVx * sinY + totVz * cosY;
   const rawLatVel = totVx * rightX + totVz * rightZ;
   const safeInvDt = 1 / Math.max(0.004, dt);
-  g.accelFwd = damp(g.accelFwd || 0, clamp((rawFwdVel - (g.fwdVel || 0)) * safeInvDt, -85, 85), 11, dt);
-  g.accelLat = damp(g.accelLat || 0, clamp((rawLatVel - (g.strafeVel || 0)) * safeInvDt, -85, 85), 11, dt);
+  const worldAx = (totVx - (g.prevVx ?? totVx)) * safeInvDt;
+  const worldAz = (totVz - (g.prevVz ?? totVz)) * safeInvDt;
+  g.prevVx = totVx;
+  g.prevVz = totVz;
+  g.accelFwd = damp(g.accelFwd || 0, clamp(worldAx * sinY + worldAz * cosY, -65, 65), 11, dt);
+  g.accelLat = damp(g.accelLat || 0, clamp(worldAx * rightX + worldAz * rightZ, -65, 65), 11, dt);
   g.fwdVel = rawFwdVel;
   g.strafeVel = rawLatVel;
   const strafeRatio = speed > 1.2 ? clamp(Math.abs(rawLatVel) / speed, 0, 1) : 0;
@@ -168,20 +185,25 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
   // Airborne Vaulting Quake-Leap, Hoisted Clinch/Throw Victim, or Explosive Surge Dash!
   if ((fighter.y || 0) > 0.75 || fighter.phase === 'heave') {
     const isHoisted = fighter.phase === 'clinch' || (fighter.phase === 'grapple' && fighter.clinchPose?.mode === 'throw_vic');
-    const tuckLift = (fighter.y || 0) > 0.75 ? Math.min(2.4, (fighter.y || 0) * 0.32) : 0.85;
+    const isLeap = (fighter.y || 0) > 0.75 && !isHoisted;
+    const airRatio = clamp(((fighter.y || 0) - 0.75) / 5.0, 0, 1);
+    const rigScale = rig.root?.scale?.y || 1;
     for (const f of g.feet) {
       const sideSign = f.idx === 0 ? 1 : -1;
       const kick = isHoisted ? Math.sin((fighter.animTime || 0) * 21 + f.idx * Math.PI) * 1.45 : 0;
-      const hx = fighter.x + rightX * (f.homeX * (isHoisted ? 1.18 : 1)) + sinY * (f.homeZ - sideSign * 0.45 + kick);
-      const hz = fighter.z + rightZ * (f.homeX * (isHoisted ? 1.18 : 1)) + cosY * (f.homeZ - sideSign * 0.45 + kick);
+      // Athletic Kaiju midair vault tuck: lead left knee drives high & forward, rear right leg trails back!
+      const leapZ = isLeap ? (f.idx === 0 ? 1.55 : -2.15) * airRatio * rigScale : -sideSign * 0.45;
+      const leapLift = isLeap ? (f.idx === 0 ? 2.65 : 1.75) * airRatio * rigScale : 0;
+      const hx = fighter.x + rightX * (f.homeX * (isHoisted ? 1.18 : 1.08)) + sinY * (f.homeZ + leapZ + kick);
+      const hz = fighter.z + rightZ * (f.homeX * (isHoisted ? 1.18 : 1.08)) + cosY * (f.homeZ + leapZ + kick);
       f.wx = damp(f.wx, hx, 20, dt);
       f.wz = damp(f.wz, hz, 20, dt);
       f.wy = Math.max(
         0,
-        (fighter.y || 0) - tuckLift * 0.35 + (fighter.phase === 'heave' ? 0.55 : 0) + Math.max(0, kick) * 0.55
+        (fighter.y || 0) + leapLift + (fighter.phase === 'heave' ? 0.85 * rigScale : 0) + Math.max(0, kick) * 0.55
       );
       f.wyaw = fighter.yaw;
-      f.anklePitch = isHoisted ? kick * 0.32 : -0.28;
+      f.anklePitch = isHoisted ? kick * 0.32 : isLeap ? (f.idx === 0 ? 0.36 : 0.52) * airRatio : 0.24;
       f.stepping = false;
     }
     return;
@@ -192,6 +214,9 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
   let stanceBias = 0;
 
   for (const f of g.feet) {
+    if (f.padSquash > 0) {
+      f.padSquash = Math.max(0, f.padSquash - dt * 6.4);
+    }
     if (!f.stepping) continue;
     steppingCount++;
     if (f.t < minStepProg) minStepProg = f.t;
@@ -209,37 +234,106 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
 
       const isGrappling = fighter.phase === 'clinch' || fighter.phase === 'grapple';
       const weight = clamp(
-        0.58 +
-          (speed / Math.max(12, fighter.spec.chargeSpeed)) * 0.75 +
+        0.72 +
+          (speed / Math.max(12, fighter.spec.chargeSpeed)) * 0.72 +
           momentum * 0.32 +
-          (isGrappling ? 0.36 : 0),
-        0.58,
-        1.6
+          (isGrappling ? 0.34 : 0),
+        0.72,
+        1.65
       );
-      g.landingVel -= 11.2 * weight;
+      g.landingVel = Math.max((g.landingVel || 0) - 9.2 * weight, -11.5);
+      g.landingSquash = Math.max(Math.min(g.landingSquash, -0.16 * weight), -0.68);
+      f.padSquash = clamp(weight * 0.92, 0.65, 1.38);
+      fighter._stompPulse = Math.max(fighter._stompPulse || 0, clamp(weight * 0.94, 0.58, 1.32));
       if (onFootstep) onFootstep(f.wx, f.wz, weight);
     } else {
-      const hProg = smoother(f.t);
-      f.wx = lerp(f.fromX, f.toX, hProg);
-      f.wz = lerp(f.fromZ, f.toZ, hProg);
-      f.wyaw = f.fromYaw + angleDiff(f.fromYaw, f.toYaw) * hProg;
-
       const rigScale = rig.root?.scale?.y || 1;
-      // Asymmetric 190,000-ton gravity stomp curve: deliberate muscular lift (0..0.58) -> accelerating gravity drop (0.58..1.0)!
-      const liftBell =
-        f.t < 0.58
-          ? Math.sin((f.t / 0.58) * Math.PI * 0.5)
-          : Math.max(0, 1 - Math.pow((f.t - 0.58) / 0.42, 2.05));
-      f.wy = liftBell * ik.stepHeight * rigScale * clamp(0.76 + speed * 0.032 + momentum * 0.24 + strafeRatio * 0.14, 0.76, 1.48);
-      // Authentic 3-stage Kaiju foot articulation: plantar toe push-off -> dorsiflexed mid-swing -> heel-strike touchdown roll!
-      if (f.t < 0.28) {
-        f.anklePitch = -Math.sin((f.t / 0.28) * Math.PI) * 0.32;
-      } else if (f.t < 0.72) {
-        f.anklePitch = Math.sin(((f.t - 0.28) / 0.44) * Math.PI) * 0.24;
-      } else {
-        f.anklePitch = Math.sin(((1 - f.t) / 0.28) * Math.PI * 0.5) * 0.42;
+      const isTortoise = fighter.spec?.id === 'sandwich_tortoise';
+
+      // Keep in-flight landing target strictly inside grounded leg reach of the predicted touchdown hip (prevents braking/pivot over-reach)!
+      if (f.t < 0.96) {
+        const sideSign = f.idx === 0 ? 1 : -1;
+        const remT = Math.max(0, 1 - f.t) * f.stepDur;
+        const braking = worldAx * totVx + worldAz * totVz < -12 || speed < 5.0;
+        const velCarry = braking ? 0.35 : 0.85;
+        const tSin = Math.sin(f.toYaw);
+        const tCos = Math.cos(f.toYaw);
+        const hipOffX = (ik.hipOffsetL ? Math.abs(ik.hipOffsetL[0]) : Math.abs(f.homeX) * 0.78) * sideSign * rigScale;
+        const hipOffZ = (ik.hipOffsetL ? ik.hipOffsetL[2] : 0) * rigScale;
+        const predHipX = fighter.x + totVx * remT * velCarry + tCos * hipOffX + tSin * hipOffZ;
+        const predHipZ = fighter.z + totVz * remT * velCarry - tSin * hipOffX + tCos * hipOffZ;
+        const legLen = ((ik.L1 || 4.5) + (ik.L2 || 4.5)) * 0.985;
+        const hipOffY = ik.hipOffsetL ? ik.hipOffsetL[1] : 0;
+        const hipVert = Math.max(1, (ik.hipY || 8.5) + hipOffY - (ik.footH || 0.8));
+        const maxLandReach = Math.sqrt(Math.max(2.5, legLen * legLen - hipVert * hipVert)) * 0.86 * rigScale;
+        const dxT = f.toX - predHipX;
+        const dzT = f.toZ - predHipZ;
+        const distT = Math.hypot(dxT, dzT);
+        if (distT > maxLandReach) {
+          const pull = maxLandReach / distT;
+          f.toX = predHipX + dxT * pull;
+          f.toZ = predHipZ + dzT * pull;
+        }
       }
-      g.stanceArcY = Math.max(g.stanceArcY || 0, Math.sin(f.t * Math.PI) * 0.12);
+
+      // Advance horizontal foot swing smoothly under the hip as the knee lifts so the foot never gets trapped behind the hip at peak lift!
+      const hProg = smoother(clamp(f.t * 1.04, 0, 1));
+      let curWx = lerp(f.fromX, f.toX, hProg);
+      let curWz = lerp(f.fromZ, f.toZ, hProg);
+      const curWyaw = f.fromYaw + angleDiff(f.fromYaw, f.toYaw) * hProg;
+
+      // Outward 2D swing-clearance bow when passing near the planted stance foot so wide 4-toed feet NEVER clip each other!
+      const stanceFoot = g.feet[1 - f.idx];
+      if (stanceFoot) {
+        const dist2D = Math.hypot(curWx - stanceFoot.wx, curWz - stanceFoot.wz);
+        const minSwingDist = (isTortoise ? 3.55 : 2.85) * rigScale;
+        if (dist2D < minSwingDist) {
+          const sideSign = f.idx === 0 ? 1 : -1;
+          const fRightX = Math.cos(curWyaw);
+          const fRightZ = -Math.sin(curWyaw);
+          const pushOut = (minSwingDist - dist2D) * Math.sin(f.t * Math.PI);
+          curWx += fRightX * sideSign * pushOut;
+          curWz += fRightZ * sideSign * pushOut;
+        }
+      }
+      f.wx = curWx;
+      f.wz = curWz;
+      f.wyaw = curWyaw;
+
+      // 3-Phase Godzilla/Gamera Stomp Curve: deliberate knee lift (0..0.46) -> poised apex carry (0.46..0.64) -> crisp flat-sole stomp!
+      const liftBell =
+        f.t < 0.46
+          ? Math.sin((f.t / 0.46) * Math.PI * 0.5)
+          : f.t < 0.64
+            ? 1 - 0.04 * Math.pow((f.t - 0.46) / 0.18, 2)
+            : Math.max(0, 0.96 * (1 - Math.pow((f.t - 0.64) / 0.36, 2.15)));
+      const stepDist = Math.hypot(f.toX - f.fromX, f.toZ - f.fromZ);
+      // Scale lift height smoothly with actual step travel so short in-place pivot shuffles step gracefully without high-kicking!
+      const distLiftScale = clamp(stepDist / (2.65 * rigScale), 0.45, 1.0);
+      const liftScale = (isTortoise
+        ? clamp(1.0 + speed * 0.016 + momentum * 0.14, 1.0, 1.24)
+        : clamp(1.02 + speed * 0.024 + momentum * 0.18 + strafeRatio * 0.12, 1.02, 1.46)) * distLiftScale;
+      f.wy = liftBell * ik.stepHeight * rigScale * liftScale;
+
+      // 4-Stage Vertebrate Heel-to-Toe Foot Roll (`-pitch` = toes dorsiflexed UP, `+pitch` = toes plantarflexed DOWN):
+      //  1) Toe push-off / heel-peel (0..0.28) -> 2) Relaxed pendulum carry (0.28..0.70) -> 3) Heel-first strike & slap (0.70..1.0)!
+      let rawPitch = 0;
+      if (f.t < 0.28) {
+        rawPitch = Math.sin((f.t / 0.28) * Math.PI) * (isTortoise ? 0.16 : 0.22);
+      } else if (f.t < 0.7) {
+        const carryBell = Math.sin(((f.t - 0.28) / 0.42) * Math.PI);
+        rawPitch = -carryBell * (isTortoise ? 0.09 : 0.14);
+      } else {
+        const settle = 1 - smoother((f.t - 0.7) / 0.3);
+        rawPitch = -(isTortoise ? 0.08 : 0.13) * settle;
+      }
+
+      const toeReach = 3.15 * rigScale;
+      const heelReach = 1.6 * rigScale;
+      const maxToeDown = Math.max(0, (f.wy - 0.08) / toeReach);
+      const maxToeUp = Math.max(0, (f.wy - 0.05) / heelReach);
+      f.anklePitch = clamp(rawPitch, -Math.min(0.22, maxToeUp), Math.min(0.28, maxToeDown));
+      g.stanceArcY = Math.max(g.stanceArcY || 0, Math.sin(f.t * Math.PI) * 0.18);
     }
   }
   if (steppingCount === 0) {
@@ -281,19 +375,46 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
     g.powerStepKey = '';
   }
 
+  const isTortoiseGait = fighter.spec?.id === 'sandwich_tortoise';
   const isGrappling = fighter.phase === 'clinch' || fighter.phase === 'grapple';
+  const isChargeOrPowerBase = Boolean(
+    mv &&
+      (mv.kind === 'charge_heavy' ||
+        mv.kind === 'apex_starter' ||
+        mv.kind === 'breath' ||
+        mv.kind === 'heavy' ||
+        mv.id === 'charge_smash' ||
+        mv.id === 'launcher' ||
+        mv.id === 'combo_finisher') &&
+      (fighter.phase === 'tell' || fighter.phase === 'commit' || fighter.phase === 'active')
+  );
+  const isCombatStance = isChargeOrPowerBase || fighter.phase === 'brace';
+  const overlapGate = isGrappling || isCombatStance
+    ? 0.44
+    : turnSpeed > 2.0
+      ? 0.5
+      : isTortoiseGait
+        ? speed > 22
+          ? 0.76
+          : 0.86
+        : speed > 22
+          ? 0.54
+          : 0.66;
   const allowOverlapStep =
-    (speed > 11.8 || turnSpeed > 1.35 || (isGrappling && (speed > 3.2 || turnSpeed > 0.55))) &&
+    (speed > 11.8 || turnSpeed > 1.15 || isCombatStance || (isGrappling && (speed > 3.2 || turnSpeed > 0.55))) &&
     steppingCount === 1 &&
-    minStepProg > 0.44;
+    minStepProg > overlapGate;
 
   if ((steppingCount === 0 || allowOverlapStep) && fighter.phase !== 'toppled') {
     let pick = /** @type {typeof g.feet[0] | null} */ (null);
     let worstScore = 0;
 
-    const isHeavyBase = Boolean(mv && (mv.kind === 'heavy' || mv.id === 'launcher' || mv.id === 'combo_finisher'));
-    const stanceWiden = (isGrappling ? 1.36 : fighter.phase === 'brace' ? 1.22 : isHeavyBase ? 1.18 : 1.0) + strafeRatio * 0.16;
-    const stanceFwd = (isGrappling ? 0.85 : fighter.phase === 'brace' ? 0.95 : isHeavyBase ? 0.55 : 0.0) * rigScale;
+    // Athletic Staggered Fighting-Game Combat Stance + Natural Contrapposto Resting Foot Offset (ZERO parallel toy-soldier stance!)
+    const stanceWiden =
+      (isGrappling ? 1.36 : isChargeOrPowerBase ? 1.24 : fighter.phase === 'brace' ? 1.22 : 1.0) + strafeRatio * 0.16;
+    const idleStagger = speed < 1.2 && turnSpeed < 0.35 ? 0.34 : 0.0;
+    const stanceFwd =
+      (isGrappling ? 0.85 : isChargeOrPowerBase ? 1.36 : fighter.phase === 'brace' ? 1.22 : idleStagger) * rigScale;
     const stanceBack = (isGrappling ? -1.15 : 0.0) * rigScale;
 
     for (const f of g.feet) {
@@ -305,25 +426,40 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       const distErr = Math.hypot(idealX - f.wx, idealZ - f.wz);
       const yawErr = Math.abs(angleDiff(f.wyaw, fighter.yaw));
 
-      const triggerDist = (isGrappling ? 0.54 : speed > 16 ? 0.94 : speed > 0.5 ? 1.08 : turnSpeed > 0.55 ? 0.92 : 1.72) * rigScale;
-      const yawTrig = isGrappling ? 0.14 : turnSpeed > 0.65 ? 0.21 : 0.29;
+      const triggerDist =
+        (isGrappling || isCombatStance ? 0.52 : speed > 17 ? 1.02 : speed > 0.5 ? 1.34 : turnSpeed > 0.45 ? 0.72 : 1.78) *
+        rigScale;
+      const yawTrig = isGrappling ? 0.14 : turnSpeed > 0.85 ? 0.16 : turnSpeed > 0.45 ? 0.2 : 0.28;
       const score = distErr / triggerDist + yawErr / yawTrig + (f.idx === g.nextLead ? 0.16 : 0);
-      if ((distErr > triggerDist || yawErr > yawTrig || distErr > 2.6 * rigScale) && score > worstScore) {
+      if ((distErr > triggerDist || yawErr > yawTrig || distErr > 2.8 * rigScale) && score > worstScore) {
         worstScore = score;
         pick = f;
       }
     }
 
     if (pick) {
+      const isTortoise = fighter.spec?.id === 'sandwich_tortoise';
       const sideSign = pick.idx === 0 ? 1 : -1;
       const stepDur = isGrappling
-        ? clamp(0.24 - speed * 0.008 - turnSpeed * 0.035, 0.12, 0.24)
-        : clamp(0.42 - speed * 0.0095 - turnSpeed * 0.032, 0.14, 0.44);
-      const maxLead = (speed > 20 ? 2.35 : isGrappling ? 1.85 : 1.68) * rigScale;
-      const leadTime = stepDur * 0.48;
-      const leadX = clamp(totVx * leadTime, -maxLead, maxLead);
-      const leadZ = clamp(totVz * leadTime, -maxLead, maxLead);
-      const leadYaw = fighter.yaw + clamp((fighter.angVel || 0) * stepDur * 0.45, -0.45, 0.45);
+        ? clamp(0.24 - speed * 0.008 - turnSpeed * 0.038, 0.12, 0.24)
+        : isCombatStance && speed < 8
+          ? 0.16
+          : isTortoise
+            ? clamp(0.46 - speed * 0.011 - turnSpeed * 0.052, 0.19, 0.46)
+            : clamp(0.5 - speed * 0.011 - turnSpeed * 0.058, 0.16, 0.5);
+      // True Symmetric Stride Prediction bounded by comfortable grounded leg reach (`maxTotalLead`):
+      // Leads far enough ahead of `V * stepDur` to land in front of the moving hip, while guaranteeing
+      // 100% grounded sole contact even if the fighter brakes abruptly from full sprint to a dead stop mid-step!
+      const maxTotalLead = (isTortoise ? 3.95 : isGrappling ? 2.15 : 4.05) * rigScale;
+      let leadX = totVx * stepDur * 1.34;
+      let leadZ = totVz * stepDur * 1.34;
+      const leadMag = Math.hypot(leadX, leadZ);
+      if (leadMag > maxTotalLead) {
+        const kLead = maxTotalLead / leadMag;
+        leadX *= kLead;
+        leadZ *= kLead;
+      }
+      const leadYaw = fighter.yaw + clamp((fighter.angVel || 0) * stepDur * 0.85, -0.52, 0.52);
 
       const lSin = Math.sin(leadYaw);
       const lCos = Math.cos(leadYaw);
@@ -331,11 +467,26 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       const lRightZ = -lSin;
       const zOff = pick.homeZ + stanceBack + sideSign * stanceFwd;
 
+      let toX = fighter.x + leadX + lRightX * (pick.homeX * stanceWiden) + lSin * zOff;
+      let toZ = fighter.z + leadZ + lRightZ * (pick.homeX * stanceWiden) + lCos * zOff;
+
+      // Enforce 2D foot-to-foot landing clearance against the planted support foot so wide 4-toed feet never land overlapping!
+      const otherFoot = g.feet[1 - pick.idx];
+      if (otherFoot) {
+        const dist2D = Math.hypot(toX - otherFoot.wx, toZ - otherFoot.wz);
+        const minFootDist = (isTortoise ? 3.45 : 2.7) * rigScale;
+        if (dist2D < minFootDist) {
+          const fix = minFootDist - dist2D;
+          toX += lRightX * sideSign * fix;
+          toZ += lRightZ * sideSign * fix;
+        }
+      }
+
       pick.fromX = pick.wx;
       pick.fromZ = pick.wz;
       pick.fromYaw = pick.wyaw;
-      pick.toX = fighter.x + leadX + lRightX * (pick.homeX * stanceWiden) + lSin * zOff;
-      pick.toZ = fighter.z + leadZ + lRightZ * (pick.homeX * stanceWiden) + lCos * zOff;
+      pick.toX = toX;
+      pick.toZ = toZ;
       pick.toYaw = leadYaw;
       pick.stepDur = stepDur;
       pick.t = 0;
@@ -344,11 +495,11 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
     }
   }
 
-  const springForce = -84 * g.landingSquash - 12.0 * g.landingVel;
+  const springForce = -158 * g.landingSquash - 20.5 * g.landingVel;
   g.landingVel += springForce * dt;
-  g.landingSquash = clamp(g.landingSquash + g.landingVel * dt, -1.45, 0.45);
+  g.landingSquash = clamp(g.landingSquash + g.landingVel * dt, -0.68, 0.32);
   // Shift pelvis weight firmly over the planted support column + vertebrate contrapposto tilt while opposite leg swings!
-  const swayGain = steppingCount > 0 ? 1.22 + clamp(speed * 0.012, 0, 0.22) : 0.35;
+  const swayGain = steppingCount > 0 ? 1.42 + clamp(speed * 0.014, 0, 0.26) : 0.35;
   g.hipSwayX = damp(g.hipSwayX, stanceBias * ik.swayAmp * swayGain, 11.5, dt);
   const wantContra = steppingCount > 0 ? stanceBias * Math.sin(minStepProg * Math.PI) : 0;
   g.contrapposto = damp(g.contrapposto || 0, wantContra, 12.0, dt);
@@ -425,9 +576,6 @@ export function applyPlantedLegIK(fighter) {
   rig.root.updateMatrixWorld(true);
   _invPelvis.copy(J.pelvis.matrixWorld).invert();
 
-  const pelvisPitch = J.pelvis.rotation.x;
-  const pelvisRoll = J.pelvis.rotation.z;
-
   const pairs = [
     { f: g.feet[0], hip: J.hipL, knee: J.kneeL, ankle: J.ankleL, off: ik.hipOffsetL, shadow: rig.footShadowL },
     { f: g.feet[1], hip: J.hipR, knee: J.kneeR, ankle: J.ankleR, off: ik.hipOffsetR, shadow: rig.footShadowR },
@@ -441,9 +589,9 @@ export function applyPlantedLegIK(fighter) {
     if (p.shadow) {
       p.shadow.position.set(rootLocalX / rigScale, (-(fighter.y || 0) + 0.06) / rigScale, rootLocalZ / rigScale);
       const totalAir = Math.max(p.f.wy, fighter.y || 0);
-      const airFade = clamp(1 - totalAir / 16.0, 0.25, 1);
-      p.shadow.scale.setScalar(airFade);
-      p.shadow.material.opacity = 0.4 * airFade;
+      const airT = clamp(totalAir / 14.0, 0, 1);
+      p.shadow.scale.setScalar(1.0 + airT * 0.34);
+      p.shadow.material.opacity = 0.52 * (1 - airT * 0.76);
     }
 
     _targetWorld.set(p.f.wx, p.f.wy + ik.footH * rigScale, p.f.wz);
@@ -469,12 +617,33 @@ export function applyPlantedLegIK(fighter) {
     p.hip.rotation.order = 'ZYX';
     p.hip.rotation.z = hipRoll;
     p.hip.rotation.x = hipPitch;
-    p.hip.rotation.y = clamp(angleDiff(fighter.yaw, p.f.wyaw), -0.5, 0.5);
+    p.hip.rotation.y = 0;
 
     p.knee.rotation.x = kneeBend;
 
-    p.ankle.rotation.order = 'YXZ';
-    p.ankle.rotation.x = -(hipPitch + kneeBend + pelvisPitch) + p.f.anklePitch;
-    p.ankle.rotation.z = -(hipRoll + pelvisRoll);
+    // Exact 3D World-Quaternion Ankle Alignment + Anti-Kink Shin-Follow Relaxation:
+    //  - When planted (`!p.f.stepping`), `effPitch = 0` locks the entire sole 100.000% flat onto `Y = 0`!
+    //  - When lifted in swing (`p.f.stepping`), if `shinBackRad = hipPitch + kneeBend` tilts the shin backward,
+    //    allow the ankle to relax naturally with the calf (strictly bounded by live `maxToeDown` floor clearance!)
+    //    so the ankle joint NEVER kinks at 90° or folds the dorsal foot into the front of the shin!
+    let effPitch = p.f.anklePitch;
+    if (p.f.stepping || p.f.wy > 0.08) {
+      const shinBackRad = hipPitch + kneeBend + J.pelvis.rotation.x;
+      const maxToeDown = Math.max(0, (p.f.wy - 0.08) / (3.18 * rigScale));
+      const maxToeUp = Math.max(0, (p.f.wy - 0.05) / (1.62 * rigScale));
+      const antiKinkFollow = shinBackRad > 0.36 ? (shinBackRad - 0.36) * 0.78 : 0;
+      effPitch = clamp(Math.max(effPitch, antiKinkFollow), -Math.min(0.22, maxToeUp), Math.min(0.58, maxToeDown));
+    }
+
+    p.hip.updateMatrixWorld(true);
+    p.knee.getWorldQuaternion(_qKneeW);
+    const bodyFootYaw = fighter.yaw + J.pelvis.rotation.y;
+    const worldFootYaw = bodyFootYaw + clamp(angleDiff(bodyFootYaw, p.f.wyaw), -0.46, 0.46);
+    _eFootW.set(effPitch, worldFootYaw, 0, 'YXZ');
+    _qFootW.setFromEuler(_eFootW);
+    p.ankle.quaternion.copy(_qKneeW).invert().multiply(_qFootW);
+    // Weight-bearing plantar pad compression & toe-claw splay on touchdown (`scale.y === 1` preserves exact 0.000u sole contact!)
+    const ps = p.f.padSquash || 0;
+    p.ankle.scale.set(1 + ps * 0.072, 1, 1 + ps * 0.038);
   }
 }

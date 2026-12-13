@@ -1,10 +1,7 @@
 // @ts-check
-/**
- * Souls-Like 3-Way Culinary Kaiju Combat HUD (`src/ui/hud.js`).
- * @typedef {import('../combat/fighter.js').TitanFighter} TitanFighter
- */
+/** @typedef {import('../combat/fighter.js').TitanFighter} TitanFighter */
 import { TUNE } from '../core/tune.js';
-import { syncPostMatchHud } from './hud-ko.js';
+import { bindHudEvents, syncPostMatchHud } from './hud-ko.js';
 import { HUD_MARKUP, queryHudElements } from './hud-template.js';
 import {
   GLYPHS,
@@ -83,7 +80,7 @@ export class BattleHud {
 
     this._syncInputPrompts(false);
     this._syncHelpDisplay();
-    this._bindEvents();
+    bindHudEvents(this);
   }
 
   /** @param {HTMLElement} el @param {string} key @param {any} val */
@@ -149,67 +146,6 @@ export class BattleHud {
       else g.val = Math.max(clamped, g.val - dt * 0.72);
     }
     return g.val;
-  }
-
-  _bindEvents() {
-    this.root.addEventListener('click', (e) => {
-      const targetEl = /** @type {HTMLElement} */ (e.target);
-      const bossCard = /** @type {HTMLElement | null} */ (targetEl.closest('.boss-card'));
-      if (bossCard && bossCard.dataset.rivalIdx !== undefined) {
-        this.callbacks.onSelectRivalIndex?.(Number(bossCard.dataset.rivalIdx));
-        return;
-      }
-      const btn = /** @type {HTMLElement | null} */ (targetEl.closest('button'));
-      if (!btn) return;
-      const koTitan = /** @type {KB.TitanId | undefined} */ (btn.dataset.koTitan);
-      if (koTitan) {
-        this.callbacks.onSelectTitan(koTitan);
-        return;
-      }
-      const titan = /** @type {KB.TitanId | undefined} */ (btn.dataset.titan);
-      if (titan) {
-        this.callbacks.onSelectTitan(titan);
-        return;
-      }
-      const act = btn.dataset.act;
-      if (act === 'tune') this.callbacks.onToggleTune();
-      else if (act === 'help') this.toggleHelp(true);
-      else if (act === 'drawer') {
-        this.drawerOpen = !this.drawerOpen;
-        this._setDisplay(this.ui.systemDrawer, this.drawerOpen ? 'flex' : 'none');
-        this._setClass(this.ui.btnDrawer, 'active', this.drawerOpen);
-      } else if (act === 'hud-mode') this.cycleHudMode();
-      else if (act === 'mute') this.callbacks.onToggleMute?.();
-      else if (act === 'pause') this.callbacks.onTogglePause?.();
-      else if (act === 'fps') this.callbacks.onToggleFps?.();
-      else if (act === 'lockon') this.callbacks.onToggleLockOn?.();
-      else if (act === 'cam-left') this.callbacks.onRotateCam?.(1);
-      else if (act === 'rival') this.callbacks.onCycleRival?.();
-      else if (act === 'mode') this.callbacks.onToggleMode?.();
-      else if (act === 'arena') this.callbacks.onCycleArena?.();
-      else if (act === 'dash') this.callbacks.onDash?.();
-      else if (act === 'brace') this.callbacks.onBrace?.();
-      else if (act === 'breath') this.callbacks.onBreath?.();
-      else if (act === 'grapple') this.callbacks.onGrapple?.();
-      else if (act === 'power') this.callbacks.onPowerMove?.();
-      else if (act === 'rematch') this.callbacks.onRematch();
-      else if (act === 'title') this.callbacks.onOpenTitle?.();
-      else if (act === 'ko-inspect') this.toggleKoInspect();
-      else if (act === 'ko-collapse') {
-        this.koStatsCollapsed = !this.koStatsCollapsed;
-      } else if (act === 'ko-next-arena') this.callbacks.onCycleArena?.();
-      else if (act === 'spec-ff') this.callbacks.onToggleFastForward?.();
-      else if (act === 'swap') {
-        const order = /** @type {KB.TitanId[]} */ ([
-          'sandwich_tortoise',
-          'yogurt_yeti',
-          'boba_basilisk',
-          'melon_mint_mantis',
-        ]);
-        const next = order[(order.indexOf(this._currentPlayerId) + 1) % order.length];
-        this.callbacks.onSelectTitan(next);
-      }
-    });
   }
 
   /** @param {boolean} isPad */
@@ -407,6 +343,8 @@ export class BattleHud {
     const intactRatio = totalBlds > 0 ? (totalBlds - destroyedBlds) / totalBlds : 1;
     this._setText(u.skylineLbl, `SKYLINE ${Math.round(intactRatio * 100)}%`);
     this._setScaleX(u.skylineFill, intactRatio);
+    this._setClass(u.skylineFill, 'skyline-warn', intactRatio <= 0.65 && intactRatio > 0.35);
+    this._setClass(u.skylineFill, 'skyline-crit', intactRatio <= 0.35);
 
     if (ctx?.camera) {
       const deg = (((ctx.camera.yaw * 180) / Math.PI) % 360 + 360) % 360;
@@ -453,21 +391,30 @@ export class BattleHud {
       this._setClass(bc.card, 'felled', !rv.isAlive);
       this._setClass(bc.card, 'toppled', rv.isAlive && rv.phase === 'toppled');
       this._setClass(bc.card, 'hit-recoil', rv.hitFlashTimer > 0);
+      const isOverclock = rv.isAlive && Boolean(/** @type {any} */ (rv)._collarOverload);
+      this._setClass(bc.card, 'overclock', isOverclock);
       this._setClass(bc.card, 'haz-butter', rv.inButter);
       this._setClass(bc.card, 'haz-frost', rv.inFrost);
       this._setClass(bc.card, 'haz-tapioca', rv.inTapioca);
       this._setClass(bc.card, 'haz-mint', Boolean(rv.inMintAcid));
 
+      const rvMax = /** @type {any} */ (rv)._campaignMaxHp || rv.spec.maxHp;
       this._setText(bc.name, rv.spec.name.toUpperCase());
-      this._setText(bc.hpNum, `${Math.max(0, Math.ceil(rv.hp))}/${rv.spec.maxHp}`);
+      this._setText(bc.hpNum, `${Math.max(0, Math.ceil(rv.hp))}/${rvMax}`);
       this._setText(bc.meta, `${rv.spec.heightMeters}m • ${(rv.spec.weightTons / 1000).toFixed(0)}kt • ${rv.spec.epithet}`);
 
       const statusText = !rv.isAlive
-        ? 'FELLED'
+        ? /** @type {any} */ (rv)._campaignLiberateKo
+          ? 'FREED'
+          : /** @type {any} */ (rv)._campaignSurviveKo
+            ? 'RETREATED'
+            : 'FELLED'
         : rv.phase === 'toppled'
           ? `TOPPLED [${g.grapple}]`
-          : rv.boil >= 100
-            ? 'OVERBOIL!'
+          : isOverclock
+            ? 'PHASE 2 // OVERCLOCK'
+            : rv.boil >= 100
+              ? 'OVERBOIL!'
             : isTarget
               ? `TARGET [${g.target}]`
               : rv.phase === 'clinch'
@@ -475,7 +422,7 @@ export class BattleHud {
                 : `[${g.target}] RIVAL`;
       this._setText(bc.badge, statusText);
 
-      const hpRatio = Math.max(0, rv.hp / rv.spec.maxHp);
+      const hpRatio = Math.max(0, rv.hp / rvMax);
       const balRatio = rv.isAlive ? Math.max(0, rv.balance / rv.spec.maxBalance) : 0;
       const boilRatio = rv.isAlive ? Math.max(0, Math.min(1, rv.boil / 100)) : 0;
       this._setScaleX(bc.hp, hpRatio);
@@ -504,8 +451,10 @@ export class BattleHud {
     const apexReady = player.isAlive && anyRivalAlive && player.boil >= 100;
     const showOpen = Boolean(toppledRival || apexReady);
     this._setDisplay(u.openPrompt, showOpen ? 'block' : 'none');
+    this._setClass(u.openPrompt, 'exec-mode', Boolean(toppledRival));
+    this._setClass(u.openPrompt, 'apex-mode', !toppledRival && apexReady);
     if (toppledRival) {
-      const inRange = Math.hypot(toppledRival.x - player.x, toppledRival.z - player.z) <= 26.5;
+      const inRange = Math.hypot(toppledRival.x - player.x, toppledRival.z - player.z) <= 34.5;
       const remRatio = toppledRival.phaseDur > 0 ? Math.max(0, 1 - toppledRival.phaseTime / toppledRival.phaseDur) : 1;
       this._setText(
         u.openText,
@@ -582,9 +531,9 @@ export class BattleHud {
     // Transient Action-Window Micro-Prompt
     let showTiming = false;
     if (player.isAlive && !playerInGrapple && !beamActive) {
-      if (player.riposteTimer > 0 && player.canAct) {
+      if (player.riposteTimer > 0 && (player.canAct || player.phase === 'heave')) {
         showTiming = true;
-        this._setText(u.timingLabel, `COUNTER-RIPOSTE! [${g.light} / ${g.heavy}]`);
+        this._setText(u.timingLabel, `COUNTER-RIPOSTE! [${g.light}/${g.heavy} OR ${g.grapple} CLINCH]`);
         this._setScaleX(u.timingFill, Math.min(1, player.riposteTimer / 1.35));
       } else if (player.currentMove?.id === 'heavy' && player.phase === 'tell' && ctx?.input?.heavyHeld && ctx.input.heavyHoldTime > 0.02) {
         showTiming = true;
@@ -608,7 +557,7 @@ export class BattleHud {
     }
     const revealThreshold = 1.85;
     const showFinalModal = brawlConcluded && this._koRevealTimer >= revealThreshold;
-    const spectating = !player.isAlive && !showFinalModal && !isCine;
+    const spectating = !player.isAlive && !showFinalModal && !isCine && !ctx?.campaignHoldKo;
     this._setClass(this.root, 'spectating', spectating);
 
     this.world.update({
@@ -619,6 +568,9 @@ export class BattleHud {
       input: ctx?.input,
       cursorWorld: ctx?.cursorWorld,
       minions: ctx?.minions,
+      campaignActive: ctx?.campaignActive,
+      campaignBeacons: ctx?.campaignBeacons,
+      allowSoloCombat: ctx?.allowSoloCombat,
       grappleKey: g.grapple,
       targetKey: g.target,
       hidden: isCine || paused || showFinalModal || this.hudMode === 'cinema',
@@ -649,9 +601,9 @@ export class BattleHud {
       if (playerInBeamClash) tag = 'BEAM CLASH';
       else if (playerInGrapple && resolver.grappleFinisherActive) tag = (resolver.grapple.finisherKind || 'GRAPPLE').toUpperCase();
       else if (playerInGrapple && resolver.clinchActive) tag = 'CLINCH';
-      else if (player.riposteTimer > 0 && player.canAct) tag = 'RIPOSTE!';
+      else if (player.riposteTimer > 0 && (player.canAct || player.phase === 'heave')) tag = 'RIPOSTE!';
       else if (player.parryFlashTimer > 0 && player.phase === 'brace') tag = 'PARRY!';
-      else if (player.momentum >= 0.42 && player.canAct) tag = 'STAMPEDE!';
+      else if (Boolean(ctx?.input?.chargeHeld) && player.momentum >= 0.55 && player.canAct) tag = 'STAMPEDE!';
       else if (player.currentPoise > 0) tag = 'POISE';
       else if (player.phase === 'idle') tag = 'READY';
     }
@@ -680,7 +632,7 @@ export class BattleHud {
     const phIdx = PHASES_4.indexOf(player.phase);
     const canChainNow =
       Boolean(mv?.nextCombo || mv?.kind === 'light') &&
-      ((player.phase === 'active' && player.phaseTime >= player.phaseDur * 0.55) ||
+      ((player.phase === 'active' && player.phaseTime >= player.phaseDur * 0.4) ||
         (player.phase === 'recovery' && player.phaseTime <= 0.36));
     const canHitDashNow = player.phase === 'recovery' && player.moveHitConfirmed && player.phaseTime <= 0.45;
     this._setClass(u.phaseStrip, 'poise-active', player.currentPoise > 0);
@@ -724,7 +676,7 @@ export class BattleHud {
     if (showMom) {
       this._setScaleX(u.playerMom, Math.min(1, player.momentum));
       this._setText(u.playerMomVal, `${Math.round(player.momentum * 100)}%`);
-      this._setClass(u.playerMom, 'stampede-ready', player.momentum >= 0.42);
+      this._setClass(u.playerMom, 'stampede-ready', Boolean(ctx?.input?.chargeHeld) && player.momentum >= 0.55);
     }
 
     const pPills = collectFighterStatusPills(player, false);
@@ -732,8 +684,10 @@ export class BattleHud {
     this._setHtml(u.playerStatus, renderStatusPillsHtml(pPills), pPills.map((p) => p.label).join('|'));
     this._renderArmor(u.playerArmor, player.armorZones, this._armorPrev.p);
 
-    // 5-Slot Progressive-Fill Tactical Ability Dock
-    const canDash = (player.canAct || canHitDashNow) && player.stamina >= player.spec.heaveCost;
+    // 5/6-Slot Progressive-Fill Tactical Ability Dock
+    const rivalNear = lockedRival?.isAlive && Math.hypot(lockedRival.x - player.x, lockedRival.z - player.z) <= 25.9;
+    const dashMin = rivalNear ? 14 : player.spec.heaveCost;
+    const canDash = (player.canAct || canHitDashNow) && player.stamina >= dashMin;
     this._setClass(u.btnDash, 'ready', canDash);
     this._setClass(u.btnDash, 'disabled', !canDash);
     this._setClass(u.btnBrace, 'ready', player.phase === 'brace' || player.riposteTimer > 0);
@@ -753,7 +707,40 @@ export class BattleHud {
     this._setClass(u.btnPower, 'disabled', !showOpen);
     this._setText(u.lblPower, toppledRival ? 'EXEC!' : apexReady ? 'APEX!' : 'Apex');
 
-    // Pause Overlay, Unveiled Spectator Bar & Split-Perimeter Victory/Defeat HUD
+    const herdSevered = Boolean(ctx?.collarSevered);
+    const campOn = Boolean(ctx?.campaignActive);
+    const herdCd = ctx?.herdShieldCd || 0;
+    const myPip = Array.isArray(ctx?.minions) ? ctx.minions.find((/** @type {any} */ m) => m.owner === player && m.isAlive) : null;
+    const pipCd = myPip ? myPip._assistCd || 0 : 0;
+    const nearFeast = !campOn && Boolean(myPip) && player.hp <= player.spec.maxHp * 0.42 && Math.hypot(myPip.x - player.x, myPip.z - player.z) <= 28;
+    const herdReady = herdSevered ? herdCd <= 0.05 : Boolean(myPip && (nearFeast || pipCd <= 0.05));
+    this._setDisplay(u.btnHerd, herdSevered || campOn || Boolean(myPip) ? 'inline-flex' : 'none');
+    this._setScaleX(
+      u.fillHerd,
+      herdSevered ? Math.max(0, Math.min(1, 1 - herdCd / 13.0)) : myPip ? Math.max(0, Math.min(1, 1 - pipCd / 6.0)) : 0
+    );
+    const pipHostage = !herdSevered && campOn && !myPip;
+    this._setClass(u.btnHerd, 'ready', herdReady && player.isAlive);
+    this._setClass(u.btnHerd, 'gold', ((herdSevered && herdReady) || nearFeast) && player.isAlive);
+    this._setClass(u.btnHerd, 'pen-locked', pipHostage);
+    this._setClass(u.btnHerd, 'disabled', !herdReady || !player.isAlive);
+    this._setText(
+      u.lblHerd,
+      pipHostage
+        ? 'PEN 04'
+        : herdSevered
+          ? herdCd > 0.1
+            ? `${Math.ceil(herdCd)}s`
+            : 'Shield'
+          : nearFeast
+            ? 'Feast!'
+            : pipCd > 0.1
+              ? `${Math.ceil(pipCd)}s`
+              : campOn
+                ? 'Pip'
+                : 'Assist'
+    );
+
     const showPause = paused && !showFinalModal && !isCine;
     this._setClass(u.pauseOverlay, 'visible', showPause);
     if (showPause) {
@@ -776,6 +763,12 @@ export class BattleHud {
       pHpRatio,
     });
   }
+
+  spawnWorldBark(actorOrPos, text, style = 'hero', dur = 2.6) {
+    this.world.spawnWorldBark(actorOrPos, text, /** @type {any} */ (style), dur);
+  }
+  /** @param {number} [n=1] */
+  recordDemolitionEvent(n = 1) { this.world.recordDemolitionEvent(n); }
 
   /** @param {HTMLElement} container @param {KB.ArmorZoneState[]} zones @param {Record<string, boolean>} prevBroken */
   _renderArmor(container, zones, prevBroken) {

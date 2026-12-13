@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FX_TIME, SHADE } from '../gfx/build.js';
 
 const MAX_HAZARDS = 16;
 
@@ -19,22 +20,27 @@ function buildHazardGeometry(kind) {
   parts.push(base);
 
   if (kind === 'frost') {
-    // 5 jagged 3D ice-crystal shards sprouting out of the frost patch (unit-radius normalized)
+    // 5 paired hexagonal permafrost crystal clusters (10 shards total) sprouting out of the rime patch!
     const coords = [
-      [0.0, 0.0, 0.34, 0.0],
-      [0.45, 0.25, 0.26, 0.22],
-      [-0.42, 0.3, 0.25, -0.2],
-      [0.25, -0.5, 0.24, 0.18],
-      [-0.38, -0.35, 0.28, -0.24],
+      [0.0, 0.0, 0.36, 0.05],
+      [0.45, 0.25, 0.28, 0.24],
+      [-0.42, 0.3, 0.27, -0.22],
+      [0.25, -0.5, 0.25, 0.2],
+      [-0.38, -0.35, 0.3, -0.26],
     ];
     for (const [cx, cz, h, tilt] of coords) {
-      const cone = new THREE.ConeGeometry(0.11, h, 5);
+      const cone = new THREE.ConeGeometry(0.11, h, 6);
       cone.rotateZ(tilt);
-      cone.translate(cx, h * 0.45, cz);
+      cone.translate(cx, h * 0.46, cz);
       parts.push(cone);
+      const sub = new THREE.ConeGeometry(0.068, h * 0.64, 6);
+      sub.rotateZ(-tilt * 1.15);
+      sub.rotateX(0.22);
+      sub.translate(cx + 0.09, h * 0.3, cz - 0.07);
+      parts.push(sub);
     }
   } else if (kind === 'tapioca') {
-    // 7 plump 3D spherical Boba Tapioca Pearls resting in sticky taro/brown-sugar syrup!
+    // 7 hero 3D Boba Pearls + 5 smaller half-submerged pearls resting in sticky taro/brown-sugar syrup!
     const coords = [
       [0.0, 0.04, 0.14],
       [0.38, -0.18, 0.13],
@@ -50,36 +56,72 @@ function buildHazardGeometry(kind) {
       pearl.translate(bx, r * 0.65, bz);
       parts.push(pearl);
     }
+    for (const [bx, bz, r] of [
+      [-0.14, 0.28, 0.092],
+      [0.26, -0.44, 0.088],
+      [-0.54, -0.28, 0.085],
+      [0.54, -0.04, 0.095],
+      [0.02, -0.26, 0.09],
+    ]) {
+      const mini = new THREE.IcosahedronGeometry(r, 1);
+      mini.scale(1.0, 0.84, 1.0);
+      mini.translate(bx, r * 0.45, bz);
+      parts.push(mini);
+    }
   } else if (kind === 'mint_acid') {
-    // 6 serrated 3D Mint-Leaf & Honeydew-Wedge crystals fizzing inside corrosive citrus-mint acid!
+    // 6 paired serrated 3D Mint-Leaf crystal clusters + 5 fizzing citrus acid domes!
     const coords = [
-      [0.04, 0.02, 0.24, 0.28, 0.3],
-      [0.42, -0.2, 0.21, -0.22, 1.4],
-      [-0.38, 0.26, 0.22, 0.24, 2.5],
-      [0.2, 0.46, 0.19, -0.18, 3.7],
-      [-0.34, -0.34, 0.2, 0.2, 4.9],
-      [0.52, 0.24, 0.17, -0.26, 5.8],
+      [0.04, 0.02, 0.25, 0.28, 0.3],
+      [0.42, -0.2, 0.22, -0.22, 1.4],
+      [-0.38, 0.26, 0.23, 0.24, 2.5],
+      [0.2, 0.46, 0.2, -0.18, 3.7],
+      [-0.34, -0.34, 0.21, 0.2, 4.9],
+      [0.52, 0.24, 0.18, -0.26, 5.8],
     ];
     for (const [cx, cz, h, tilt, yaw] of coords) {
-      const leaf = new THREE.ConeGeometry(0.13, h, 4);
-      leaf.scale(1.35, 1.0, 0.52);
+      const leaf = new THREE.ConeGeometry(0.12, h, 4);
+      leaf.scale(1.42, 1.0, 0.42);
       leaf.rotateZ(tilt);
       leaf.rotateY(yaw);
       leaf.translate(cx, h * 0.42, cz);
       parts.push(leaf);
+      const twin = new THREE.ConeGeometry(0.09, h * 0.72, 4);
+      twin.scale(1.38, 1.0, 0.4);
+      twin.rotateZ(-tilt * 0.9);
+      twin.rotateY(yaw + 0.75);
+      twin.translate(cx - 0.06, h * 0.3, cz + 0.06);
+      parts.push(twin);
+    }
+    for (const [bx, bz, r] of [
+      [-0.18, 0.14, 0.065],
+      [0.26, 0.18, 0.06],
+      [-0.12, -0.46, 0.068],
+      [0.46, -0.42, 0.058],
+      [-0.52, -0.02, 0.062],
+    ]) {
+      const fizz = new THREE.IcosahedronGeometry(r, 1);
+      fizz.scale(1.2, 0.55, 1.2);
+      fizz.translate(bx, 0.025, bz);
+      parts.push(fizz);
     }
   } else {
-    // 5 glossy 3D molten butter/cheddar blister domes bubbling across the puddle
+    // 5 primary simmering butter blisters + 6 clustered smaller cheddar foam bubbles
     const coords = [
-      [0.05, 0.05, 0.15],
-      [0.44, -0.22, 0.12],
-      [-0.4, 0.28, 0.13],
-      [0.22, 0.46, 0.1],
-      [-0.32, -0.38, 0.11],
+      [0.05, 0.05, 0.15, 0.46],
+      [0.44, -0.22, 0.12, 0.46],
+      [-0.4, 0.28, 0.13, 0.46],
+      [0.22, 0.46, 0.1, 0.46],
+      [-0.32, -0.38, 0.11, 0.46],
+      [-0.14, -0.18, 0.082, 0.58],
+      [0.34, 0.16, 0.078, 0.58],
+      [-0.56, 0.04, 0.072, 0.58],
+      [0.04, -0.48, 0.075, 0.58],
+      [0.54, 0.36, 0.068, 0.58],
+      [-0.18, 0.48, 0.07, 0.58],
     ];
-    for (const [bx, bz, r] of coords) {
+    for (const [bx, bz, r, sy] of coords) {
       const dome = new THREE.IcosahedronGeometry(r, 1);
-      dome.scale(1.3, 0.45, 1.3);
+      dome.scale(1.26, sy, 1.26);
       dome.translate(bx, 0.03, bz);
       parts.push(dome);
     }
@@ -107,34 +149,122 @@ export class HazardManager {
     this.tapiocaGeo = buildHazardGeometry('tapioca');
     this.mintGeo = buildHazardGeometry('mint_acid');
 
-    this.butterMat = new THREE.MeshBasicMaterial({
-      color: 0xf8ab22,
-      transparent: true,
-      opacity: 0.74,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.frostMat = new THREE.MeshBasicMaterial({
-      color: 0x76e8ff,
-      transparent: true,
-      opacity: 0.74,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.tapiocaMat = new THREE.MeshBasicMaterial({
-      color: 0x9c4ee8,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    this.mintMat = new THREE.MeshBasicMaterial({
-      color: 0x42e874,
-      transparent: true,
-      opacity: 0.78,
-      depthWrite: false,
-      toneMapped: false,
-    });
+    /**
+     * Single shared, boot-warmed animated 3D pixel-art puddle shader (`0` extra draw calls, `0` new shaders!)
+     * Renders organic scalloped/crystalline edges, directional 3D cel relief on pearls/crystals/blisters, & HDR catchlights.
+     * @param {number} coreHex @param {number} rimHex @param {number} alpha @param {number} kindIdx
+     */
+    const mkHazardMat = (coreHex, rimHex, alpha, kindIdx) =>
+      new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        uniforms: {
+          uTime: FX_TIME,
+          uCore: { value: new THREE.Color(coreHex) },
+          uRim: { value: new THREE.Color(rimHex) },
+          uAlpha: { value: alpha },
+          uKind: { value: kindIdx },
+          uCool: SHADE.cool,
+          uWarm: SHADE.warm,
+        },
+        vertexShader: /* glsl */ `
+          uniform float uTime;
+          uniform float uKind;
+          out vec3 vPos;
+          out vec3 vNormal;
+          out vec3 vViewNormal;
+          void main() {
+            vec3 pos = position;
+            if (pos.y > 0.024 && abs(uKind - 1.0) > 0.2) {
+              pos.y *= 1.0 + 0.16 * sin(uTime * 4.5 + pos.x * 9.0 + pos.z * 7.0);
+            }
+            vPos = pos;
+            vNormal = normalize(normal);
+            vViewNormal = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float uTime;
+          uniform vec3 uCore;
+          uniform vec3 uRim;
+          uniform float uAlpha;
+          uniform float uKind;
+          uniform vec3 uCool;
+          uniform vec3 uWarm;
+          in vec3 vPos;
+          in vec3 vNormal;
+          in vec3 vViewNormal;
+          layout(location = 0) out vec4 pc_fragColor;
+          layout(location = 1) out highp vec4 kbNormalOut;
+          float hBayer(vec2 p) {
+            ivec2 q = ivec2(mod(p, 4.0));
+            const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+            return float(m[q.x + q.y * 4]) * 0.0625;
+          }
+          void main() {
+            float r = length(vPos.xz);
+            float ang = atan(vPos.z, vPos.x);
+            float is3D = step(0.024, vPos.y);
+            if (is3D < 0.5) {
+              float edgeLim = uKind < 0.5
+                ? 0.84 + 0.13 * sin(ang * 5.0 + uTime * 0.85) * cos(ang * 3.0 - uTime * 0.55)
+                : uKind < 1.5
+                  ? 0.78 + 0.19 * abs(sin(ang * 4.5 + 0.35))
+                  : uKind < 2.5
+                    ? 0.85 + 0.12 * sin(ang * 4.0 + 0.7) * cos(ang * 2.0)
+                    : 0.82 + 0.15 * sin(ang * 7.0 + uTime * 1.35);
+              float bay = hBayer(gl_FragCoord.xy);
+              if (r > edgeLim - (1.0 - bay) * 0.13) discard;
+            }
+            vec3 sunDir = normalize(vec3(0.55, 0.78, 0.35));
+            float ndl = clamp(dot(normalize(vNormal), sunDir), 0.0, 1.0);
+            float cel = floor(ndl * 3.0 + 0.5) / 3.0;
+            float bubble = sin(r * 7.8 - uTime * 4.2 + sin(ang * 3.0 + uTime * 1.4) * 0.9);
+            float ring = step(0.54, bubble) * smoothstep(0.10, 0.88, r);
+            float edge = smoothstep(0.68, 0.94, r);
+            vec3 col = mix(uCore * mix(vec3(0.78), uCool, 0.32), uCore * 1.08, step(0.12, bubble));
+            col = mix(col, uRim * mix(vec3(1.08), uWarm, 0.22), max(ring * 0.56, edge * 0.72));
+            if (uKind > 0.5 && uKind < 1.5) {
+              // Faceted frost rime lines + crystalline ice shards with HDR white-cyan tips
+              float crack = step(0.86, abs(sin((vPos.x * 6.2 + vPos.z * 4.4) * 1.8) * cos((vPos.x * 3.8 - vPos.z * 6.6) * 1.5)));
+              col = mix(col, uRim * 1.15, crack * 0.5);
+              if (is3D > 0.5) {
+                vec3 crystalCol = mix(uCore * 0.65, uRim * 1.32, clamp(cel * 0.75 + vPos.y * 2.4, 0.0, 1.0));
+                col = crystalCol + vec3(0.9, 1.0, 1.05) * step(0.84, ndl) * 0.5;
+              }
+            } else if (uKind > 1.5 && uKind < 2.5) {
+              // Swirling taro milk-tea cream + glossy dark obsidian-plum 3D boba pearls with wet specular catchlights
+              float swirl = step(0.45, sin(ang * 2.0 + r * 5.2 - uTime * 1.8));
+              col = mix(col, uRim * 1.08, swirl * 0.35);
+              if (is3D > 0.5) {
+                vec3 pearlBase = mix(vec3(0.11, 0.04, 0.16), vec3(0.34, 0.14, 0.44), cel);
+                float wetSpec = step(0.82, ndl);
+                col = pearlBase + vec3(1.15, 0.96, 1.25) * wetSpec * 0.92;
+              }
+            } else if (uKind > 2.5) {
+              // Fizzing corrosive mint acid + glowing chartreuse serrated mint crystal crests
+              float fizz = step(0.88, sin(vPos.x * 13.0 + uTime * 5.2) * cos(vPos.z * 13.0 - uTime * 4.4));
+              col += uRim * fizz * 0.44;
+              if (is3D > 0.5) {
+                col = mix(uCore * 0.72, uRim * 1.32, clamp(cel * 0.7 + vPos.y * 2.8, 0.0, 1.0));
+              }
+            } else if (is3D > 0.5) {
+              // Simmering 3D molten butter/cheddar blisters with warm glossy specular domes
+              col = mix(uCore * 0.92, uRim * 1.28, cel) + vec3(1.0, 0.95, 0.75) * step(0.85, ndl) * 0.56;
+            }
+            float glint = step(0.92, sin(vPos.x * 9.0 + uTime * 3.0) * cos(vPos.z * 9.0 - uTime * 2.4));
+            col += vec3(1.0) * glint * 0.28;
+            pc_fragColor = vec4(col, 1.0);
+            kbNormalOut = vec4(normalize(vViewNormal) * 0.5 + 0.5, 1.0);
+          }`,
+        transparent: false,
+        depthWrite: true,
+        toneMapped: false,
+      });
+
+    this.butterMat = mkHazardMat(0xf49c18, 0xffe876, 0.82, 0.0);
+    this.frostMat = mkHazardMat(0x4ac8f5, 0xdcf9ff, 0.80, 1.0);
+    this.tapiocaMat = mkHazardMat(0x7c34c8, 0xe498ff, 0.84, 2.0);
+    this.mintMat = mkHazardMat(0x28c860, 0xb8ff88, 0.84, 3.0);
 
     /** @type {KB.GroundHazard[]} */
     this.pool = [];
@@ -159,7 +289,12 @@ export class HazardManager {
       });
     }
     this._sparkTimer = 0;
-    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine', x: number, z: number, radius: number, ownerId: number }} */
+    this._reactClock = 0;
+    /** @type {Record<string, { at: number, x: number, z: number }>} */
+    this._pairCd = {};
+    /** @type {Array<{ reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }>} */
+    this.pendingReactions = [];
+    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }} */
     this.lastReaction = null;
   }
 
@@ -182,7 +317,10 @@ export class HazardManager {
   }
 
   reset() {
+    this.pendingReactions.length = 0;
     this.lastReaction = null;
+    this._reactClock = 0;
+    this._pairCd = {};
     for (const h of this.pool) {
       h.ttl = 0;
       h.mesh.visible = false;
@@ -195,7 +333,7 @@ export class HazardManager {
    * @param {number} [radius=6.5] @param {number} [duration=11] @param {number} [ownerId=0]
    */
   spawn(kind, x, z, radius = 6.5, duration = 11, ownerId = 0) {
-    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine', x: number, z: number, radius: number, ownerId: number }} */
+    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }} */
     let reaction = null;
 
     // #7 Cross-Culinary Elemental Hazard Reactions when opposing food pools overlap!
@@ -217,33 +355,67 @@ export class HazardManager {
             size: 0.85,
             life: 0.65,
           });
+          this.fx.spawnScar?.(mx, mz, 0, mRad * 0.9, 'frost_crater');
           reaction = { reaction: 'thermal_shatter', x: mx, z: mz, radius: mRad * 1.45, ownerId };
           this.lastReaction = reaction;
+          this.pendingReactions.push(reaction);
           return reaction;
         } else if (pair === 'butter+tapioca') {
           h.ttl = Math.max(h.ttl, 8.5);
-          this.fx.ring(mx, mz, 1.5, mRad * 1.6, 0xffb84d, 0.45);
-          this.fx.burst(mx, 1.4, mz, {
-            count: 16,
-            colors: [0xffbe3d, 0xc982ff, 0x3b1808],
-            speed: 17,
-            size: 0.72,
-            life: 0.58,
-          });
-          reaction = { reaction: 'brulee_glaze', x: mx, z: mz, radius: mRad * 1.25, ownerId };
-          this.lastReaction = reaction;
+          const cd = this._pairCd[pair];
+          if (!cd || this._reactClock - cd.at >= 2.4 || Math.hypot(mx - cd.x, mz - cd.z) >= 14) {
+            this._pairCd[pair] = { at: this._reactClock, x: mx, z: mz };
+            this.fx.ring(mx, mz, 1.5, mRad * 1.6, 0xffb84d, 0.45);
+            this.fx.burst(mx, 1.4, mz, { count: 16, colors: [0xffbe3d, 0xc982ff, 0x3b1808], speed: 17, size: 0.72, life: 0.58 });
+            this.fx.spawnScar?.(mx, mz, 0, mRad * 0.8, 'taro_scorch');
+            reaction = { reaction: 'brulee_glaze', x: mx, z: mz, radius: mRad * 1.25, ownerId };
+            this.lastReaction = reaction;
+            this.pendingReactions.push(reaction);
+          }
         } else if (pair === 'frost+mint_acid') {
           h.ttl = Math.max(h.ttl, 11.5);
-          this.fx.ring(mx, mz, 1.6, mRad * 1.7, 0x72ffd4, 0.45);
-          this.fx.burst(mx, 1.4, mz, {
-            count: 16,
-            colors: [0x72ff9e, 0x7ef6ff, 0xffffff],
-            speed: 18,
-            size: 0.7,
-            life: 0.55,
+          const cd = this._pairCd[pair];
+          if (!cd || this._reactClock - cd.at >= 2.4 || Math.hypot(mx - cd.x, mz - cd.z) >= 14) {
+            this._pairCd[pair] = { at: this._reactClock, x: mx, z: mz };
+            this.fx.ring(mx, mz, 1.6, mRad * 1.7, 0x72ffd4, 0.45);
+            this.fx.burst(mx, 1.4, mz, { count: 16, colors: [0x72ff9e, 0x7ef6ff, 0xffffff], speed: 18, size: 0.7, life: 0.55 });
+            this.fx.spawnScar?.(mx, mz, 0, mRad * 0.85, 'acid_burn');
+            reaction = { reaction: 'cryo_brine', x: mx, z: mz, radius: mRad * 1.3, ownerId };
+            this.lastReaction = reaction;
+            this.pendingReactions.push(reaction);
+          }
+        } else if (pair === 'butter+mint_acid') {
+          h.ttl = 0;
+          h.mesh.visible = false;
+          this.fx.ring(mx, mz, 2.0, mRad * 2.0, 0xffcc42, 0.52);
+          this.fx.burst(mx, 2.0, mz, {
+            count: 22,
+            colors: [0xffc838, 0x6eff9e, 0xffffff],
+            speed: 23,
+            size: 0.82,
+            life: 0.62,
           });
-          reaction = { reaction: 'cryo_brine', x: mx, z: mz, radius: mRad * 1.3, ownerId };
+          this.fx.spawnScar?.(mx, mz, 0, mRad * 0.95, 'scorch');
+          reaction = { reaction: 'grease_blaze', x: mx, z: mz, radius: mRad * 1.4, ownerId };
           this.lastReaction = reaction;
+          this.pendingReactions.push(reaction);
+          return reaction;
+        } else if (pair === 'mint_acid+tapioca') {
+          h.ttl = 0;
+          h.mesh.visible = false;
+          this.fx.ring(mx, mz, 1.8, mRad * 1.9, 0xd478ff, 0.5);
+          this.fx.burst(mx, 1.8, mz, {
+            count: 20,
+            colors: [0xd478ff, 0x6effa4, 0xffffff],
+            speed: 21,
+            size: 0.78,
+            life: 0.6,
+          });
+          this.fx.spawnScar?.(mx, mz, 0, mRad * 0.9, 'taro_scorch');
+          reaction = { reaction: 'caustic_pop', x: mx, z: mz, radius: mRad * 1.35, ownerId };
+          this.lastReaction = reaction;
+          this.pendingReactions.push(reaction);
+          return reaction;
         }
         break;
       }
@@ -324,6 +496,7 @@ export class HazardManager {
 
   /** @param {number} dt */
   update(dt) {
+    this._reactClock = (this._reactClock || 0) + dt;
     this._sparkTimer += dt;
     const emit = this._sparkTimer >= 0.24;
     if (emit) this._sparkTimer = 0;
@@ -335,6 +508,12 @@ export class HazardManager {
         h.mesh.visible = false;
         continue;
       }
+      // Smooth splash-in pop & shrink-out ease so culinary hazards materialize and dissolve organically!
+      const age = Math.max(0, h.maxTtl - h.ttl);
+      const popIn = age < 0.22 ? 0.35 + (age / 0.22) * 0.72 : age < 0.34 ? 1.07 - ((age - 0.22) / 0.12) * 0.07 : 1.0;
+      const fadeOut = h.ttl < 1.15 ? Math.max(0.05, h.ttl / 1.15) : 1.0;
+      const sc = popIn * fadeOut;
+      h.mesh.scale.set(h.radius * sc, Math.min(4.5, h.radius * 0.52) * sc, h.radius * sc);
       if (emit && Math.random() < 0.45) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * h.radius * 0.8;

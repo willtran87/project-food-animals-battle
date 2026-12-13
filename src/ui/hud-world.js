@@ -7,6 +7,7 @@
  *  - Directional screen-edge hit vignette flash & range-aware Lock-On / Ground-Cursor reticle.
  */
 import { angleDiff } from '../core/util.js';
+import { createWorldTelemetryNodes, updateBeaconsAndBarks } from './hud-world-telemetry.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
@@ -43,41 +44,19 @@ export class HudWorldOverlay {
     this._pScreen = { x: 640, y: 360 };
     this._edgeTimer = 0;
 
-    /** @type {Array<{ root: HTMLElement, lbl: HTMLElement, fill: HTMLElement }>} */
-    this.minionTags = [];
     const host = els.overTags[0]?.root?.parentElement;
-    if (host && typeof document !== 'undefined') {
-      for (let i = 0; i < 4; i++) {
-        const root = document.createElement('div');
-        root.className = 'over-tag';
-        root.style.cssText = 'display:none;position:absolute;top:0;left:0;width:max-content;opacity:0.88;transform:translate(-50%,-100%);pointer-events:none;';
-        const lbl = document.createElement('div');
-        lbl.className = 'over-tag-lbl';
-        lbl.style.fontSize = '9px';
-        const bar = document.createElement('div');
-        bar.className = 'over-tag-bar';
-        bar.style.width = '54px';
-        const fill = document.createElement('div');
-        fill.className = 'over-tag-fill';
-        bar.appendChild(fill);
-        root.append(lbl, bar);
-        host.appendChild(root);
-        this.minionTags.push({ root, lbl, fill });
-      }
-      /** @type {HTMLElement[]} */
-      this.setpieceTags = [];
-      for (let i = 0; i < 2; i++) {
-        const tag = document.createElement('div');
-        tag.className = 'setpiece-tag';
-        tag.style.cssText =
-          'display:none;position:absolute;top:0;left:0;width:max-content;padding:3px 8px;background:rgba(10,15,28,0.92);border:1.5px solid #ffd258;border-radius:3px;font-family:Silkscreen,monospace;font-size:9px;font-weight:700;letter-spacing:0.05em;color:#ffd258;box-shadow:0 2px 8px rgba(0,0,0,0.65);text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap;';
-        host.appendChild(tag);
-        this.setpieceTags.push(tag);
-      }
-    } else {
-      /** @type {HTMLElement[]} */
-      this.setpieceTags = [];
-    }
+    const nodes = createWorldTelemetryNodes(host);
+    this.minionTags = nodes.minionTags;
+    this.setpieceTags = nodes.setpieceTags;
+    this.objBeacons = nodes.objBeacons;
+    this.structPopups = nodes.structPopups;
+    this._nextStructPop = 0;
+    this.demoChainPill = nodes.demoChainPill;
+    this._demoChain = 0;
+    this._demoChainT = 0;
+    this.barks = nodes.barks;
+    this._nextBark = 0;
+    this.heldPropTag = nodes.heldPropTag;
   }
 
   reset() {
@@ -91,14 +70,84 @@ export class HudWorldOverlay {
     for (const t of this.els.overTags) t.root.style.display = 'none';
     for (const t of this.minionTags) t.root.style.display = 'none';
     for (const t of this.setpieceTags) t.style.display = 'none';
+    for (const t of this.objBeacons) t.root.style.display = 'none';
+    for (const s of this.structPopups) {
+      s.active = false;
+      s.el.style.display = 'none';
+    }
+    this._demoChain = 0;
+    this._demoChainT = 0;
+    if (this.demoChainPill) this.demoChainPill.style.display = 'none';
+    if (this.heldPropTag) this.heldPropTag.style.display = 'none';
+    for (const b of this.barks) {
+      b.active = false;
+      b.el.style.display = 'none';
+    }
+  }
+
+  /**
+   * Spawn a floating world-projected structural breach / objective demolition callout popup!
+   * @param {number} wx @param {number} wy @param {number} wz @param {string} text @param {string | number} [color='#ffe68a']
+   */
+  spawnStructPopup(wx, wy, wz, text, color = '#ffe68a') {
+    if (!this.structPopups.length) return;
+    const slot = this.structPopups[this._nextStructPop % this.structPopups.length];
+    this._nextStructPop++;
+    slot.active = true;
+    slot.wx = wx;
+    slot.wy = wy;
+    slot.wz = wz;
+    slot.age = 0;
+    slot.dur = 1.05;
+    const cssCol = typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : color;
+    slot.el.textContent = text;
+    slot.el.style.color = cssCol;
+    slot.el.style.borderColor = cssCol;
+    slot.el.style.display = 'block';
+  }
+
+  /** @param {number} [n=1] */
+  recordDemolitionEvent(n = 1) {
+    this._demoChain += n;
+    this._demoChainT = 3.2;
+    if (!this.demoChainPill) return;
+    if (this._demoChain >= 2) {
+      this.demoChainPill.textContent = `${this._demoChain}x DEMOLITION CHAIN!`;
+      this.demoChainPill.style.display = 'block';
+    }
+  }
+
+  /**
+   * Spawn a floating 3D world-space comic speech/emotion bubble pinned above an actor or world point!
+   * @param {any} actorOrPos
+   * @param {string} text
+   * @param {'ally'|'alert'|'hero'|'free'} [style='hero']
+   * @param {number} [dur=2.6]
+   */
+  spawnWorldBark(actorOrPos, text, style = 'hero', dur = 2.6) {
+    if (!this.barks.length || !actorOrPos) return;
+    const slot = this.barks[this._nextBark % this.barks.length];
+    this._nextBark++;
+    slot.active = true;
+    slot.actor = typeof actorOrPos.spec === 'object' ? actorOrPos : null;
+    slot.wx = actorOrPos.x || 0;
+    slot.wy = slot.actor ? (slot.actor.spec?.parentTitanId ? 11.8 : 19.2) : (actorOrPos.y || 14.0);
+    slot.wz = actorOrPos.z || 0;
+    slot.age = 0;
+    slot.dur = dur;
+    slot.el.className = `world-bark bark-${style}`;
+    slot.el.textContent = text;
+    slot.el.style.display = 'block';
   }
 
   /**
    * @param {import('../combat/fighter.js').TitanFighter | import('../combat/minions.js').MinionFighter} f
    * @param {boolean} isPlayer
    * @param {number} [popY]
+   * @param {any} [pixel=null]
+   * @param {any} [player=null]
    */
-  _checkFighterHit(f, isPlayer, popY) {
+  _checkFighterHit(f, isPlayer, popY, pixel = null, player = null) {
     const prev = this._seenHitSeq.get(f);
     if (prev === undefined) {
       this._seenHitSeq.set(f, f.hitSeq || 0);
@@ -107,13 +156,13 @@ export class HudWorldOverlay {
     if ((f.hitSeq || 0) === prev) return;
     this._seenHitSeq.set(f, f.hitSeq || 0);
 
-    const info = f.lastHitPopup;
+    const info = /** @type {any} */ (f.lastHitPopup);
     if (!info || !info.outcome) return;
 
-    // Trigger directional screen-edge impact vignette when player takes a real blow
+    // Trigger directional screen-edge impact vignette in screen space when player takes a real blow
     if (isPlayer && info.outcome !== 'perfect_brace' && info.outcome !== 'perfect_evade') {
       this._edgeTimer = 0.28;
-      const side =
+      let side =
         info.relSigned < -0.55
           ? 'left'
           : info.relSigned > 0.55
@@ -121,6 +170,15 @@ export class HudWorldOverlay {
             : Math.abs(info.relSigned) > 2.15
               ? 'bottom'
               : 'top';
+      if (pixel && player && Number.isFinite(info.atkX) && Number.isFinite(info.atkZ)) {
+        pixel.worldToScreen(player.x, 10, player.z, this._pScreen);
+        pixel.worldToScreen(info.atkX, 10, info.atkZ, this._pt);
+        const vx = this._pt.x - this._pScreen.x;
+        const vy = this._pt.y - this._pScreen.y;
+        if (Math.hypot(vx, vy) > 4) {
+          side = Math.abs(vx) >= Math.abs(vy) ? (vx < 0 ? 'left' : 'right') : vy < 0 ? 'top' : 'bottom';
+        }
+      }
       this.els.edgeFlash.dataset.side = side;
       this.els.edgeFlash.style.opacity = info.outcome === 'braced' ? '0.45' : '0.88';
     }
@@ -138,38 +196,43 @@ export class HudWorldOverlay {
 
     let text = `${info.dmg}`;
     let cls = 'dmg-float pop-hit';
+    const isLiberated = !isPlayer && Boolean(/** @type {any} */ (f)._campaignLiberateKo);
     switch (info.outcome) {
       case 'perfect_brace':
-        text = 'DEFLECT! +20 BOIL';
-        cls = 'dmg-float pop-parry';
+        text = 'CLANG!! DEFLECT';
+        cls = 'dmg-float pop-parry pop-comic';
         break;
       case 'perfect_evade':
-        text = 'EVADE! +20 BOIL';
+        text = 'WHOOSH!! EVADE';
+        cls = 'dmg-float pop-parry pop-comic';
+        break;
+      case 'siphon':
+        text = `+${info.dmg} SIPHON`;
         cls = 'dmg-float pop-parry';
         break;
       case 'whiff_punish':
-        text = `${info.dmg}! PUNISH`;
-        cls = 'dmg-float pop-crit';
+        text = `BAM!! ${info.dmg} PUNISH`;
+        cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'braced':
         text = info.lateMs > 0 ? `BLOCK -${info.mitPct}% (+${info.lateMs}ms)` : `BLOCK -${info.mitPct}%`;
         cls = 'dmg-float pop-block';
         break;
       case 'guard_crush':
-        text = `${info.dmg} GUARD CRUSH!`;
-        cls = 'dmg-float pop-break';
+        text = `CRACK!! ${info.dmg} CRUSH`;
+        cls = 'dmg-float pop-break pop-comic';
         break;
       case 'part_break':
-        text = `${info.dmg} SHATTER!`;
-        cls = 'dmg-float pop-break';
+        text = `KRA-SHATTER!! ${info.dmg}`;
+        cls = 'dmg-float pop-break pop-comic';
         break;
       case 'ko':
-        text = `${info.dmg} FELLED!`;
-        cls = 'dmg-float pop-break';
+        text = isLiberated ? 'MUZZLE SHATTERED!!' : `K.O.!! ${info.dmg}`;
+        cls = isLiberated ? 'dmg-float pop-liberate pop-comic' : 'dmg-float pop-break pop-comic';
         break;
       case 'topple':
-        text = `${info.dmg} TOPPLED!`;
-        cls = 'dmg-float pop-crit';
+        text = `THOOM!! ${info.dmg} TOPPLED`;
+        cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'soft_spot':
       case 'throat_backfire':
@@ -177,12 +240,12 @@ export class HudWorldOverlay {
         cls = 'dmg-float pop-crit';
         break;
       case 'grab_stuffed':
-        text = `${info.dmg}! GRAB STUFFED`;
+        text = `${info.dmg}! STUFFED`;
         cls = 'dmg-float pop-crit';
         break;
       case 'interrupted':
-        text = `${info.dmg}! COUNTER!`;
-        cls = 'dmg-float pop-crit';
+        text = `BAM!! ${info.dmg} COUNTER`;
+        cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'armored':
         text = `${info.dmg} (-${info.mitPct}%)`;
@@ -208,6 +271,9 @@ export class HudWorldOverlay {
    *   input?: import('../core/input.js').InputManager,
    *   cursorWorld?: { x: number, y: number, z: number },
    *   minions?: import('../combat/minions.js').MinionFighter[],
+   *   campaignActive?: boolean,
+   *   campaignBeacons?: Array<{ wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number }>,
+   *   allowSoloCombat?: boolean,
    *   grappleKey: string,
    *   targetKey: string,
    *   hidden: boolean,
@@ -215,9 +281,24 @@ export class HudWorldOverlay {
    * }} state
    */
   update(state) {
-    const { player, rivals, lockedRival, pixel, input, cursorWorld, minions, grappleKey, targetKey, hidden, dt } = state;
+    const {
+      player,
+      rivals,
+      lockedRival,
+      pixel,
+      input,
+      cursorWorld,
+      minions,
+      campaignActive,
+      campaignBeacons,
+      allowSoloCombat,
+      grappleKey,
+      targetKey,
+      hidden,
+      dt,
+    } = state;
 
-    this._checkFighterHit(player, true);
+    this._checkFighterHit(player, true, undefined, pixel, player);
     for (let i = 0; i < rivals.length; i++) {
       if (rivals[i]) this._checkFighterHit(rivals[i], false);
     }
@@ -238,6 +319,11 @@ export class HudWorldOverlay {
       for (const t of this.els.overTags) t.root.style.display = 'none';
       for (const t of this.minionTags) t.root.style.display = 'none';
       for (const t of this.setpieceTags) t.style.display = 'none';
+      for (const t of this.objBeacons) t.root.style.display = 'none';
+      for (const s of this.structPopups) if (s.active) s.el.style.display = 'none';
+      if (this.demoChainPill) this.demoChainPill.style.display = 'none';
+      if (this.heldPropTag) this.heldPropTag.style.display = 'none';
+      for (const b of this.barks) if (b.active) b.el.style.display = 'none';
       for (const p of this.pool) if (p.active) p.el.style.display = 'none';
       return;
     }
@@ -263,15 +349,41 @@ export class HudWorldOverlay {
       p.el.style.opacity = op;
       p.el.style.transform = `translate3d(${Math.round(this._pt.x + p.jx)}px, ${Math.round(this._pt.y - p.age * 24)}px, 0)`;
     }
+    if (this._demoChainT > 0) {
+      this._demoChainT = Math.max(0, this._demoChainT - dt);
+      if (this._demoChainT <= 0) {
+        this._demoChain = 0;
+        if (this.demoChainPill) this.demoChainPill.style.display = 'none';
+      }
+    }
+    for (let i = 0; i < this.structPopups.length; i++) {
+      const s = this.structPopups[i];
+      if (!s.active) continue;
+      s.age += dt;
+      if (s.age >= s.dur) {
+        s.active = false;
+        s.el.style.display = 'none';
+        continue;
+      }
+      if (!pixel.worldToScreen(s.wx, s.wy + s.age * 5.2, s.wz, this._pt)) {
+        s.el.style.display = 'none';
+        continue;
+      }
+      s.el.style.display = 'block';
+      const pr = s.age / s.dur;
+      s.el.style.opacity = pr > 0.65 ? ((1 - pr) / 0.35).toFixed(2) : '1';
+      s.el.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y - s.age * 22)}px, 0) translate(-50%, -100%)`;
+    }
 
     // 2. Range-Aware Ground-Cursor Aim Guide (Default) & Optional Rival Lock-On Reticle
     const anyRivalAlive = rivals.some((r) => r.isAlive);
-    const lockedOn = input ? input.lockedOn : false;
-    if (player.isAlive && anyRivalAlive) {
-      let wx = lockedRival.x;
-      let wy = lockedRival.phase === 'toppled' ? 6.5 : 12.0 + (lockedRival.y || 0);
-      let wz = lockedRival.z;
-      let cursorDist = Math.hypot(lockedRival.x - player.x, lockedRival.z - player.z);
+    const soloMode = Boolean(allowSoloCombat);
+    const lockedOn = input && anyRivalAlive ? input.lockedOn : false;
+    if (player.isAlive && (anyRivalAlive || soloMode)) {
+      let wx = lockedRival ? lockedRival.x : player.x + Math.sin(player.yaw) * 18.0;
+      let wy = lockedRival ? (lockedRival.phase === 'toppled' ? 6.5 : 12.0 + (lockedRival.y || 0)) : 0.6;
+      let wz = lockedRival ? lockedRival.z : player.z + Math.cos(player.yaw) * 18.0;
+      let cursorDist = lockedRival ? Math.hypot(lockedRival.x - player.x, lockedRival.z - player.z) : 18.0;
       if (!lockedOn) {
         if (input?.hasMouse && cursorWorld) {
           wx = cursorWorld.x;
@@ -289,35 +401,61 @@ export class HudWorldOverlay {
       if (onScreen) {
         this.els.aimReticle.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0)`;
         this.els.aimReticle.classList.toggle('cursor-mode', !lockedOn);
-        const rivalDist = Math.hypot(lockedRival.x - player.x, lockedRival.z - player.z);
+        /** @type {import('../combat/fighter.js').TitanFighter | null} */
+        let statusRival = lockedRival && lockedRival.isAlive ? lockedRival : null;
+        let bestStatusScore = Infinity;
+        for (const rv of rivals) {
+          if (!rv?.isAlive) continue;
+          const d = Math.hypot(rv.x - player.x, rv.z - player.z);
+          const wind = (rv.phase === 'tell' || rv.phase === 'commit') && rv.currentMove && d <= 30.5 &&
+            Math.abs(angleDiff(rv.yaw, Math.atan2(player.x - rv.x, player.z - rv.z))) <= 1.05;
+          const score = d - (wind ? 42 : 0) - (rv === lockedRival ? 6 : 0);
+          if (score < bestStatusScore) { bestStatusScore = score; statusRival = rv; }
+        }
+        const hasRival = Boolean(statusRival && statusRival.isAlive);
+        const rivalDist = hasRival && statusRival ? Math.hypot(statusRival.x - player.x, statusRival.z - player.z) : 999;
         const rivalWindingUp =
-          lockedRival.isAlive &&
-          (lockedRival.phase === 'tell' || lockedRival.phase === 'commit') &&
-          Boolean(lockedRival.currentMove) &&
+          hasRival && statusRival &&
+          (statusRival.phase === 'tell' || statusRival.phase === 'commit') &&
+          Boolean(statusRival.currentMove) &&
           rivalDist <= 30.5 &&
-          Math.abs(angleDiff(lockedRival.yaw, Math.atan2(player.x - lockedRival.x, player.z - lockedRival.z))) <= 1.05;
-        const isGrabTell = rivalWindingUp && lockedRival.currentMove?.kind === 'clinch_attempt';
+          Math.abs(angleDiff(statusRival.yaw, Math.atan2(player.x - statusRival.x, player.z - statusRival.z))) <= 1.05;
+        const isGrabTell = rivalWindingUp && statusRival?.currentMove?.kind === 'clinch_attempt';
         const rivalOpen =
-          lockedRival.isAlive &&
+          hasRival && statusRival &&
           rivalDist <= 28.0 &&
-          ((lockedRival.recoilTimer || 0) > 0.1 || (lockedRival.phase === 'recovery' && !lockedRival.moveHitConfirmed));
-        this.els.aimReticle.classList.toggle('exec-mode', lockedRival.phase === 'toppled' || rivalWindingUp || rivalOpen);
+          ((statusRival.recoilTimer || 0) > 0.1 || (statusRival.phase === 'recovery' && !statusRival.moveHitConfirmed));
+        this.els.aimReticle.classList.toggle('exec-mode', (hasRival && statusRival?.phase === 'toppled') || Boolean(rivalWindingUp) || Boolean(rivalOpen));
         this.els.aimReticle.classList.toggle('out-of-range', !lockedOn && cursorDist > 21.5 && !rivalWindingUp);
-        const lbl = lockedRival.phase === 'toppled' && rivalDist <= 28.0
+        const heldKind = /** @type {any} */ (player).heldPropKind || '';
+        let soloMinDist = 999;
+        if (!hasRival && soloMode && minions?.length) {
+          for (const m of minions) {
+            if (m.isAlive && m.owner !== player && /** @type {any} */ (m).campaignTeam !== 'ally') {
+              const md = Math.hypot(m.x - player.x, m.z - player.z);
+              if (md < soloMinDist) soloMinDist = md;
+            }
+          }
+        }
+        const lbl = hasRival && statusRival?.phase === 'toppled' && rivalDist <= 34.5
           ? `EXEC [${grappleKey}]`
           : isGrabTell
             ? 'GRAB! SIDESTEP [SPACE]'
-            : rivalWindingUp && lockedRival.phase === 'commit'
+            : rivalWindingUp && statusRival?.phase === 'commit'
               ? 'LOCKED — PARRY [SHIFT] / DODGE!'
-              : rivalWindingUp
-                ? 'WINDUP — STEP / COUNTER!'
-                : rivalOpen
-                  ? 'OPEN — PUNISH!'
-                  : !lockedOn
-                    ? cursorDist <= 21.5
-                      ? `AIM ${Math.round(cursorDist)}m`
-                      : `RANGED ${Math.round(cursorDist)}m`
-                    : 'LOCK';
+              : heldKind
+                ? `HURL [${grappleKey} / RMB]`
+                : rivalWindingUp
+                  ? 'WINDUP — STEP / COUNTER!'
+                  : rivalOpen
+                    ? 'OPEN — PUNISH!'
+                    : !hasRival && soloMinDist < 42
+                      ? `BROOD ${Math.round(soloMinDist)}m`
+                      : !lockedOn
+                        ? cursorDist <= 21.5
+                          ? `AIM ${Math.round(cursorDist)}m`
+                          : `RANGED ${Math.round(cursorDist)}m`
+                        : 'LOCK';
         if (this.els.aimReticleLbl.textContent !== lbl) this.els.aimReticleLbl.textContent = lbl;
       }
     } else {
@@ -330,58 +468,74 @@ export class HudWorldOverlay {
     let flanker = null;
     let flankScrX = 0;
     let flankScrY = 0;
+    let bestFlankUrgency = -Infinity;
 
     for (let i = 0; i < this.els.overTags.length; i++) {
       const tagUi = this.els.overTags[i];
       const rv = rivals[i];
-      const hideAsLockedTarget = player.isAlive && rv === lockedRival && lockedOn;
-      if (!rv || !rv.isAlive || hideAsLockedTarget) {
+      if (!rv || !rv.isAlive) {
         tagUi.root.style.display = 'none';
       } else {
-        const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
-        const W = pixel.W || 1280;
-        const H = pixel.H || 720;
-        const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 46 || this._pt.y > H - 46;
-        tagUi.root.style.display = 'block';
-        if (vis || clampedOffscreen) {
-          const sx = clampedOffscreen ? Math.max(68, Math.min(W - 68, Math.round(this._pt.x))) : Math.round(this._pt.x);
-          const sy = clampedOffscreen ? Math.max(64, Math.min(H - 64, Math.round(this._pt.y))) : Math.round(this._pt.y);
-          tagUi.root.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
-          tagUi.root.style.opacity = clampedOffscreen ? '0.82' : '1';
-          const rvDist = Math.hypot(player.x - rv.x, player.z - rv.z);
-          const rvAimed =
-            player.isAlive &&
-            Boolean(rv.currentMove) &&
-            rvDist <= 28.5 &&
-            Math.abs(angleDiff(rv.yaw, Math.atan2(player.x - rv.x, player.z - rv.z))) <= 1.05;
-          const rvCommit = rvAimed && rv.phase === 'commit';
-          const rvTell = rvAimed && rv.phase === 'tell';
-          const rvGrab = rvAimed && (rv.phase === 'tell' || rv.phase === 'commit') && rv.currentMove?.kind === 'clinch_attempt';
-          const rvWhiff =
-            player.isAlive &&
-            rvDist <= 26.5 &&
-            ((rv.recoilTimer || 0) > 0.1 || (rv.phase === 'recovery' && !rv.moveHitConfirmed));
-          tagUi.root.classList.toggle('toppled', rv.phase === 'toppled' || rvCommit || rvGrab || rvTell);
-          const shortName = rv.spec.name.split(' ')[0].toUpperCase();
-          const txt = !player.isAlive
-            ? rv.phase === 'toppled'
-              ? `${shortName} TOPPLED`
-              : shortName
-            : rv.phase === 'toppled'
-              ? `EXEC [${grappleKey}]!`
-              : rvGrab
-                ? `${shortName} // GRAB! SIDESTEP`
-                : rvCommit
-                  ? `${shortName} // PARRY / DODGE!`
-                  : rvTell
-                    ? `${shortName} // WINDUP!`
-                    : rvWhiff
-                      ? `${shortName} // OPEN! PUNISH!`
-                      : lockedOn
-                        ? `[${targetKey}] ${shortName}`
-                        : shortName;
-          if (tagUi.lbl.textContent !== txt) tagUi.lbl.textContent = txt;
-          tagUi.fill.style.transform = `scaleX(${Math.max(0, rv.hp / rv.spec.maxHp).toFixed(3)})`;
+        const rvDist = Math.hypot(player.x - rv.x, player.z - rv.z);
+        const rvAimed =
+          player.isAlive &&
+          Boolean(rv.currentMove) &&
+          rvDist <= 28.5 &&
+          Math.abs(angleDiff(rv.yaw, Math.atan2(player.x - rv.x, player.z - rv.z))) <= 1.05;
+        const rvCommit = rvAimed && rv.phase === 'commit';
+        const rvTell = rvAimed && rv.phase === 'tell';
+        const rvGrab = rvAimed && (rv.phase === 'tell' || rv.phase === 'commit') && rv.currentMove?.kind === 'clinch_attempt';
+        const rvWhiff =
+          player.isAlive &&
+          rvDist <= 26.5 &&
+          ((rv.recoilTimer || 0) > 0.1 || (rv.phase === 'recovery' && !rv.moveHitConfirmed));
+        const hasHoldTag = /** @type {any} */ (rv)._campaignHoldOff !== undefined && rivals.filter((r) => r?.isAlive).length >= 2;
+        const hideAsLockedTarget =
+          player.isAlive && rv === lockedRival && lockedOn && !rvGrab && !rvCommit && !rvTell && !hasHoldTag;
+        if (hideAsLockedTarget) {
+          tagUi.root.style.display = 'none';
+        } else {
+          const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
+          const W = pixel.W || 1280;
+          const H = pixel.H || 720;
+          const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 46 || this._pt.y > H - 46;
+          tagUi.root.style.display = 'block';
+          if (vis || clampedOffscreen) {
+            const sx = clampedOffscreen ? Math.max(68, Math.min(W - 68, Math.round(this._pt.x))) : Math.round(this._pt.x);
+            const sy = clampedOffscreen ? Math.max(64, Math.min(H - 64, Math.round(this._pt.y))) : Math.round(this._pt.y);
+            tagUi.root.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+            tagUi.root.style.opacity = clampedOffscreen ? '0.86' : '1';
+            tagUi.root.classList.toggle('toppled', rv.phase === 'toppled');
+            tagUi.root.classList.toggle('warn-grab', Boolean(rvGrab));
+            tagUi.root.classList.toggle('warn-parry', Boolean((rvCommit || rvTell) && !rvGrab && rv.phase !== 'toppled'));
+            tagUi.root.classList.toggle('warn-open', Boolean(rvWhiff && !rvGrab && !rvCommit && !rvTell && rv.phase !== 'toppled'));
+            const shortName = rv.spec.name.split(' ')[0].toUpperCase();
+            const tagRole = hasHoldTag ? (/** @type {any} */ (rv)._campaignHoldOff ? ' · FLANK' : ' · LEAD') : '';
+            const dirArr = !clampedOffscreen ? '' : Math.abs(this._pt.x - W * 0.5) >= Math.abs(this._pt.y - H * 0.5)
+              ? (this._pt.x < W * 0.5 ? '◄ ' : '► ')
+              : (this._pt.y < H * 0.5 ? '▲ ' : '▼ ');
+            const distTag = clampedOffscreen ? ` ${Math.round(rvDist)}m` : '';
+            const txt = !player.isAlive
+              ? rv.phase === 'toppled'
+                ? `${shortName} TOPPLED`
+                : shortName
+              : rv.phase === 'toppled'
+                ? `${dirArr}EXEC [${grappleKey}]!`
+                : rvGrab
+                  ? `${dirArr}${shortName} // GRAB! SIDESTEP`
+                  : rvCommit
+                    ? `${dirArr}${shortName} // PARRY / DODGE!`
+                    : rvTell
+                      ? `${dirArr}${shortName} // WINDUP!`
+                      : rvWhiff
+                        ? `${dirArr}${shortName} // OPEN! PUNISH!`
+                        : lockedOn && rv !== lockedRival
+                          ? `${dirArr}[${targetKey}] ${shortName}${tagRole}${distTag}`
+                          : `${dirArr}${shortName}${tagRole}${distTag}`;
+            if (tagUi.lbl.textContent !== txt) tagUi.lbl.textContent = txt;
+            const rvMax = /** @type {any} */ (rv)._campaignMaxHp || rv.spec.maxHp;
+            tagUi.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, rv.hp / rvMax)).toFixed(3)})`;
+          }
         }
       }
 
@@ -400,7 +554,9 @@ export class HudWorldOverlay {
             const W = pixel.W || 1280;
             const H = pixel.H || 720;
             const isOffscreen = !onScr || this._pt.x < 50 || this._pt.x > W - 50 || this._pt.y < 50 || this._pt.y > H - 50;
-            if (rv !== lockedRival || isOffscreen) {
+            const urg = (rv.phase === 'commit' ? 200 : rv.phase === 'tell' ? 100 : 150) - dist;
+            if ((rv !== lockedRival || isOffscreen) && urg > bestFlankUrgency) {
+              bestFlankUrgency = urg;
               flanker = rv;
               flankScrX = this._pt.x;
               flankScrY = this._pt.y;
@@ -450,12 +606,46 @@ export class HudWorldOverlay {
       if (vis) {
         const isAlly = m.owner === player;
         mTag.root.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
-        const label = isAlly ? `★ ${m.spec.name.toUpperCase()}` : m.spec.name.toUpperCase();
+        const isPip = isAlly && Boolean(campaignActive) && m.spec.id === 'butterback';
+        const isAlpha = !isAlly && Boolean(/** @type {any} */ (m)._isEliteAlpha);
+        const dispName = isPip ? 'PIP (07)' : isAlpha ? 'ELITE MINT-SPROUT ALPHA' : m.spec.name.toUpperCase();
+        const label = isAlly || isAlpha ? `★ ${dispName}` : dispName;
         if (mTag.lbl.textContent !== label) mTag.lbl.textContent = label;
-        const col = isAlly ? '#8effb2' : '#ffd58a';
+        const col = isAlly ? '#8effb2' : isAlpha ? '#6effa4' : '#ffd58a';
         if (mTag.lbl.style.color !== col) mTag.lbl.style.color = col;
-        mTag.fill.style.background = isAlly ? '#4ce884' : '#ff8c52';
-        mTag.fill.style.transform = `scaleX(${Math.max(0, m.hp / m.spec.maxHp).toFixed(3)})`;
+        mTag.fill.style.background = isAlly ? '#4ce884' : isAlpha ? '#58ff9c' : '#ff8c52';
+        const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
+        mTag.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / mMax)).toFixed(3)})`;
+      }
+    }
+
+    // 4b. Diegetic Held Architectural Weapon Tag & `[F] RIP PROP` Pre-Pickup Prompt
+    if (this.heldPropTag) {
+      const heldLabel = player.isAlive ? /** @type {any} */ (player).heldPropLabel || '' : '';
+      if (heldLabel && pixel.worldToScreen(player.x, 17.8 + (player.y || 0), player.z, this._pt)) {
+        this.heldPropTag.style.display = 'block';
+        this.heldPropTag.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
+        const hTxt = `[${grappleKey} / RMB] HURL ${heldLabel}`;
+        if (this.heldPropTag.textContent !== hTxt) this.heldPropTag.textContent = hTxt;
+      } else {
+        const cityRef = /** @type {any} */ (player)._cityRef;
+        let grabBld = null;
+        if (player.isAlive && !heldLabel && cityRef?.buildings) {
+          for (const bld of cityRef.buildings) {
+            if (!bld.destroyed && bld.tier <= 2 && Math.hypot(bld.x - player.x, bld.z - player.z) <= 13.5) {
+              grabBld = bld;
+              break;
+            }
+          }
+        }
+        if (grabBld && pixel.worldToScreen(grabBld.x, 8.5, grabBld.z, this._pt)) {
+          this.heldPropTag.style.display = 'block';
+          this.heldPropTag.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
+          const rTxt = `[${grappleKey}] RIP PROP`;
+          if (this.heldPropTag.textContent !== rTxt) this.heldPropTag.textContent = rTxt;
+        } else {
+          this.heldPropTag.style.display = 'none';
+        }
       }
     }
 
@@ -480,5 +670,8 @@ export class HudWorldOverlay {
         }
       }
     }
+
+    // 6-7. Campaign World-Space Objective Beacons & 3D World-Space Comic Story Speech Bubbles
+    updateBeaconsAndBarks(this, pixel, player, campaignBeacons, dt);
   }
 }

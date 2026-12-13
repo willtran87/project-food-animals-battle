@@ -9,17 +9,28 @@
  *  - Persistent `localStorage` chapter unlocks + clickable Strategic Escalation Dossier / Chapter Select
  */
 import { clamp } from '../core/util.js';
-import { SEVEN_COURSES_INDEX } from './comic-data.js';
+import { resolveHeroCameraYaw } from '../combat/commands.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
-import { ComicBookOverlay, ComicCutInHud } from './comic-panel.js';
+import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
+import { renderCampaignRoadModal } from './campaign-dossier.js';
 import {
   COURSE_STAGE_META,
+  buildClearedComicPlaylist,
+  countDemolishedBuildings,
   executeHerdShieldRally,
   loadCampaignProgress,
   recordCourseCleared,
+  resetCampaignProgress,
+  restoreCourseCheckpoint,
   stageCourseArenaAndActors,
   stepLiveCourseEncounter,
 } from './campaign-courses.js';
+import {
+  COURSE_UNLOCK_ARENA,
+  computeCourseYieldGrade,
+  getCampaignObjectiveBeacons,
+} from './campaign-boss-ai.js';
+import { ARENA_SPECS } from '../world/arenas.js';
 
 export class CampaignDirector {
   /**
@@ -32,9 +43,14 @@ export class CampaignDirector {
     this.active = false;
     this.courseNum = 1;
     this.courseId = 'course_1';
-    /** @type {'inactive' | 'intro_comic' | 'facilities' | 'minions' | 'siege_core' | 'specimen_boss' | 'combat' | 'outro_wait' | 'outro_comic' | 'dossier' | 'failed'} */
+    /** @type {'inactive' | 'intro_comic' | 'facilities' | 'minions' | 'siege_core' | 'specimen_boss' | 'combat' | 'bulkhead_hold' | 'outro_wait' | 'outro_comic' | 'dossier' | 'failed'} */
     this.phase = 'inactive';
     this.phaseTimer = 0;
+    this.courseElapsed = 0;
+    /** @type {string | null} */
+    this.checkpointPhase = null;
+    /** @type {{ grade: string, hpPct: number, timeSec: number } | null} */
+    this.lastGrade = null;
     this.allowSoloCombat = false;
     this.holdKoModal = false;
     this.collarSevered = false;
@@ -47,29 +63,48 @@ export class CampaignDirector {
     this._hesitationShown = false;
     this._umbilicalsSevered = 0;
     this._envPulseStep = 0;
+    this._bulkheadHoldTime = 0;
+    this._herdEscaped = 0;
+    this._herdTotal = 0;
     this._outroDelay = 0;
+    /** @type {'campaign' | 'title' | 'pause'} */
+    this._archiveOrigin = 'campaign';
+    this._resetArmed = false;
     /** @type {import('../combat/minions.js').MinionFighter[]} */
     this._waveMinions = [];
 
     this.progress = loadCampaignProgress();
 
+    this.layers = new ComicLayerCompositor(() => {
+      if (this.comic?.isOpen) this.comic._renderAllVisible(this.game);
+      if (this.cutIn?.ttl > 0) this.cutIn._paintArt();
+    });
     this.comic = new ComicBookOverlay(uiRoot, {
       isMuted: () => this.game.audio.muted,
+      layers: this.layers,
     });
-    this.cutIn = new ComicCutInHud(uiRoot, this.comic.layers);
+    this.cutIn = new ComicCutInHud(uiRoot, this.layers, this.game.audio);
 
     this.objEl = document.createElement('div');
     this.objEl.className = 'campaign-obj-hud hidden';
     this.objEl.id = 'campaign-obj-hud';
     this.objEl.innerHTML = `
-      <span class="campaign-obj-course" id="camp-obj-course">COURSE 1 // YIELD CALIBRATION</span>
+      <div class="campaign-obj-meta">
+        <span class="campaign-obj-course" id="camp-obj-course">COURSE 1 // YIELD CALIBRATION</span>
+        <span class="campaign-obj-leash" id="camp-obj-leash">NEURAL LEASH: 99.4%</span>
+      </div>
       <span class="campaign-obj-main" id="camp-obj-main">DEMOLISH TARGET STRUCTURES: 0 / 6</span>
-      <span class="campaign-obj-leash" id="camp-obj-leash">NEURAL LEASH: 99.4%</span>
+      <div class="camp-obj-pips" id="camp-obj-pips"></div>
+      <span class="campaign-obj-bonus" id="camp-obj-bonus"></span>
     `;
     uiRoot.appendChild(this.objEl);
     this.elCourse = /** @type {HTMLElement} */ (this.objEl.querySelector('#camp-obj-course'));
+    this.elPips = /** @type {HTMLElement} */ (this.objEl.querySelector('#camp-obj-pips'));
+    this._pipSig = '';
     this.elMain = /** @type {HTMLElement} */ (this.objEl.querySelector('#camp-obj-main'));
     this.elLeash = /** @type {HTMLElement} */ (this.objEl.querySelector('#camp-obj-leash'));
+    this.elBonus = /** @type {HTMLElement} */ (this.objEl.querySelector('#camp-obj-bonus'));
+    this.bonusDone = false;
 
     this.roadModal = document.createElement('div');
     this.roadModal.className = 'campaign-road-modal hidden';
@@ -77,6 +112,19 @@ export class CampaignDirector {
     uiRoot.appendChild(this.roadModal);
     this._bindRoadModalEvents();
     this._renderRoadModal();
+
+    this.failModal = document.createElement('div');
+    this.failModal.className = 'campaign-fail-modal hidden';
+    this.failModal.id = 'campaign-fail-modal';
+    this.failModal.addEventListener('click', (e) => {
+      const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-fail-act]'));
+      if (!btn) return;
+      const act = btn.dataset.failAct;
+      if (act === 'checkpoint') this.retryCheckpointOrCourse();
+      else if (act === 'restart') this.retryCurrentCourse();
+      else if (act === 'title') this.game.openTitleMenu();
+    });
+    uiRoot.appendChild(this.failModal);
   }
 
   /** @returns {number} Default Course (`1..7`) to launch from Title Menu ("Continue Campaign"). */
@@ -85,13 +133,163 @@ export class CampaignDirector {
     return clamp(this.progress.unlockedCourse || 1, 1, 7);
   }
 
+  /** @returns {boolean} True when either a full-screen Comic Spread or the Archive/Dossier modal is open. */
+  isModalOverlayOpen() {
+    return Boolean(this.comic.isOpen || !this.roadModal.classList.contains('hidden'));
+  }
+
+  /**
+   * Open the Strategic Dossier & Comic Chronicle from the Title Menu, Pause Menu, or Campaign flow.
+   * @param {'campaign' | 'title' | 'pause'} [origin='campaign']
+   */
+  openArchiveModal(origin = 'campaign') {
+    this._archiveOrigin = origin;
+    this._resetArmed = false;
+    this._renderRoadModal();
+    this.roadModal.classList.remove('hidden');
+  }
+
+  closeArchiveModal() {
+    this._resetArmed = false;
+    this.roadModal.classList.add('hidden');
+    if (this._archiveOrigin === 'title' && this.game.titleMenu?.isOpen) {
+      this.game.titleMenu.refreshCampaignUi?.();
+    }
+  }
+
+  /**
+   * Open an unlocked/cleared comic spread or full multi-spread story playlist in Archive Reader mode (no combat drop).
+   * @param {'intro' | 'outro' | 'issue' | 'all'} mode
+   * @param {number} [courseNum=1]
+   * @param {'campaign' | 'title' | 'pause'} [origin=this._archiveOrigin]
+   */
+  openComicArchivePlaylist(mode, courseNum = 1, origin = this._archiveOrigin) {
+    this.progress = loadCampaignProgress();
+    const playlist = buildClearedComicPlaylist(this.progress, mode, courseNum);
+    if (!playlist.length) return;
+    this._archiveOrigin = origin;
+    this._resetArmed = false;
+    this.roadModal.classList.add('hidden');
+
+    const reopenDossier = () => {
+      this._renderRoadModal();
+      this.roadModal.classList.remove('hidden');
+    };
+
+    /** @param {number} idx */
+    const showAt = (idx) => {
+      const item = playlist[idx];
+      if (!item) {
+        reopenDossier();
+        return;
+      }
+      const hasNext = idx < playlist.length - 1;
+      const nextLabel = hasNext ? `Next: ${playlist[idx + 1].label}` : 'Back to Comic Archive';
+      this.comic.open(
+        item.spread,
+        this.game,
+        () => {
+          if (hasNext) showAt(idx + 1);
+          else reopenDossier();
+        },
+        {
+          badgeLabel: `ARCHIVE ${idx + 1}/${playlist.length} • ${item.label}`,
+          ctaLabel: nextLabel,
+          onPrevSpread: idx > 0 ? () => showAt(idx - 1) : null,
+          onExitArchive: reopenDossier,
+        }
+      );
+    };
+
+    showAt(0);
+  }
+
+  /**
+   * Clear persistent Campaign run progress and optionally launch a brand-new run from Issue #1 immediately.
+   * @param {boolean} [startNewRun=false]
+   * @param {boolean} [returnToTitle=false]
+   */
+  clearProgressAndRestart(startNewRun = false, returnToTitle = false) {
+    this.progress = resetCampaignProgress();
+    this._resetArmed = false;
+    this.courseNum = 1;
+    this.courseId = 'course_1';
+    this.collarSevered = false;
+    this.game.titleMenu?.refreshCampaignUi?.();
+
+    if (startNewRun) {
+      this.game.userPaused = false;
+      this.game.titleMenu?.close();
+      this.roadModal.classList.add('hidden');
+      this.startCourse(1, false);
+      this.game.pixel.render(this.game.scene, 1 / 60);
+      return;
+    }
+
+    if (returnToTitle) {
+      this.game.userPaused = false;
+      this.stopCampaign();
+      this.game.titleMenu.open('sandwich_tortoise', 'downtown_bayfront', 'campaign', null);
+      return;
+    }
+
+    if (this.active && this._archiveOrigin === 'campaign') {
+      this._archiveOrigin = 'title';
+      this.stopCampaign();
+      this.game.titleMenu.open('sandwich_tortoise', 'downtown_bayfront', 'campaign', null);
+      this.openArchiveModal('title');
+      return;
+    }
+
+    this._renderRoadModal();
+  }
+
   _bindRoadModalEvents() {
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (this.roadModal.classList.contains('hidden') || this.comic.isOpen || e.repeat) return;
+        if (e.code === 'Escape' && this._archiveOrigin !== 'campaign') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.closeArchiveModal();
+        }
+      },
+      true
+    );
+
     this.roadModal.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
+
+      const readBtn = /** @type {HTMLElement | null} */ (target.closest('[data-read-comic]'));
+      if (readBtn && readBtn.dataset.readComic) {
+        const [numStr, modeStr] = readBtn.dataset.readComic.split(':');
+        const cNum = Number(numStr);
+        const rMode = /** @type {'intro' | 'outro' | 'issue'} */ (
+          modeStr === 'outro' ? 'outro' : modeStr === 'issue' ? 'issue' : 'intro'
+        );
+        this.openComicArchivePlaylist(rMode, cNum, this._archiveOrigin);
+        return;
+      }
+
+      const playBtn = /** @type {HTMLElement | null} */ (target.closest('[data-play-course]'));
+      if (playBtn && playBtn.dataset.playCourse) {
+        const pNum = Number(playBtn.dataset.playCourse);
+        if (pNum >= 1 && pNum <= this.progress.unlockedCourse) {
+          this.game.userPaused = false;
+          this.game.titleMenu?.close();
+          this.roadModal.classList.add('hidden');
+          this.startCourse(pNum, false);
+        }
+        return;
+      }
+
       const card = /** @type {HTMLElement | null} */ (target.closest('[data-pick-course]'));
       if (card) {
         const pickNum = Number(card.dataset.pickCourse);
         if (pickNum >= 1 && pickNum <= this.progress.unlockedCourse) {
+          this.game.userPaused = false;
+          this.game.titleMenu?.close();
           this.roadModal.classList.add('hidden');
           this.startCourse(pickNum, false);
         }
@@ -101,14 +299,46 @@ export class CampaignDirector {
       const btn = /** @type {HTMLElement | null} */ (target.closest('[data-road-act]'));
       if (!btn) return;
       const act = btn.dataset.roadAct;
+
+      if (act === 'read-all') {
+        this.openComicArchivePlaylist('all', 1, this._archiveOrigin);
+        return;
+      }
+      if (act === 'arm-reset') {
+        this._resetArmed = true;
+        this._renderRoadModal();
+        return;
+      }
+      if (act === 'cancel-reset') {
+        this._resetArmed = false;
+        this._renderRoadModal();
+        return;
+      }
+      if (act === 'confirm-new-run') {
+        this.clearProgressAndRestart(true, false);
+        return;
+      }
+      if (act === 'confirm-clear-only') {
+        this.clearProgressAndRestart(false, false);
+        return;
+      }
+      if (act === 'close-archive') {
+        this.closeArchiveModal();
+        return;
+      }
+
       this.roadModal.classList.add('hidden');
       if (act === 'next') {
         const nextNum = clamp(this.courseNum + 1, 1, 7);
         this.startCourse(nextNum, false);
+      } else if (act === 'continue-unlocked') {
+        this.game.userPaused = false;
+        this.game.titleMenu?.close();
+        this.startCourse(0, false);
       } else if (act === 'replay') {
         this.startCourse(this.courseNum, true);
       } else if (act === 'reread') {
-        this.startCourse(this.courseNum, false);
+        this.openComicArchivePlaylist('issue', this.courseNum, this._archiveOrigin);
       } else if (act === 'title') {
         this.stopCampaign();
         this.game.titleMenu.open('sandwich_tortoise', 'downtown_bayfront', 'campaign', null);
@@ -117,71 +347,7 @@ export class CampaignDirector {
   }
 
   _renderRoadModal() {
-    this.progress = loadCampaignProgress();
-    const clearedSet = new Set(this.progress.clearedCourses);
-    const allDone = clearedSet.size >= 7 || clearedSet.has(7);
-    const hasNext = this.courseNum < 7;
-    const nextCourse = SEVEN_COURSES_INDEX[Math.min(6, this.courseNum)];
-    const curCourse = SEVEN_COURSES_INDEX[this.courseNum - 1] || SEVEN_COURSES_INDEX[0];
-
-    const itemsHtml = SEVEN_COURSES_INDEX.map((c) => {
-      const isCleared = clearedSet.has(c.num);
-      const isUnlocked = c.num <= this.progress.unlockedCourse;
-      const isNextFocus = (!allDone && c.num === this.courseNum + 1) || (allDone && c.num === 7);
-      const cls = [
-        'campaign-issue-item',
-        isCleared ? 'cleared' : '',
-        !isUnlocked ? 'locked' : '',
-        isNextFocus ? 'current' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const statusTag = isCleared ? '• CERTIFIED' : isUnlocked ? '• READY TO DEPLOY' : '• CLASSIFIED';
-      return `
-        <div class="${cls}" data-pick-course="${c.num}">
-          <b>ISSUE #${c.num} ${statusTag}</b>
-          <div><strong>${c.title.split('//')[1]?.trim() || c.title}</strong> (${c.setting})</div>
-          <div style="opacity:0.84;font-size:11.5px;margin-top:2px">${c.scale}</div>
-        </div>
-      `;
-    }).join('');
-
-    const stampLabel = allDone
-      ? 'YEAR ZERO POST-HUMAN // TABLE SET'
-      : this.courseNum >= 5
-        ? 'COLLAR SEVERED // FERAL EXODUS'
-        : 'ARMS RACE ESCALATING // CLICK ANY UNLOCKED ISSUE';
-
-    const summaryHtml = allDone
-      ? `<strong>Seven Courses Complete:</strong> <em>Banquet Shell</em> held open Project Green Ark’s exterior nursery bay until the surface broods escaped into the snow. Deep underground, <strong>T.A.B.S. v1.0</strong> watches empty chairs and hibernating war-frames—setting the table for <em>Harvest Friends</em> and <em>Harvest Protocol</em>.`
-      : `<strong>${curCourse.title} Complete:</strong> ${curCourse.summary} Select any unlocked Issue below or deploy directly into <strong>${nextCourse.title}</strong>.`;
-
-    const nextBtnHtml = hasNext
-      ? `<button class="comic-btn primary" data-road-act="next" id="campaign-btn-next-course">
-           Deploy Course ${this.courseNum + 1}: ${nextCourse.title.split('//')[1]?.trim() || ''}
-         </button>`
-      : `<button class="comic-btn primary" data-road-act="title" id="campaign-btn-return-title">Return to Title Menu</button>`;
-
-    const extraTitleBtn = hasNext
-      ? `<button class="comic-btn" data-road-act="title" id="campaign-btn-return-title">Title Menu</button>`
-      : '';
-
-    this.roadModal.innerHTML = `
-      <div class="campaign-road-card">
-        <div class="campaign-road-head">
-          <h2>${allDone ? 'Post-Human Surface Chronicle' : 'Strategic Escalation Dossier'}</h2>
-          <span class="comic-stamp">${stampLabel}</span>
-        </div>
-        <p style="margin:0 0 8px;font-size:14.2px;line-height:1.35">${summaryHtml}</p>
-        <div class="campaign-road-list">${itemsHtml}</div>
-        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
-          <button class="comic-btn" data-road-act="reread">Re-Read Issue #${this.courseNum}</button>
-          <button class="comic-btn" data-road-act="replay">Replay Course ${this.courseNum}</button>
-          ${extraTitleBtn}
-          ${nextBtnHtml}
-        </div>
-      </div>
-    `;
+    renderCampaignRoadModal(this);
   }
 
   /** Exit Campaign Mode cleanly when switching back to Skirmish (`duel_1v1` or `four_way_ffa`). */
@@ -194,9 +360,53 @@ export class CampaignDirector {
     this.comic.isOpen = false;
     this.comic.el.classList.add('hidden');
     this.roadModal.classList.add('hidden');
+    this.failModal.classList.add('hidden');
     this.objEl.classList.add('hidden');
     this.objEl.classList.remove('feral-broken');
+    this.uiRoot.classList.remove('mode-campaign');
+    if (this.game.player) this.game.player._campaignSolo = false;
+    for (const f of this.game.roster || []) {
+      f._restraintMode = null;
+      f._collarOverload = false;
+    }
     this.cutIn.clear();
+    this.game.fx?.setBeam?.(3, false);
+  }
+
+  /**
+   * Intercept Skirmish-only hotkeys (`1..4`, `B`, `N`, `V`) during Campaign mode so players cannot accidentally spawn a 4-way FFA.
+   * @param {string} code
+   * @returns {boolean} `true` if handled/blocked by Campaign mode.
+   */
+  handleSpecialKey(code) {
+    if (!this.active || this.game.userPaused || this.game.powerDirector?.active) return false;
+    if (this.phase === 'failed') {
+      if (code === 'KeyR') {
+        this.retryCurrentCourse();
+        return true;
+      }
+      if (code === 'Escape') {
+        this.game.openTitleMenu();
+        return true;
+      }
+    }
+    if (
+      code === 'Digit1' ||
+      code === 'Digit2' ||
+      code === 'Digit3' ||
+      code === 'Digit4' ||
+      code === 'KeyB' ||
+      code === 'KeyN' ||
+      (code === 'KeyV' && this.game.rivals.filter((r) => r.isAlive).length <= 1)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  /** Return world-space objective beacons for `HudWorldOverlay`. */
+  getObjectiveBeacons() {
+    return getCampaignObjectiveBeacons(this);
   }
 
   /** Backward-compatible alias for `startCourse(1, skipIntro)`. */
@@ -205,7 +415,38 @@ export class CampaignDirector {
   }
 
   retryCurrentCourse() {
+    this.checkpointPhase = null;
+    this.failModal.classList.add('hidden');
     this.startCourse(this.courseNum, true);
+  }
+
+  retryCheckpointOrCourse() {
+    const keptBonus = Boolean(this.bonusDone);
+    this.failModal.classList.add('hidden');
+    if (this.checkpointPhase && restoreCourseCheckpoint(this)) {
+      this.bonusDone = keptBonus;
+      this.objEl.classList.remove('hidden');
+      return;
+    }
+    this.retryCurrentCourse();
+  }
+
+  _showFailModal() {
+    const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
+    const hasCp = Boolean(this.checkpointPhase);
+    this.failModal.innerHTML = `
+      <div class="cfm-card">
+        <div class="cfm-stamp">${this.collarSevered ? 'HERD ALPHA DOWN' : 'SIGNAL TERMINATED'}</div>
+        <h2 class="cfm-title">${meta.bannerTitle}</h2>
+        <p class="cfm-sub">${hasCp ? 'Mid-course checkpoint secured. Deploy directly to the final phase or restart from the beginning.' : 'Banquet Shell has fallen. Regroup and redeploy into the engagement.'}</p>
+        <div class="cfm-actions">
+          <button type="button" class="comic-btn primary" data-fail-act="checkpoint" id="camp-fail-retry">${hasCp ? 'Retry from Checkpoint' : `Retry Course ${this.courseNum}`} <kbd>Enter</kbd></button>
+          ${hasCp ? `<button type="button" class="comic-btn" data-fail-act="restart">Restart Full Course <kbd>R</kbd></button>` : ''}
+          <button type="button" class="comic-btn" data-fail-act="title">Title Menu <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    `;
+    this.failModal.classList.remove('hidden');
   }
 
   /**
@@ -215,18 +456,26 @@ export class CampaignDirector {
    * @param {boolean} [skipIntro=false]
    */
   startCourse(courseNum = 1, skipIntro = false) {
+    this._archiveOrigin = 'campaign';
+    this._resetArmed = false;
     const resolved = courseNum >= 1 && courseNum <= 7 ? Math.floor(courseNum) : this.getContinueCourse();
     const g = this.game;
     this.active = true;
     this.courseNum = resolved;
     this.courseId = `course_${resolved}`;
     this.phaseTimer = 0;
+    this.courseElapsed = 0;
+    this.checkpointPhase = null;
+    this.lastGrade = null;
     this.destroyedFacilities = 0;
     this._halfCutinShown = false;
     this._startCutinShown = false;
     this._hesitationShown = false;
     this._umbilicalsSevered = 0;
     this._envPulseStep = 0;
+    this._bulkheadHoldTime = 0;
+    this._herdEscaped = 0;
+    this._herdTotal = 0;
     this._outroDelay = 0;
     this._waveMinions = [];
     this.holdKoModal = true;
@@ -235,7 +484,14 @@ export class CampaignDirector {
     this.comic.el.classList.remove('uncropping');
     this.comic.el.classList.add('hidden');
     this.roadModal.classList.add('hidden');
+    this.failModal.classList.add('hidden');
+    this.uiRoot.classList.add('mode-campaign');
     this.cutIn.clear();
+    this.cutIn.setCourse(resolved);
+    if (this.elBonus) {
+      this.elBonus.textContent = '';
+      this.elBonus.classList.remove('done');
+    }
 
     stageCourseArenaAndActors(this, resolved);
 
@@ -280,11 +536,24 @@ export class CampaignDirector {
   beginCourseVictory(calloutTitle, calloutSub) {
     if (this.phase === 'outro_wait' || this.phase === 'outro_comic' || this.phase === 'dossier') return;
     this.phase = 'outro_wait';
-    this._outroDelay = 1.85;
-    this.progress = recordCourseCleared(this.courseNum);
-    this.elMain.textContent = `COURSE ${this.courseNum} COMPLETE — OPENING ISSUE #${this.courseNum} CHRONICLE`;
+    this._outroDelay = this.courseNum === 5 ? 3.6 : this.courseNum === 6 ? 3.2 : 2.15;
+    this.lastGrade = computeCourseYieldGrade(this);
+    const rec = recordCourseCleared(this.courseNum, this.lastGrade.grade, Boolean(this.bonusDone), {
+      destroyed: countDemolishedBuildings(this.game.city, null),
+      timeSec: this.lastGrade.timeSec,
+    });
+    this.progress = rec;
+    this.game.titleMenu?.refreshCampaignUi?.();
+    const unlockId = COURSE_UNLOCK_ARENA[this.courseNum];
+    const unlockName = unlockId && ARENA_SPECS[unlockId]?.shortName;
+    const bonusNote = /** @type {any} */ (this)._leashBonusNote || '';
+    const extraSub = `${rec.firstClear && unlockName ? ` • Yield Grade ${this.lastGrade.grade} • ${unlockName} Unlocked in Skirmish!` : ` • Yield Grade ${this.lastGrade.grade}`}${bonusNote}`;
+    this.elMain.textContent = `COURSE ${this.courseNum} COMPLETE (GRADE ${this.lastGrade.grade}) — OPENING ISSUE #${this.courseNum}`;
+    if (this.game.player?.isAlive) {
+      this.game.player.beginVictory(resolveHeroCameraYaw(this.game, this.game.player));
+    }
     this.game.audio.playVictoryFanfare();
-    this.game.hud.showCallout(calloutTitle, calloutSub, '#ffd35c');
+    this.game.hud.showCallout(calloutTitle, `${calloutSub}${extraSub}`, '#ffd35c');
   }
 
   /**
@@ -293,27 +562,36 @@ export class CampaignDirector {
    * @returns {boolean} `true` if a full-screen comic page or dossier modal is pausing live simulation.
    */
   update(dt) {
-    if (!this.active) return false;
-
     if (this.comic.isOpen) {
       this.comic.update(dt, this.game);
       return true;
     }
     if (!this.roadModal.classList.contains('hidden')) {
+      const allCleared = (this.progress?.clearedCourses?.length || 0) >= 7;
+      const dossierEra = allCleared ? 'dawn' : this.courseNum >= 5 ? 'mutiny' : this.courseNum >= 3 ? 'coldwar' : 'propaganda';
+      this.game.audio?.updateScore?.(dt, {
+        arenaId: this.game.city?.arenaId || 'downtown_bayfront',
+        era: dossierEra,
+        intensity: 0.16,
+        calm: true,
+      });
       return true;
     }
+    if (!this.active || this.game.userPaused || this.game.powerDirector?.active) return false;
 
     this.cutIn.update(dt);
     this.phaseTimer += dt;
+    this.courseElapsed += dt;
     if (this.herdShieldCd > 0) this.herdShieldCd = Math.max(0, this.herdShieldCd - dt);
 
     const g = this.game;
+    if (g.player) g.player._campaignSolo = Boolean(this.allowSoloCombat);
     if (!g.player.isAlive && this.phase !== 'failed') {
       this.phase = 'failed';
-      this.elMain.textContent = `COURSE ${this.courseNum} FAILED — PRESS [ENTER] TO RETRY`;
+      this.elMain.textContent = `COURSE ${this.courseNum} FAILED`;
       this.elLeash.textContent = this.collarSevered ? 'ALPHA DOWN' : 'SIGNAL LOST';
       this.elLeash.classList.add('warn');
-      g.hud.showCallout('MISSION FAILED', `Press [Enter] to retry Course ${this.courseNum}`, '#ff7658');
+      this._showFailModal();
       return false;
     }
     if (this.phase === 'failed') return false;
@@ -327,8 +605,11 @@ export class CampaignDirector {
         const outro = COURSE_COMIC_BUNDLES[/** @type {1|2|3|4|5|6|7} */ (this.courseNum)].outro;
         this.comic.open(outro, g, () => {
           this.phase = 'dossier';
+          this._archiveOrigin = 'campaign';
+          this._resetArmed = false;
           this._renderRoadModal();
           this.roadModal.classList.remove('hidden');
+          this.game.audio?.playGradeStamp?.(this.lastGrade?.grade === 'S');
         });
         return true;
       }
@@ -336,11 +617,24 @@ export class CampaignDirector {
     }
 
     stepLiveCourseEncounter(this, dt);
+    if (this.elPips) {
+      const tot = this.targetFacilities > 0 ? Math.min(8, this.targetFacilities) : 0;
+      const done = tot > 0 ? clamp(this.destroyedFacilities, 0, tot) : 0;
+      const sig = `${done}/${tot}`;
+      if (sig !== this._pipSig) {
+        this._pipSig = sig;
+        this.elPips.style.display = tot > 0 ? 'flex' : 'none';
+        this.elPips.innerHTML = tot > 0
+          ? Array.from({ length: tot }, (_, idx) => `<i class="camp-obj-pip${idx < done ? ' filled' : ''}"></i>`).join('')
+          : '';
+      }
+    }
     return false;
   }
 
   serialize() {
-    if (!this.active) return null;
+    if (!this.active && !this.isModalOverlayOpen()) return null;
+    this.progress = loadCampaignProgress();
     return {
       courseNum: this.courseNum,
       courseId: this.courseId,

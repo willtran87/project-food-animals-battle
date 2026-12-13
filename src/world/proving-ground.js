@@ -33,10 +33,17 @@ export function stampProvingGroundStructure(b, spec, ox = 0, oz = 0) {
     // Dark recessed observation blast-glass slit + glowing green telemetry screens inside
     b.box('ironBlack', w * 0.78, h * 0.16, d * 0.94, 0, h * 0.64, 0);
     b.gbox('domeGlow', 1.5, w * 0.68, h * 0.08, d * 0.96, 0, h * 0.64, 0);
-    // Roof rangefinder turret & hazard stripe band
+    // Roof rangefinder turret & hazard stripe band (Tier-3 Control Tower adds elevated spire & array!)
     b.box('craneYellow', w * 0.96, 0.28, d * 0.92, 0, h * 0.46, 0);
-    b.cyl('steel', 0.9, 1.2, h * 0.18, 8, w * 0.18, h * 0.95, 0);
-    b.gball('neonAmber', 1.8, 0.44, 0, -w * 0.24, h * 0.98, 0);
+    if (h >= 20) {
+      b.box('concreteDark', w * 0.56, h * 0.34, d * 0.56, 0, h * 0.96, 0);
+      b.gbox('cryoCyan', 1.75, w * 0.58, 0.55, d * 0.58, 0, h * 1.05, 0);
+      b.cyl('steel', 0.22, 0.38, 4.6, 6, 0, h * 1.24, 0);
+      b.gball('neonAmber', 2.0, 0.55, 0, 0, h * 1.38, 0);
+    } else {
+      b.cyl('steel', 0.9, 1.2, h * 0.18, 8, w * 0.18, h * 0.95, 0);
+      b.gball('neonAmber', 1.8, 0.44, 0, -w * 0.24, h * 0.98, 0);
+    }
   } else if (kind === 'mock_block') {
     // Unpainted pre-fab concrete Civil-Defense Mock Apartment Block with painted bullseye yield-target plates!
     b.box('marbleWarm', w, h, d, 0, h * 0.5, 0);
@@ -90,14 +97,23 @@ export const ATOLL_BUILDINGS = [
   // Perimeter Reinforced Ministry Observation Bunkers & Staging Supply Stacks (`r ~ 49..56u`)
   { x: -22.0, z: 48.5, w: 13.5, d: 10.2, h: 11.8, tier: 2, kind: 'test_bunker', shadow: true },
   { x: 22.0, z: 48.5, w: 13.5, d: 10.2, h: 11.8, tier: 2, kind: 'test_bunker', shadow: true },
-  { x: -49.5, z: 0.0, w: 10.4, d: 14.0, h: 12.2, tier: 2, kind: 'test_bunker', shadow: true },
-  { x: 49.5, z: 0.0, w: 10.4, d: 14.0, h: 12.2, tier: 2, kind: 'test_bunker', shadow: true },
+  { x: -49.5, z: -12.5, w: 10.4, d: 13.0, h: 12.2, tier: 2, kind: 'test_bunker', shadow: true },
+  { x: 49.5, z: 12.5, w: 10.4, d: 13.0, h: 12.2, tier: 2, kind: 'test_bunker', shadow: true },
   { x: -22.5, z: -49.5, w: 12.6, d: 10.0, h: 11.5, tier: 2, kind: 'container_stack' },
   { x: 22.5, z: -49.5, w: 12.6, d: 10.0, h: 11.5, tier: 2, kind: 'container_stack' },
   { x: -42.0, z: 36.0, w: 9.8, d: 9.2, h: 9.0, tier: 1, kind: 'transit_shed' },
   { x: 42.0, z: 36.0, w: 9.8, d: 9.2, h: 9.0, tier: 1, kind: 'transit_shed' },
-  { x: -42.0, z: -36.0, w: 11.2, d: 10.2, h: 11.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
-  { x: 42.0, z: -36.0, w: 11.2, d: 10.2, h: 11.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: -35.5, z: -28.0, w: 10.8, d: 9.8, h: 11.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: 35.5, z: -28.0, w: 10.8, d: 9.8, h: 11.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  // Outer Coral-Rim Seawall Bunkers & Radar Masts (`r = 65u` — Destructible Perimeter!)
+  { x: 0.0, z: -65.0, w: 15.0, d: 9.5, h: 23.0, tier: 3, kind: 'test_bunker', shadow: true },
+  { x: 0.0, z: 65.0, w: 15.0, d: 8.5, h: 9.8, tier: 2, kind: 'test_bunker' },
+  { x: -65.0, z: 0.0, w: 8.5, d: 15.0, h: 9.8, tier: 2, kind: 'test_bunker' },
+  { x: 65.0, z: 0.0, w: 8.5, d: 15.0, h: 9.8, tier: 2, kind: 'test_bunker' },
+  { x: -46.0, z: -46.0, w: 7.0, d: 7.0, h: 17.5, tier: 1, kind: 'radar_mast' },
+  { x: 46.0, z: -46.0, w: 7.0, d: 7.0, h: 17.5, tier: 1, kind: 'radar_mast' },
+  { x: -46.0, z: 46.0, w: 7.0, d: 7.0, h: 17.5, tier: 1, kind: 'radar_mast' },
+  { x: 46.0, z: 46.0, w: 7.0, d: 7.0, h: 17.5, tier: 1, kind: 'radar_mast' },
 ];
 
 /** @type {import('./arenas.js').ArenaSpec} */
@@ -136,11 +152,27 @@ export function buildProvingGroundTerrainAndSkyline(root) {
   const b = new Builder(ARENA_PAL);
   b.inlineGlow = true;
 
-  // Outer Turquoise Atoll Reef Lagoon + Raised Circular Coral-Sandstone Proving Crater (`r = 74u`)
+  // Outer Turquoise Atoll Reef Lagoon, Surf Foam Ring + Raised Circular Coral-Sandstone Proving Crater (`r = 74u`)
   b.box('riverAqua', 580, 1.0, 580, 0, -1.85, 0);
+  b.torus('oceanFoam', 80.5, 1.35, 0, -1.18, 0, Math.PI * 0.5, 0, 0, 44);
   b.cyl('sandstone', 78.0, 81.5, 1.8, 40, 0, -0.9, 0);
   b.cyl('marbleWarm', 64.0, 65.0, 0.14, 40, 0, 0.02, 0);
   b.cyl('dockConcrete', 52.0, 52.5, 0.16, 40, 0, 0.04, 0);
+
+  // Power Conduits connecting all 4 Collar Calibration Substations `(±35.5, ±16.5)` -> Central Telemetry Relay `(0, 0)`!
+  for (const [sx, sz] of [[-35.5, 16.5], [35.5, 16.5], [-35.5, -16.5], [35.5, -16.5]]) {
+    const len = Math.hypot(sx, sz);
+    const yaw = Math.atan2(sx, sz);
+    b.box('concreteDark', 1.35, 0.14, len, sx * 0.5, 0.09, sz * 0.5, 0, yaw, 0);
+    b.gbox('neonCyan', 1.55, 0.42, 0.08, len - 2.0, sx * 0.5, 0.17, sz * 0.5, 0, yaw, 0);
+  }
+  // Scorched Calibration Blast Marks with flickering ember cores across the outer testing ring
+  for (const [cx, cz, r] of [[-22, 34, 4.2], [26, 32, 3.8], [-32, -26, 4.8], [30, -28, 4.4]]) {
+    b.cyl('concreteDark', r, r * 1.15, 0.08, 10, cx, 0.06, cz);
+    b.flex(6.0);
+    b.gball('neonAmber', 1.75, r * 0.26, 0, cx, 0.12, cz, 1.2, 0.25, 1.2);
+    b.flex(0);
+  }
 
   // Concentric Painted Blast-Yield Measurement Bullseye Rings (`r = 14, 28, 42u`) + Crosshair Axes
   b.torus('craneRed', 14.0, 0.36, 0, 0.1, 0, Math.PI * 0.5, 0, 0, 32);
@@ -149,10 +181,15 @@ export function buildProvingGroundTerrainAndSkyline(root) {
   b.box('whiteSteel', 82.0, 0.05, 0.55, 0, 0.09, 0);
   b.box('whiteSteel', 0.55, 0.05, 82.0, 0, 0.09, 0);
 
-  // South Asset Release Cradle Pad (`(0, 36.0)`) where Banquet Shell unlocks
+  // South Asset Release Cradle Pad (`(0, 36.0)`) framed with angled steel blast-deflector shields & hydraulic clamp pylons
   b.cyl('concreteDark', 9.2, 9.8, 0.36, 12, 0, 0.18, 36.0);
   b.torus('craneYellow', 8.8, 0.32, 0, 0.36, 36.0, Math.PI * 0.5, 0, 0, 12);
   b.gtorus('neonCyan', 1.55, 7.2, 0.16, 0, 0.38, 36.0, Math.PI * 0.5, 0, 0, 12);
+  for (const side of [-1, 1]) {
+    b.box('steel', 1.6, 4.2, 5.4, side * 10.6, 2.0, 36.0, 0, 0, -side * 0.26);
+    b.box('craneYellow', 1.7, 0.45, 5.5, side * 10.2, 3.8, 36.0, 0, 0, -side * 0.26);
+    b.gball('neonCyan', 1.8, 0.38, 0, side * 10.0, 4.3, 36.0);
+  }
 
   // North Foreign Specimen Drop-Pad & Prototype Holding Apron (`(0, -36.5)`)
   b.box('concreteDark', 22.0, 0.32, 14.0, 0, 0.16, -36.5);
@@ -167,21 +204,50 @@ export function buildProvingGroundTerrainAndSkyline(root) {
   });
   root.add(ground);
 
-  // Outer Concrete Seawall Berm & Distant Atoll Radar Towers (`r = 86..126u`)
+  // Distant Outer Reef Breakwater Berm & Radar Beacons (`r = 104u`, far out in the lagoon water)
   const sb = new Builder(ARENA_PAL);
   sb.inlineGlow = true;
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    const x = Math.cos(a) * 86;
-    const z = Math.sin(a) * 86;
+    const x = Math.cos(a) * 104;
+    const z = Math.sin(a) * 104;
     sb.at(x, 0, z, -a + Math.PI * 0.5);
     sb.box('dockConcrete', 22.0, 6.5, 5.5, 0, 2.6, 0);
     sb.box('craneYellow', 22.2, 0.45, 5.7, 0, 5.6, 0);
     if (i % 2 === 0) {
       sb.cyl('steel', 0.8, 1.4, 22.0, 6, 0, 14.0, 0);
-      sb.gball('neonAmber', 1.9, 0.9, 0, 0, 25.5, 0);
+      sb.flex(5.0);
+      sb.gball('neonAmber', 2.0, 0.9, 0, 0, 25.5, 0);
+      sb.flex(0);
     }
   }
+  // 4 Volcanic Coral Sea-Stack Islets with Palm Crowns + NW Ministry Telemetry Barge in the Outer Turquoise Lagoon (0 extra draw calls!)
+  for (const [ix, iz, ir, ih] of [[-116, -68, 14, 16], [114, -74, 16, 20], [-118, 66, 13, 14], [116, 78, 15, 17]]) {
+    sb.at(ix, 0, iz, 0);
+    sb.torus('oceanFoam', ir * 1.12, 0.9, 0, -1.15, 0, Math.PI * 0.5, 0, 0, 16);
+    sb.cyl('sandstone', ir * 0.82, ir, 3.4, 10, 0, -0.2, 0);
+    sb.tbox('concreteDark', ir * 0.95, ih, ir * 0.85, 0.32, 0.36, 0, ih * 0.5 + 0.5, 0);
+    sb.cyl('wood', 0.45, 0.65, 8.5, 6, ir * 0.35, 5.2, 0, 0, 0, -0.22);
+    sb.ball('turfBright', 4.2, 1, ir * 0.42, 9.6, 0, 1.4, 0.52, 1.4);
+  }
+  sb.at(-96, 0, -34, 0.42);
+  sb.box('hullDark', 11.0, 4.2, 28.0, 0, 1.2, 0);
+  sb.box('oceanFoam', 13.5, 0.14, 32.0, 0, -1.05, 0);
+  sb.box('dockConcrete', 9.4, 0.45, 24.0, 0, 3.5, 0);
+  sb.cyl('whiteSteel', 3.4, 3.8, 3.2, 10, 0, 5.2, -3.5);
+  sb.flex(5.0);
+  sb.gball('neonCyan', 2.0, 0.85, 0, 0, 7.6, -3.5);
+  sb.flex(0);
+  // Moored Atlantic Agro-Defense Telemetry Cruiser floating out in the turquoise outer reef lagoon (`(94, 22)`)
+  sb.at(94, 0, 22, -0.35);
+  sb.tbox('hullDark', 12.0, 5.4, 38.0, 0.65, 0.88, 0, 1.6, 0);
+  sb.box('dockConcrete', 9.6, 0.5, 30.0, 0, 4.4, 0);
+  sb.box('whiteSteel', 6.8, 7.2, 10.5, 0, 8.0, -4.0);
+  sb.cyl('steel', 0.45, 0.7, 11.0, 6, 0, 16.5, -4.0);
+  sb.gbox('neonCyan', 1.9, 5.2, 1.0, 1.2, 0, 9.8, 1.4);
+  sb.flex(5.0);
+  sb.gball('neonAmber', 2.05, 0.65, 0, 0, 22.2, -4.0);
+  sb.flex(0);
   const sky = sb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
   sky.updateMatrixWorld(true);
   sky.traverse((o) => {

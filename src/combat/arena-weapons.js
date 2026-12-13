@@ -15,11 +15,13 @@ import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
+import { buildPropWeaponGeo } from './arena-weapon-geo.js';
+import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
 
 const MAX_THROWN_PROPS = 4;
 const _handPos = new THREE.Vector3();
 
-/** @typedef {'monorail_car' | 'concrete_slab' | 'street_bus'} PropWeaponKind */
+/** @typedef {import('./arena-weapon-geo.js').PropWeaponKind} PropWeaponKind */
 
 export class ArenaWeaponController {
   /** @param {THREE.Scene | null} [scene=null] */
@@ -35,11 +37,12 @@ export class ArenaWeaponController {
     /** @type {Map<TitanFighter, { kind: PropWeaponKind, mesh: THREE.Mesh | null, label: string }>} */
     this.heldByFighter = new Map();
 
-    /** @type {Array<{ active: boolean, ownerSlot: number, kind: PropWeaponKind, x: number, y: number, z: number, vx: number, vy: number, vz: number, rotX: number, rotY: number, age: number, mesh: THREE.Mesh | null }>} */
+    /** @type {Array<{ active: boolean, ownerSlot: number, kind: PropWeaponKind, label: string, x: number, y: number, z: number, vx: number, vy: number, vz: number, rotX: number, rotY: number, age: number, mesh: THREE.Mesh | null }>} */
     this.thrown = Array.from({ length: MAX_THROWN_PROPS }, () => ({
       active: false,
       ownerSlot: 0,
       kind: 'concrete_slab',
+      label: '',
       x: 0,
       y: 0,
       z: 0,
@@ -54,6 +57,8 @@ export class ArenaWeaponController {
 
     /** @type {WeakSet<object>} */
     this._collapsedAvalancheSeen = new WeakSet();
+    /** @type {WeakMap<object, number>} */
+    this._avalancheWarnCd = new WeakMap();
 
     if (scene) this._initMeshes(scene);
   }
@@ -63,30 +68,23 @@ export class ArenaWeaponController {
     this.root = new THREE.Group();
     scene.add(this.root);
 
-    /** @param {THREE.BufferGeometry} geo @param {number} hex */
-    const tintGeo = (geo, hex) => {
-      const g = geo.index ? geo.toNonIndexed() : geo;
-      const c = new THREE.Color(hex);
-      const count = g.attributes.position.count;
-      const cols = new Float32Array(count * 3);
-      for (let i = 0; i < count; i++) {
-        cols[i * 3] = c.r;
-        cols[i * 3 + 1] = c.g;
-        cols[i * 3 + 2] = c.b;
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      return g;
-    };
-
     this.geos = {
-      monorail_car: tintGeo(new THREE.BoxGeometry(2.3, 1.85, 7.6), 0xdce6f2),
-      concrete_slab: tintGeo(new THREE.DodecahedronGeometry(2.35, 0), 0x8b8680),
-      street_bus: tintGeo(new THREE.BoxGeometry(2.0, 1.65, 5.4), 0xe6b42c),
+      monorail_car: buildPropWeaponGeo('monorail_car'),
+      concrete_slab: buildPropWeaponGeo('concrete_slab'),
+      street_bus: buildPropWeaponGeo('street_bus'),
+      shipping_container: buildPropWeaponGeo('shipping_container'),
+      bio_pod: buildPropWeaponGeo('bio_pod'),
+      boba_vat: buildPropWeaponGeo('boba_vat'),
+      military_truck: buildPropWeaponGeo('military_truck'),
     };
     this.mats = {
       monorail_car: WORLD_TOON,
       concrete_slab: WORLD_TOON,
       street_bus: WORLD_TOON,
+      shipping_container: WORLD_TOON,
+      bio_pod: WORLD_TOON,
+      boba_vat: WORLD_TOON,
+      military_truck: WORLD_TOON,
     };
 
     // Pre-allocate 4 held meshes (1 per Titan slot) + 4 thrown projectile meshes -> ZERO runtime allocations!
@@ -109,8 +107,13 @@ export class ArenaWeaponController {
   }
 
   reset() {
+    for (const f of this.heldByFighter.keys()) {
+      /** @type {any} */ (f).heldPropKind = '';
+      /** @type {any} */ (f).heldPropLabel = '';
+    }
     this.heldByFighter.clear();
     this._collapsedAvalancheSeen = new WeakSet();
+    this._avalancheWarnCd = new WeakMap();
     if (this._heldPool) {
       for (const m of this._heldPool) m.visible = false;
     }
@@ -141,10 +144,10 @@ export class ArenaWeaponController {
       return this.hurlHeldProp(resolver, actor, aimYaw);
     }
 
-    // Don't hijack `[F]` if a living rival is right inside melee grab range (`<= 15.8 * TITAN_SCALE`)!
+    // Don't hijack `[F]` if a living rival is right inside melee clinch grab range (`<= 18.5u`)!
     for (const o of opponents) {
       if (!o || o === actor || !o.isAlive) continue;
-      if (Math.hypot(o.x - actor.x, o.z - actor.z) <= 15.2 * TITAN_SCALE) {
+      if (Math.hypot(o.x - actor.x, o.z - actor.z) <= 18.5) {
         return false;
       }
     }
@@ -154,13 +157,25 @@ export class ArenaWeaponController {
     let kind = 'concrete_slab';
     const aid = resolver.city?.arenaId || 'downtown_bayfront';
     let label =
-      aid === 'harbor_pier'
+      aid === 'harbor_pier' || aid === 'coastal_agro_port'
         ? 'SEAWALL CONCRETE BLOCK'
         : aid === 'eden_domes'
           ? 'MARBLE CONSERVATORY COLUMN'
           : aid === 'lantern_market'
             ? 'CARVED PAGODA STONE BLOCK'
-            : 'REINFORCED CONCRETE SLAB';
+            : aid === 'atoll_proving_ground'
+              ? 'CIVIL-DEFENSE TARGET SLAB'
+              : aid === 'subterranean_hatchery'
+                ? 'CRACKED BASALT VAT CASING'
+                : aid === 'dmz_strait_bridge'
+                  ? 'SUSPENSION BRIDGE GIRDER'
+                  : aid === 'capital_processing_citadel'
+                    ? 'CAST-IRON BROILER BEAM'
+                    : aid === 'wasteland_ark_railyard'
+                      ? 'ARMORED RAIL TIE BLOCK'
+                      : aid === 'green_ark_blastgates'
+                        ? 'GRANITE VAULT BLAST-SLAB'
+                        : 'REINFORCED CONCRETE SLAB';
     const city = resolver.city;
     if (city) {
       const nearMono = city.buildings?.find(
@@ -168,37 +183,56 @@ export class ArenaWeaponController {
           (b.kind === 'monorail_span' || b.kind === 'monorail_long' || b.kind === 'skyrail_span') &&
           Math.hypot(b.x - actor.x, b.z - actor.z) < 28
       );
+      const nearCar = city.streetProps?.find(
+        (p) => !p.crushed && p.kind === 'car' && Math.hypot(p.x - actor.x, p.z - actor.z) < 16
+      );
       if (aid === 'downtown_bayfront' && (nearMono || Math.abs(actor.z - -38) < 12.5 || Math.abs(actor.z - -19.8) < 11.5)) {
         kind = 'monorail_car';
         label = 'ELEVATED MONORAIL TRAIN CAR';
-      } else if (city.streetProps?.some((p) => !p.crushed && p.kind === 'car' && Math.hypot(p.x - actor.x, p.z - actor.z) < 16)) {
-        kind = 'street_bus';
-        label =
-          aid === 'harbor_pier'
-            ? 'PORT FORKLIFT & TRAILER'
-            : aid === 'eden_domes'
-              ? '6-WHEEL AUTONOMOUS BIO-ROVER'
-              : aid === 'lantern_market'
-                ? 'NIGHT-MARKET HAWKER STALL'
-                : 'DOWNTOWN TRANSIT BUS';
-        city.crushStreetPropsAt?.(actor.x, actor.z, 14);
+      } else if (nearCar) {
+        if (aid === 'harbor_pier' || aid === 'coastal_agro_port') {
+          kind = 'shipping_container';
+          label = 'PORT CARGO CONTAINER';
+        } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
+          kind = 'bio_pod';
+          label = aid === 'eden_domes' ? 'AUTONOMOUS BIO-SPECIMEN POD' : 'HATCHERY CRYO-BIO POD';
+        } else if (aid === 'lantern_market') {
+          kind = 'boba_vat';
+          label = 'NIGHT-MARKET BOBA BOILER VAT';
+        } else if (
+          aid === 'dmz_strait_bridge' ||
+          aid === 'atoll_proving_ground' ||
+          aid === 'capital_processing_citadel' ||
+          aid === 'wasteland_ark_railyard' ||
+          aid === 'green_ark_blastgates'
+        ) {
+          kind = 'military_truck';
+          label = aid === 'wasteland_ark_railyard' || aid === 'green_ark_blastgates' ? 'ARK SEED-STOCK HAULER' : 'ARMORED MILITARY CONVOY TRUCK';
+        } else {
+          kind = 'street_bus';
+          label = 'DOWNTOWN TRANSIT BUS';
+        }
+        city.crushStreetPropsAt?.(nearCar.x, nearCar.z, 1.8);
       } else {
         const nearBld = city.buildings?.find(
-          (b) => Math.hypot(b.x - actor.x, b.z - actor.z) <= Math.max(b.w, b.d) * 0.5 + 14.5
+          (b) => !b.destroyed && Math.hypot(b.x - actor.x, b.z - actor.z) <= Math.max(b.w, b.d) * 0.5 + 14.5
         );
         if (!nearBld && Math.hypot(actor.x, actor.z) < 9.5) return false;
-        if (nearBld && !nearBld.destroyed) {
-          if (aid === 'harbor_pier' && nearBld.kind === 'container_stack') {
+        if (nearBld) {
+          if (nearBld.kind === 'container_stack' || nearBld.kind === 'desalination_tower' || nearBld.kind === 'seawall_gate' || nearBld.kind === 'ark_train_loader') {
+            kind = 'shipping_container';
+            label = nearBld.kind === 'container_stack' ? '20-TON ISO SHIPPING CONTAINER' : 'CRYO-REINFORCED CASING';
+          } else if (nearBld.kind === 'geodesic_dome' || nearBld.kind === 'seed_greenhouse' || nearBld.kind === 'cloning_vat') {
+            kind = 'bio_pod';
+            label = 'BIO-GLASS SPECIMEN VAT';
+          } else if (nearBld.kind === 'tea_vat_pavilion' || nearBld.kind === 'floating_teahouse' || nearBld.kind === 'broiler_gantry') {
+            kind = 'boba_vat';
+            label = nearBld.kind === 'broiler_gantry' ? 'MOLTEN BROILER CAULDRON' : 'COPPER BOBA BOILER VAT';
+          } else if (nearBld.kind === 'radar_mast' || nearBld.kind === 'suspension_pylon' || nearBld.kind === 'ark_umbilical_pylon') {
             kind = 'monorail_car';
-            label = '20-TON ISO SHIPPING CONTAINER';
-          } else if (aid === 'eden_domes' && (nearBld.kind === 'geodesic_dome' || nearBld.kind === 'seed_greenhouse')) {
-            kind = 'concrete_slab';
-            label = 'GEODESIC BIO-GLASS POD';
-          } else if (aid === 'lantern_market' && (nearBld.kind === 'tea_vat_pavilion' || nearBld.kind === 'floating_teahouse')) {
-            kind = 'street_bus';
-            label = 'COPPER BOBA BOILER VAT';
+            label = 'ENERGIZED CONDUIT GIRDER';
           }
-          city.damageBuilding?.(nearBld, 36, Math.sin(actor.yaw), Math.cos(actor.yaw));
+          city.damageBuilding?.(nearBld, 36, Math.sin(actor.yaw), Math.cos(actor.yaw), actor.x, actor.z, actor.slot);
         }
       }
     }
@@ -207,11 +241,12 @@ export class ArenaWeaponController {
     if (mesh && this.geos && this.mats) {
       mesh.geometry = this.geos[kind];
       mesh.material = this.mats[kind];
-      mesh.scale.setScalar(TITAN_SCALE * 0.92);
+      mesh.scale.setScalar(TITAN_SCALE * (kind === 'concrete_slab' ? 1.1 : 0.96));
       mesh.visible = true;
     }
     this.heldByFighter.set(actor, { kind, mesh, label });
     /** @type {any} */ (actor).heldPropKind = kind;
+    /** @type {any} */ (actor).heldPropLabel = label;
 
     resolver.fx?.dustPlume?.(actor.x + Math.sin(actor.yaw) * 4.5, actor.z + Math.cos(actor.yaw) * 4.5, 10, 11.5);
     resolver.fx?.spawnScar?.(actor.x + Math.sin(actor.yaw) * 4.0, actor.z + Math.cos(actor.yaw) * 4.0, actor.yaw, 5.2, 'crater');
@@ -232,6 +267,7 @@ export class ArenaWeaponController {
     if (!held) return false;
     this.heldByFighter.delete(actor);
     /** @type {any} */ (actor).heldPropKind = '';
+    /** @type {any} */ (actor).heldPropLabel = '';
     if (held.mesh) held.mesh.visible = false;
 
     let slot = this.thrown.find((t) => !t.active);
@@ -239,12 +275,18 @@ export class ArenaWeaponController {
 
     const sinY = Math.sin(aimYaw);
     const cosY = Math.cos(aimYaw);
-    const spd = held.kind === 'monorail_car' ? 54 : held.kind === 'street_bus' ? 58 : 50;
+    const spd =
+      held.kind === 'monorail_car' || held.kind === 'shipping_container'
+        ? 54
+        : held.kind === 'street_bus' || held.kind === 'military_truck' || held.kind === 'boba_vat'
+          ? 56
+          : 50;
 
     actor.yaw = aimYaw;
     slot.active = true;
     slot.ownerSlot = actor.slot;
     slot.kind = held.kind;
+    slot.label = held.label;
     slot.x = actor.x + sinY * (6.2 * TITAN_SCALE);
     slot.y = 12.8 * TITAN_SCALE;
     slot.z = actor.z + cosY * (6.2 * TITAN_SCALE);
@@ -264,6 +306,7 @@ export class ArenaWeaponController {
     }
 
     actor.hitShudder = 0.65;
+    /** @type {any} */ (actor)._propThrowTimer = 0.36;
     resolver.camera?.addShake(0.95);
     resolver.audio?.playRoar?.(actor.spec.id, 0.85);
     resolver.onCombatCallout?.('HURLED CITY WEAPON!', `${actor.spec.name} Launched ${held.label}!`, '#ffb84d');
@@ -282,23 +325,38 @@ export class ArenaWeaponController {
       if (!carrier.isAlive || carrier.phase === 'toppled' || carrier.phase === 'clinch' || carrier.phase === 'grapple') {
         if (held.mesh) held.mesh.visible = false;
         /** @type {any} */ (carrier).heldPropKind = '';
+        /** @type {any} */ (carrier).heldPropLabel = '';
         this.heldByFighter.delete(carrier);
+        resolver.fx?.dustPlume?.(carrier.x, carrier.z, 6, 8.5);
+        resolver.fx?.spawnScar?.(carrier.x, carrier.z, carrier.yaw, 4.2, 'crater');
+        resolver.camera?.addShake?.(0.45);
+        resolver.audio?.playMaterialDestruction?.('concrete', 0.72, carrier.x, carrier.z);
         continue;
       }
       if (held.mesh) {
         const handR = carrier.rig?.joints?.handR;
+        const sinY = Math.sin(carrier.yaw);
+        const cosY = Math.cos(carrier.yaw);
+        const rX = -cosY;
+        const rZ = sinY;
+        const isCompact = held.kind === 'concrete_slab' || held.kind === 'bio_pod' || held.kind === 'boba_vat';
+        const isUpright = held.kind === 'bio_pod' || held.kind === 'boba_vat';
         if (handR) {
           carrier.rig.root.updateMatrixWorld(true);
           handR.getWorldPosition(_handPos);
-          held.mesh.position.set(_handPos.x, _handPos.y + 1.4, _handPos.z);
+          held.mesh.position.set(
+            _handPos.x + rX * (isCompact ? 1.08 : 1.15) * TITAN_SCALE + sinY * 0.72 * TITAN_SCALE,
+            _handPos.y + (isUpright ? 1.56 : isCompact ? 1.32 : 1.45) * TITAN_SCALE,
+            _handPos.z + rZ * (isCompact ? 1.08 : 1.15) * TITAN_SCALE + cosY * 0.72 * TITAN_SCALE
+          );
         } else {
           held.mesh.position.set(
-            carrier.x + Math.cos(carrier.yaw) * 4.2 * TITAN_SCALE,
+            carrier.x + rX * 4.2 * TITAN_SCALE,
             11.5 * TITAN_SCALE,
-            carrier.z - Math.sin(carrier.yaw) * 4.2 * TITAN_SCALE
+            carrier.z + rZ * 4.2 * TITAN_SCALE
           );
         }
-        held.mesh.rotation.set(0.25, carrier.yaw + 0.4, 0.18);
+        held.mesh.rotation.set(isUpright ? 0.08 : 0.14, carrier.yaw + (isCompact ? 0.45 : Math.PI * 0.42), -0.18);
       }
     }
 
@@ -322,28 +380,69 @@ export class ArenaWeaponController {
       let hitFighter = null;
       for (const f of fighters) {
         if (f.slot === p.ownerSlot || !f.isAlive) continue;
+        if (resolver.campaignMode && p.ownerSlot > 0 && f.slot > 0) continue;
         if (Math.hypot(f.x - p.x, f.z - p.z) <= f.spec.radius + 3.2 * TITAN_SCALE && p.y <= 21 * TITAN_SCALE) {
+          if (isFighterEvading(f)) {
+            triggerPerfectEvade(resolver, f, caster, p.label || 'Hurled Prop');
+            continue;
+          }
           hitFighter = f;
           break;
         }
       }
+      // Also collide hurled props with enemy Minions & tall intact buildings mid-flight!
+      let hitMinion = null;
+      const minMgr = /** @type {any} */ (resolver).minions;
+      if (!hitFighter && minMgr?.pool) {
+        for (const m of minMgr.pool) {
+          if (!m.isAlive || (caster && m.owner === caster)) continue;
+          if (Math.hypot(m.x - p.x, m.z - p.z) <= m.spec.radius + 2.8 && p.y <= 13.5) {
+            hitMinion = m;
+            break;
+          }
+        }
+      }
+      let hitBld = false;
+      if (!hitFighter && !hitMinion && p.age > 0.14 && resolver.city?.buildings) {
+        const getTopY = resolver.city.getCellStandingTopY;
+        for (const b of resolver.city.buildings) {
+          if (b.destroyed || p.y > b.h + 1.5) continue;
+          if (Math.abs(p.x - b.x) >= b.w * 0.5 + 2.2 || Math.abs(p.z - b.z) >= b.d * 0.5 + 2.2) continue;
+          for (const c of b.cells || []) {
+            if (c.stage >= 3) continue;
+            const topY = getTopY ? getTopY.call(resolver.city, b, c) : b.h;
+            if (topY > 0.5 && p.y <= topY + 1.4 && Math.abs(p.x - c.x) < c.hw + 1.8 && Math.abs(p.z - c.z) < c.hd + 1.8) {
+              hitBld = true;
+              break;
+            }
+          }
+          if (hitBld) break;
+        }
+      }
 
-      if (hitFighter || p.y <= 1.1 || p.age > 2.1) {
+      if (hitFighter || hitMinion || hitBld || p.y <= 1.1 || p.age > 2.1) {
         p.active = false;
         if (p.mesh) p.mesh.visible = false;
-        const dmg = p.kind === 'monorail_car' ? 168 : p.kind === 'street_bus' ? 148 : 136;
-        const bal = p.kind === 'monorail_car' ? 54 : 44;
+        const isHeavy = p.kind === 'monorail_car' || p.kind === 'shipping_container';
+        const isMed = p.kind === 'street_bus' || p.kind === 'military_truck' || p.kind === 'boba_vat';
+        const dmg = isHeavy ? 168 : isMed ? 148 : 136;
+        const bal = isHeavy ? 54 : 44;
         const spd = Math.hypot(p.vx, p.vz) || 1;
         const nx = p.vx / spd;
         const nz = p.vz / spd;
 
+        if (hitMinion) {
+          hitMinion.receiveHit({ damage: 155, knockX: nx * 16, knockZ: nz * 16, attackerTitan: caster });
+        }
         if (hitFighter) {
+          const armorDmg = p.kind === 'concrete_slab' ? 168 : 128;
+          const extraBal = p.kind === 'street_bus' ? 26 : 0;
           const res = hitFighter.receiveHit({
             damage: dmg,
-            armorDamage: 128,
-            balanceDamage: bal,
-            knockX: nx * 24,
-            knockZ: nz * 24,
+            armorDamage: armorDmg,
+            balanceDamage: bal + extraBal,
+            knockX: nx * (p.kind === 'street_bus' ? 30 : 24),
+            knockZ: nz * (p.kind === 'street_bus' ? 30 : 24),
             attackerX: caster.x,
             attackerZ: caster.z,
             clockTime: resolver.clockTime,
@@ -352,27 +451,70 @@ export class ArenaWeaponController {
           caster.boil = clamp(caster.boil + 18 * TUNE.boilMul, 0, 100);
         }
 
-        resolver.city?.damageArea?.(p.x, p.z, 7.2, 3, 115);
-        resolver.fx?.spawnScar?.(p.x, p.z, p.rotY, 7.2, 'crater');
+        resolver.city?.damageArea?.(p.x, p.z, 7.2, 3, 115, p.ownerSlot);
+        resolver.fx?.spawnScar?.(p.x, p.z, p.rotY, 7.2, p.kind === 'military_truck' ? 'scorch' : 'crater');
         resolver.fx?.dustPlume?.(p.x, p.z, 14, 14.0);
-        resolver._emitImpact(p.x, Math.max(2.5, p.y), p.z, 0.14, 1.55, 0xffc864, nx, nz);
-        resolver.audio?.playBuildingCrunch?.(1.0, p.kind !== 'concrete_slab');
+        const lbl = p.label || '';
+        if (p.kind === 'boba_vat' || lbl.includes('BOBA BOILER')) {
+          resolver.hazards?.spawn('tapioca', p.x, p.z, 6.8, 11.0, p.ownerSlot);
+        } else if (p.kind === 'bio_pod' || lbl.includes('BIO-GLASS')) {
+          resolver.hazards?.spawn('mint_acid', p.x, p.z, 6.6, 10.5, p.ownerSlot);
+        } else if (p.kind === 'shipping_container' || lbl.includes('CRYO') || lbl.includes('SHIPPING CONTAINER')) {
+          resolver.hazards?.spawn('frost', p.x, p.z, 6.8, 10.5, p.ownerSlot);
+        } else if (p.kind === 'military_truck') {
+          resolver.hazards?.spawn('butter', p.x, p.z, 7.0, 10.5, p.ownerSlot);
+          resolver.fx?.burst?.(p.x, 3.2, p.z, { count: 14, colors: [0xff9830, 0xffe46c, 0xff4c24], speed: 18, size: 0.62, life: 0.52 });
+        } else if (p.kind === 'monorail_car') {
+          resolver.fx?.ring?.(p.x, p.z, 2.0, 14.5, 0x6ef4ff, 0.45);
+          resolver.pixel?.pulseWorldLight?.(p.x, 6.5, p.z, 0x6ef4ff, 1.35);
+          if (caster?.isAlive) caster.boil = clamp(caster.boil + 10 * TUNE.boilMul, 0, 100);
+        }
+        resolver._emitImpact(p.x, Math.max(2.5, p.y), p.z, 0.14, 1.55, 0xffc864, nx, nz, caster, hitFighter);
+        resolver.audio?.playMaterialDestruction?.(p.kind === 'bio_pod' ? 'bio_vat' : p.kind === 'military_truck' ? 'steel' : p.kind === 'concrete_slab' ? 'concrete' : 'glass', 1.0, p.x, p.z);
         resolver.audio?.playImpact?.(1.05, 'heavy');
       }
     }
 
-    // 3. #6 Directional Toppling Skyscraper Avalanches: when a Tier-2/3 building collapses, crush nearby Titans in its fall zone!
+    // 3. #6 Directional Toppling Skyscraper Avalanches: pre-collapse amber danger ring + synchronous collapse crush!
     if (resolver.city?.buildings) {
       for (const bld of resolver.city.buildings) {
-        if (!bld.destroyed || this._collapsedAvalancheSeen.has(bld)) continue;
-        this._collapsedAvalancheSeen.add(bld);
-        if (bld.tier < 2) continue;
-
+        const bldAny = /** @type {any} */ (bld);
+        if (bld.tier < 2 || bldAny._brokenByWalk) continue;
         const crushRad = Math.max(bld.w, bld.d) * 0.65 + 7.5 * TITAN_SCALE;
+
+        if (!bld.destroyed) {
+          if (bld.damaged && bld.cells?.some((/** @type {any} */ c) => c.stage >= 2)) {
+            const lastW = this._avalancheWarnCd.get(bld) ?? -99;
+            if (resolver.clockTime - lastW >= 0.95) {
+              const near = fighters.some(
+                (f) => f.isAlive && f.slot !== bldAny._lastBreakerSlot && Math.hypot(f.x - bld.x, f.z - bld.z) <= crushRad + 16
+              );
+              if (near) {
+                this._avalancheWarnCd.set(bld, resolver.clockTime);
+                resolver.fx?.ring?.(bld.x, bld.z, crushRad * 0.45, crushRad * 1.05, 0xffaa44, 0.72);
+              }
+            }
+          }
+          continue;
+        }
+        if (this._collapsedAvalancheSeen.has(bld)) continue;
+        this._collapsedAvalancheSeen.add(bld);
+        const c0 = bld.cells?.[0];
+        const ax = bld.x + (c0?.leanX || 0) * 3.5;
+        const az = bld.z + (c0?.leanZ || 0) * 3.5;
+        resolver.fx?.ring?.(ax, az, 2.0, crushRad * 1.08, 0xffaa44, 0.56);
+        resolver.fx?.ring?.(ax, az, 1.2, crushRad * 0.72, 0xffe088, 0.4);
+        resolver.fx?.spawnScar?.(ax, az, 0, Math.min(9.5, crushRad * 0.52), 'crater');
+        resolver.fx?.dustPlume?.(ax, az, 14, 14.0);
+        resolver.pixel?.pulseWorldLight?.(ax, 7.5, az, 0xffaa44, 1.65);
+        resolver.camera?.addShake?.(bld.tier === 3 ? 1.15 : 0.72);
+        resolver.audio?.playMaterialDestruction?.(bld.kind, 1.1, ax, az);
+        resolver.audio?.playSlabSlam?.(bld.tier, ax, az);
+
         for (const f of fighters) {
-          if (!f.isAlive || f.phase === 'power_victim') continue;
-          const dx = f.x - bld.x;
-          const dz = f.z - bld.z;
+          if (!f.isAlive || f.phase === 'power_victim' || f.slot === bldAny._lastBreakerSlot) continue;
+          const dx = f.x - ax;
+          const dz = f.z - az;
           const d = Math.hypot(dx, dz);
           if (d <= crushRad) {
             const nx = d > 0.1 ? dx / d : 1;
@@ -455,40 +597,20 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
   const isActiveStrike = f.phase === 'active' && !!f.currentMove && f.currentMove.kind !== 'breath';
 
   const fa = /** @type {any} */ (f);
-  const preVx = f.vx;
-  const preVz = f.vz;
   const isCommittedAttack = (f.phase === 'active' || f.phase === 'commit') && !!f.currentMove && f.currentMove.kind !== 'breath';
-  const sustainedWallBreach = (fa._tier3PushTimer || 0) >= 0.16;
 
-  // 190,000-ton Kaiju stride physics:
-  //  - Normal walking (`moveSpeed > 1.4`) plows effortlessly through all Tier-1 & Tier-2 buildings (`forceTier = 2`).
-  //  - Sprinting, Surge Dashing (`heave`), committed attacks, knockback, toppling, or pushing head-on into a tower
-  //    for `>= 0.16s` (`sustainedWallBreach`) upgrades to `forceTier = 3` and shears straight through Tier-3 skyscrapers!
-  let forceTier = moveSpeed > 1.4 ? 2 : 0;
-  if (
-    isToppling ||
-    knockSpeed > 5.8 ||
-    (f.recoilTimer || 0) > 0.12 ||
-    isStaggerFall ||
-    f.phase === 'heave' ||
-    f.momentum >= 0.20 ||
-    moveSpeed > f.spec.walkSpeed * 1.12 ||
-    isCommittedAttack ||
-    sustainedWallBreach
-  ) {
+  // Unstoppable 190,000-ton Godzilla Stride Physics:
+  //  - Any intentional walk, stomp, dash, or attack (`moveSpeed > 1.05`) crushes straight through Tier-1, Tier-2, AND Tier-3
+  //    buildings at ANY approach angle (`forceTier = 3`) before solid pushout can clamp velocity!
+  //  - Feather-slow idle brush (`moveSpeed <= 1.05`) glides tangentially along intact facades; involuntary high-knockback
+  //    launches (`knockSpeed > 9`) still trigger `SKYSCRAPER WALL-SPLAT!` posture & bonus structural damage!
+  const intentionalStomp = moveSpeed > 1.05 || f.phase === 'heave' || f.momentum >= 0.12 || isCommittedAttack;
+  let forceTier = intentionalStomp ? 3 : 0;
+  if (isToppling || knockSpeed > 5.8 || (f.recoilTimer || 0) > 0.12 || isStaggerFall) {
     forceTier = 3;
   }
-  if (f.phase === 'idle' && (f.momentum >= 0.35 || moveSpeed > f.spec.walkSpeed * 1.2) && (fa.sprintVaultTimer || 0) <= 0 && (f.y || 0) <= 0.1) {
-    const pX = f.x + (f.vx / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
-    const pZ = f.z + (f.vz / Math.max(1, moveSpeed)) * (8.5 * TITAN_SCALE);
-    for (const bld of resolver.city.buildings || []) {
-      if (bld.destroyed) continue;
-      if ((bld.tier === 1 || bld.kind === 'monorail_span' || bld.kind === 'monorail_long') && Math.abs(pX - bld.x) <= bld.w * 0.5 + 3.2 && Math.abs(pZ - bld.z) <= bld.d * 0.5 + 3.2) {
-        fa.sprintVaultTimer = 0.44;
-        break;
-      }
-    }
-  }
+  // Keep Titans firmly planted on the street (`f.y = 0`) when walking, sprinting, or cruising through any building!
+  fa.sprintVaultTimer = 0;
 
   if (emitSkids) {
     if (f.phase === 'heave' && !f.heaveRecovering && Math.random() < 0.42) {
@@ -502,7 +624,8 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     }
   }
 
-  const impactStructDmg = isToppling ? 145 : knockSpeed > 7.5 ? 150 : isStaggerFall ? 85 : isActiveStrike ? 65 : forceTier >= 2 ? 48 : forceTier === 1 ? 24 : 0;
+  const impactStructDmg =
+    isToppling || knockSpeed > 7.5 ? 150 : intentionalStomp ? 135 : isStaggerFall ? 95 : isActiveStrike ? 115 : 0;
   /** @type {KB.Building | null} */
   let demolished = null;
 
@@ -518,15 +641,6 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     });
     if (res.crushed > 0) {
       demolished = res.hitBuilding;
-      if ((fa._tier3PushTimer || 0) >= 0.16) fa._tier3PushTimer = 0.28;
-    }
-    const shiftLen = Math.hypot(res.shiftX, res.shiftZ);
-    const intoWallSpd = shiftLen > 0.004 ? -(preVx * (res.shiftX / shiftLen) + preVz * (res.shiftZ / shiftLen)) : 0;
-    const pushedAgainstWall = shiftLen > 0.008 && moveSpeed > 2.0 && intoWallSpd > Math.max(1.6, moveSpeed * 0.52);
-    if (pushedAgainstWall) {
-      fa._tier3PushTimer = Math.min(0.45, (fa._tier3PushTimer || 0) + 1 / 60);
-    } else if (res.crushed === 0) {
-      fa._tier3PushTimer = Math.max(0, (fa._tier3PushTimer || 0) - 2.0 / 60);
     }
     checkFighterBuildingWallSplat(resolver, f, knockSpeed, res.shiftX, res.shiftZ, res.hitBuilding);
   } else {
@@ -537,15 +651,29 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
   }
 
   if (demolished) {
+    const isCombatSmash = isToppling || knockSpeed > 5.8 || isCommittedAttack || isActiveStrike;
+    const demAny = /** @type {any} */ (demolished);
+    demAny._lastBreakerSlot = f.slot;
+    if (!isCombatSmash) demAny._brokenByWalk = true;
     f.boil = clamp(f.boil + 3.5 * TUNE.boilMul, 0, 100);
-    resolver.camera?.addShake(demolished.tier === 3 ? 1.35 : 0.72);
-    resolver.camera?.addKick?.(Math.sin(f.yaw) * 0.42, Math.cos(f.yaw) * 0.42, -0.30, 0.65);
+    const isPlayer = f.slot === 0;
+    if (isCombatSmash) {
+      const camMul = isPlayer ? 1.0 : 0.45;
+      resolver.camera?.addShake((demolished.tier === 3 ? 1.35 : 0.72) * camMul);
+      if (isPlayer) {
+        resolver.camera?.addKick?.(Math.sin(f.yaw) * 0.42, Math.cos(f.yaw) * 0.42, -0.26, 0.65);
+      }
+    } else if (isPlayer) {
+      // Grounded horizontal rumble with zero vertical `dy` bounce or zoom-punch when walking through compartments
+      resolver.camera?.addShake(demolished.tier === 3 ? 0.42 : 0.24);
+      resolver.camera?.addKick?.(Math.sin(f.yaw) * 0.18, Math.cos(f.yaw) * 0.18, 0, 0);
+    }
     resolver.audio?.playBuildingCrunch?.(demolished.tier === 3 ? 1.0 : 0.75, true);
     resolver.audio?.playCollapse(demolished.tier === 3 ? 0.85 : 0.52);
     resolver.fx?.dustPlume?.(f.x + Math.sin(f.yaw) * 3.0, f.z + Math.cos(f.yaw) * 3.0, demolished.tier === 3 ? 10 : 6, 10.5);
-    // Brief weighty masonry-crunch stride drag (`0.91x` Tier-1/2, `0.84x` Tier-3) instead of jarring hitstop stutter!
-    fa.buildingCrunchDragTimer = Math.max(fa.buildingCrunchDragTimer || 0, demolished.tier >= 3 ? 0.18 : 0.12);
-    fa.buildingCrunchDragMul = demolished.tier >= 3 ? 0.84 : 0.91;
+    // Whisper-light tactile rubble feel (`0.96x` for `0.09s`) so Kaiju bulldoze buildings effortlessly with zero bog-down!
+    fa.buildingCrunchDragTimer = Math.max(fa.buildingCrunchDragTimer || 0, 0.09);
+    fa.buildingCrunchDragMul = 0.96;
     if (f.isAlive && knockSpeed > 9 && demolished.tier >= 2 && (f.wallSplatTimer || 0) <= 0.05) {
       const bonus = demolished.tier === 3 ? 85 : 35;
       f.hp = Math.max(1, f.hp - bonus);

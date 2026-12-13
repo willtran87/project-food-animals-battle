@@ -369,8 +369,8 @@ function makePair() {
   assert.equal(yeti.y, 0, 'Slammed victim must return to ground y = 0');
   assert.ok(yeti.hp < hpBeforeThrow - 90, 'Crater slam must deal heavy grapple throw damage');
 
-  // D. High-Speed Inelastic Body-Check transfers physical knockback & contactStrain!
-  tortoise.resetAt(0, 7.2 * TITAN_SCALE, Math.PI);
+  // D. High-Speed Inelastic Body-Check transfers physical knockback & contactStrain at true physical trunk touch!
+  tortoise.resetAt(0, 4.4 * TITAN_SCALE, Math.PI);
   yeti.resetAt(0, -4.0 * TITAN_SCALE, 0);
   tortoise.vx = 0;
   tortoise.vz = -26;

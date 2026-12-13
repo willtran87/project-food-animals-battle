@@ -6,21 +6,64 @@
  * human evacuation sirens.
  */
 
+import { ProceduralScoreEngine } from './music.js';
+import {
+  playPipVocalSfx,
+  playCollarShatterSfx,
+  playTabsVoiceSfx,
+  playComicSfxStingerSfx,
+  playHerdRallyHornSfx,
+  playFlatlineSfx,
+  playCrtKeySfx,
+  playRailHornSfx,
+  playVanceChimeSfx,
+  playSatoCommsSfx,
+  playDistressSirenSnapSfx,
+  playDawnSwellSfx,
+  playGradeStampSfx,
+  playCollapseSubSfx,
+  playFireworkLaunchSfx,
+} from './narrative-audio.js';
+import {
+  playCulinaryReactionSfx,
+  playMaterialDestructionSfx,
+  playObjectiveDemolishedSfx,
+  playSlabSlamSfx,
+  playStreetPropCrunchSfx,
+  playStructuralGroanSfx,
+} from './destruction-audio.js';
+
 export class KaijuAudio {
   constructor() {
     /** @type {AudioContext | null} */
     this.ctx = null;
     this.muted = false;
+    this.compressor = /** @type {DynamicsCompressorNode | null} */ (null);
     this.masterGain = /** @type {GainNode | null} */ (null);
+    this.musicGain = /** @type {GainNode | null} */ (null);
+    this.ambientGain = /** @type {GainNode | null} */ (null);
     this._noiseBuf = /** @type {AudioBuffer | null} */ (null);
+    this._listener = { x: 0, z: 0, rx: 1, rz: 0 };
+    this.score = new ProceduralScoreEngine(this);
+  }
+
+  /** @param {number} x @param {number} z @param {number} rx @param {number} rz */
+  setListener(x, z, rx, rz) {
+    this._listener.x = x;
+    this._listener.z = z;
+    this._listener.rx = rx;
+    this._listener.rz = rz;
   }
 
   /** Toggle master audio mute and return the new `muted` state. */
   toggleMute() {
     this.muted = !this.muted;
     if (this.muted) {
-      if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+      if (this.ctx) {
+        const t = this.ctx.currentTime;
+        if (this.masterGain) this.masterGain.gain.setValueAtTime(0, t);
+        if (this.musicGain) this.musicGain.gain.setValueAtTime(0, t);
+        if (this.ambientGain) this.ambientGain.gain.setValueAtTime(0, t);
       }
     } else {
       const ctx = this._ensure();
@@ -37,9 +80,22 @@ export class KaijuAudio {
       const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -14;
+      this.compressor.ratio.value = 4;
+      this.compressor.connect(this.ctx.destination);
+
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.42;
-      this.masterGain.connect(this.ctx.destination);
+      this.masterGain.connect(this.compressor);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.18;
+      this.musicGain.connect(this.compressor);
+
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.value = 0.05;
+      this.ambientGain.connect(this.compressor);
 
       // Pre-build 2-second white/brown noise buffer for impacts, collapses & breath torrents
       const sr = this.ctx.sampleRate;
@@ -54,6 +110,11 @@ export class KaijuAudio {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  /** @param {number} dt @param {Parameters<ProceduralScoreEngine['update']>[1]} state */
+  updateScore(dt, state) {
+    this.score.update(dt, state);
   }
 
   /** Sub-bass kaiju footstep thud + asphalt seismic tremor. @param {number} [weight=0.8] */
@@ -231,11 +292,12 @@ export class KaijuAudio {
     const noise = ctx.createBufferSource();
     noise.buffer = this._noiseBuf;
     const nFilt = ctx.createBiquadFilter();
-    nFilt.type = outcome === 'part_break' || outcome === 'power_climax' ? 'bandpass' : 'lowpass';
-    nFilt.frequency.setValueAtTime(outcome === 'part_break' ? 1400 : 620, t);
+    const brk = outcome === 'part_break' || outcome === 'guard_crush';
+    nFilt.type = brk || outcome === 'power_climax' ? 'bandpass' : 'lowpass';
+    nFilt.frequency.setValueAtTime(brk ? 1400 : 620, t);
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(0.38 * power, t);
-    nGain.gain.exponentialRampToValueAtTime(0.001, t + (outcome === 'part_break' ? 0.55 : 0.25));
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + (brk ? 0.55 : 0.25));
 
     noise.connect(nFilt);
     nFilt.connect(nGain);
@@ -282,86 +344,13 @@ export class KaijuAudio {
     g.connect(this.masterGain);
     noise.start(t);
     noise.stop(t + 1.5);
+    playCollapseSubSfx(this, scale);
   }
 
-  /**
-   * Tactile localized building punch / wall-breach crunch:
-   * Combines sub-bass masonry snap, crystalline window-glass shatter cascade, and twisted steel girder groan!
-   * @param {number} [intensity=0.85]
-   * @param {boolean} [hasGlass=true]
-   */
-  playBuildingCrunch(intensity = 0.85, hasGlass = true) {
-    const ctx = this._ensure();
-    if (!ctx || !this.masterGain || !this._noiseBuf) return;
-    const t = ctx.currentTime;
-    const amp = Math.min(1.3, Math.max(0.25, intensity));
-
-    // 1. Punchy reinforced-concrete & masonry crack (115 Hz -> 26 Hz)
-    const thud = ctx.createOscillator();
-    const tGain = ctx.createGain();
-    thud.type = 'triangle';
-    thud.frequency.setValueAtTime(118, t);
-    thud.frequency.exponentialRampToValueAtTime(26, t + 0.32);
-    tGain.gain.setValueAtTime(0.42 * amp, t);
-    tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
-    thud.connect(tGain);
-    tGain.connect(this.masterGain);
-    thud.start(t);
-    thud.stop(t + 0.36);
-
-    // 2. Mid-band brick & concrete spall burst
-    const spall = ctx.createBufferSource();
-    spall.buffer = this._noiseBuf;
-    const sFilt = ctx.createBiquadFilter();
-    sFilt.type = 'bandpass';
-    sFilt.frequency.setValueAtTime(880, t);
-    sFilt.frequency.exponentialRampToValueAtTime(210, t + 0.38);
-    sFilt.Q.value = 1.4;
-    const sGain = ctx.createGain();
-    sGain.gain.setValueAtTime(0.30 * amp, t);
-    sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.40);
-    spall.connect(sFilt);
-    sFilt.connect(sGain);
-    sGain.connect(this.masterGain);
-    spall.start(t);
-    spall.stop(t + 0.42);
-
-    // 3. Sparkling high-frequency curtain-wall glass tinkle & steel girder groan
-    if (hasGlass) {
-      const glass = ctx.createBufferSource();
-      glass.buffer = this._noiseBuf;
-      const gFilt = ctx.createBiquadFilter();
-      gFilt.type = 'highpass';
-      gFilt.frequency.setValueAtTime(2600, t);
-      const gGain = ctx.createGain();
-      gGain.gain.setValueAtTime(0.18 * amp, t + 0.015);
-      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-      glass.connect(gFilt);
-      gFilt.connect(gGain);
-      gGain.connect(this.masterGain);
-      glass.start(t + 0.015);
-      glass.stop(t + 0.38);
-    }
-
-    if (amp >= 0.7) {
-      const steel = ctx.createOscillator();
-      const stFilt = ctx.createBiquadFilter();
-      const stGain = ctx.createGain();
-      steel.type = 'sawtooth';
-      steel.frequency.setValueAtTime(168, t + 0.05);
-      steel.frequency.exponentialRampToValueAtTime(92, t + 0.55);
-      stFilt.type = 'bandpass';
-      stFilt.frequency.value = 420;
-      stFilt.Q.value = 4.2;
-      stGain.gain.setValueAtTime(0.001, t + 0.05);
-      stGain.gain.linearRampToValueAtTime(0.11 * amp, t + 0.14);
-      stGain.gain.exponentialRampToValueAtTime(0.001, t + 0.58);
-      steel.connect(stFilt);
-      stFilt.connect(stGain);
-      stGain.connect(this.masterGain);
-      steel.start(t + 0.05);
-      steel.stop(t + 0.60);
-    }
+  /** @param {number} [intensity=0.85] @param {boolean | string} [kindOrGlass=true] @param {number | null} [wx=null] @param {number | null} [wz=null] */
+  playBuildingCrunch(intensity = 0.85, kindOrGlass = true, wx = null, wz = null) {
+    const kind = typeof kindOrGlass === 'string' ? kindOrGlass : kindOrGlass ? 'glass' : 'concrete';
+    playMaterialDestructionSfx(this, kind, intensity, wx, wz);
   }
 
   /**
@@ -738,4 +727,195 @@ export class KaijuAudio {
       osc.stop(st + dur + 0.03);
     });
   }
+
+  /** Unified UI / comic navigation blip routed through the single AudioContext. @param {number} f0 @param {number} f1 @param {number} [dur=0.055] */
+  playUiBlip(f0, f1, dur = 0.055) {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.14, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+  }
+
+  /** Crisp comic paper turn whoosh + ink stamp. */
+  playComicPageTurn() {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain || !this._noiseBuf) return;
+    const t = ctx.currentTime;
+    const n = ctx.createBufferSource();
+    n.buffer = this._noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(2400, t);
+    f.frequency.exponentialRampToValueAtTime(750, t + 0.09);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    n.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    n.start(t);
+    n.stop(t + 0.11);
+  }
+
+  /** Spy-satellite recon mechanical shutter click + emerald telemetry lock beep. */
+  playComicShutter() {
+    this.playUiBlip(1420, 880, 0.04);
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain) return;
+    const t = ctx.currentTime + 0.05;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1180, t);
+    g.gain.setValueAtTime(0.14, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.13);
+  }
+
+  /** Walkie-talkie radio squelch + Ministry PA chime when a live ComicCutIn slides in. @param {boolean} [alert=false] */
+  playRadioSquelch(alert = false) {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain || !this._noiseBuf) return;
+    const t = ctx.currentTime;
+    const n = ctx.createBufferSource();
+    n.buffer = this._noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1850;
+    f.Q.value = 3.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    n.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    n.start(t);
+    n.stop(t + 0.08);
+    this.playUiBlip(alert ? 880 : 620, alert ? 440 : 880, 0.09);
+  }
+
+  /** High-voltage sizzling electric arc whip for neural collars, Tesla Obelisks, substations & bridge cables. @param {number} [intensity=0.9] */
+  playTeslaArc(intensity = 0.9) {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain || !this._noiseBuf) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(920, t);
+    osc.frequency.exponentialRampToValueAtTime(140, t + 0.24);
+    g.gain.setValueAtTime(0.28 * intensity, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.28);
+
+    const n = ctx.createBufferSource();
+    n.buffer = this._noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 2600;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.22 * intensity, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    n.connect(f);
+    f.connect(ng);
+    ng.connect(this.masterGain);
+    n.start(t);
+    n.stop(t + 0.24);
+  }
+
+  /** Rich inharmonic metallic temple bell partials for Grand Wok Lagoon's Emperor Gong! */
+  playGoldenGong() {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain) return;
+    const t = ctx.currentTime;
+    const master = this.masterGain;
+    [118, 238, 326, 480].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      osc.frequency.exponentialRampToValueAtTime(hz * 0.96, t + 1.35);
+      g.gain.setValueAtTime(0.26 / (i + 1), t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + (1.4 - i * 0.22));
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t);
+      osc.stop(t + 1.45);
+    });
+  }
+
+  /** Frothy ocean splashdown spray for Harbor Pier & DMZ Strait Bridge. @param {number} [intensity=0.85] */
+  playWaterSplash(intensity = 0.85) {
+    const ctx = this._ensure();
+    if (!ctx || !this.masterGain || !this._noiseBuf) return;
+    const t = ctx.currentTime;
+    const n = ctx.createBufferSource();
+    n.buffer = this._noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + 0.42);
+    f.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.26 * intensity, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    n.connect(f);
+    f.connect(g);
+    g.connect(this.masterGain);
+    n.start(t);
+    n.stop(t + 0.48);
+  }
+
+  playFireworkLaunch() { playFireworkLaunchSfx(this); }
+
+  playHerdRallyHorn() { playHerdRallyHornSfx(this); }
+  /** @param {'yip'|'chirp'|'whimper'|'cheer'} [m='yip'] */
+  playPipVocal(m = 'yip') { playPipVocalSfx(this, m); }
+  playCollarShatter() { playCollarShatterSfx(this); }
+  /** @param {boolean} [a=false] */
+  playTabsVoice(a = false) { playTabsVoiceSfx(this, a); }
+  /** @param {string} th */
+  playComicSfxStinger(th) { playComicSfxStingerSfx(this, th); }
+  playFlatline() { playFlatlineSfx(this); }
+  playCrtKey() { playCrtKeySfx(this); }
+  playRailHorn() { playRailHornSfx(this); }
+  /** @param {boolean} [s=false] */
+  playVanceChime(s = false) { playVanceChimeSfx(this, s); }
+  /** @param {boolean} [c=false] */
+  playSatoComms(c = false) { playSatoCommsSfx(this, c); }
+  /** @param {boolean} [j=true] */
+  playDistressSirenSnap(j = true) { playDistressSirenSnapSfx(this, j); }
+  playDawnSwell() { playDawnSwellSfx(this); }
+  /** @param {boolean} [s=false] */
+  playGradeStamp(s = false) { playGradeStampSfx(this, s); }
+  playThunderRoll() { this.score?.playThunderRoll?.(); }
+  playFoghorn() { this.score?.playFoghorn?.(); }
+  /** @param {string} k @param {number} [v=0.85] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playMaterialDestruction(k, v = 0.85, x = null, z = null) { playMaterialDestructionSfx(this, k, v, x, z); }
+  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playStructuralGroan(t = 2, x = null, z = null) { playStructuralGroanSfx(this, t, x, z); }
+  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playSlabSlam(t = 2, x = null, z = null) { playSlabSlamSfx(this, t, x, z); }
+  /** @param {string} a @param {number} [t=0] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playStreetPropCrunch(a, t = 0, x = null, z = null) { playStreetPropCrunchSfx(this, a, t, x, z); }
+  /** @param {string} k @param {number|null} [x=null] @param {number|null} [z=null] */
+  playObjectiveDemolished(k, x = null, z = null) { playObjectiveDemolishedSfx(this, k, x, z); }
+  /** @param {string} rk */
+  playCulinaryReaction(rk) { playCulinaryReactionSfx(this, rk); }
 }

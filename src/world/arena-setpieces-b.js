@@ -12,7 +12,10 @@ import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
-import { damageSetpieceFloater } from './arena-setpieces-dmg.js';
+import { isFighterEvading } from '../combat/tactics.js';
+import { rewardHazardEvade } from './campaign-setpieces-geo.js';
+import { damageSetpieceFloater, triggerEdenSporePod, triggerEdenTreeDrop } from './arena-setpieces-dmg.js';
+export { triggerEdenSporePod, triggerEdenTreeDrop };
 
 export const SET_PAL = {
   ...ARENA_PAL,
@@ -209,7 +212,7 @@ export function buildEdenSetpieces(mgr) {
     const mesh = sb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     mesh.position.set(sx, 0, sz);
     mgr.group.add(mesh);
-    mgr.sporePods.push({ x: sx, z: sz, mesh, cd: 0, hp: 80, broken: false });
+    mgr.sporePods.push({ x: sx, z: sz, mesh, cd: 0, hp: 160, broken: false });
   }
 }
 
@@ -226,8 +229,10 @@ export function buildLanternSetpieces(mgr) {
   // Colossal 16.8m Hammered Black-Iron & Bronze Dragon Cauldron (`y = 4.8..11.5u`)
   wb.cyl('ironBlack', 8.6, 5.4, 6.2, 16, 0, 7.8, 0);
   wb.torus('bronze', 8.6, 0.62, 0, 10.9, 0, Math.PI * 0.5, 0, 0, 16);
-  wb.gball('brothGlow', 1.75, 8.0, 1, 0, 10.5, 0, 1.0, 0.26, 1.0);
-  wb.gtorus('goldBright', 1.85, 5.4, 0.24, 0, 11.1, 0, Math.PI * 0.5, 0, 0, 16);
+  wb.flex(7.0);
+  wb.cyl('riverAqua', 7.8, 7.8, 0.36, 16, 0, 10.98, 0);
+  wb.flex(0);
+  wb.gtorus('goldBright', 1.85, 5.4, 0.24, 0, 11.24, 0, Math.PI * 0.5, 0, 0, 16);
 
   // 4 Giant Sculpted Golden Dragon-Head Spouts facing N / S / E / W!
   for (let i = 0; i < 4; i++) {
@@ -267,10 +272,10 @@ export function buildLanternSetpieces(mgr) {
 
   // B. 4 Rocking Night-Market Sampan Barges + 8 Drifting Glowing Lotus Water-Lanterns right in the visible Jade Lagoon!
   const sampans = [
-    [18.5, -18.5, 0.65],
-    [-18.5, -18.5, -0.65],
-    [18.5, 18.5, 2.45],
-    [-18.5, 18.5, -2.45],
+    [12.2, -23.5, 0.2],
+    [-12.2, -23.5, -0.2],
+    [12.2, 23.5, 2.9],
+    [-12.2, 23.5, -2.9],
   ];
   for (const [bx, bz, byaw] of sampans) {
     const sb = new Builder(SET_PAL);
@@ -354,6 +359,10 @@ export function buildLanternSetpieces(mgr) {
  */
 export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
   if (mgr.treeDropCd > 0) mgr.treeDropCd = Math.max(0, mgr.treeDropCd - dt);
+  for (const f of roster) {
+    const fa = /** @type {any} */ (f);
+    if (fa._padCd > 0) fa._padCd = Math.max(0, fa._padCd - dt);
+  }
   if (mgr.fireflyHalo) {
     mgr.fireflyHalo.rotation.y += dt * 0.42;
     mgr.fireflyHalo.position.y = Math.sin(mgr.clock * 1.8) * 0.75;
@@ -363,8 +372,22 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
     fl.mesh.position.y = fl.baseY + Math.sin(mgr.clock * 2.1 + fl.phase) * 0.14;
     if (fl.r > 0) {
       for (const f of roster) {
-        if (f.isAlive && (f.phase === 'active' || f.momentum > 0.35) && Math.hypot(f.x - fl.x, f.z - fl.z) < f.spec.radius + fl.r * 0.6) {
+        if (!f.isAlive || Math.hypot(f.x - fl.x, f.z - fl.z) >= f.spec.radius + fl.r * 0.6) continue;
+        if (f.phase === 'heave') {
           damageSetpieceFloater(mgr, fl, 90);
+          break;
+        }
+        const fa = /** @type {any} */ (f);
+        if ((f.momentum > 0.35 || f.phase === 'active') && (f.y || 0) < 1.8 && (fa._padCd || 0) <= 0) {
+          fa._padCd = 1.4;
+          fa.padLaunchTimer = 0.52;
+          fa.padLaunchDur = 0.52;
+          fa.padLaunchH = 5.8;
+          f.knockVx = (f.knockVx || 0) + Math.sin(f.yaw) * 14;
+          f.knockVz = (f.knockVz || 0) + Math.cos(f.yaw) * 14;
+          mgr.fx.ring(fl.x, fl.z, 1.0, 7.2, 0x8effa8, 0.38);
+          mgr.audio?.playWaterSplash?.(0.62);
+          mgr.onCallout?.('LILY-PAD SPRING LAUNCH!', `${f.spec.name} catapults across the conservatory moat!`, '#8effa8');
           break;
         }
       }
@@ -416,6 +439,8 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         f.stamina = Math.min(f.spec.maxStamina, f.stamina + 40);
         mgr.fx.ring(orb.x, orb.z, 1.2, 8.8, 0xffdf58, 0.45);
         mgr.fx.burst(orb.x, 3.8, orb.z, { count: 16, colors: [0xffdf58, 0x7effa2, 0xffffff], speed: 18, size: 0.65, life: 0.48 });
+        mgr.pixel?.pulseWorldLight?.(orb.x, 4.0, orb.z, 0xffdf58, 1.15);
+        mgr.audio?.playWaterSplash?.(0.45);
         mgr.onCallout?.('GOLDEN NECTAR DEVOURED!', `${f.spec.name} restored +110 HP & +30% Boil!`, '#ffe66d');
         break;
       }
@@ -437,13 +462,25 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
 
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
-      if (Math.hypot(f.x - pod.x, f.z - pod.z) < f.spec.radius * 0.68 + 3.8) {
+      const distP = Math.hypot(f.x - pod.x, f.z - pod.z);
+      if (distP < 9.5 && !/** @type {any} */ (pod)._warned) {
+        /** @type {any} */ (pod)._warned = true;
+        mgr.fx.ring(pod.x, pod.z, 1.6, 5.4, 0xff5a9c, 0.38);
+      } else if (distP >= 10.5) {
+        /** @type {any} */ (pod)._warned = false;
+      }
+      if (distP < f.spec.radius * 0.68 + 3.8) {
         pod.shutTimer = 5.5;
+        if (isFighterEvading(f)) {
+          rewardHazardEvade(mgr, f, 'Snap-Pod Jaw', clockTime);
+          break;
+        }
+        const slammedIn = Math.hypot(f.knockVx || 0, f.knockVz || 0) > 6.0;
         mgr.interactionsCount++;
         f.receiveHit({
           damage: 68,
           armorDamage: 38,
-          balanceDamage: 20,
+          balanceDamage: slammedIn ? 62 : 20,
           knockX: 0,
           knockZ: 0,
           attackerX: pod.x,
@@ -454,7 +491,9 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         f.rootGlazeTimer = Math.max(f.rootGlazeTimer || 0, 2.0);
         mgr.hazards.spawn('mint_acid', pod.x, pod.z, 6.2, 9.5, -1);
         mgr.fx.burst(pod.x, 4.0, pod.z, { count: 16, colors: [0xd9387e, 0x7eff96, 0xf7f2d4], speed: 18, size: 0.65, life: 0.48 });
-        mgr.onCallout?.('CARNIVOROUS VINE-TRAP!', `${f.spec.name} clamped in giant Snap-Pod fangs!`, '#ff7ab8');
+        mgr.pixel?.pulseWorldLight?.(pod.x, 4.5, pod.z, 0xd9387e, 1.1);
+        mgr.audio?.playMaterialDestruction?.('bio_vat', pod.x, pod.z, 0.65);
+        mgr.onCallout?.(slammedIn ? 'SNAP-POD SLAM!' : 'CARNIVOROUS VINE-TRAP!', `${f.spec.name} clamped in giant Snap-Pod fangs!`, '#ff7ab8');
         break;
       }
     }
@@ -468,7 +507,19 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
 
   // 3. Pressurized Bioluminescent Spore-Cannon Blossoms (destructible!)
   for (const sp of mgr.sporePods) {
-    if (sp.broken) continue;
+    if (sp.broken) {
+      if (sp.cd > 0) {
+        sp.cd = Math.max(0, sp.cd - dt);
+        if (sp.cd <= 0) {
+          sp.broken = false;
+          sp.hp = 160;
+          sp.mesh.visible = true;
+          sp.mesh.scale.setScalar(1.0);
+          mgr.fx.ring(sp.x, sp.z, 0.8, 5.5, 0xc874ff, 0.4);
+        }
+      }
+      continue;
+    }
     if (sp.cd > 0) {
       sp.cd = Math.max(0, sp.cd - dt);
       sp.mesh.scale.setScalar(sp.cd > 0 ? 0.72 : 1.0);
@@ -481,66 +532,6 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         triggerEdenSporePod(mgr, sp, f, roster, minions, clockTime);
         break;
       }
-    }
-  }
-}
-
-/** @param {import('./arena-setpieces.js').ArenaSetpieceManager} mgr */
-export function triggerEdenTreeDrop(mgr) {
-  mgr.treeDropCd = 9.5;
-  mgr.treeShake = 1.0;
-  mgr.interactionsCount++;
-  mgr.onCallout?.('PRIME-HARVEST NECTAR DROP!', '3 Golden Nectar Melons shaken loose — grab for +110 HP & +30% Boil!', '#8effa8');
-  mgr.fx.ring(0, 0, 2.2, 14.0, 0x7effa2, 0.52);
-  for (let i = 0; i < mgr.nectarOrbs.length; i++) {
-    const orb = mgr.nectarOrbs[i];
-    const a = (i / 3) * Math.PI * 2 + mgr.clock;
-    orb.active = true;
-    orb.x = Math.cos(a) * 6.2;
-    orb.y = 18.5;
-    orb.z = Math.sin(a) * 6.2;
-    orb.vx = Math.cos(a) * 5.2;
-    orb.vy = 4.5;
-    orb.vz = Math.sin(a) * 5.2;
-    orb.mesh.visible = true;
-  }
-}
-
-/**
- * @param {import('./arena-setpieces.js').ArenaSetpieceManager} mgr
- * @param {{x:number, z:number, mesh:THREE.Object3D, cd:number}} sp
- * @param {import('../combat/fighter.js').TitanFighter} actor
- * @param {import('../combat/fighter.js').TitanFighter[]} roster
- * @param {import('../combat/minions.js').MinionFighter[]} minions
- * @param {number} clockTime
- */
-export function triggerEdenSporePod(mgr, sp, actor, roster, minions, clockTime) {
-  sp.cd = 10.0;
-  mgr.interactionsCount++;
-  mgr.audio.playCollapse(0.7);
-  mgr.fx.ring(sp.x, sp.z, 1.6, 14.5, 0xc874ff, 0.55);
-  mgr.fx.burst(sp.x, 4.5, sp.z, { count: 22, colors: [0xc874ff, 0x82ffc4, 0xffe25a], speed: 20, size: 0.78, life: 0.62 });
-  mgr.onCallout?.('SPORE-BLOSSOM ERUPTION!', `${actor.spec.name} blasts a drowsy bioluminescent pollen cloud!`, '#d68eff');
-  for (const v of roster) {
-    if (!v.isAlive || v === actor) continue;
-    if (Math.hypot(v.x - sp.x, v.z - sp.z) < 14.5 + v.spec.radius) {
-      v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.8);
-      v.stamina = Math.max(0, v.stamina - 30);
-      v.receiveHit({
-        damage: 52,
-        armorDamage: 24,
-        balanceDamage: 26,
-        knockX: 0,
-        knockZ: 0,
-        attackerX: sp.x,
-        attackerZ: sp.z,
-        clockTime,
-      });
-    }
-  }
-  for (const m of minions) {
-    if (m.isAlive && m.owner === actor && Math.hypot(m.x - sp.x, m.z - sp.z) < 18.0) {
-      m.hp = Math.min(m.spec.maxHp, m.hp + 45);
     }
   }
 }
@@ -582,6 +573,27 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     }
   }
 
+  /** @type {any} */ (mgr)._brokenTorii ||= new Set();
+  const brokenTorii = /** @type {Set<any>} */ (/** @type {any} */ (mgr)._brokenTorii);
+  for (const b of mgr.city.buildings) {
+    if (b.kind === 'torii_gate' && b.destroyed && !brokenTorii.has(b)) {
+      brokenTorii.add(b);
+      let near = roster[0];
+      let bestD = Infinity;
+      for (const f of roster) {
+        if (!f?.isAlive) continue;
+        const d = Math.hypot(f.x - b.x, f.z - b.z);
+        if (d < bestD) { bestD = d; near = f; }
+      }
+      if (near?.isAlive) {
+        near.boil = clamp(near.boil + 10 * TUNE.boilMul, 0, 100);
+        mgr.fx.ring(b.x, b.z, 2.0, 14.0, 0xffbe3b, 0.5);
+        mgr.pixel?.pulseWorldLight?.(b.x, 7.0, b.z, 0xffbe3b, 1.25);
+        mgr.audio?.playMaterialDestruction?.('torii_gate', b.x, b.z, 0.8);
+        mgr.onCallout?.('TORII ARCH SHATTERED!', `${near.spec.name} surges (+10 Boil)!`, '#ffd258');
+      }
+    }
+  }
   if (!mgr.wokCollapsed) {
     for (const f of roster) {
       if (!f.isAlive) continue;
@@ -615,6 +627,20 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
   for (const r of mgr.rockets) {
     if (!r.active) continue;
     r.age += dt;
+    // Gentle homing steering toward nearest living opponent!
+    let aimF = null;
+    let bestD = 999;
+    for (const f of roster) {
+      if (!f.isAlive || f.slot === r.ownerSlot) continue;
+      const d = Math.hypot(f.x - r.x, f.z - r.z);
+      if (d < bestD) { bestD = d; aimF = f; }
+    }
+    if (aimF && r.age > 0.14 && r.age < 1.55) {
+      const tx = (aimF.x - r.x) / Math.max(1, bestD);
+      const tz = (aimF.z - r.z) / Math.max(1, bestD);
+      r.vx += (tx * 30 - r.vx) * Math.min(1, 3.4 * dt);
+      r.vz += (tz * 30 - r.vz) * Math.min(1, 3.4 * dt);
+    }
     r.vy -= 23 * dt;
     r.x += r.vx * dt;
     r.y += r.vy * dt;
@@ -622,6 +648,9 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     r.mesh.position.set(r.x, r.y, r.z);
     r.mesh.lookAt(r.x + r.vx, r.y + r.vy, r.z + r.vz);
 
+    if (Math.random() < dt * 4.5 && r.y < 14.0) {
+      mgr.fx.ring(r.x, r.z, 0.6, 3.8, 0xff5888, 0.28);
+    }
     /** @type {import('../combat/fighter.js').TitanFighter | null} */
     let hitTarget = null;
     for (const f of roster) {
@@ -643,16 +672,20 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
         life: 0.56,
       });
       if (hitTarget) {
-        hitTarget.receiveHit({
-          damage: 62,
-          armorDamage: 40,
-          balanceDamage: 18,
-          knockX: (r.vx / 28) * 8,
-          knockZ: (r.vz / 28) * 8,
-          attackerX: r.x - r.vx,
-          attackerZ: r.z - r.vz,
-          clockTime,
-        });
+        if (isFighterEvading(hitTarget)) {
+          rewardHazardEvade(mgr, hitTarget, 'Sky-Rocket', clockTime);
+        } else {
+          hitTarget.receiveHit({
+            damage: 62,
+            armorDamage: 40,
+            balanceDamage: 18,
+            knockX: (r.vx / 28) * 8,
+            knockZ: (r.vz / 28) * 8,
+            attackerX: r.x - r.vx,
+            attackerZ: r.z - r.vz,
+            clockTime,
+          });
+        }
       }
       for (const m of minions) {
         if (m.isAlive && m.owner?.slot !== r.ownerSlot && Math.hypot(m.x - r.x, m.z - r.z) < 6.8) {
@@ -674,10 +707,29 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
   mgr.wokEruptCd = 8.5;
   mgr.wokRingShake = 1.0;
   mgr.interactionsCount++;
-  mgr.audio.playCollapse(0.95);
+  mgr.audio.playGoldenGong();
   mgr.fx.ring(0, 0, 3.2, 24.5, 0xffc838, 0.58);
   mgr.onCallout?.('EMPEROR GONG & DRAGON WOK!', 'Sonic gong stagger + 4 Dragon Spouts blast boiling broth jets!', '#ffd258');
 
+  let chained = 0;
+  for (const rk of mgr.fireworkRacks) {
+    if (chained < 2 && rk.cd <= 0 && Math.hypot(rk.x, rk.z) > 20.0) {
+      chained++;
+      rk.cd = 9.0;
+      mgr.audio.playFireworkLaunch();
+      mgr.fx.ring(rk.x, rk.z, 1.5, 13.5, 0xff7a58, 0.52);
+      mgr.fx.burst(rk.x, 5.5, rk.z, { count: 22, colors: [0xff4a3a, 0xffd84c, 0x56f4ff], speed: 24, size: 0.78, life: 0.62 });
+      mgr.pixel?.pulseWorldLight?.(rk.x, 8.0, rk.z, 0xff7a58, 1.35);
+      for (const v of roster) {
+        if (!v.isAlive || (!hitActorToo && v === actor)) continue;
+        if (Math.hypot(v.x - rk.x, v.z - rk.z) < v.spec.radius + 9.0) {
+          v.receiveHit({ damage: 46, armorDamage: 28, balanceDamage: 18, knockX: (v.x - rk.x) * 1.1, knockZ: (v.z - rk.z) * 1.1, attackerX: rk.x, attackerZ: rk.z, clockTime });
+        }
+      }
+    }
+  }
+
+  const hitSet = new Set();
   for (let d = 0; d < 4; d++) {
     const ang = (d * Math.PI) / 2;
     const dx = Math.sin(ang);
@@ -696,14 +748,18 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
     mgr.hazards.spawn('butter', dx * 16.5, dz * 16.5, 6.0, 11.5, actor.slot);
 
     for (const v of roster) {
-      if (!v.isAlive || (!hitActorToo && v === actor)) continue;
+      if (!v.isAlive || (!hitActorToo && v === actor) || hitSet.has(v)) continue;
       const along = v.x * dx + v.z * dz;
       const perp = Math.abs(v.x * dz - v.z * dx);
-      const nearGong = Math.hypot(v.x, v.z) < 19.5;
-      if ((along > 5.5 && along < 29.5 && perp < v.spec.radius + 3.8) || (d === 0 && nearGong)) {
+      if (along > 5.5 && along < 29.5 && perp < v.spec.radius + 3.8) {
+        hitSet.add(v);
+        if (isFighterEvading(v)) {
+          rewardHazardEvade(mgr, v, 'Dragon Wok Spout', clockTime);
+          continue;
+        }
         v.boil = clamp(v.boil + 18 * TUNE.boilMul, 0, 100);
         v.receiveHit({
-          damage: along > 5.5 && perp < v.spec.radius + 3.8 ? 90 : 48,
+          damage: 90,
           armorDamage: 56,
           balanceDamage: 28,
           knockX: dx * 15,
@@ -713,6 +769,28 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
           clockTime,
         });
       }
+    }
+  }
+  for (const v of roster) {
+    if (!v.isAlive || (!hitActorToo && v === actor) || hitSet.has(v)) continue;
+    const d = Math.hypot(v.x, v.z) || 1;
+    if (d < 19.5) {
+      hitSet.add(v);
+      if (isFighterEvading(v)) {
+        rewardHazardEvade(mgr, v, 'Emperor Gong', clockTime);
+        continue;
+      }
+      v.boil = clamp(v.boil + 12 * TUNE.boilMul, 0, 100);
+      v.receiveHit({
+        damage: 48,
+        armorDamage: 36,
+        balanceDamage: 22,
+        knockX: (v.x / d) * 14,
+        knockZ: (v.z / d) * 14,
+        attackerX: 0,
+        attackerZ: 0,
+        clockTime,
+      });
     }
   }
 }
@@ -727,10 +805,17 @@ export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
   rk.cd = 11.0;
   rk.mesh.visible = false;
   mgr.interactionsCount++;
+  mgr.audio.playFireworkLaunch();
   mgr.onCallout?.('FESTIVAL FIREWORK SALVO!', `${actor.spec.name} launches 4 homing sky-rockets!`, '#ff7a58');
   mgr.fx.burst(rk.x, 3.0, rk.z, { count: 12, colors: [0xffd24c, 0xff4838], speed: 15, size: 0.52, life: 0.4 });
 
-  const enemy = roster.find((e) => e.isAlive && e !== actor) || null;
+  let enemy = null;
+  let bestD = 999;
+  for (const e of roster) {
+    if (!e.isAlive || e === actor) continue;
+    const d = Math.hypot(e.x - rk.x, e.z - rk.z);
+    if (d < bestD) { bestD = d; enemy = e; }
+  }
   let spawned = 0;
   for (const r of mgr.rockets) {
     if (r.active) continue;

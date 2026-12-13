@@ -88,20 +88,64 @@ export function weldSmoothNormals(geo) {
  * @param {number | Float32Array} [flexWeight=0]
  * @param {number} [glowMul=0]
  * @param {boolean} [sharpFacets=false]
+ * @param {Float32Array | null} [customUvs=null]
  */
-export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass, flexWeight = 0, glowMul = 0, sharpFacets = false) {
+export function pushCustomSculpt(
+  b,
+  indexedGeo,
+  vertColors,
+  tile1Based,
+  matClass,
+  flexWeight = 0,
+  glowMul = 0,
+  sharpFacets = false,
+  customUvs = null
+) {
+  // Automatic positive signed-volume guard: guarantee closed custom hulls ALWAYS have outward CCW winding!
+  const idxPre = indexedGeo.index;
+  const posPre = indexedGeo.attributes.position;
+  if (idxPre && posPre && idxPre.count >= 12) {
+    const arr = idxPre.array;
+    let vol6 = 0;
+    for (let t = 0; t < arr.length; t += 3) {
+      const i0 = arr[t];
+      const i1 = arr[t + 1];
+      const i2 = arr[t + 2];
+      const ax = posPre.getX(i0);
+      const ay = posPre.getY(i0);
+      const az = posPre.getZ(i0);
+      const bx = posPre.getX(i1);
+      const by = posPre.getY(i1);
+      const bz = posPre.getZ(i1);
+      const cx = posPre.getX(i2);
+      const cy = posPre.getY(i2);
+      const cz = posPre.getZ(i2);
+      vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+    }
+    if (vol6 < -1e-4) {
+      for (let t = 0; t < arr.length; t += 3) {
+        const tmp = arr[t + 1];
+        /** @type {any} */ (arr)[t + 1] = arr[t + 2];
+        /** @type {any} */ (arr)[t + 2] = tmp;
+      }
+      idxPre.needsUpdate = true;
+    }
+  }
+
   indexedGeo.setAttribute('color', new THREE.BufferAttribute(vertColors, 3));
   indexedGeo.computeVertexNormals();
   if (!sharpFacets && matClass !== 8) {
     weldSmoothNormals(indexedGeo);
   }
-  const g = indexedGeo.index ? indexedGeo.toNonIndexed() : indexedGeo;
+  const idxAttr = indexedGeo.index;
+  const idxArr = idxAttr ? idxAttr.array : null;
+  const g = idxAttr ? indexedGeo.toNonIndexed() : indexedGeo;
   const pos = g.attributes.position;
   const nor = g.attributes.normal;
   const col = g.attributes.color;
   const n = pos.count;
 
-  // Expand per-vertex flex weights if indexedGeo was expanded to non-indexed
+  // Expand per-vertex flex weights and intrinsic curve-following UVs if indexedGeo was expanded to non-indexed
   const fx = new Float32Array(n * 4);
   const tid = glowMul ? 0 : tile1Based + 32 * matClass;
 
@@ -109,20 +153,28 @@ export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass
     if (glowMul) {
       col.setXYZ(i, col.getX(i) * glowMul, col.getY(i) * glowMul, col.getZ(i) * glowMul);
     }
-    const px = pos.getX(i);
-    const py = pos.getY(i);
-    const pz = pos.getZ(i);
-    const ax = Math.abs(nor.getX(i));
-    const ay = Math.abs(nor.getY(i));
-    const az = Math.abs(nor.getZ(i));
-    let u = px;
-    let v = py;
-    if (ay >= ax && ay >= az) {
+    let u;
+    let v;
+    if (customUvs) {
+      const srcIdx = idxArr ? idxArr[i] : i;
+      u = customUvs[srcIdx * 2];
+      v = customUvs[srcIdx * 2 + 1];
+    } else {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const ax = Math.abs(nor.getX(i));
+      const ay = Math.abs(nor.getY(i));
+      const az = Math.abs(nor.getZ(i));
       u = px;
-      v = pz;
-    } else if (ax >= az) {
-      u = pz;
       v = py;
+      if (ay >= ax && ay >= az) {
+        u = px;
+        v = pz;
+      } else if (ax >= az) {
+        u = pz;
+        v = py;
+      }
     }
     fx[i * 4] = u * b.uvScale;
     fx[i * 4 + 1] = v * b.uvScale;
@@ -130,8 +182,7 @@ export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass
     fx[i * 4 + 3] = typeof flexWeight === 'number' ? flexWeight : 0;
   }
 
-  if (typeof flexWeight !== 'number' && indexedGeo.index) {
-    const idxArr = indexedGeo.index.array;
+  if (typeof flexWeight !== 'number' && idxArr) {
     for (let i = 0; i < n; i++) {
       fx[i * 4 + 3] = flexWeight[idxArr[i]] || 0;
     }
@@ -162,7 +213,8 @@ export function pushCustomSculpt(b, indexedGeo, vertColors, tile1Based, matClass
  *   matClass?: number,
  *   flex?: number | ((u: number) => number),
  *   glow?: number,
- *   upHint?: [number, number, number]
+ *   upHint?: [number, number, number],
+ *   imbricatedEnd?: boolean
  * }} opts
  */
 export function pushSweptTube(b, controlPts, radiusFn, opts) {
@@ -172,6 +224,8 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
     'centripetal',
     0.5
   );
+  const curveLen = Math.max(0.5, curve.getLength());
+  const midCircum = Math.max(1.2, Math.round(radiusFn(0.5) * TAU * 0.5) * 2);
   const tSeg = opts.tubularSegs ?? 20;
   const rSeg = opts.radialSegs ?? 12;
   const sx = opts.sx ?? 1;
@@ -182,19 +236,21 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
   const tile = opts.tile ?? 2;
   const matClass = opts.matClass ?? 1;
   const glow = opts.glow ?? 0;
+  const imbricated = Boolean(opts.imbricatedEnd);
 
   // Add subtle endcap rings near u=0 and u=1 so limbs/digits close smoothly with zero open holes
-  const us = [0, 0.015, 0.04];
+  const us = [0, 0.018, 0.045];
   for (let i = 1; i < tSeg; i++) {
-    us.push(0.04 + (i / tSeg) * 0.92);
+    us.push(0.045 + (i / tSeg) * 0.91);
   }
-  us.push(0.96, 0.985, 1.0);
+  us.push(0.955, 0.985, 1.0);
 
   const rows = us.length;
   const cols = rSeg + 1;
   const vCount = rows * cols;
   const pos = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
   const flexArr = new Float32Array(vCount);
   const indices = [];
 
@@ -216,9 +272,19 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
     _up.copy(_nrm);
 
     let capScale = 1;
-    if (i === 0 || i === rows - 1) capScale = 0.04;
-    else if (i === 1 || i === rows - 2) capScale = 0.55;
-    else if (i === 2 || i === rows - 3) capScale = 0.86;
+    if (i === 0) capScale = 0.05;
+    else if (i === 1) capScale = 0.58;
+    else if (i === 2) capScale = 0.88;
+    else if (imbricated) {
+      // Smoothly tapered telescoping armor sleeve: seats flush over child joint bulb without abrupt flat step rings!
+      if (i === rows - 3) capScale = 0.96;
+      else if (i === rows - 2) capScale = 0.72;
+      else if (i === rows - 1) capScale = 0.08;
+    } else {
+      if (i === rows - 3) capScale = 0.86;
+      else if (i === rows - 2) capScale = 0.55;
+      else if (i === rows - 1) capScale = 0.04;
+    }
 
     const baseR = Math.max(0.01, radiusFn(u)) * capScale;
     const rib = ribFreq > 0 ? 1 + ribAmp * Math.cos(u * Math.PI * ribFreq) : 1;
@@ -242,6 +308,8 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
       pos[idx * 3] = vx;
       pos[idx * 3 + 1] = vy;
       pos[idx * 3 + 2] = vz;
+      uvs[idx * 2] = (j / rSeg) * midCircum;
+      uvs[idx * 2 + 1] = u * curveLen;
       flexArr[idx] = flexVal;
 
       const hex = typeof opts.color === 'function' ? opts.color(u, sa, ca) : opts.color;
@@ -267,7 +335,7 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(indices);
-  pushCustomSculpt(b, geo, col, tile, matClass, flexArr, glow);
+  pushCustomSculpt(b, geo, col, tile, matClass, flexArr, glow, false, uvs);
 }
 
 /**
@@ -282,24 +350,64 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
  * @param {{ tile?: number, matClass?: number, glow?: number }} [opts]
  */
 export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = {}) {
-  const rows = axialSegs + 1;
+  // Cluster 3 hemispherical dome rings at u=0 and u=1 (matching `pushSweptTube`) so endcaps form
+  // smooth rounded domes instead of flat 1-ring 20-spoke pie-wheels under cel shading!
+  /** @type {number[]} */
+  const us = [0, 0.015, 0.045];
+  for (let i = 1; i < axialSegs; i++) {
+    us.push(0.045 + (i / axialSegs) * 0.91);
+  }
+  us.push(0.955, 0.985, 1.0);
+
+  const rows = us.length;
   const cols = radialSegs + 1;
   const vCount = rows * cols;
   const pos = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
   const flexArr = new Float32Array(vCount);
   const indices = [];
 
+  const e0 = evalVertex(0, 0, 1, 0);
+  const e1 = evalVertex(1, 0, 1, 0);
+  const eMidA = evalVertex(0.5, 0, 1, 0);
+  const eMidB = evalVertex(0.5, Math.PI, -1, 0);
+  const midCircum = Math.max(2.0, Math.round(Math.hypot(eMidA.x - eMidB.x, eMidA.y - eMidB.y, eMidA.z - eMidB.z) * 1.55));
+  const axX = e1.x - e0.x;
+  const axY = e1.y - e0.y;
+  const axZ = e1.z - e0.z;
+  const axLen = Math.hypot(axX, axY, axZ) || 1;
+  const dirX = axX / axLen;
+  const dirY = axY / axLen;
+  const dirZ = axZ / axLen;
+
   for (let i = 0; i < rows; i++) {
-    const u = i / axialSegs;
-    // Smooth multi-ring ellipsoidal dome taper near u=0 and u=1 (eliminates sharp horizontal wagon-wheel rims!)
+    const u = us[i];
     let cap = 1.0;
-    if (u < 0.15) {
-      cap = Math.sin((u / 0.15) * (Math.PI * 0.5));
-    } else if (u > 0.85) {
-      cap = Math.sin(((1 - u) / 0.15) * (Math.PI * 0.5));
+    let domeSign = 0;
+    if (i === 0) {
+      cap = 0.02;
+      domeSign = -1;
+    } else if (i === 1) {
+      cap = 0.44;
+      domeSign = -0.78;
+    } else if (i === 2) {
+      cap = 0.8;
+      domeSign = -0.36;
+    } else if (i === rows - 3) {
+      cap = 0.8;
+      domeSign = 0.36;
+    } else if (i === rows - 2) {
+      cap = 0.44;
+      domeSign = 0.78;
+    } else if (i === rows - 1) {
+      cap = 0.02;
+      domeSign = 1;
+    } else if (u < 0.16) {
+      cap = 0.8 + 0.2 * Math.sin(((u - 0.045) / 0.115) * (Math.PI * 0.5));
+    } else if (u > 0.84) {
+      cap = 0.8 + 0.2 * Math.sin(((0.955 - u) / 0.115) * (Math.PI * 0.5));
     }
-    cap = Math.max(0.03, cap);
 
     const pA = evalVertex(u, 0, 1, 0);
     const pB = evalVertex(u, Math.PI, -1, 0);
@@ -308,6 +416,8 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
     const cx = (pA.x + pB.x + pC.x + pD.x) * 0.25;
     const cy = (pA.y + pB.y + pC.y + pD.y) * 0.25;
     const cz = (pA.z + pB.z + pC.z + pD.z) * 0.25;
+    const avgR = (Math.hypot(pA.x - cx, pA.y - cy, pA.z - cz) + Math.hypot(pC.x - cx, pC.y - cy, pC.z - cz)) * 0.5;
+    const domePush = domeSign * avgR * 0.22;
 
     for (let j = 0; j < cols; j++) {
       const ang = (j / radialSegs) * TAU;
@@ -316,9 +426,11 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
       const v = evalVertex(u, ang, ca, sa);
 
       const idx = i * cols + j;
-      pos[idx * 3] = cap < 0.999 ? lerp(cx, v.x, cap) : v.x;
-      pos[idx * 3 + 1] = cap < 0.999 ? lerp(cy, v.y, cap) : v.y;
-      pos[idx * 3 + 2] = cap < 0.999 ? lerp(cz, v.z, cap) : v.z;
+      pos[idx * 3] = (cap < 0.999 ? lerp(cx, v.x, cap) : v.x) + dirX * domePush;
+      pos[idx * 3 + 1] = (cap < 0.999 ? lerp(cy, v.y, cap) : v.y) + dirY * domePush;
+      pos[idx * 3 + 2] = (cap < 0.999 ? lerp(cz, v.z, cap) : v.z) + dirZ * domePush;
+      uvs[idx * 2] = (j / radialSegs) * midCircum;
+      uvs[idx * 2 + 1] = u * Math.max(1.2, axLen);
 
       _cA.setHex(v.color);
       col[idx * 3] = _cA.r;
@@ -329,7 +441,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   }
 
   // Auto-detect outward winding at mid-section so every lofted hull is guaranteed front-facing!
-  const midI = Math.floor(axialSegs * 0.5);
+  const midI = Math.floor(rows * 0.5);
   const m0 = midI * cols;
   const mHalf = midI * cols + Math.floor(radialSegs * 0.5);
   const rcx = (pos[m0 * 3] + pos[mHalf * 3]) * 0.5;
@@ -347,7 +459,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   const outwardDot = nx * (pos[m0 * 3] - rcx) + ny * (pos[m0 * 3 + 1] - rcy) + nz * (pos[m0 * 3 + 2] - rcz);
   const flip = outwardDot < 0;
 
-  for (let i = 0; i < axialSegs; i++) {
+  for (let i = 0; i < rows - 1; i++) {
     for (let j = 0; j < radialSegs; j++) {
       const a = i * cols + j;
       const bIdx = a + 1;
@@ -364,5 +476,5 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(indices);
-  pushCustomSculpt(b, geo, col, opts.tile ?? 2, opts.matClass ?? 1, flexArr, opts.glow ?? 0);
+  pushCustomSculpt(b, geo, col, opts.tile ?? 2, opts.matClass ?? 1, flexArr, opts.glow ?? 0, false, uvs);
 }

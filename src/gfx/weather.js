@@ -1,0 +1,278 @@
+// @ts-check
+/**
+ * 1-Draw-Call Instanced 3D Biome Weather & Atmospheric Particulates (`src/gfx/weather.js`).
+ * Wraps 160 lightweight quads in a camera-local torus volume (`0` extra shaders, `1` draw call, `<0.2 ms`)
+ * so every skirmish & campaign battleground breathes with distinct environmental weather:
+ *  - Storm rain (`dmz_strait_bridge`, `coastal_agro_port`)
+ *  - Blizzard snow (`green_ark_blastgates`)
+ *  - Ash & drifting furnace embers (`wasteland_ark_railyard`, `capital_processing_citadel`)
+ *  - Bioluminescent spores (`subterranean_hatchery`, `eden_domes`)
+ *  - Floating lantern sparks (`lantern_market`)
+ *  - Golden dusk dust motes (`downtown_bayfront`, `harbor_pier`, `atoll_proving_ground`)
+ */
+import * as THREE from 'three';
+
+const COUNT = 210;
+const HALF_SPAN = 56;
+const MAX_H = 38;
+
+const _m = new THREE.Matrix4();
+const _p = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler();
+const _s = new THREE.Vector3();
+const _c = new THREE.Color();
+
+/** Boot-time 32x32 nearest-filtered pixel-art diamond alpha mask (0 external assets, 0 extra draw calls). */
+function makePixelDiamondAlpha() {
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 32;
+  cv.height = 32;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 32, 32);
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 32, 32);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const d = Math.abs(x - 15.5) + Math.abs(y - 15.5);
+        if (d < 13.5) {
+          const a = d < 7.5 ? 255 : d < 10.5 ? 185 : 95;
+          ctx.fillStyle = `rgb(${a},${a},${a})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * @typedef {{
+ *   mode: 'dust' | 'rain' | 'snow' | 'ash' | 'spores' | 'lanterns',
+ *   colors: number[],
+ *   vx: number, vy: number, vz: number,
+ *   sx: number, sy: number, sway: number
+ * }} WeatherPreset
+ */
+
+/** @type {Record<string, WeatherPreset>} */
+const PRESETS = {
+  downtown_bayfront: { mode: 'dust', colors: [0xffd896, 0x98c4ff, 0xffe4b8], vx: 2.2, vy: -1.1, vz: 1.4, sx: 0.28, sy: 0.28, sway: 1.4 },
+  harbor_pier: { mode: 'dust', colors: [0xffcc88, 0xb8ecff, 0xffe0aa], vx: 4.5, vy: -1.6, vz: 2.0, sx: 0.32, sy: 0.28, sway: 1.8 },
+  eden_domes: { mode: 'spores', colors: [0x82ffc4, 0xff96d0, 0xd8ff96, 0x5ce8b0], vx: 1.4, vy: 1.8, vz: -1.1, sx: 0.36, sy: 0.36, sway: 2.2 },
+  lantern_market: { mode: 'lanterns', colors: [0xffbe3b, 0xff6b38, 0xffe896], vx: 0.9, vy: 2.4, vz: 0.8, sx: 0.36, sy: 0.44, sway: 1.9 },
+  atoll_proving_ground: { mode: 'dust', colors: [0xf8e2b8, 0xffe09a, 0xd8c298], vx: 3.8, vy: -0.9, vz: 1.6, sx: 0.32, sy: 0.28, sway: 1.5 },
+  coastal_agro_port: { mode: 'rain', colors: [0xa8d4f0, 0x82b8de, 0xd4efff], vx: -5.5, vy: -32.0, vz: 3.5, sx: 0.16, sy: 2.3, sway: 0.2 },
+  subterranean_hatchery: { mode: 'spores', colors: [0x4cff9a, 0x9effc8, 0x38d88a], vx: 0.8, vy: 2.1, vz: -0.6, sx: 0.38, sy: 0.38, sway: 2.5 },
+  dmz_strait_bridge: { mode: 'rain', colors: [0x9ec8e8, 0x7cb0d8, 0xc8e8ff], vx: -7.5, vy: -38.0, vz: 4.5, sx: 0.16, sy: 2.6, sway: 0.25 },
+  capital_processing_citadel: { mode: 'ash', colors: [0xff7228, 0xffbe4a, 0x625c66], vx: 2.2, vy: 3.6, vz: -1.8, sx: 0.38, sy: 0.38, sway: 2.6 },
+  wasteland_ark_railyard: { mode: 'ash', colors: [0x88848c, 0x5c5862, 0xff8232], vx: 5.2, vy: -4.2, vz: 2.4, sx: 0.38, sy: 0.34, sway: 2.4 },
+  green_ark_blastgates: { mode: 'snow', colors: [0xeaf8ff, 0xb8e4ff, 0xffffff], vx: -4.4, vy: -7.2, vz: 2.8, sx: 0.38, sy: 0.38, sway: 2.8 },
+};
+
+export class BiomeWeather {
+  /** @param {THREE.Scene} scene */
+  constructor(scene) {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.alphaTex = makePixelDiamondAlpha();
+    this.mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      alphaMap: this.alphaTex,
+      transparent: true,
+      opacity: 0.78,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.inst = new THREE.InstancedMesh(geo, this.mat, COUNT);
+    this.inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.inst.frustumCulled = false;
+
+    /** @type {Array<{x:number, y:number, z:number, ph:number, spd:number, sub:number}>} */
+    this.drops = [];
+    for (let i = 0; i < COUNT; i++) {
+      this.drops.push({
+        x: (Math.random() - 0.5) * HALF_SPAN * 2,
+        y: Math.random() * MAX_H,
+        z: (Math.random() - 0.5) * HALF_SPAN * 2,
+        ph: Math.random() * Math.PI * 2,
+        spd: 0.78 + Math.random() * 0.45,
+        sub: 0,
+      });
+      this.inst.setMatrixAt(i, _m.makeScale(0, 0, 0));
+      this.inst.setColorAt(i, _c.setHex(0xffffff));
+    }
+    this.inst.instanceMatrix.needsUpdate = true;
+    if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
+    scene.add(this.inst);
+
+    /** @type {WeatherPreset} */
+    this.preset = PRESETS.downtown_bayfront;
+    this.arenaId = 'downtown_bayfront';
+    this.time = 0;
+    this.lightningCd = 7.5;
+    this.lightningPulse = 0;
+    this.setArena('downtown_bayfront');
+  }
+
+  /** @param {string} arenaId */
+  setArena(arenaId) {
+    this.arenaId = arenaId;
+    this.preset = PRESETS[arenaId] || PRESETS.downtown_bayfront;
+    this.mat.opacity = this.preset.mode === 'rain' ? 0.58 : this.preset.mode === 'dust' ? 0.54 : 0.84;
+    this.lightningCd = 6.5 + Math.random() * 5.0;
+    this.lightningPulse = 0;
+    const cols = this.preset.colors;
+    const m = this.preset.mode;
+    const isCoastal = arenaId === 'harbor_pier' || arenaId === 'coastal_agro_port' || arenaId === 'atoll_proving_ground';
+    const isThermal = arenaId === 'capital_processing_citadel' || arenaId === 'wasteland_ark_railyard';
+    const isDrip = arenaId === 'subterranean_hatchery';
+    for (let i = 0; i < COUNT; i++) {
+      const hex = cols[i % cols.length];
+      _c.setHex(hex);
+      // Subtypes (`sub=1`: ember, `sub=2`: petal, `sub=3`: coastal gull, `sub=4`: thermal plume, `sub=5`: ceiling drip)
+      const isBrightEmber = m === 'ash' && ((hex >> 16) & 255) > 200;
+      const isPetal = arenaId === 'eden_domes' && hex === 0xff96d0;
+      if (i < 12 && isCoastal) {
+        this.drops[i].sub = 3;
+        this.drops[i].y = 22 + (i % 4) * 3.0;
+        _c.setHex(0xf4f8ff);
+      } else if (i < 12 && isThermal) {
+        this.drops[i].sub = 4;
+        _c.setHex(0xffe0a6).multiplyScalar(1.3);
+      } else if (i < 12 && isDrip) {
+        this.drops[i].sub = 5;
+        _c.setHex(0x9effd6).multiplyScalar(1.35);
+      } else {
+        this.drops[i].sub = isBrightEmber ? 1 : isPetal ? 2 : 0;
+        if (m === 'lanterns') _c.multiplyScalar(2.2);
+        else if (m === 'spores' && !isPetal) _c.multiplyScalar(1.65);
+        else if (isBrightEmber) _c.multiplyScalar(1.85);
+        else if (m === 'rain' && i >= COUNT - 28) _c.setHex(0xd4f4ff).multiplyScalar(1.25);
+      }
+      this.inst.setColorAt(i, _c);
+    }
+    if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * @param {number} dt
+   * @param {number} camLookX
+   * @param {number} camLookZ
+   * @param {number} [camYaw=0.785]
+   */
+  update(dt, camLookX, camLookZ, camYaw = 0.785) {
+    this.time += dt;
+    const pr = this.preset;
+    const t = this.time;
+    const isRain = pr.mode === 'rain';
+    const tiltZ = isRain ? 0.22 : 0;
+    const pitchX = isRain ? 0 : -0.48;
+
+    this.lightningPulse = 0;
+    if (isRain || this.arenaId === 'capital_processing_citadel') {
+      this.lightningCd -= dt;
+      if (this.lightningCd <= 0) {
+        this.lightningCd = this.arenaId === 'capital_processing_citadel' ? 4.5 + Math.random() * 4.5 : 8.5 + Math.random() * 8.0;
+        this.lightningPulse = this.arenaId === 'capital_processing_citadel' ? 0.65 : 1.0;
+      }
+    }
+
+    const isAsh = pr.mode === 'ash';
+    const isSnow = pr.mode === 'snow';
+    const snowGust = isSnow ? 1.0 + 0.55 * Math.sin(t * 0.68) : 1.0;
+
+    for (let i = 0; i < COUNT; i++) {
+      const d = this.drops[i];
+      // Dedicate last 28 quads in storm rain to expanding horizontal ground-plane splash ripples (`0` extra draw calls!)
+      if (isRain && i >= COUNT - 28) {
+        const cyc = (t * 2.6 + d.ph) % 1.0;
+        const rx = d.x - camLookX;
+        if (rx > HALF_SPAN * 0.75) d.x -= HALF_SPAN * 1.5;
+        else if (rx < -HALF_SPAN * 0.75) d.x += HALF_SPAN * 1.5;
+        const rz = d.z - camLookZ;
+        if (rz > HALF_SPAN * 0.75) d.z -= HALF_SPAN * 1.5;
+        else if (rz < -HALF_SPAN * 0.75) d.z += HALF_SPAN * 1.5;
+        if (cyc < 0.08) {
+          d.x = camLookX + (Math.sin(t * 17.3 + i * 3.1) * HALF_SPAN * 0.62);
+          d.z = camLookZ + (Math.cos(t * 13.7 + i * 2.7) * HALF_SPAN * 0.62);
+        }
+        const sz = (0.22 + cyc * 1.18) * (1.0 - cyc * 0.65);
+        const splashY =
+          this.arenaId === 'dmz_strait_bridge' && Math.abs(d.x) > 22.5
+            ? -1.6
+            : this.arenaId === 'coastal_agro_port' && d.z > 36.0
+              ? -1.05
+              : 0.16;
+        _p.set(d.x, splashY, d.z);
+        _e.set(-Math.PI * 0.5, d.ph, 0);
+        _q.setFromEuler(_e);
+        _s.set(sz, sz, 1);
+        _m.compose(_p, _q, _s);
+        this.inst.setMatrixAt(i, _m);
+        continue;
+      }
+
+      if (d.sub === 3) {
+        const ang = t * 0.34 * d.spd + d.ph;
+        const rad = 26 + (i % 5) * 4.8;
+        d.x = camLookX + Math.cos(ang) * rad;
+        d.z = camLookZ + Math.sin(ang) * rad;
+        _p.set(d.x, d.y + Math.sin(t * 2.4 + d.ph) * 0.8, d.z);
+        _e.set(-0.25, -ang, Math.sin(t * 7.5 + d.ph) * 0.28);
+        _q.setFromEuler(_e);
+        _s.set(1.25, 0.28, 1);
+        _m.compose(_p, _q, _s);
+        this.inst.setMatrixAt(i, _m);
+        continue;
+      }
+
+      const sw = pr.sway > 0 ? Math.sin(t * 1.9 + d.ph) * pr.sway : 0;
+      const vyEff =
+        d.sub === 4
+          ? 5.8
+          : d.sub === 5
+            ? -18.5
+            : isAsh
+              ? d.sub === 1
+                ? 4.4
+                : -3.2
+              : d.sub === 2
+                ? -1.6
+                : pr.vy;
+      d.x += (pr.vx * snowGust * d.spd + sw) * dt;
+      d.y += vyEff * d.spd * dt;
+      d.z += (pr.vz * snowGust * d.spd + Math.cos(t * 1.6 + d.ph) * pr.sway * 0.7) * dt;
+
+      // Wrap relative to camera focus `(camLookX, camLookZ)` so weather always fills the viewport seamlessly
+      const rx = d.x - camLookX;
+      if (rx > HALF_SPAN) d.x -= HALF_SPAN * 2;
+      else if (rx < -HALF_SPAN) d.x += HALF_SPAN * 2;
+      const rz = d.z - camLookZ;
+      if (rz > HALF_SPAN) d.z -= HALF_SPAN * 2;
+      else if (rz < -HALF_SPAN) d.z += HALF_SPAN * 2;
+
+      if (d.y < 0.4) d.y += MAX_H - 0.5;
+      else if (d.y > MAX_H) d.y -= MAX_H - 0.5;
+
+      _p.set(d.x, d.y, d.z);
+      const tumbleZ = d.sub === 2 ? Math.sin(t * 3.2 + d.ph) * 0.95 : tiltZ;
+      _e.set(pitchX, camYaw, tumbleZ);
+      _q.setFromEuler(_e);
+      const depthScale = 0.68 + (d.spd - 0.72) * 1.42;
+      const pulse = isRain || d.sub === 5 ? 1.0 : 0.72 + 0.28 * Math.sin(t * 3.8 + d.ph);
+      const sxMul = d.sub === 2 ? 1.25 : d.sub === 4 ? 1.75 : d.sub === 5 ? 0.55 : pr.mode === 'lanterns' ? 1.38 : 1.0;
+      const syMul = d.sub === 2 ? 0.72 : d.sub === 4 ? 1.65 : d.sub === 5 ? 2.6 : pr.mode === 'lanterns' ? 1.38 : isRain ? 1.15 : 1.0;
+      _s.set(pr.sx * pulse * depthScale * sxMul, pr.sy * pulse * depthScale * syMul, 1);
+      _m.compose(_p, _q, _s);
+      this.inst.setMatrixAt(i, _m);
+    }
+    this.inst.instanceMatrix.needsUpdate = true;
+  }
+}

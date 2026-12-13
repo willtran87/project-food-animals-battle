@@ -3,8 +3,55 @@
  * Procedural 1-Draw-Call VFX & Telegraph BufferGeometries (`src/gfx/fx-geo.js`).
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const _c = new THREE.Color();
+
+/** Build a filled 3-ring vertex-colored star-crater geometry (charred center disc + glowing HDR inner crack ring + jagged outer spikes). */
+export function buildJaggedScarGeo() {
+  const scarPts = 16;
+  const scarPos = [];
+  const scarCol = [];
+  const pushV = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ shade, y = 0) => {
+    scarPos.push(x, y, z);
+    scarCol.push(shade, shade, shade);
+  };
+  for (let k = 0; k < scarPts; k++) {
+    const a0 = (k / scarPts) * Math.PI * 2;
+    const a1 = ((k + 1) / scarPts) * Math.PI * 2;
+    const rMid0 = k % 2 === 0 ? 0.34 : 0.44;
+    const rMid1 = (k + 1) % 2 === 0 ? 0.34 : 0.44;
+    const rOut0 = k % 2 === 0 ? 1.08 : 0.76;
+    const rOut1 = (k + 1) % 2 === 0 ? 1.08 : 0.76;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    // Ring 1: filled charred core disc (0.22 center -> 1.42 HDR glowing fracture rim)
+    pushV(0, 0, 0.22);
+    pushV(c0 * rMid0, s0 * rMid0, 1.42);
+    pushV(c1 * rMid1, s1 * rMid1, 1.42);
+    // Ring 2: glowing fracture rim -> ragged outer scorch spikes (0.58)
+    pushV(c0 * rMid0, s0 * rMid0, 1.38);
+    pushV(c0 * rOut0, s0 * rOut0, 0.58);
+    pushV(c1 * rOut1, s1 * rOut1, 0.58);
+    pushV(c0 * rMid0, s0 * rMid0, 1.38);
+    pushV(c1 * rOut1, s1 * rOut1, 0.58);
+    pushV(c1 * rMid1, s1 * rMid1, 1.38);
+    // 8 sharp radial HDR crack fissures radiating past the scorch edge (0 extra draw calls!)
+    if (k % 2 === 0) {
+      const px = -s0 * 0.068;
+      const pz = c0 * 0.068;
+      const tipR = k % 4 === 0 ? 1.28 : 1.12;
+      const bend = (k % 4 === 0 ? 1 : -1) * 0.08;
+      pushV(c0 * 0.16 - px, s0 * 0.16 - pz, 1.72, 0.014);
+      pushV(c0 * 0.16 + px, s0 * 0.16 + pz, 1.72, 0.014);
+      pushV(c0 * tipR - s0 * bend, s0 * tipR + c0 * bend, 1.22, 0.014);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(scarPos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(scarCol, 3));
+  g.computeVertexNormals();
+  return g;
+}
 
 /**
  * Build a dual-layer 3D crescent weapon/tail smear geometry (outer wide wake + bright inner HDR razor blade)
@@ -77,7 +124,7 @@ export function buildDoubleHelixGeo() {
   const segs = 38;
   const strands = 3;
   const vertsPerStrand = (segs + 1) * 2;
-  const ringCount = 4;
+  const ringCount = 5;
   const ringSegs = 16;
   const vertsPerRing = (ringSegs + 1) * 2;
   const totalVerts = strands * vertsPerStrand + ringCount * vertsPerRing;
@@ -126,9 +173,9 @@ export function buildDoubleHelixGeo() {
     }
   }
 
-  // 4 Crisp Supersonic Mach-Cone Shock-Collars spaced cleanly along the beam!
+  // 5 Crisp Supersonic Mach-Cone Shock-Collars spaced cleanly along the beam!
   const ringStartV = strands * vertsPerStrand;
-  const ringUs = [0.14, 0.38, 0.64, 0.88];
+  const ringUs = [0.10, 0.30, 0.50, 0.72, 0.90];
   for (let rIdx = 0; rIdx < ringCount; rIdx++) {
     const u = ringUs[rIdx];
     const baseR = 0.86 + 1.52 * Math.pow(u, 0.48);
@@ -279,11 +326,15 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
   const readyFlash = lockedStage2 ? 0.68 + 0.32 * Math.sin(performance.now() * 0.055) : 0;
 
   // Color-coded Counterplay Grammar: Crimson = Unblockable Grab, Cyan = Breath/Beam, Amber = Parryable Strike!
+  // Preserve outer rim saturation during Stage-2 flash so Grabs/Beams/Strikes remain unmistakably distinct!
   const baseHex = kind === 'grab' ? 0xff3424 : kind === 'line' ? 0x46eaff : 0xffaa22;
   _c.setHex(baseHex);
-  const cr = _c.r + (1 - _c.r) * readyFlash * 0.86;
-  const cg = _c.g + (1 - _c.g) * readyFlash * 0.86;
-  const cb = _c.b + (1 - _c.b) * readyFlash * 0.86;
+  const cr = _c.r + (1 - _c.r) * readyFlash * 0.68;
+  const cg = _c.g + (1 - _c.g) * readyFlash * 0.68;
+  const cb = _c.b + (1 - _c.b) * readyFlash * 0.68;
+  const rr = _c.r + (1 - _c.r) * readyFlash * 0.32;
+  const rg = _c.g + (1 - _c.g) * readyFlash * 0.32;
+  const rb = _c.b + (1 - _c.b) * readyFlash * 0.32;
 
   // Exact 1:1 angular parity (`arc * 0.5`) with `_checkMeleeStrike`'s `getMoveHitEnvelope`!
   const halfArc = kind === 'ring' || kind === 'target' ? Math.PI : Math.max(0.2, Math.min(Math.PI * 0.98, arc * 0.5));
@@ -329,8 +380,8 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
     const rimI = 0.72 + p * 0.28 + readyFlash * 0.48;
     col[vFill0 * 3] = cr * innerI; col[vFill0 * 3 + 1] = cg * innerI; col[vFill0 * 3 + 2] = cb * innerI;
     col[vFill1 * 3] = cr * waveI; col[vFill1 * 3 + 1] = cg * waveI; col[vFill1 * 3 + 2] = cb * waveI;
-    col[vRim0 * 3] = cr * rimI; col[vRim0 * 3 + 1] = cg * rimI; col[vRim0 * 3 + 2] = cb * rimI;
-    col[vRim1 * 3] = cr * rimI; col[vRim1 * 3 + 1] = cg * rimI; col[vRim1 * 3 + 2] = cb * rimI;
+    col[vRim0 * 3] = rr * rimI; col[vRim0 * 3 + 1] = rg * rimI; col[vRim0 * 3 + 2] = rb * rimI;
+    col[vRim1 * 3] = rr * rimI; col[vRim1 * 3 + 1] = rg * rimI; col[vRim1 * 3 + 2] = rb * rimI;
   }
 
   tg.posAttr.needsUpdate = true;
@@ -387,7 +438,57 @@ function buildDualBeamSheathGeo() {
 }
 
 /**
- * Merge a non-indexed or indexed sphere + shock-collar ring into a single vertex-colored `BufferGeometry`!
+ * Build a 1-draw-call sakuga impact star-halo (`Ring` + 8 radial HDR spikes + 4-point inner cross-star flare in XY plane)!
+ */
+export function buildImpactStarHaloGeo() {
+  const rawR = new THREE.RingGeometry(0.68, 1.0, 24);
+  const rGeo = rawR.index ? rawR.toNonIndexed() : rawR;
+  const rPos = rGeo.attributes.position.array;
+  const spikes = 8;
+  const crossPts = 4;
+  const spikeFloats = (spikes + crossPts) * 3 * 3;
+  const pos = new Float32Array(rPos.length + spikeFloats);
+  const col = new Float32Array(rPos.length + spikeFloats);
+  pos.set(rPos, 0);
+  col.fill(1.18, 0, rPos.length);
+  let off = rPos.length;
+  for (let i = 0; i < spikes; i++) {
+    const a = (i / spikes) * Math.PI * 2;
+    const da = i % 2 === 0 ? 0.14 : 0.1;
+    const tipR = i % 2 === 0 ? 1.72 : 1.44;
+    const baseR = 0.86;
+    const ax = Math.cos(a - da) * baseR, ay = Math.sin(a - da) * baseR;
+    const bx = Math.cos(a + da) * baseR, by = Math.sin(a + da) * baseR;
+    const tx = Math.cos(a) * tipR, ty = Math.sin(a) * tipR;
+    pos[off] = ax; pos[off + 1] = ay; pos[off + 2] = 0;
+    pos[off + 3] = bx; pos[off + 4] = by; pos[off + 5] = 0;
+    pos[off + 6] = tx; pos[off + 7] = ty; pos[off + 8] = 0;
+    col[off] = col[off + 1] = col[off + 2] = 1.65;
+    col[off + 3] = col[off + 4] = col[off + 5] = 1.65;
+    col[off + 6] = col[off + 7] = col[off + 8] = 0.42;
+    off += 9;
+  }
+  for (let i = 0; i < crossPts; i++) {
+    const a = (i / crossPts) * Math.PI * 2 + Math.PI * 0.25;
+    const pa = a + Math.PI * 0.5;
+    const w = 0.16;
+    const tipR = 2.08;
+    pos[off] = Math.cos(pa) * w; pos[off + 1] = Math.sin(pa) * w; pos[off + 2] = 0.01;
+    pos[off + 3] = -Math.cos(pa) * w; pos[off + 4] = -Math.sin(pa) * w; pos[off + 5] = 0.01;
+    pos[off + 6] = Math.cos(a) * tipR; pos[off + 7] = Math.sin(a) * tipR; pos[off + 8] = 0.01;
+    col[off] = col[off + 1] = col[off + 2] = 1.95;
+    col[off + 3] = col[off + 4] = col[off + 5] = 1.95;
+    col[off + 6] = col[off + 7] = col[off + 8] = 0.55;
+    off += 9;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+/**
+ * Merge a core sphere + dual shock-collar rings + 6 radial HDR star-burst spikes into a single `BufferGeometry`!
  * @param {number} sphereR @param {number} ringInner @param {number} ringOuter @param {number} ringZ
  * @param {number} sphereBright @param {number} ringBright
  */
@@ -397,15 +498,36 @@ function buildFlareWithCollarGeo(sphereR, ringInner, ringOuter, ringZ, sphereBri
   const rawR = new THREE.RingGeometry(ringInner, ringOuter, 20);
   const rGeo = rawR.index ? rawR.toNonIndexed() : rawR;
   if (ringZ !== 0) rGeo.translate(0, 0, ringZ);
+  const rawR2 = new THREE.RingGeometry(ringOuter * 1.12, ringOuter * 1.38, 18);
+  const r2Geo = rawR2.index ? rawR2.toNonIndexed() : rawR2;
+  r2Geo.rotateX(0.32);
+  r2Geo.translate(0, 0, ringZ * 1.65);
+
   const sPos = sGeo.attributes.position.array;
   const rPos = rGeo.attributes.position.array;
-  const total = sPos.length + rPos.length;
+  const r2Pos = r2Geo.attributes.position.array;
+  const spikes = 6;
+  const spFloats = spikes * 3 * 3;
+  const total = sPos.length + rPos.length + r2Pos.length + spFloats;
   const pos = new Float32Array(total);
   const col = new Float32Array(total);
-  pos.set(sPos, 0);
-  pos.set(rPos, sPos.length);
-  col.fill(sphereBright, 0, sPos.length);
-  col.fill(ringBright, sPos.length, total);
+  let off = 0;
+  pos.set(sPos, off); col.fill(sphereBright, off, off + sPos.length); off += sPos.length;
+  pos.set(rPos, off); col.fill(ringBright, off, off + rPos.length); off += rPos.length;
+  pos.set(r2Pos, off); col.fill(ringBright * 0.72, off, off + r2Pos.length); off += r2Pos.length;
+  for (let i = 0; i < spikes; i++) {
+    const a = (i / spikes) * Math.PI * 2;
+    const da = 0.16;
+    const r0 = sphereR * 0.65;
+    const r1 = ringOuter * (i % 2 === 0 ? 1.72 : 1.42);
+    pos[off] = Math.cos(a - da) * r0; pos[off + 1] = Math.sin(a - da) * r0; pos[off + 2] = ringZ * 0.5;
+    pos[off + 3] = Math.cos(a + da) * r0; pos[off + 4] = Math.sin(a + da) * r0; pos[off + 5] = ringZ * 0.5;
+    pos[off + 6] = Math.cos(a) * r1; pos[off + 7] = Math.sin(a) * r1; pos[off + 8] = ringZ * 0.5;
+    col[off] = col[off + 1] = col[off + 2] = 1.48;
+    col[off + 3] = col[off + 4] = col[off + 5] = 1.48;
+    col[off + 6] = col[off + 7] = col[off + 8] = 0.38;
+    off += 9;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -421,9 +543,7 @@ function getSharedBeamGeos() {
     _sharedBeamGeos = {
       dualSheath: buildDualBeamSheathGeo(),
       cylCore,
-      muzzleCore: new THREE.IcosahedronGeometry(0.82, 1),
-      muzzleRing: new THREE.RingGeometry(0.8, 1.0, 20),
-      impactCore: new THREE.IcosahedronGeometry(1.04, 1),
+      muzzleFlare: buildFlareWithCollarGeo(1.05, 1.05, 1.55, 0.34, 0.72, 1.0),
       impactFlare: buildFlareWithCollarGeo(1.88, 1.88, 2.35, -0.15, 0.65, 1.05),
     };
   }
@@ -451,15 +571,6 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
     side: THREE.DoubleSide,
     toneMapped: false,
   });
-  const mRing = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(outerHex).multiplyScalar(0.96),
-    transparent: true,
-    opacity: 0.48,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
   const mCore = new THREE.MeshBasicMaterial({
     color: new THREE.Color(coreHex).multiplyScalar(1.36),
     toneMapped: false,
@@ -478,15 +589,13 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
   const outer = new THREE.Mesh(geos.dualSheath, mOuter);
   const core = new THREE.Mesh(geos.cylCore, mCore);
   const helix = new THREE.Mesh(helixGeo, mHelix);
-  const muzzle = new THREE.Mesh(geos.muzzleCore, mCore);
-  const muzzleRing = new THREE.Mesh(geos.muzzleRing, mRing);
-  const impactCore = new THREE.Mesh(geos.impactCore, mCore);
+  const muzzle = new THREE.Mesh(geos.muzzleFlare, mOuter);
   const impact = new THREE.Mesh(geos.impactFlare, mOuter);
 
-  for (const m of [outer, core, helix, muzzle, muzzleRing, impactCore, impact]) {
+  for (const m of [outer, core, helix, muzzle, impact]) {
     m.frustumCulled = false;
   }
-  group.add(outer, core, helix, muzzle, muzzleRing, impactCore, impact);
+  group.add(outer, core, helix, muzzle, impact);
   group.visible = false;
   scene.add(group);
   return {
@@ -495,11 +604,8 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
     core,
     helix,
     muzzle,
-    muzzleRing,
-    impactCore,
     impact,
     mOuter,
-    mRing,
     mCore,
     mHelix,
     igniteT: -1,
@@ -530,7 +636,6 @@ export function updateBeamGroup(b, spinSeed, active, start, end, pulseTime = 0, 
   }
   if (outerHex !== undefined) {
     b.mOuter.color.setHex(outerHex).multiplyScalar(0.96);
-    b.mRing.color.setHex(outerHex).multiplyScalar(0.96);
   }
   if (coreHex !== undefined) {
     b.mCore.color.setHex(coreHex).multiplyScalar(1.36);
@@ -545,31 +650,219 @@ export function updateBeamGroup(b, spinSeed, active, start, end, pulseTime = 0, 
   const tubeLen = Math.max(0.35, dist - 0.28);
   const distScale = Math.min(1.08, Math.max(0.58, 0.54 + dist * 0.022)) * widthScale;
   const igniteAge = Math.max(0, pulseTime - b.igniteT);
-  const igniteSurge = igniteAge < 0.18 ? 1 + (1 - igniteAge / 0.18) * 0.22 : 1.0;
+  const ign = igniteAge < 0.22 ? 1 - igniteAge / 0.22 : 0;
+  const igniteSurge = 1 + ign * 0.42;
+  if (coreHex !== undefined) {
+    b.mCore.color.setHex(coreHex).multiplyScalar(1.38 + ign * 0.77);
+  }
 
   b.group.visible = true;
   b.group.position.copy(start);
   b.group.lookAt(end);
 
-  const throb = (1 + Math.sin(pulseTime * 26 + spinSeed * 1.7) * 0.075) * distScale * igniteSurge;
-  const auraThrob = (1 + Math.cos(pulseTime * 20 + spinSeed * 1.3) * 0.09) * distScale * igniteSurge;
+  const pt24 = Math.floor(pulseTime * 24) / 24;
+  const throb = (1 + Math.sin(pt24 * 32 + spinSeed * 1.7) * 0.105) * distScale * igniteSurge;
+  const auraThrob = (1 + Math.cos(pt24 * 24 + spinSeed * 1.3) * 0.12) * distScale * igniteSurge;
 
   b.outer.scale.set(throb, throb, tubeLen);
   b.core.scale.set(throb * 0.92, throb * 0.92, tubeLen);
   b.helix.scale.set(throb * 1.02, throb * 1.02, tubeLen);
   b.helix.rotation.z = pulseTime * (spinSeed % 2 === 0 ? 11.5 : -11.5);
 
-  b.muzzle.scale.setScalar(0.96 * throb);
-  b.muzzle.rotation.z = -pulseTime * 9;
-  b.muzzleRing.position.set(0, 0, 0.34);
-  b.muzzleRing.scale.setScalar(1.65 * throb);
-  b.muzzleRing.rotation.z = pulseTime * 11;
+  b.muzzle.scale.setScalar((1.05 + ign * 0.55) * throb);
+  b.muzzle.rotation.z = pulseTime * 11;
 
   const impZ = Math.max(0.32, dist - 0.45);
-  b.impactCore.position.set(0, 0, impZ);
-  b.impactCore.scale.setScalar(0.95 * throb);
   b.impact.position.set(0, 0, impZ);
-  b.impact.scale.setScalar(0.98 * auraThrob);
+  b.impact.scale.setScalar(1.04 * auraThrob);
   b.impact.rotation.z = -pulseTime * 12;
   return dist;
+}
+
+const _sunDir = new THREE.Vector3(0.52, 0.78, 0.34).normalize();
+const _cBase = new THREE.Color();
+const _cTop = new THREE.Color();
+const _cShad = new THREE.Color();
+const _cSpec = new THREE.Color();
+const _cOut = new THREE.Color();
+
+/**
+ * Bake 3-band toon cel shading + crisp catchlights into vertex colors (`MeshBasicMaterial` + `vertexColors: true`).
+ * @param {THREE.BufferGeometry} srcGeo
+ * @param {number} baseHex @param {number} topHex @param {number} shadowHex @param {number} specHex
+ * @param {number} [specThresh=0.82] @param {number} [yMin=-1.2] @param {number} [ySpan=2.4]
+ */
+function _bakeCelVertexColors(srcGeo, baseHex, topHex, shadowHex, specHex, specThresh = 0.82, yMin = -1.2, ySpan = 2.4) {
+  const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo;
+  g.deleteAttribute('uv');
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position;
+  const nor = g.attributes.normal;
+  const cols = new Float32Array(pos.count * 3);
+  _cBase.setHex(baseHex);
+  _cTop.setHex(topHex);
+  _cShad.setHex(shadowHex);
+  _cSpec.setHex(specHex);
+  for (let i = 0; i < pos.count; i++) {
+    const ndl = Math.max(
+      0,
+      Math.min(1, nor.getX(i) * _sunDir.x + nor.getY(i) * _sunDir.y + nor.getZ(i) * _sunDir.z)
+    );
+    const cel = Math.floor(ndl * 3 + 0.5) / 3;
+    const hT = Math.max(0, Math.min(1, (pos.getY(i) - yMin) / ySpan));
+    _cOut.copy(_cShad).lerp(_cBase, cel * 0.82 + 0.18).lerp(_cTop, hT * (0.35 + cel * 0.45));
+    if (ndl >= specThresh) _cOut.lerp(_cSpec, 0.72);
+    cols[i * 3] = _cOut.r;
+    cols[i * 3 + 1] = _cOut.g;
+    cols[i * 3 + 2] = _cOut.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return g;
+}
+
+/** Build a faceted 3-shard hexagonal permafrost crystal cluster for `FxManager.spikeInst`. */
+export function buildIceSpikeClusterGeo() {
+  /** @type {Array<[number, number, number, number, number, number, number]>} */
+  const shards = [
+    [0, 0, 0, 0.94, 4.9, 0.04, 0.06],
+    [-0.62, 0.0, 0.28, 0.56, 3.05, 0.08, 0.34],
+    [0.58, 0.0, -0.34, 0.48, 2.45, -0.22, -0.38],
+  ];
+  /** @type {THREE.BufferGeometry[]} */
+  const parts = [];
+  for (const [x, y, z, r, h, rx, rz] of shards) {
+    const body = new THREE.CylinderGeometry(r * 0.26, r, h * 0.76, 6);
+    body.translate(0, h * 0.38, 0);
+    const tip = new THREE.ConeGeometry(r * 0.28, h * 0.34, 6);
+    tip.translate(0, h * 0.76 + h * 0.15, 0);
+    for (const s of [body, tip]) {
+      s.rotateZ(rz);
+      s.rotateX(rx);
+      s.translate(x, y, z);
+      parts.push(_bakeCelVertexColors(s, 0x62c6f4, 0xeaffff, 0x26629a, 0xffffff, 0.76, 0, 4.9));
+      s.dispose();
+    }
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+/** Build a sculpted bubbling Molten Cheddar or Pearl-Studded Taro Boba mortar bomb. @param {boolean} isBoba */
+export function buildMortarBombGeo(isBoba) {
+  /** @type {THREE.BufferGeometry[]} */
+  const parts = [];
+  const core = new THREE.IcosahedronGeometry(isBoba ? 1.02 : 1.06, 1);
+  parts.push(
+    isBoba
+      ? _bakeCelVertexColors(core, 0x8a44ce, 0xe4b8ff, 0x3b125c, 0xf6e8ff, 0.8)
+      : _bakeCelVertexColors(core, 0xffaa18, 0xfff08a, 0xb84c0c, 0xfffbe0, 0.8)
+  );
+  core.dispose();
+
+  const bumps = isBoba
+    ? [
+        [0.74, 0.38, 0.34, 0.42],
+        [-0.72, 0.42, -0.28, 0.42],
+        [0.14, 0.8, -0.44, 0.4],
+        [-0.36, -0.58, 0.6, 0.42],
+        [0.54, -0.46, -0.54, 0.4],
+        [-0.56, 0.08, 0.68, 0.38],
+        [0.24, -0.78, 0.24, 0.38],
+      ]
+    : [
+        [0.78, 0.42, 0.25, 0.5],
+        [-0.74, 0.36, -0.32, 0.48],
+        [0.18, 0.82, -0.45, 0.44],
+        [-0.36, -0.58, 0.62, 0.46],
+        [0.55, -0.48, -0.52, 0.42],
+      ];
+  for (const [bx, by, bz, br] of bumps) {
+    const b = new THREE.IcosahedronGeometry(br, 1);
+    b.translate(bx, by, bz);
+    parts.push(
+      isBoba
+        ? _bakeCelVertexColors(b, 0x2b0c34, 0x622472, 0x110516, 0xf2d8ff, 0.72)
+        : _bakeCelVertexColors(b, 0xffd23a, 0xffffb8, 0xd47616, 0xffffff, 0.74)
+    );
+    b.dispose();
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+/** @param {string} kind @returns {number[]} */
+export function getDebrisPalette(kind) {
+  if (kind === 'container_stack' || kind === 'transit_shed') return [0xc83e36, 0x2f6cb4, 0xe2952c, 0x2e8e92, 0x626874];
+  if (kind === 'gantry_crane' || kind === 'harbor_lighthouse') return [0xd63e30, 0xedb432, 0xe8eff6, 0x9ad8f6];
+  if (kind === 'cryo_warehouse') return [0xe2ecf6, 0x58daff, 0x346cb0, 0x8a94a6];
+  if (kind === 'geodesic_dome' || kind === 'seed_greenhouse' || kind === 'conservatory_rib') {
+    return [0x68bab4, 0xe8eff6, 0x84ffb8, 0x488c52];
+  }
+  if (kind === 'nutrient_silo' || kind === 'agri_lab') return [0xe8eff6, 0x46de82, 0x549e9a, 0x9aa29c];
+  if (
+    kind === 'pagoda_tower' ||
+    kind === 'market_hall' ||
+    kind === 'tea_vat_pavilion' ||
+    kind === 'torii_gate' ||
+    kind === 'floating_teahouse'
+  ) {
+    return [0xc42b2b, 0xf5bc3c, 0x326660, 0x5c3c28, 0xc8703a];
+  }
+  if (kind === 'power_substation' || kind === 'skyrail_span' || kind === 'neon_diner') {
+    return [0x586272, 0x5ef0ff, 0xffa43c, 0x9ad8f6];
+  }
+  if (kind === 'brick_midrise') return [0xb4624c, 0x964f3e, 0xcab698, 0x949aa6, 0x94d2f4];
+  if (kind === 'stepped_artdeco') return [0xcab698, 0xaca092, 0x9298a4, 0x6694bc];
+  if (kind === 'teal_skyscraper') return [0x4e98a2, 0xa8aebc, 0x687080, 0x9ad8f6];
+  if (kind === 'glass_tower') return [0x5c8cb8, 0xaab0be, 0x687080, 0x9ad8f6];
+  if (kind === 'corner_retail') return [0xb86a52, 0xcab698, 0xc84640, 0x448860, 0x9ad8f6];
+  if (kind === 'test_bunker' || kind === 'mock_block' || kind === 'radar_mast') return [0xc8b896, 0x828894, 0xd63e30, 0xedb432];
+  if (kind === 'seawall_gate' || kind === 'desalination_tower') return [0xe2ecf6, 0x58daff, 0x627080, 0xedb432];
+  if (kind === 'cloning_vat') return [0x3ce882, 0x72ffd4, 0x262c34, 0xedb432];
+  if (kind === 'suspension_pylon') return [0xd63e30, 0x626c7c, 0x8a92a0, 0xffa43c];
+  if (kind === 'broiler_gantry' || kind === 'nursery_pen') return [0x8c342c, 0xffb43c, 0x3a3e48, 0xedb432];
+  if (kind === 'ark_train_loader' || kind === 'proto_warframe_turret' || kind === 'ark_umbilical_pylon') {
+    return [0x465262, 0xe8eff6, 0x5ef0ff, 0x56f598];
+  }
+  return [0xa8aebc, 0xb6ac9e, 0x6c7484, 0x6896be];
+}
+
+/** @param {string} kind @param {number} craterHex @returns {number} */
+export function resolveScarColor(kind, craterHex) {
+  if (kind === 'scorch') return 0xd44b16;
+  if (kind === 'frost_crater') return 0x62d8ff;
+  if (kind === 'acid_burn') return 0x38e472;
+  if (kind === 'taro_scorch') return 0x9e52e8;
+  return craterHex;
+}
+
+/** @param {string} arenaId @returns {number[]} */
+export function getBiomeStompPalette(arenaId) {
+  if (arenaId === 'green_ark_blastgates') return [0xeaf8ff, 0xa8e0ff, 0x6c9ab8];
+  if (arenaId === 'atoll_proving_ground') return [0xe6d2a4, 0xcab082, 0x988260];
+  if (arenaId === 'capital_processing_citadel' || arenaId === 'wasteland_ark_railyard') return [0x7c747a, 0x4c4448, 0xff8a38];
+  if (arenaId === 'eden_domes' || arenaId === 'subterranean_hatchery') return [0x6cd896, 0x428f64, 0x8ef8b8];
+  if (arenaId === 'harbor_pier' || arenaId === 'coastal_agro_port' || arenaId === 'dmz_strait_bridge') return [0xa8d8ee, 0x7098b4, 0xd8f0ff];
+  return [0xd4cabd, 0xa2a6b6, 0x7e8294];
+}
+
+const _UP_DIR = new THREE.Vector3(0, 1, 0);
+const _VEL_DIR = new THREE.Vector3();
+
+/**
+ * Orient & elongate ballistic particle shards along velocity for crispy pixel-art motion streaks!
+ * @param {THREE.Quaternion} q @param {THREE.Vector3} s
+ * @param {number} vx @param {number} vy @param {number} vz @param {number} baseScale
+ */
+export function orientStretchedSpark(q, s, vx, vy, vz, baseScale) {
+  const spd = Math.hypot(vx, vy, vz);
+  if (spd > 6) {
+    _VEL_DIR.set(vx / spd, vy / spd, vz / spd);
+    q.setFromUnitVectors(_UP_DIR, _VEL_DIR);
+    s.set(baseScale * 0.65, baseScale * Math.min(2.8, 1.0 + spd * 0.055), baseScale * 0.65);
+  } else {
+    s.setScalar(baseScale);
+  }
 }

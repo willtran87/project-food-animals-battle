@@ -148,7 +148,8 @@ export function pushDrapedMeltedCheese(b, o) {
  *   r: number, thick: number,
  *   rx?: number, ry?: number, rz?: number,
  *   butterHex: number,
- *   richHex: number
+ *   richHex: number,
+ *   matClass?: number
  * }} o
  */
 export function pushOrganicButterPat(b, o) {
@@ -176,7 +177,7 @@ export function pushOrganicButterPat(b, o) {
         flex: 2.72,
       };
     },
-    { tile: 6, matClass: 2 }
+    { tile: 6, matClass: o.matClass ?? 2 }
   );
 }
 
@@ -271,46 +272,75 @@ export function pushInsectExoskeletonLimb(b, o) {
     b,
     o.pts,
     (u) => {
-      // Whip-lean carinated arthropod femur/tibia: subtle proximal motor-muscle swell tapering sharply toward distal joint!
-      const proximalMotor = 0.94 + 0.16 * Math.exp(-Math.pow((u - 0.26) / 0.19, 2)) - 0.18 * Math.pow(u, 1.35);
-      const plateStep = 1 - 0.1 * Math.exp(-Math.pow((u - 0.11) / 0.045, 2)) - 0.1 * Math.exp(-Math.pow((u - 0.89) / 0.045, 2));
-      return lerp(o.r0, o.r1, u) * proximalMotor * plateStep;
+      // Smooth trochanter proximal taper (`u < 0.22`) into whip-lean carinated arthropod femur/tibia (zero boxy top shelf!)
+      const proxTaper = u < 0.22 ? lerp(0.68, 1.0, Math.sin((u / 0.22) * Math.PI * 0.5)) : 1.0;
+      const distTaper = u > 0.8 ? lerp(1.0, 0.78, (u - 0.8) / 0.2) : 1.0;
+      const proximalMotor = 0.94 + 0.18 * Math.exp(-Math.pow((u - 0.32) / 0.22, 2)) - 0.14 * Math.pow(u, 1.35);
+      return lerp(o.r0, o.r1, u) * proximalMotor * proxTaper * distTaper;
     },
     {
-      tubularSegs: 15,
-      radialSegs: 8, // Sharp hexagonal/octagonal insectoid carina facets!
+      tubularSegs: 16,
+      radialSegs: 12,
       sx,
       sy,
       color: (u, sa, ca) => {
-        const isMembrane = u < 0.13 || u > 0.87;
+        const isMembrane = u < 0.1 || u > 0.9;
         if (isMembrane) return o.membraneHex;
-        const keel = Math.abs(ca) < 0.26 || Math.abs(sa) > 0.84;
+        const keel = Math.abs(ca) < 0.24 || Math.abs(sa) > 0.84;
         return keel ? o.rindBrightHex : lerpHex(o.rindDeepHex, o.rindBrightHex, clamp(sa * 0.45 + 0.45, 0, 1));
       },
       tile: 15,
       matClass: 4,
-      flex: (u) => (u < 0.14 || u > 0.86 ? 2.74 : 1.32),
+      flex: (u) => (u < 0.11 || u > 0.89 ? 2.52 : 1.32),
     }
   );
 
+  // Sample exact CatmullRomCurve3 points & Frenet frame so every exoskeleton thorn roots 100% into the angled limb wall!
   const nSpines = o.spines ?? 0;
   if (nSpines > 0 && o.pts.length >= 2) {
-    const p0 = o.pts[0];
-    const pN = o.pts[o.pts.length - 1];
+    const curve = new THREE.CatmullRomCurve3(
+      o.pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
+      false,
+      'centripetal',
+      0.5
+    );
     const s = o.side ?? 1;
+    const pt = new THREE.Vector3();
+    const tan = new THREE.Vector3();
+    const out = new THREE.Vector3();
+    const lat = new THREE.Vector3();
+    const refUp = new THREE.Vector3(0, 1, 0);
     for (let k = 0; k < nSpines; k++) {
-      const f = 0.24 + (k / Math.max(1, nSpines - 1)) * 0.54;
-      const bx = lerp(p0[0], pN[0], f) + s * o.r0 * 0.42;
-      const by = lerp(p0[1], pN[1], f);
-      const bz = lerp(p0[2], pN[2], f) - o.r0 * 0.55;
+      const f = nSpines === 1 ? 0.5 : 0.24 + (k / (nSpines - 1)) * 0.52;
+      curve.getPoint(f, pt);
+      curve.getTangent(f, tan).normalize();
+      lat.crossVectors(tan, refUp);
+      if (lat.lengthSq() < 1e-4) {
+        lat.set(1, 0, 0).cross(tan);
+      }
+      lat.normalize();
+      out.crossVectors(lat, tan).normalize();
+      // Point thorn slightly outward-rearward from limb centerline, rooted slightly INSIDE the chitin wall (`0.38 * r`)!
+      const rad = lerp(o.r0, o.r1, f);
+      const dirX = out.x * -0.78 + lat.x * (s * 0.36) + tan.x * 0.32;
+      const dirY = out.y * -0.78 + lat.y * (s * 0.36) + tan.y * 0.32;
+      const dirZ = out.z * -0.78 + lat.z * (s * 0.36) + tan.z * 0.32;
+      const dLen = Math.hypot(dirX, dirY, dirZ) || 1;
+      const nx = dirX / dLen;
+      const ny = dirY / dLen;
+      const nz = dirZ / dLen;
+      const spLen = clamp(rad * 0.92, 0.28, 0.82);
+      const bx = pt.x + nx * (rad * 0.32);
+      const by = pt.y + ny * (rad * 0.32);
+      const bz = pt.z + nz * (rad * 0.32);
       pushCurvedHorn(b, {
         pts: [
           [bx, by, bz],
-          [bx + s * 0.18, by - 0.24, bz - 0.42],
-          [bx + s * 0.26, by - 0.52, bz - 0.78],
+          [bx + nx * spLen * 0.58 + tan.x * spLen * 0.14, by + ny * spLen * 0.58 + tan.y * spLen * 0.14, bz + nz * spLen * 0.58 + tan.z * spLen * 0.14],
+          [bx + nx * spLen + tan.x * spLen * 0.34, by + ny * spLen + tan.y * spLen * 0.34, bz + nz * spLen + tan.z * spLen * 0.34],
         ],
-        r0: o.r0 * 0.22,
-        r1: 0.035,
+        r0: clamp(rad * 0.21, 0.06, 0.24),
+        r1: 0.03,
         baseHex: o.rindBrightHex,
         tipHex: o.spineTipHex ?? o.membraneHex,
       });
@@ -330,23 +360,55 @@ export function pushInsectExoskeletonLimb(b, o) {
  */
 export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL, regSpring) {
   const crownIntact = new THREE.Group();
-  crownIntact.position.set(0, 7.15, -1.32);
+  crownIntact.position.set(0, 7.12, -1.62);
   {
     const b = new Builder(PAL);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       pushHexCrystal(b, {
-        x: Math.sin(a) * 2.28,
-        y: 0.72,
-        z: Math.cos(a) * 2.15,
+        x: Math.sin(a) * 2.52,
+        y: 0.68,
+        z: Math.cos(a) * 2.28,
         r: 0.84,
         len: 3.05,
-        rx: Math.cos(a) * 0.28,
+        rx: Math.cos(a) * 0.24 - 0.12,
         rz: -Math.sin(a) * 0.28,
         baseHex: i % 2 === 0 ? PAL.iceDark : PAL.ice,
         tipHex: PAL.iceCore,
       });
     }
+    // Twin Diagonal Chocolate-Swirled Pirouline Wafer Spires + Flanking Quartz Masts anchored STATIC on the rear chalice rim
+    // (angled outward & rearward so they frame Yeti's shoulders like royal banners and NEVER rotate into Yeti's skull!)
+    b.sym((s) => {
+      pushSweptTube(
+        b,
+        [
+          [s * 1.18, 2.55, -0.58],
+          [s * 1.98, 4.35, -1.12],
+          [s * 2.72, 6.05, -1.72],
+        ],
+        () => 0.44,
+        {
+          tubularSegs: 10,
+          radialSegs: 10,
+          color: (u, sa, ca) => (Math.sin(u * 16 + Math.atan2(sa, ca) * 2) > 0.35 ? PAL.choc : PAL.wafer),
+          tile: 1,
+          matClass: 3,
+        }
+      );
+      pushHexCrystal(b, {
+        x: s * 1.62,
+        y: 3.25,
+        z: -0.42,
+        r: 0.62,
+        len: 3.05,
+        rx: -0.34,
+        rz: -s * 0.46,
+        baseHex: PAL.compote,
+        tipHex: PAL.iceCore,
+        glow: 0.48,
+      });
+    });
     crownIntact.add(buildChar(b, true));
 
     const sb = new Builder(PAL);
@@ -355,14 +417,20 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       16,
       24,
       (u, ang, ca, sa) => {
-        const y = 0.38 + u * 4.05;
-        const rBase = (1 - Math.pow(u, 1.32)) * 2.48;
+        const y = 0.28 + u * 4.55;
+        const rBase = (1 - Math.pow(u, 1.28)) * 2.95;
         const flute = 1 + 0.16 * Math.sin(ang * 6 + u * 10);
+        const layerCol =
+          u < 0.28
+            ? PAL.wafer
+            : u < 0.48
+              ? lerpHex(PAL.compote, PAL.strawberry, (u - 0.28) / 0.2)
+              : lerpHex(PAL.furCream, PAL.furBright, (u - 0.48) / 0.52);
         return {
           x: ca * rBase * flute,
           y,
           z: sa * rBase * flute,
-          color: lerpHex(PAL.compote, PAL.furBright, clamp(u * 0.85 + 0.2, 0, 1)),
+          color: layerCol,
           flex: 2.35 + u * 0.45,
         };
       },
@@ -374,55 +442,35 @@ export function buildYetiParfaitCrownMeshes(torso, parfaitSwirl, buildChar, PAL,
       pushSweptTube(
         sb,
         [
-          [Math.cos(a0) * 0.56, 3.75, Math.sin(a0) * 0.56],
-          [Math.cos(a0 + 0.5) * 1.52, 2.35, Math.sin(a0 + 0.5) * 1.52],
-          [Math.cos(a0 + 0.95) * 2.24, 0.85, Math.sin(a0 + 0.95) * 2.24],
+          [Math.cos(a0) * 0.62, 4.15, Math.sin(a0) * 0.62],
+          [Math.cos(a0 + 0.5) * 1.78, 2.55, Math.sin(a0 + 0.5) * 1.78],
+          [Math.cos(a0 + 0.95) * 2.62, 0.85, Math.sin(a0 + 0.95) * 2.62],
         ],
-        (u) => 0.3 - u * 0.08,
+        (u) => 0.34 - u * 0.08,
         { tubularSegs: 10, radialSegs: 7, sx: 1.35, sy: 0.5, color: PAL.compote, tile: 11, matClass: 2, flex: 2.55 }
       );
+      // Plump 3D Blueberries with star calyx crowns & wet specular glints crowning the whipped yogurt swirl!
+      const ba = a0 + 0.78;
+      const bbx = Math.cos(ba) * 2.08;
+      const bbz = Math.sin(ba) * 2.08;
+      sb.ball('berry', 0.56, 2, bbx, 2.22, bbz, 1.04, 0.92, 1.04);
+      sb.ball('berryDark', 0.24, 1, bbx * 1.12, 2.48, bbz * 1.12, 1.1, 0.45, 1.1);
+      sb.gball(0xffffff, 1.35, 0.12, 0, bbx * 1.08, 2.52, bbz * 1.08 + 0.22);
     }
 
     pushCurvedHorn(sb, {
       pts: [
-        [0, 3.25, 0.05],
-        [0.12, 4.75, -0.35],
-        [0.05, 6.05, -0.95],
+        [0, 3.65, -0.05],
+        [0.12, 5.05, -0.35],
+        [0.04, 6.28, -0.82],
       ],
-      r0: 0.82,
-      r1: 0.14,
+      r0: 0.88,
+      r1: 0.16,
       baseHex: PAL.furBright,
-      tipHex: PAL.compote,
+      tipHex: PAL.strawberry,
       keel: 0.36,
       tile: 10,
       matClass: 6,
-    });
-    sb.sym((s) => {
-      pushHexCrystal(sb, {
-        x: s * 1.18,
-        y: 3.55,
-        z: -0.42,
-        r: 0.74,
-        len: 3.45,
-        rx: -0.26,
-        rz: -s * 0.34,
-        baseHex: PAL.compote,
-        tipHex: PAL.iceCore,
-        glow: 1.45,
-      });
-      pushCurvedHorn(sb, {
-        pts: [
-          [s * 1.35, 1.85, 0.32],
-          [s * 1.95, 3.05, -0.15],
-          [s * 2.32, 4.35, -0.75],
-        ],
-        r0: 0.54,
-        r1: 0.11,
-        baseHex: PAL.furCream,
-        tipHex: PAL.ice,
-        tile: 10,
-        matClass: 6,
-      });
     });
     parfaitSwirl.add(buildChar(sb, true));
     crownIntact.add(parfaitSwirl);

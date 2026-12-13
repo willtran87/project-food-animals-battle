@@ -1,17 +1,11 @@
 // @ts-check
 /**
- * High-Density Isometric Downtown Bayfront Arena (`src/world/city.js`).
- *  - Realistic 6x6 metropolitan block grid with narrow urban sidewalks, mid-block service alleys,
- *    and multi-parcel building massing (~76% block footprint coverage).
- *  - Compartmentalized, Multi-Stage Slow Building Destruction: buildings fracture bay-by-bay and
- *    story-by-story (shearing upper stories, leaving scarred partial ruins, and slowly pancaking
- *    struck wings over ~1.6–2.6s) while shedding lit 3D concrete/brick slabs & steel I-beam girders.
- *  - Dual-Titan Orthographic View-Ray Occlusion: smoothly fades any foreground building blocking
- *    either Titan with unified single-surface alpha translucency.
+ * High-Density Isometric Arenas & Compartmentalized Destruction (`src/world/city.js`).
  */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON, createToonMaterial } from '../gfx/build.js';
 import { clamp, damp } from '../core/util.js';
+import { getBuildingMatFx, stepBuildingRecoils, triggerBuildingRecoil } from './destruction-fx.js';
 import {
   buildGroundAndGrid,
   buildOuterDistrictAndSkyline,
@@ -29,6 +23,7 @@ import {
   stepLivedInProps,
 } from './arena-props.js';
 import { ARENA_SPECS } from './arenas.js';
+import { RuinFxManager } from './ruin-fx.js';
 import {
   CityDebrisManager,
   advanceCompartmentStage,
@@ -52,7 +47,7 @@ export class CityArena {
   constructor(scene, fx) {
     this.scene = scene;
     this.fx = fx;
-    this.arenaRadius = 82;
+    this.arenaRadius = 92;
     /** @type {KB.ArenaId} */
     this.arenaId = 'downtown_bayfront';
     this.root = new THREE.Group();
@@ -70,6 +65,9 @@ export class CityArena {
     this.helicopters = [];
     /** @type {THREE.Material[]} */
     this._occludeMatPool = [];
+    /** @type {Array<{ group: THREE.Object3D, x: number, z: number, w: number, d: number, h: number, occluding: number }>} */
+    this.setpieceOccluders = [];
+    this._setpieceOccMat = createToonMaterial({ isCharacter: false });
 
     /** @type {THREE.InstancedMesh[]} */
     this.propInsts = [];
@@ -80,6 +78,7 @@ export class CityArena {
     this.propClock = 0;
     this.crushedPropsCount = 0;
     this.debris = new CityDebrisManager(this.root, fx);
+    this.ruinFx = new RuinFxManager();
 
     this._nextId = 1;
     this._buildActiveArena();
@@ -206,13 +205,22 @@ export class CityArena {
   reset() {
     this.scene.userData.hasOccluding = false;
     this.debris.reset();
+    this.ruinFx.reset();
     for (const bld of this.buildings) {
+      const ba = /** @type {any} */ (bld);
       bld.destroyed = false;
+      ba._ruinReg = false;
+      ba._chain = false;
+      ba._brokenByWalk = false;
+      ba._lastBreakerSlot = -1;
+      ba._recoilT = 0;
+      ba._objDone = false;
       bld.volatileTriggered = false;
       bld.hp = bld.maxHp;
       bld.collapseT = 0;
       bld.occluding = 0;
       bld.mesh.visible = true;
+      bld.mesh.matrixAutoUpdate = false;
       bld.mesh.position.set(bld.x, 0, bld.z);
       bld.mesh.rotation.set(0, 0, 0);
       bld.mesh.updateMatrix();
@@ -231,6 +239,7 @@ export class CityArena {
     for (const p of this.streetProps) {
       p.x = p.baseX;
       p.z = p.baseZ;
+      /** @type {any} */ (p)._fly = false;
       if (!p.crushed && !p.motion) continue;
       p.crushed = false;
       _propEuler.set(0, p.yaw, 0);
@@ -276,7 +285,8 @@ export class CityArena {
       this.debris,
       x,
       z,
-      radius
+      radius,
+      /** @type {any} */ (this)._audio || null
     );
   }
 
@@ -393,7 +403,7 @@ export class CityArena {
       }
     }
 
-    if (Math.abs(body.x) > 66 || Math.abs(body.z) > 66) {
+    if (this.staticColliders.length > 0) {
       for (const sc of this.staticColliders) {
         const cx = clamp(body.x, sc.x - sc.hw, sc.x + sc.hw);
         const cz = clamp(body.z, sc.z - sc.hd, sc.z + sc.hd);
@@ -411,11 +421,39 @@ export class CityArena {
       }
     }
 
-    const dCenter = Math.hypot(body.x, body.z);
-    if (dCenter > this.arenaRadius) {
-      const k = this.arenaRadius / dCenter;
-      body.x *= k;
-      body.z *= k;
+    if (this.arenaId === 'downtown_bayfront' || this.arenaId === 'lantern_market') {
+      body.x = clamp(body.x, -91.5, 91.5);
+      body.z = clamp(body.z, -91.5, 91.5);
+    } else if (this.arenaId === 'harbor_pier') {
+      body.x = clamp(body.x, -89.5, 62.5);
+      body.z = clamp(body.z, -64.5, 90.5);
+    } else if (this.arenaId === 'dmz_strait_bridge') {
+      body.x = clamp(body.x, -22.8, 22.8);
+      body.z = clamp(body.z, -86.0, 86.0);
+    } else if (this.arenaId === 'coastal_agro_port') {
+      body.x = clamp(body.x, -84.0, 84.0);
+      body.z = clamp(body.z, -60.0, 50.0);
+    } else if (this.arenaId === 'green_ark_blastgates') {
+      body.x = clamp(body.x, -72.0, 72.0);
+      body.z = clamp(body.z, -56.5, 74.0);
+    } else if (this.arenaId === 'wasteland_ark_railyard') {
+      body.x = clamp(body.x, -74.0, 74.0);
+      body.z = clamp(body.z, -57.5, 74.0);
+    } else {
+      const maxR =
+        this.arenaId === 'eden_domes'
+          ? 86.0
+          : this.arenaId === 'atoll_proving_ground'
+            ? 75.0
+            : this.arenaId === 'subterranean_hatchery'
+              ? 75.5
+              : 84.0;
+      const dCenter = Math.hypot(body.x, body.z);
+      if (dCenter > maxR) {
+        const k = maxR / dCenter;
+        body.x *= k;
+        body.z *= k;
+      }
     }
     return breachedBuilding;
   }
@@ -481,16 +519,12 @@ export class CityArena {
   }
 
   /**
-   * Focused 3D melee/projectile building smash at `(x, y, z)`:
-   * Gouges out the exact vertical story (`0..3`) and 1–3 facing bays where a fist, claw, tail, or mortar hits,
-   * triggering a slow sequential gravity cascade of any overhanging upper stories!
-   *
    * @param {number} x @param {number} y @param {number} z
    * @param {number} radius @param {1|2|3} maxTier @param {number} dmg
-   * @param {number} [dirX=0] @param {number} [dirZ=0]
-   * @returns {{ hits: number, breached: number, hasGlass: boolean }}
+   * @param {number} [dirX=0] @param {number} [dirZ=0] @param {number} [breakerSlot=-1]
+   * @returns {{ hits: number, breached: number, hasGlass: boolean, matKind: string, hitBld: KB.Building | null }}
    */
-  strikeBuildingAt(x, y, z, radius, maxTier, dmg, dirX = 0, dirZ = 0) {
+  strikeBuildingAt(x, y, z, radius, maxTier, dmg, dirX = 0, dirZ = 0, breakerSlot = -1) {
     this.crushStreetPropsAt(x, z, radius * 1.35);
     /** @type {any} */ (this).arenaEnv?.setpieces?.damageAt?.(x, z, radius * 1.2, dmg);
     this.debris.scatterAt(x, z, dirX, dirZ, radius * 1.15, 0.95);
@@ -521,15 +555,21 @@ export class CityArena {
     let hits = 0;
     let breached = 0;
     let hasGlass = false;
+    /** @type {KB.Building | null} */
+    let hitBld = null;
     const limit = Math.min(maxBays, cands.length);
 
     for (let i = 0; i < limit; i++) {
       const { bld, cell, d2 } = cands[i];
+      if (!hitBld) hitBld = bld;
+      const ba = /** @type {any} */ (bld);
+      ba._brokenByWalk = false;
+      if (breakerSlot >= 0) ba._lastBreakerSlot = breakerSlot;
       const prox = 1 - Math.sqrt(d2) / Math.max(0.5, radius);
-      // Even light punches (`maxTier = 1`) chip & crack skyscraper bays (at 0.58x damage) so EVERY punch feels interactive!
       const tierMul = bld.tier > maxTier ? 0.58 : 1.0;
       const effDmg = dmg * tierMul * (i === 0 ? 1.0 : 0.45 + 0.45 * prox);
       cell.hp -= effDmg;
+      bld.hp = Math.max(0, bld.hp - effDmg);
       hits++;
       if (bld.kind.includes('glass') || bld.kind.includes('skyscraper') || bld.kind === 'corner_retail') {
         hasGlass = true;
@@ -541,21 +581,21 @@ export class CityArena {
       const olen = Math.hypot(outX, outZ) || 1;
       const nx = outX / olen;
       const nz = outZ / olen;
+      if (i === 0) triggerBuildingRecoil(bld, nx, nz, dmg >= 85 ? 1.25 : 0.85);
 
       const hpFrac = cell.hp / cell.maxHp;
       if (hpFrac <= 0.68) {
-        // Knock out the exact struck vertical story (or deeper if heavily damaged); upper overhangs cascade slowly!
         const breakStory = hpFrac <= 0.05 ? 0 : hpFrac <= 0.38 ? Math.min(storyHit, 1) : Math.max(1, storyHit);
         if (breakCompartmentStory(bld, cell, breakStory, nx, nz, this.debris, this.fx, i * 0.22)) {
           breached++;
         }
       } else {
-        // First light punch into heavy concrete/glass: chip facade chunks & shower sparkling window glass!
         const chipY = clamp(y, 1.8, bld.h - 0.5);
+        const matFx = getBuildingMatFx(bld.kind);
         this.debris.spawnArchitecturalDebris(bld.kind, cell.x, chipY, cell.z, cell.hw, cell.hd, nx, nz, 3, 1);
         this.fx.burst(cell.x - nx * cell.hw * 0.6, chipY, cell.z - nz * cell.hd * 0.6, {
           count: 6,
-          colors: [0xb4e6ff, 0xffffff, 0xa8aebc],
+          colors: matFx.sparkCols,
           speed: 15,
           size: 0.42,
           life: 0.5,
@@ -565,16 +605,13 @@ export class CityArena {
       }
     }
 
-    return { hits, breached, hasGlass };
+    return { hits, breached, hasGlass, matKind: hitBld?.kind || (hasGlass ? 'glass' : 'concrete'), hitBld };
   }
 
   /**
-   * Localized radial shockwave destruction with staggered seismic wave delays & per-building partial-ruin protection
-   * (prevents any blast or Power Move from flattening whole buildings simultaneously!).
-   *
-   * @param {number} x @param {number} z @param {number} radius @param {1|2|3} maxTier @param {number} dmg
+   * @param {number} x @param {number} z @param {number} radius @param {1|2|3} maxTier @param {number} dmg @param {number} [breakerSlot=-1]
    */
-  damageArea(x, z, radius, maxTier, dmg) {
+  damageArea(x, z, radius, maxTier, dmg, breakerSlot = -1) {
     this.crushStreetPropsAt(x, z, radius * 1.15);
     /** @type {any} */ (this).arenaEnv?.setpieces?.damageAt?.(x, z, radius, dmg);
     this.debris.scatterAt(x, z, 0, 0, radius * 1.1, 1.15);
@@ -588,8 +625,10 @@ export class CityArena {
       ) {
         continue;
       }
+      const ba = /** @type {any} */ (bld);
+      ba._brokenByWalk = false;
+      if (breakerSlot >= 0) ba._lastBreakerSlot = breakerSlot;
       const cells = bld.cells || [];
-      // Cap full Stage-3 base breaches per single shockwave to <= 45% of a building's bays so partial ruins survive!
       const maxFullBreaches = Math.max(2, Math.floor(cells.length * 0.45));
       let fullBreaches = 0;
 
@@ -611,6 +650,7 @@ export class CityArena {
         const prox = 1 - dist / Math.max(0.5, radius);
         const effDmg = Math.min(cell.maxHp * 1.35, dmg * Math.pow(prox, 1.8));
         cell.hp -= effDmg;
+        bld.hp = Math.max(0, bld.hp - effDmg);
 
         const outX = cell.x - x;
         const outZ = cell.z - z;
@@ -634,20 +674,19 @@ export class CityArena {
   }
 
   /**
-   * Damage a building at a localized world impact point `(hitX, hitZ)` (defaults to nearest facing bay).
    * @param {KB.Building} bld
    * @param {number} dmg
-   * @param {number} [dirX=0]
-   * @param {number} [dirZ=0]
-   * @param {number} [hitX]
-   * @param {number} [hitZ]
+   * @param {number} [dirX=0] @param {number} [dirZ=0]
+   * @param {number} [hitX] @param {number} [hitZ] @param {number} [breakerSlot=-1]
    */
-  damageBuilding(bld, dmg, dirX = 0, dirZ = 0, hitX = bld.x, hitZ = bld.z) {
+  damageBuilding(bld, dmg, dirX = 0, dirZ = 0, hitX = bld.x, hitZ = bld.z, breakerSlot = -1) {
+    const ba = /** @type {any} */ (bld);
+    ba._brokenByWalk = false;
+    if (breakerSlot >= 0) ba._lastBreakerSlot = breakerSlot;
     const cells = bld.cells || [];
     if (!cells.length) return false;
 
     if (dmg >= 900) {
-      // Landmark Building Hurl climax: carve a deep breach through the impacted wing while keeping the far side standing as a partial ruin!
       let anyBreached = false;
       const sorted = cells.slice().sort((a, b) => Math.hypot(a.x - hitX, a.z - hitZ) - Math.hypot(b.x - hitX, b.z - hitZ));
       const maxCore = Math.max(2, Math.floor(cells.length * 0.45));
@@ -660,10 +699,10 @@ export class CityArena {
         }
       }
       bld.destroyed = true;
+      bld.hp = 0;
       return anyBreached;
     }
 
-    // Find nearest standing compartment to `(hitX, hitZ)`
     /** @type {KB.BuildingCompartment | null} */
     let targetCell = null;
     let bestD2 = Infinity;
@@ -680,6 +719,7 @@ export class CityArena {
     if (!targetCell) return false;
 
     targetCell.hp -= dmg;
+    bld.hp = Math.max(0, bld.hp - dmg);
     const hpFrac = targetCell.hp / targetCell.maxHp;
     /** @type {0|1|2|3} */
     const wantStage = hpFrac <= 0 ? 3 : hpFrac <= 0.36 ? 2 : hpFrac <= 0.72 ? 1 : 0;
@@ -703,7 +743,7 @@ export class CityArena {
    * @param {number} [beamY=10.5]
    * @returns {{ hitLen: number, collapsed: boolean, hitting: boolean }}
    */
-  traceBeamDamage(ox, oz, dirX, dirZ, maxLen, dmg, beamY = 10.5) {
+  traceBeamDamage(ox, oz, dirX, dirZ, maxLen, dmg, beamY = 10.5, breakerSlot = -1) {
     let bestLen = maxLen;
     /** @type {KB.Building | null} */
     let hitBld = null;
@@ -735,11 +775,10 @@ export class CityArena {
 
     let collapsed = false;
     if (hitBld && hitCell) {
-      collapsed = this.damageBuilding(hitBld, dmg, dirX, dirZ, hitCell.x, hitCell.z);
+      collapsed = this.damageBuilding(hitBld, dmg, dirX, dirZ, hitCell.x, hitCell.z, breakerSlot);
       const sx = ox + dirX * bestLen;
       const sz = oz + dirZ * bestLen;
       const sy = clamp(beamY, 2.2, hitBld.h - 0.8);
-      // Sear & chip adjacent bay in the wide beam mantle + shower molten concrete & glass shards!
       for (const c of hitBld.cells || []) {
         if (c === hitCell || c.stage >= 3) continue;
         if (Math.hypot(c.x - hitCell.x, c.z - hitCell.z) <= Math.max(c.hw, c.hd) * 2.3) {
@@ -753,11 +792,10 @@ export class CityArena {
         this.debris.spawnArchitecturalDebris(hitBld.kind, sx, sy, sz, 2.4, 2.4, -dirX, -dirZ, 2, 1);
       }
     }
-    // Sweep breath beam through lived-in props & destructible setpieces along `[0..bestLen]`!
     for (let s = 5; s <= bestLen; s += 6.5) {
       this.crushStreetPropsAt(ox + dirX * s, oz + dirZ * s, 5.2);
     }
-    /** @type {any} */ (this).arenaEnv?.setpieces?.damageBeam?.(ox, oz, dirX, dirZ, bestLen, dmg);
+    /** @type {any} */ (this).arenaEnv?.setpieces?.damageBeam?.(ox, oz, dirX, dirZ, bestLen, dmg, breakerSlot);
     return { hitLen: bestLen, collapsed, hitting: !!hitCell };
   }
 
@@ -787,49 +825,35 @@ export class CityArena {
    * @param {THREE.Vector3 | null} [targetD=null]
    */
   updateOcclusion(camFwd, targetA, targetB, dt, targetC = null, targetD = null) {
-    const rx = -camFwd.x;
-    const ry = Math.max(0.15, -camFwd.y);
-    const rz = -camFwd.z;
-    let anyOcc = false;
-    const targetCount = targetD ? 4 : targetC ? 3 : 2;
-
-    for (const bld of this.buildings) {
+    const rx = -camFwd.x, ry = Math.max(0.15, -camFwd.y), rz = -camFwd.z;
+    const horizSq = rx * rx + rz * rz;
+    const tgts = [targetA, targetB];
+    if (targetC) tgts.push(targetC);
+    if (targetD) tgts.push(targetD);
+    /** @param {number} x @param {number} z @param {number} w @param {number} d @param {number} h @param {number} margin */
+    const sampleWant = (x, z, w, d, h, margin) => {
+      if (horizSq <= 0.01) return 0;
+      const padX = w * 0.5 + margin, padZ = d * 0.5 + margin, minT = -Math.max(w, d) * 0.35;
       let want = 0;
-      const standH = bld.maxStandingH ?? bld.h;
-      if (standH >= 5.5) {
-        // Wide 8.5u Kaiju-scale cutaway margin so foreground skyscrapers fade cleanly BEFORE hiding a 15u-wide Titan or ground telegraph!
-        const padX = bld.w * 0.5 + 8.5;
-        const padZ = bld.d * 0.5 + 8.5;
-
-        for (let k = 0; k < targetCount; k++) {
-          const tgt =
-            k === 0
-              ? targetA
-              : k === 1
-                ? targetB
-                : k === 2
-                  ? /** @type {THREE.Vector3} */ (targetC)
-                  : /** @type {THREE.Vector3} */ (targetD);
-          const horizSq = rx * rx + rz * rz;
-          if (horizSq > 0.01) {
-            const t = ((bld.x - tgt.x) * rx + (bld.z - tgt.z) * rz) / horizSq;
-            if (t > 1.2 && t < 72.0) {
-              const rayX = tgt.x + rx * t;
-              const rayZ = tgt.z + rz * t;
-              const rayY = 3.6 + ry * t;
-              if (rayY < standH + 4.8 && Math.abs(rayX - bld.x) < padX && Math.abs(rayZ - bld.z) < padZ) {
-                want = k === 0 ? 0.85 : Math.max(want, 0.78);
-                if (k === 0) break;
-              }
-            }
-          }
+      for (let k = 0; k < tgts.length; k++) {
+        const tgt = tgts[k];
+        const t = ((x - tgt.x) * rx + (z - tgt.z) * rz) / horizSq;
+        if (t > minT && t < 72.0 && 3.6 + ry * t < h + 4.8 && Math.abs(tgt.x + rx * t - x) < padX && Math.abs(tgt.z + rz * t - z) < padZ) {
+          want = k === 0 ? 0.85 : Math.max(want, 0.78);
+          if (k === 0) break;
         }
       }
+      return want;
+    };
+
+    let anyOcc = false;
+    for (const bld of this.buildings) {
+      const standH = bld.maxStandingH ?? bld.h;
+      const want = standH >= 5.5 ? sampleWant(bld.x, bld.z, bld.w, bld.d, standH, 8.5) : 0;
       bld.occluding = damp(bld.occluding, want, want > bld.occluding ? 18 : 11, dt);
       if (want === 0 && bld.occluding < 0.008) bld.occluding = 0;
       const isOcc = bld.occluding > 0.005 && bld.mesh.visible;
       if (isOcc) anyOcc = true;
-
       const solid = /** @type {THREE.Mesh | undefined} */ (bld.mesh.userData.solid);
       if (solid && bld.occludeMat) {
         bld.occludeMat.userData.occlude.value = bld.occluding;
@@ -838,26 +862,52 @@ export class CityArena {
         solid.layers.set(isOcc ? 1 : 0);
       }
     }
+    let maxSpOcc = 0;
+    for (const sp of this.setpieceOccluders) {
+      const want = sp.group.visible && sp.h >= 8 ? sampleWant(sp.x, sp.z, sp.w, sp.d, sp.h, 8.0) : 0;
+      sp.occluding = damp(sp.occluding, want, want > sp.occluding ? 18 : 11, dt);
+      if (want === 0 && sp.occluding < 0.008) sp.occluding = 0;
+      const isOcc = sp.occluding > 0.005 && sp.group.visible;
+      if (isOcc) { anyOcc = true; maxSpOcc = Math.max(maxSpOcc, sp.occluding); }
+      sp.group.traverse((o) => {
+        const m = /** @type {THREE.Mesh} */ (o);
+        if (m.isMesh && (m.material === WORLD_TOON || m.material === this._setpieceOccMat)) {
+          const wantMat = isOcc ? this._setpieceOccMat : WORLD_TOON;
+          if (m.material !== wantMat) m.material = wantMat;
+          m.layers.set(isOcc ? 1 : 0);
+        }
+      });
+    }
+    this._setpieceOccMat.userData.occlude.value = maxSpOcc;
     this.scene.userData.hasOccluding = anyOcc;
   }
 
   /** @param {number} dt */
   update(dt) {
+    stepBuildingRecoils(this.buildings, dt);
+    const ca = /** @type {any} */ (this);
+    const hooks = { audio: ca._audio, camera: ca._camera, pixel: ca._pixel };
     for (const bld of this.buildings) {
       if (bld.activeCollapse || bld.damaged) {
         if (bld.activeCollapse) {
-          stepBuildingCollapse(bld, dt, this.debris, this.fx);
+          stepBuildingCollapse(bld, dt, this.debris, this.fx, hooks);
         } else if (bld.cells) {
           for (const c of bld.cells) {
             if (c.cooldown > 0) c.cooldown = Math.max(0, c.cooldown - dt);
           }
         }
+        const shearedTall = bld.tier >= 2 && (bld.maxStandingH ?? bld.h) < bld.h * 0.78;
+        if ((bld.destroyed || shearedTall) && !(/** @type {any} */ (bld)._ruinReg)) {
+          /** @type {any} */ (bld)._ruinReg = true;
+          this.ruinFx.register(bld.x, bld.z, bld.kind, Math.max(bld.w, bld.d) * 0.48);
+        }
       }
     }
 
     this.debris.update(dt);
+    this.ruinFx.update(dt, this.fx);
     this.propClock += dt;
-    stepLivedInProps(this.streetProps, this.propInsts, this.propClock);
+    stepLivedInProps(this.streetProps, this.propInsts, this.propClock, dt);
 
     for (const h of this.helicopters) {
       h.angle += h.speed * dt;

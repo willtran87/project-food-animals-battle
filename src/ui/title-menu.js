@@ -1,7 +1,5 @@
 // @ts-check
-/**
- * 26-Layer Living HD Pixel-Art Title Menu, Champion & Battleground Selector, and 1v1 Duel / 4-Way Brawl Mode Deck (`src/ui/title-menu.js`).
- */
+/** Off the Menu — Living HD Pixel-Art Title Menu & Mode Deck (`src/ui/title-menu.js`). */
 import './title-menu.css';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_ORDER, ARENA_SPECS } from '../world/arenas.js';
@@ -10,11 +8,13 @@ import { SEVEN_COURSES_INDEX } from '../campaign/comic-data.js';
 import { hexToCss, hexToRgba } from './hud-widgets.js';
 import { LivingPixelSplashScene } from './title-scene.js';
 import {
-  ARENA_BIOME_ICONS,
   ROSTER_ORDER,
   renderControlsDrawerInnerHtml,
+  renderSkirmishArenaChipsHtml,
   renderTitleDossierHtml,
+  renderTitleRosterAndRivalsHtml,
 } from './title-widgets.js';
+import { getUnlockedSkirmishArenas } from '../campaign/campaign-boss-ai.js';
 
 export class TitleMenu {
   /**
@@ -28,8 +28,12 @@ export class TitleMenu {
    *   onStartBrawl: (titanId: KB.TitanId, arenaId?: KB.ArenaId, mode?: KB.BattleMode, rivalId?: KB.TitanId) => void,
    *   onPreviewTitan?: (titanId: KB.TitanId) => void,
    *   onPreviewArena?: (arenaId: KB.ArenaId) => void,
+   *   isOverlayBlocked?: () => boolean,
+   *   onOpenArchive?: () => void,
+   *   onResetCampaign?: () => void,
    *   onToggleMute: () => boolean,
-   *   onToggleTune: () => void
+   *   onToggleTune: () => void,
+   *   onUiBlip?: (f0: number, f1: number, dur?: number) => void
    * }} opts
    */
   constructor(parent, opts) {
@@ -46,8 +50,7 @@ export class TitleMenu {
     this.isOpen = false;
     this.artPreview = false;
     this.controlsOpen = false;
-    /** @type {AudioContext | null} */
-    this._uiAudioCtx = null;
+    this._resetArmed = false;
     /** @type {{ l: boolean, r: boolean, lb: boolean, rb: boolean, y: boolean, go: boolean } | null} */
     this._gpPrev = null;
 
@@ -68,8 +71,6 @@ export class TitleMenu {
     this.modeEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-mode]')));
     this.rivalEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-rival]')));
     this.elRivalPicker = q('#title-rival-picker');
-    this.elKickerText = q('#title-kicker-text');
-    this.elTaglineText = q('#title-tagline-text');
     this.elDossier = q('#title-dossier');
     this.elArenaHook = q('#title-arena-hook');
     this.elStartSub = q('#title-start-sub');
@@ -126,28 +127,8 @@ export class TitleMenu {
    * @param {number} [dur=0.055]
    */
   _playUiBlip(f0, f1, dur = 0.055) {
-    if (this.opts.isMuted() || typeof window === 'undefined') return;
-    try {
-      const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
-      if (!AC) return;
-      if (!this._uiAudioCtx) this._uiAudioCtx = new AC();
-      const ctx = this._uiAudioCtx;
-      if (ctx.state === 'suspended') return;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(f0, now);
-      osc.frequency.exponentialRampToValueAtTime(f1, now + dur);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + dur);
-    } catch {
-      /* ignore autoplay restriction */
-    }
+    if (this.opts.isMuted()) return;
+    /** @type {any} */ (this.opts).onUiBlip?.(f0, f1, dur);
   }
 
   /** @returns {KB.TitanId} */
@@ -160,54 +141,8 @@ export class TitleMenu {
   }
 
   _render() {
-    const cardsHtml = ROSTER_ORDER.map((id, idx) => {
-      const sp = TITAN_SPECS[id];
-      const theme = hexToCss(sp.themeColor);
-      const themeSoft = hexToRgba(sp.themeColor, 0.24);
-      const shortRole = sp.archetype.split('//')[0].trim();
-      const hpFmt = sp.maxHp.toLocaleString('en-US');
-      return `
-        <button class="title-titan-card" data-pick-titan="${id}" style="--card-theme:${theme};--card-soft:${themeSoft}">
-          <span class="ttc-corner corner-tl"></span>
-          <span class="ttc-corner corner-br"></span>
-          <div class="ttc-head">
-            <span class="ttc-portrait-frame">
-              <canvas class="ttc-portrait" data-portrait="${id}" width="48" height="48"></canvas>
-            </span>
-            <div class="ttc-title-wrap">
-              <div class="ttc-name-row">
-                <span class="ttc-name">${sp.name}</span>
-                <kbd class="ttc-key" data-slot-num="${idx + 1}">${idx + 1}</kbd>
-              </div>
-              <div class="ttc-epithet">${sp.epithet}</div>
-            </div>
-          </div>
-          <div class="ttc-pills">
-            <span class="ttc-pill pill-role">${shortRole}</span>
-            <span class="ttc-pill pill-scale">${hpFmt} HP &bull; ${sp.heightMeters}m</span>
-          </div>
-        </button>
-      `;
-    }).join('');
-
-    const arenasHtml = ARENA_ORDER.map((aid) => {
-      const ar = ARENA_SPECS[aid];
-      const icon = ARENA_BIOME_ICONS[aid] || '';
-      return `
-        <button class="title-arena-chip" data-pick-arena="${aid}" style="--arena-accent:${hexToCss(ar.accentHex)}" title="${ar.timeLabel} • Hazards: ${ar.hookLabel}">
-          <span class="tac-icon">${icon}</span>
-          <span class="tac-name">${ar.shortName}</span>
-        </button>
-      `;
-    }).join('');
-
-    const rivalChipsHtml = [
-      `<button class="title-rival-chip" data-pick-rival="auto">Auto Rival</button>`,
-      ...ROSTER_ORDER.map((id) => {
-        const sp = TITAN_SPECS[id];
-        return `<button class="title-rival-chip" data-pick-rival="${id}" style="--rival-dot:${hexToCss(sp.themeColor)}"><i class="trc-dot"></i><span>${sp.name}</span></button>`;
-      }),
-    ].join('');
+    const { cardsHtml, rivalChipsHtml } = renderTitleRosterAndRivalsHtml();
+    const arenasHtml = renderSkirmishArenaChipsHtml(loadCampaignProgress().clearedCourses);
 
     this.el.innerHTML = `
       <div class="title-stage" id="title-stage">
@@ -248,14 +183,7 @@ export class TitleMenu {
 
       <div class="title-top-row">
         <div class="title-brand">
-          <div class="title-kicker">
-            <span class="title-kicker-dot"></span>
-            <span id="title-kicker-text">CONTAINMENT BREACH ARCHIVE &bull; 4-WAY KAIJU BRAWL</span>
-          </div>
-          <canvas class="title-logo-canvas" id="title-logo-canvas" aria-label="Wild Harvest"></canvas>
-          <div class="title-tagline-ribbon">
-            <span class="title-tagline" id="title-tagline-text">Colossal Food-Animal Kaiju Free-For-All &mdash; Select Your Champion &amp; Battleground</span>
-          </div>
+          <canvas class="title-logo-canvas" id="title-logo-canvas" aria-label="Off the Menu"></canvas>
         </div>
 
         <div class="title-util-bar">
@@ -297,6 +225,16 @@ export class TitleMenu {
             </button>
           </div>
 
+          <div class="title-campaign-tools" id="title-campaign-tools">
+            <span class="title-camp-badge" id="title-camp-badge">0/7 CLEARED</span>
+            <button class="title-mode-chip camp-tool-btn" data-tact="archive" id="title-btn-archive" title="Re-read unlocked comic panels or select any cleared chapter [C]">
+              <kbd>C</kbd><span class="tmc-title">Comic Archive &amp; Chapters</span>
+            </button>
+            <button class="title-mode-chip camp-tool-btn camp-reset-btn" data-tact="reset-run" id="title-btn-reset-run" title="Clear campaign progress to start a fresh run from Issue #1">
+              <span class="tmc-title" id="title-lbl-reset-run">Reset Progress</span>
+            </button>
+          </div>
+
           <div class="title-rival-picker" id="title-rival-picker">
             <span class="title-arena-lbl">VS <kbd>V</kbd></span>
             <div class="title-rival-chips">${rivalChipsHtml}</div>
@@ -306,7 +244,7 @@ export class TitleMenu {
             <span class="title-arena-lbl">STAGE <kbd>N</kbd></span>
             <div class="title-arena-chips">${arenasHtml}</div>
           </div>
-          <span class="title-arena-hook" id="title-arena-hook" hidden></span>
+          <span class="title-arena-hook" id="title-arena-hook"></span>
         </div>
 
         <div class="title-roster-grid" id="title-roster-grid">
@@ -346,8 +284,11 @@ export class TitleMenu {
     if (this.selectedMode === 'campaign' && this.selectedId !== 'sandwich_tortoise') {
       this.selectedId = 'sandwich_tortoise';
       this.scene.setFocusedTitan('sandwich_tortoise', false);
-      this.elDossier.innerHTML = renderTitleDossierHtml(TITAN_SPECS.sandwich_tortoise);
     }
+    this.elDossier.innerHTML = renderTitleDossierHtml(
+      TITAN_SPECS[this.selectedId],
+      this.selectedMode === 'campaign' ? loadCampaignProgress() : null
+    );
     if (blip) this._playUiBlip(350, 540, 0.055);
     this._syncModeAndRivalUi();
     this._syncCardBadges();
@@ -372,15 +313,32 @@ export class TitleMenu {
     this.setSelectedRival(next);
   }
 
+  refreshCampaignUi() {
+    this._resetArmed = false;
+    const chipWrap = this.el.querySelector('.title-arena-chips');
+    if (chipWrap) {
+      chipWrap.innerHTML = renderSkirmishArenaChipsHtml(loadCampaignProgress().clearedCourses);
+      this.arenaEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-arena]')));
+      for (const el of this.arenaEls) el.classList.toggle('selected', el.dataset.pickArena === this.selectedArenaId);
+    }
+    this._syncModeAndRivalUi();
+    this._syncStartButtonSub();
+  }
+
   _syncModeAndRivalUi() {
     const is1v1 = this.selectedMode === 'duel_1v1';
     const isCamp = this.selectedMode === 'campaign';
+    if (!isCamp) this._resetArmed = false;
     for (const el of this.modeEls) {
       el.classList.toggle('selected', el.dataset.pickMode === this.selectedMode);
     }
     this.elRivalPicker.classList.toggle('disabled', !is1v1);
+    this.elRivalPicker.classList.toggle('camp-hidden', isCamp);
+    const campTools = this.el.querySelector('#title-campaign-tools');
+    if (campTools) campTools.classList.toggle('visible', isCamp);
     const arenaBar = this.el.querySelector('#title-arena-bar');
     if (arenaBar) arenaBar.classList.toggle('disabled', isCamp);
+    if (this.elArenaHook) this.elArenaHook.classList.toggle('camp-hidden', isCamp);
     for (const el of this.rivalEls) {
       const rid = el.dataset.pickRival || 'auto';
       const isPlayerSelf = rid === this.selectedId;
@@ -388,25 +346,29 @@ export class TitleMenu {
       el.classList.toggle('selected', rid === this.selectedRivalId && !isPlayerSelf);
     }
     const prog = loadCampaignProgress();
+    if (this.elDossier) this.elDossier.innerHTML = renderTitleDossierHtml(TITAN_SPECS[this.selectedId], isCamp ? prog : null);
     const curNum = prog.unlockedCourse || 1;
-    const curIssue = SEVEN_COURSES_INDEX[curNum - 1] || SEVEN_COURSES_INDEX[0];
+    const clearedCnt = prog.clearedCourses.length;
+    const allDone = clearedCnt >= 7;
+    const badgeEl = this.el.querySelector('#title-camp-badge');
+    if (badgeEl) {
+      badgeEl.textContent = allDone ? '7/7 CLEARED ★' : `${clearedCnt}/7 CLEARED`;
+    }
+    const resetBtn = this.el.querySelector('#title-btn-reset-run');
+    const resetLbl = this.el.querySelector('#title-lbl-reset-run');
+    if (resetBtn && resetLbl) {
+      resetBtn.classList.toggle('armed', this._resetArmed);
+      resetLbl.textContent = this._resetArmed ? 'Confirm Clear Save?' : 'Reset Progress';
+    }
     const startLbl = this.el.querySelector('#title-btn-start .tsb-label');
     if (startLbl) {
-      startLbl.textContent = isCamp ? (curNum > 1 ? `CONTINUE ISSUE #${curNum}` : 'BEGIN ISSUE #1') : 'ENTER THE BREACH';
-    }
-    if (this.elKickerText) {
-      this.elKickerText.innerHTML = isCamp
-        ? `PRE-ARK EXTINCTION CHRONICLE &bull; ${curIssue.title.toUpperCase()}`
-        : is1v1
-          ? 'CONTAINMENT BREACH ARCHIVE &bull; 1 VS 1 APEX DUEL'
-          : 'CONTAINMENT BREACH ARCHIVE &bull; 4-WAY KAIJU BRAWL';
-    }
-    if (this.elTaglineText) {
-      this.elTaglineText.innerHTML = isCamp
-        ? 'Seven Courses to Extinction &mdash; Play as Banquet Shell Through Living Comic Panels &amp; Siege Trials'
-        : is1v1
-          ? 'Skilled 1-on-1 Food-Animal Duel &mdash; Read Telegraphs, Dodge &amp; Reactive Parry'
-          : 'Colossal Food-Animal Kaiju Free-For-All &mdash; Select Your Champion &amp; Battleground';
+      startLbl.textContent = isCamp
+        ? allDone
+          ? 'REPLAY FINALE (#7)'
+          : curNum > 1
+            ? `CONTINUE ISSUE #${curNum}`
+            : 'BEGIN ISSUE #1'
+        : 'ENTER THE BREACH';
     }
   }
 
@@ -481,6 +443,21 @@ export class TitleMenu {
       } else if (act === 'tune') {
         this._playUiBlip(360, 490, 0.05);
         this.opts.onToggleTune();
+      } else if (act === 'archive') {
+        this._resetArmed = false;
+        this._playUiBlip(360, 540, 0.055);
+        this.opts.onOpenArchive?.();
+      } else if (act === 'reset-run') {
+        if (!this._resetArmed) {
+          this._resetArmed = true;
+          this._playUiBlip(300, 220, 0.06);
+          this._syncModeAndRivalUi();
+        } else {
+          this._resetArmed = false;
+          this._playUiBlip(520, 240, 0.09);
+          this.opts.onResetCampaign?.();
+          this.refreshCampaignUi();
+        }
       }
     });
 
@@ -498,7 +475,7 @@ export class TitleMenu {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (!this.isOpen || e.repeat) return;
+        if (!this.isOpen || e.repeat || this.opts.isOverlayBlocked?.()) return;
         if (e.code === 'Escape') {
           if (this.controlsOpen) {
             e.preventDefault();
@@ -559,17 +536,25 @@ export class TitleMenu {
         } else if (e.code === 'KeyN' || e.code === 'ArrowDown' || e.code === 'KeyS') {
           e.stopImmediatePropagation();
           this._playUiBlip(340, 520, 0.05);
-          const idx = (ARENA_ORDER.indexOf(this.selectedArenaId) + 1) % ARENA_ORDER.length;
-          this.setSelectedArena(ARENA_ORDER[idx], true);
+          const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
+          const idx = (list.indexOf(this.selectedArenaId) + 1) % list.length;
+          this.setSelectedArena(list[idx], true);
         } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
           e.stopImmediatePropagation();
           this._playUiBlip(340, 520, 0.05);
-          const idx = (ARENA_ORDER.indexOf(this.selectedArenaId) + ARENA_ORDER.length - 1) % ARENA_ORDER.length;
-          this.setSelectedArena(ARENA_ORDER[idx], true);
+          const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
+          const idx = (list.indexOf(this.selectedArenaId) + list.length - 1) % list.length;
+          this.setSelectedArena(list[idx], true);
         } else if (e.code === 'KeyH') {
           e.stopImmediatePropagation();
           this._playUiBlip(380, 510, 0.05);
           this.toggleControls();
+        } else if (e.code === 'KeyC') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this._resetArmed = false;
+          this._playUiBlip(360, 540, 0.055);
+          this.opts.onOpenArchive?.();
         } else if (e.code === 'KeyM') {
           e.stopImmediatePropagation();
           this.opts.onToggleMute();
@@ -600,7 +585,14 @@ export class TitleMenu {
     if (!this.elStartSub) return;
     const ar = ARENA_SPECS[this.selectedArenaId] || ARENA_SPECS.downtown_bayfront;
     if (this.selectedMode === 'campaign') {
-      this.elStartSub.innerHTML = `<span>Course 1 &bull; Atoll Proving Ground</span> <kbd>Enter</kbd>`;
+      const prog = loadCampaignProgress();
+      if (this.elDossier) this.elDossier.innerHTML = renderTitleDossierHtml(TITAN_SPECS[this.selectedId], prog);
+      const cNum = prog.unlockedCourse || 1;
+      const allDone = prog.clearedCourses.length >= 7;
+      const stg = SEVEN_COURSES_INDEX[cNum - 1]?.setting || 'Atoll Proving Ground';
+      this.elStartSub.innerHTML = allDone
+        ? `<span>All 7 Cleared &bull; [C] Comic Archive</span> <kbd>Enter</kbd>`
+        : `<span>Course ${cNum} &bull; ${stg}</span> <kbd>Enter</kbd>`;
     } else if (this.selectedMode === 'duel_1v1') {
       const rv = TITAN_SPECS[this.resolveDuelRivalId()];
       this.elStartSub.innerHTML = `<span>1v1 vs. ${rv.name}</span> <kbd>Enter</kbd>`;
@@ -728,13 +720,17 @@ export class TitleMenu {
       const idx = (ROSTER_ORDER.indexOf(this.selectedId) + 1) % ROSTER_ORDER.length;
       this.setSelectedTitan(ROSTER_ORDER[idx], true, true);
     } else if (lb && !this._gpPrev.lb) {
-      const idx = (ARENA_ORDER.indexOf(this.selectedArenaId) + ARENA_ORDER.length - 1) % ARENA_ORDER.length;
-      this.setSelectedArena(ARENA_ORDER[idx], true);
+      const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
+      const idx = (list.indexOf(this.selectedArenaId) + list.length - 1) % list.length;
+      this.setSelectedArena(list[idx], true);
     } else if (rb && !this._gpPrev.rb) {
-      const idx = (ARENA_ORDER.indexOf(this.selectedArenaId) + 1) % ARENA_ORDER.length;
-      this.setSelectedArena(ARENA_ORDER[idx], true);
+      const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
+      const idx = (list.indexOf(this.selectedArenaId) + 1) % list.length;
+      this.setSelectedArena(list[idx], true);
     } else if (yBtn && !this._gpPrev.y) {
-      this.setSelectedMode(this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'duel_1v1', true);
+      const nextMode =
+        this.selectedMode === 'campaign' ? 'duel_1v1' : this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'campaign';
+      this.setSelectedMode(nextMode, true);
     } else if (go && !this._gpPrev.go) {
       this.launch();
     }

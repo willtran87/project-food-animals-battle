@@ -47,13 +47,13 @@ export const ARENA_ORDER = ['downtown_bayfront', 'harbor_pier', 'eden_domes', 'l
 const DOWNTOWN_BUILDINGS = [
   ...ARENA_BUILDING_LAYOUT,
   // Destructible Central Sky-Rail Span (`Z = -19.8`) + Lived-In Corner Neon Diners + Volatile Power Substations!
-  { x: 0, z: -19.8, w: 34.0, d: 3.0, h: 13.0, tier: /** @type {const} */ (2), kind: 'skyrail_span' },
-  { x: 38.5, z: -13.2, w: 7.4, d: 9.6, h: 7.4, tier: /** @type {const} */ (1), kind: 'neon_diner' },
-  { x: -38.5, z: 13.2, w: 7.4, d: 9.6, h: 7.4, tier: /** @type {const} */ (1), kind: 'neon_diner' },
-  { x: 46.5, z: -46.5, w: 8.6, d: 8.6, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
-  { x: -46.5, z: -46.5, w: 8.6, d: 8.6, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
-  { x: 46.5, z: 46.5, w: 8.6, d: 8.6, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
-  { x: -46.5, z: 46.5, w: 8.6, d: 8.6, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
+  { x: 0, z: -19.8, w: 19.6, d: 3.0, h: 13.0, tier: /** @type {const} */ (2), kind: 'skyrail_span' },
+  { x: 38.5, z: -13.2, w: 7.4, d: 9.6, h: 7.4, tier: /** @type {const} */ (1), kind: 'neon_diner', volatileKind: /** @type {const} */ ('butter') },
+  { x: -38.5, z: 13.2, w: 7.4, d: 9.6, h: 7.4, tier: /** @type {const} */ (1), kind: 'neon_diner', volatileKind: /** @type {const} */ ('butter') },
+  { x: 38.5, z: -25.0, w: 7.4, d: 7.4, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
+  { x: -38.5, z: -25.0, w: 7.4, d: 7.4, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
+  { x: 38.5, z: 25.0, w: 7.4, d: 7.4, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
+  { x: -38.5, z: 25.0, w: 7.4, d: 7.4, h: 7.5, tier: /** @type {const} */ (1), kind: 'power_substation', volatileKind: /** @type {const} */ ('shock') },
 ];
 
 /**
@@ -64,24 +64,26 @@ const DOWNTOWN_BUILDINGS = [
  * @type {ArenaSpec['buildings']}
  */
 const HARBOR_BUILDINGS = [
-  // Quayside Ship-to-Shore Gantry Cranes right on the deep-water berths (`X = +18.2`) overlooking the moored freighter & tanker!
-  { x: 17.5, z: -19.5, w: 10.6, d: 10.8, h: 25.5, tier: 3, kind: 'gantry_crane', shadow: true },
-  { x: 17.5, z: 21.0, w: 10.6, d: 10.8, h: 25.5, tier: 3, kind: 'gantry_crane', shadow: true },
+  // Quayside Ship-to-Shore Gantry Cranes kept clear of East-slip Capstans `(19.5, ±17.5)`
+  { x: 4.5, z: -20.0, w: 10.6, d: 10.8, h: 25.5, tier: 3, kind: 'gantry_crane', shadow: true },
+  { x: -55.5, z: 8.5, w: 10.8, d: 10.6, h: 25.5, tier: 3, kind: 'gantry_crane', shadow: true },
   { x: 14.5, z: 54.0, w: 10.6, d: 10.8, h: 24.5, tier: 3, kind: 'gantry_crane', shadow: true },
-  // Dockside Cryo-Storage Terminals (`volatileKind: 'frost'`)
+  // Dockside Cryo-Storage Terminals (`volatileKind: 'frost'`) & Quay Substation (`shock`)
   { x: -21.0, z: -18.5, w: 12.6, d: 10.8, h: 12.6, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
   { x: -21.5, z: 21.5, w: 12.8, d: 11.0, h: 12.6, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
   { x: 13.5, z: 36.5, w: 11.5, d: 10.8, h: 12.2, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
-  { x: -18.5, z: 52.0, w: 14.0, d: 11.5, h: 12.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: -18.5, z: 49.0, w: 14.0, d: 11.5, h: 12.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: 34.5, z: 0.0, w: 9.6, d: 9.2, h: 12.0, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
+  { x: -21.0, z: 5.5, w: 8.2, d: 8.2, h: 7.8, tier: 1, kind: 'power_substation', volatileKind: 'shock' },
   // Asymmetric Cargo Container Yards (`X < 0`, North Quay Finger & Southern Pier)
   { x: 12.5, z: -34.5, w: 10.0, d: 9.6, h: 9.5, tier: 1, kind: 'container_stack' },
   { x: -36.5, z: -18.5, w: 11.6, d: 10.4, h: 12.8, tier: 2, kind: 'container_stack', shadow: true },
-  { x: -34.0, z: -9.8, w: 10.2, d: 9.2, h: 9.2, tier: 1, kind: 'container_stack' },
-  { x: -21.0, z: -8.2, w: 9.2, d: 8.8, h: 8.6, tier: 1, kind: 'container_stack' },
+  { x: -34.0, z: -6.0, w: 10.2, d: 9.2, h: 9.2, tier: 1, kind: 'container_stack' },
+  { x: -21.0, z: -7.0, w: 9.2, d: 8.8, h: 8.6, tier: 1, kind: 'container_stack' },
   { x: -37.0, z: 14.5, w: 11.4, d: 10.2, h: 13.0, tier: 2, kind: 'container_stack', shadow: true },
   { x: -35.5, z: 31.0, w: 11.8, d: 10.6, h: 11.5, tier: 2, kind: 'container_stack' },
   { x: -16.5, z: 36.5, w: 10.4, d: 9.6, h: 9.4, tier: 1, kind: 'container_stack' },
-  { x: -3.5, z: 56.5, w: 12.5, d: 11.0, h: 12.4, tier: 2, kind: 'container_stack' },
+  { x: -25.5, z: 62.5, w: 11.0, d: 9.6, h: 12.4, tier: 2, kind: 'container_stack' },
   { x: -56.0, z: -16.0, w: 12.5, d: 18.0, h: 24.0, tier: 3, kind: 'gantry_crane' },
   { x: -56.0, z: 24.0, w: 14.0, d: 18.0, h: 13.0, tier: 2, kind: 'container_stack' },
   { x: -38.0, z: 54.0, w: 14.0, d: 12.0, h: 12.5, tier: 2, kind: 'container_stack' },
@@ -90,9 +92,18 @@ const HARBOR_BUILDINGS = [
   // Destructible NW Breakwater Lighthouse + Lived-In Port Customs & Cargo Transit Sheds!
   { x: -28.5, z: -34.5, w: 8.2, d: 8.2, h: 19.5, tier: 2, kind: 'harbor_lighthouse' },
   { x: -9.5, z: 22.5, w: 9.2, d: 8.2, h: 7.8, tier: 1, kind: 'transit_shed' },
-  { x: 11.2, z: 21.5, w: 9.0, d: 8.0, h: 7.8, tier: 1, kind: 'transit_shed' },
-  { x: -46.5, z: 41.0, w: 11.5, d: 9.6, h: 8.6, tier: 1, kind: 'transit_shed' },
+  { x: 7.5, z: 22.0, w: 8.4, d: 8.0, h: 7.8, tier: 1, kind: 'transit_shed' },
+  { x: -54.0, z: 43.0, w: 11.5, d: 9.6, h: 8.6, tier: 1, kind: 'transit_shed' },
   { x: 56.5, z: 9.5, w: 9.6, d: 7.6, h: 8.0, tier: 1, kind: 'transit_shed' },
+  // Western Rail-Yard & Southern Pier Rim Warehouses / Stacks (`X = -76`, `Z = 75` — 100% Destructible Map Edge!)
+  { x: -76.0, z: -18.0, w: 16.5, d: 16.5, h: 13.4, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: -76.0, z: 6.0, w: 16.5, d: 16.5, h: 12.6, tier: 2, kind: 'container_stack' },
+  { x: -76.0, z: 32.0, w: 16.5, d: 16.5, h: 13.8, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: -76.0, z: 58.0, w: 16.5, d: 16.5, h: 12.2, tier: 2, kind: 'container_stack' },
+  { x: -76.0, z: 80.0, w: 15.5, d: 14.5, h: 11.4, tier: 2, kind: 'transit_shed' },
+  { x: -52.0, z: 76.0, w: 15.0, d: 13.5, h: 12.5, tier: 2, kind: 'container_stack' },
+  { x: -22.0, z: 76.0, w: 15.5, d: 13.5, h: 13.0, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+  { x: 6.0, z: 76.0, w: 14.5, d: 13.0, h: 11.8, tier: 2, kind: 'container_stack' },
 ];
 
 /**
@@ -103,16 +114,16 @@ const HARBOR_BUILDINGS = [
 const EDEN_BUILDINGS = (() => {
   /** @type {ArenaSpec['buildings']} */
   const list = [];
-  const innerAnglesDeg = [32, 58, 122, 148, 212, 238, 302, 328];
+  const innerAnglesDeg = [18, 72, 108, 162, 198, 252, 288, 342];
   for (let i = 0; i < innerAnglesDeg.length; i++) {
     const a = (innerAnglesDeg[i] * Math.PI) / 180;
-    const r = i % 2 === 0 ? 28.5 : 30.5;
+    const r = i % 2 === 0 ? 34.5 : 38.0;
     const isSilo = i % 2 === 1;
     list.push({
       x: +(Math.cos(a) * r).toFixed(1),
       z: +(Math.sin(a) * r).toFixed(1),
-      w: isSilo ? 9.4 : 12.2,
-      d: isSilo ? 9.4 : 12.2,
+      w: isSilo ? 9.4 : 11.6,
+      d: isSilo ? 9.4 : 11.6,
       h: isSilo ? 11.4 : 16.2,
       tier: isSilo ? 1 : 2,
       kind: isSilo ? 'nutrient_silo' : 'geodesic_dome',
@@ -123,7 +134,7 @@ const EDEN_BUILDINGS = (() => {
   const outerAnglesDeg = [20, 45, 70, 110, 135, 160, 200, 225, 250, 290, 315, 340];
   for (let i = 0; i < outerAnglesDeg.length; i++) {
     const a = (outerAnglesDeg[i] * Math.PI) / 180;
-    const r = 51.5;
+    const r = 53.5;
     const isLab = i % 3 === 1;
     const isSilo = i % 3 === 2;
     list.push({
@@ -138,17 +149,19 @@ const EDEN_BUILDINGS = (() => {
       volatileKind: isSilo ? 'mint_acid' : undefined,
     });
   }
-  // Mid-Terrace Lived-In Glass Seedling Greenhouses (`r = 40.5u`) + 8 Destructible Perimeter Conservatory Vault Ribs (`r = 68u`)!
-  for (const deg of [24, 66, 114, 156, 204, 246, 294, 336]) {
-    const a = (deg * Math.PI) / 180;
+  // Mid-Terrace Lived-In Glass Seedling Greenhouses (`r = 43.0u`) + 8 Destructible Perimeter Conservatory Vault Ribs (`r = 68u`)!
+  const ghDegs = [30, 60, 120, 150, 210, 240, 300, 330];
+  for (let i = 0; i < ghDegs.length; i++) {
+    const a = (ghDegs[i] * Math.PI) / 180;
     list.push({
-      x: +(Math.cos(a) * 40.5).toFixed(1),
-      z: +(Math.sin(a) * 40.5).toFixed(1),
-      w: 8.6,
-      d: 8.6,
+      x: +(Math.cos(a) * 43.0).toFixed(1),
+      z: +(Math.sin(a) * 43.0).toFixed(1),
+      w: 8.4,
+      d: 8.4,
       h: 8.4,
       tier: 1,
       kind: 'seed_greenhouse',
+      volatileKind: i % 2 === 0 ? 'frost' : undefined,
     });
   }
   for (let i = 0; i < 8; i++) {
@@ -161,6 +174,16 @@ const EDEN_BUILDINGS = (() => {
       h: 26.0,
       tier: 2,
       kind: 'conservatory_rib',
+    });
+    const edgeA = (i / 8) * Math.PI * 2;
+    list.push({
+      x: +(Math.cos(edgeA) * 76.5).toFixed(1),
+      z: +(Math.sin(edgeA) * 76.5).toFixed(1),
+      w: i % 2 === 0 ? 13.2 : 10.2,
+      d: i % 2 === 0 ? 13.2 : 10.2,
+      h: i % 2 === 0 ? 15.8 : 10.6,
+      tier: i % 2 === 0 ? 2 : 1,
+      kind: i % 2 === 0 ? 'geodesic_dome' : 'seed_greenhouse',
     });
   }
   return list;
@@ -175,14 +198,15 @@ const EDEN_BUILDINGS = (() => {
  */
 const LANTERN_BUILDINGS = [
   // 4 Corner Lagoon Pavilion Islands `(±28.5, ±28.5)` — pushed out slightly so wide reflective Jade Lagoon water surrounds the central Wok!
-  { x: 29.5, z: -29.5, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
-  { x: 21.5, z: -21.5, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'tapioca' },
-  { x: -29.5, z: -29.5, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
-  { x: -21.5, z: -21.5, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
-  { x: 29.5, z: 29.5, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
-  { x: 21.5, z: 21.5, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
-  { x: -29.5, z: 29.5, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
-  { x: -21.5, z: 21.5, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'tapioca' },
+  { x: 31.4, z: -31.4, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
+  { x: 20.6, z: -20.6, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'tapioca' },
+  { x: -31.4, z: -31.4, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
+  { x: -20.6, z: -20.6, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
+  // SE foreground island kept low (`tea_vat_pavilion`) so the 33m Dragon-Wok & floating lotus lagoon breathe cleanly on spawn!
+  { x: 31.4, z: 31.4, w: 10.4, d: 10.4, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
+  { x: 20.6, z: 20.6, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
+  { x: -31.4, z: 31.4, w: 11.6, d: 11.6, h: 25.0, tier: 3, kind: 'pagoda_tower', shadow: true },
+  { x: -20.6, z: 20.6, w: 9.0, d: 9.0, h: 10.5, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'tapioca' },
   // Outer Promenade Hawker Arcades framing the Jade Lagoon (`r ≈ 48..56u`)
   { x: 18.5, z: -48.5, w: 15.0, d: 10.8, h: 12.4, tier: 2, kind: 'market_hall', shadow: true },
   { x: -18.5, z: -48.5, w: 15.0, d: 10.8, h: 12.4, tier: 2, kind: 'market_hall', shadow: true },
@@ -205,6 +229,19 @@ const LANTERN_BUILDINGS = [
   { x: -36.5, z: -14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
   { x: 36.5, z: 14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
   { x: -36.5, z: 14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'butter' },
+  // Outer Sandstone Embankment Edge Pagodas & Festival Market Halls (`±74u` — 100% Destructible Map Rim!)
+  { x: -24.0, z: -74.0, w: 16.0, d: 12.0, h: 13.2, tier: 2, kind: 'market_hall' },
+  { x: 24.0, z: -74.0, w: 16.0, d: 12.0, h: 13.2, tier: 2, kind: 'market_hall' },
+  { x: -74.0, z: -24.0, w: 12.0, d: 16.0, h: 13.2, tier: 2, kind: 'market_hall' },
+  { x: -74.0, z: 24.0, w: 12.0, d: 16.0, h: 13.2, tier: 2, kind: 'market_hall' },
+  { x: 74.0, z: -24.0, w: 12.0, d: 16.0, h: 12.0, tier: 2, kind: 'market_hall' },
+  { x: 74.0, z: 24.0, w: 12.0, d: 16.0, h: 12.0, tier: 2, kind: 'market_hall' },
+  { x: -24.0, z: 74.0, w: 16.0, d: 12.0, h: 11.8, tier: 2, kind: 'market_hall' },
+  { x: 24.0, z: 74.0, w: 16.0, d: 12.0, h: 11.8, tier: 2, kind: 'market_hall' },
+  { x: -74.0, z: -74.0, w: 13.2, d: 13.2, h: 22.5, tier: 3, kind: 'pagoda_tower' },
+  { x: 74.0, z: -74.0, w: 13.2, d: 13.2, h: 22.5, tier: 3, kind: 'pagoda_tower' },
+  { x: -74.0, z: 74.0, w: 11.2, d: 11.2, h: 11.0, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'tapioca' },
+  { x: 74.0, z: 74.0, w: 11.2, d: 11.2, h: 11.0, tier: 1, kind: 'tea_vat_pavilion', volatileKind: 'butter' },
 ];
 
 /** @type {Record<KB.ArenaId, ArenaSpec>} */
@@ -326,7 +363,8 @@ export const ARENA_SPECS = {
  */
 export function isArenaWaterZone(arenaId, x, z) {
   if (arenaId === 'harbor_pier') {
-    return (x > 22.4 && Math.abs(z) > 14.5) || (z < -25.4 && Math.abs(x) > 19.0);
+    const onCauseway = x >= -33.5 && x <= -18.5 && Math.abs(z + 34.5) < 4.5;
+    return !onCauseway && ((x > 22.4 && Math.abs(z) > 14.5) || (z < -25.4 && Math.abs(x) > 19.0));
   }
   if (arenaId === 'eden_domes') {
     const r = Math.hypot(x, z);
@@ -348,7 +386,65 @@ export function isArenaWaterZone(arenaId, x, z) {
   if (arenaId === 'dmz_strait_bridge') {
     return Math.abs(x) > 24.5;
   }
+  if (arenaId === 'subterranean_hatchery') {
+    const r = Math.hypot(x, z);
+    const onCatwalk = Math.abs(x) < 4.5 || Math.abs(z) < 4.5;
+    if (r > 57.2 && r < 63.8 && !onCatwalk) return true;
+    return r > 22.5 && r < 38.5 && Math.abs(Math.abs(x) - Math.abs(z)) < 2.8;
+  }
+  if (arenaId === 'green_ark_blastgates') {
+    return (Math.abs(x + 24.9) < 1.5 || Math.abs(x - 24.9) < 1.5) && z >= -60.5 && z <= -3.5;
+  }
   return false;
+}
+
+/**
+ * Arena-aware `[x, z, yaw]` Skirmish spawn tuples (clear of centerpieces, force-gates, and buildings across all 11 settings).
+ * @param {string} arenaId
+ * @param {string} battleMode
+ * @returns {Array<[number, number, number]>}
+ */
+export function getArenaSkirmishSpawns(arenaId, battleMode) {
+  const isDuel = battleMode === 'duel_1v1';
+  if (arenaId === 'atoll_proving_ground') {
+    return isDuel
+      ? [[0, 34.0, Math.PI], [0, -34.0, 0]]
+      : [[0, 36.0, Math.PI], [0, -36.0, 0], [42.0, 0, -Math.PI * 0.5], [-42.0, 0, Math.PI * 0.5]];
+  }
+  if (arenaId === 'coastal_agro_port') {
+    return isDuel
+      ? [[0, 31.0, Math.PI], [0, -26.0, 0]]
+      : [[0, 31.0, Math.PI], [0, -26.0, 0], [36.0, 13.5, -Math.PI * 0.5], [-36.0, 13.5, Math.PI * 0.5]];
+  }
+  if (arenaId === 'subterranean_hatchery') {
+    return isDuel
+      ? [[0, 32.0, Math.PI], [0, -32.0, 0]]
+      : [[0, 34.0, Math.PI], [0, -34.0, 0], [45.0, 0, -Math.PI * 0.5], [-45.0, 0, Math.PI * 0.5]];
+  }
+  if (arenaId === 'dmz_strait_bridge') {
+    return isDuel
+      ? [[0, 34.0, Math.PI], [0, -34.0, 0]]
+      : [[0, 38.0, Math.PI], [0, -38.0, 0], [6.5, 10.5, -Math.PI * 0.75], [-6.5, -10.5, Math.PI * 0.25]];
+  }
+  if (arenaId === 'capital_processing_citadel') {
+    return isDuel
+      ? [[0, 34.0, Math.PI], [0, -26.0, 0]]
+      : [[0, 34.0, Math.PI], [0, -26.0, 0], [26.0, 0, -Math.PI * 0.5], [-26.0, 0, Math.PI * 0.5]];
+  }
+  if (arenaId === 'wasteland_ark_railyard') {
+    return isDuel
+      ? [[11.0, 38.0, Math.PI], [-11.0, -26.0, 0]]
+      : [[11.0, 38.0, Math.PI], [-11.0, -26.0, 0], [38.0, -4.0, -Math.PI * 0.5], [-38.0, 4.0, Math.PI * 0.5]];
+  }
+  if (arenaId === 'green_ark_blastgates') {
+    return isDuel
+      ? [[0, 38.0, Math.PI], [0, -28.0, 0]]
+      : [[0, 38.0, Math.PI], [0, -28.0, 0], [18.0, 4.0, -Math.PI * 0.5], [-18.0, 4.0, Math.PI * 0.5]];
+  }
+  const wx = arenaId === 'harbor_pier' ? -45.0 : -51.0;
+  return isDuel
+    ? [[0, 46.0, Math.PI], [0, -46.0, 0]]
+    : [[0, 51.0, Math.PI], [0, -51.0, 0], [51.0, 0, -Math.PI * 0.5], [wx, 0, Math.PI * 0.5]];
 }
 
 export class ArenaEnvironmentController {
@@ -357,6 +453,8 @@ export class ArenaEnvironmentController {
    *   city: import('./city.js').CityArena,
    *   hazards: import('./hazards.js').HazardManager,
    *   fx: import('../gfx/fx.js').FxManager,
+   *   pixel?: import('../core/pixel.js').PixelRenderer,
+   *   camera?: any,
    *   audio: import('../core/audio.js').KaijuAudio,
    *   onCallout?: (main: string, sub: string, color: string) => void
    * }} deps
@@ -365,6 +463,8 @@ export class ArenaEnvironmentController {
     this.city = deps.city;
     this.hazards = deps.hazards;
     this.fx = deps.fx;
+    this.pixel = deps.pixel || null;
+    this.camera = deps.camera || null;
     this.audio = deps.audio;
     this.onCallout = deps.onCallout;
 
@@ -375,6 +475,8 @@ export class ArenaEnvironmentController {
   }
 
   reset() {
+    this.fx.setArenaTheme(this.city.arenaId);
+    this.pixel?.setArenaHeroLight?.(this.city.arenaId);
     this.setpieces.rebuildForArena(this.city.arenaId);
     this.setpieces.resetState();
     this.waterSplashAcc = 0;
@@ -415,16 +517,13 @@ export class ArenaEnvironmentController {
     // 2. Check Volatile Structure Ruptures (`frost`, `mint_acid`, `butter`, `tapioca`, `shock`)
     for (const bld of this.city.buildings) {
       if (!bld.volatileKind || bld.volatileTriggered) continue;
-      let breachedCell = false;
-      if (bld.cells) {
-        for (let i = 0; i < bld.cells.length; i++) {
-          if (bld.cells[i].stage >= 2) {
-            breachedCell = true;
-            break;
-          }
-        }
+      let stage2Count = 0;
+      const cells = bld.cells || [];
+      for (let i = 0; i < cells.length; i++) {
+        if (cells[i].stage >= 2) stage2Count++;
       }
-      if (breachedCell || bld.destroyed || bld.hp <= bld.maxHp * 0.62) {
+      const breachedCell = cells.length > 0 && (cells.length <= 2 ? stage2Count >= 1 : stage2Count >= Math.ceil(cells.length * 0.5));
+      if (breachedCell || bld.destroyed || bld.hp <= bld.maxHp * 0.55) {
         bld.volatileTriggered = true;
         this.detonationsCount++;
         this._detonateVolatileBuilding(bld, roster, minions, clockTime);
@@ -450,6 +549,7 @@ export class ArenaEnvironmentController {
             size: 0.42,
             life: 0.36,
           });
+          if (f.slot === 0) this.audio.playWaterSplash?.(0.24);
         }
       }
     }
@@ -461,6 +561,37 @@ export class ArenaEnvironmentController {
   }
 
   /**
+   * Hydrodynamic footstep dispatcher: spawns double foam rings, frothy spray & water splash SFX in water zones instead of asphalt craters!
+   * @param {number} fx @param {number} fz @param {number} weight @param {any} cam
+   */
+  handleFootstep(fx, fz, weight, cam) {
+    const isSprintStep = weight > 0.98;
+    const camScale = isSprintStep ? 0.92 : 0.46;
+    if (isArenaWaterZone(this.city.arenaId, fx, fz)) {
+      this.fx.ring(fx, fz, 1.3, 7.6 * weight, 0x8ef4ff, 0.46);
+      this.fx.ring(fx, fz, 0.6, 4.8 * weight, 0xffffff, 0.32, 0.14);
+      this.fx.burst(fx, 1.4, fz, {
+        count: Math.round(8 + weight * 6),
+        colors: [0xaaf8ff, 0xffffff, 0x3eb8d4],
+        speed: 14 * weight,
+        size: 0.54,
+        life: 0.48,
+        upBias: 1.2,
+      });
+      this.audio.playWaterSplash?.(Math.min(0.85, 0.34 * weight));
+    } else {
+      this.fx.ring(fx, fz, 1.2, 6.4 * weight, 0xc8c0b2, 0.42);
+      this.fx.dustPlume(fx, fz, Math.round(4 + weight * 3), 6.5 * weight);
+      if (weight >= 0.72) {
+        this.fx.spawnScar(fx, fz, 0, (isSprintStep ? 2.45 : 1.48) * weight, 'crater');
+      }
+      this.audio.playFootstep((0.2 + weight * 0.9) * TUNE.strideWeight);
+    }
+    cam.addShake(0.22 * weight * camScale * TUNE.strideWeight);
+    cam.addKick(0, 0, -0.34 * weight * camScale * TUNE.strideWeight, 0);
+  }
+
+  /**
    * @param {KB.Building} bld
    * @param {import('../combat/fighter.js').TitanFighter[]} roster
    * @param {import('../combat/minions.js').MinionFighter[]} minions
@@ -469,19 +600,52 @@ export class ArenaEnvironmentController {
   _detonateVolatileBuilding(bld, roster, minions, clockTime) {
     const kind = bld.volatileKind;
     if (!kind) return;
+    this.camera?.addShake?.(0.95);
+    this.camera?.addKick?.(0, 0, -0.7, 3.0);
+
+    // Identify the Titan who crushed this volatile structure so EVERY volatile type rewards its breaker & NEVER self-damages!
+    /** @type {import('../combat/fighter.js').TitanFighter | null} */
+    let breaker =
+      /** @type {any} */ (bld)._lastBreakerSlot >= 0
+        ? roster.find((f) => f.isAlive && f.slot === /** @type {any} */ (bld)._lastBreakerSlot) || null
+        : null;
+    let bestBreakerD = Infinity;
+    if (!breaker) {
+      for (const f of roster) {
+        if (!f.isAlive) continue;
+        const d = Math.hypot(f.x - bld.x, f.z - bld.z);
+        const activeCrush =
+          Math.hypot(f.vx, f.vz) > 1.0 || f.phase === 'active' || f.phase === 'commit' || f.phase === 'heave';
+        if (activeCrush && d <= Math.max(bld.w, bld.d) * 0.5 + f.spec.radius + 4.5 && d < bestBreakerD) {
+          bestBreakerD = d;
+          breaker = f;
+        }
+      }
+    }
 
     if (kind === 'shock') {
       this.fx.ring(bld.x, bld.z, 1.8, 13.5, 0x56f0ff, 0.48);
       this.fx.burst(bld.x, 4.2, bld.z, { count: 20, colors: [0x68f4ff, 0xffffff, 0xffd24c], speed: 22, size: 0.68, life: 0.52 });
-      this.audio.playCollapse(0.75);
-      this.onCallout?.('SUBSTATION ARC BLAST!', 'High-voltage shockwave staggers nearby Kaiju', '#6ef4ff');
+      this.pixel?.pulseWorldLight(bld.x, 5.5, bld.z, 0x56f0ff, 1.35);
+      this.audio.playTeslaArc(0.88);
+      const shockTitle =
+        bld.kind === 'proto_warframe_turret'
+          ? 'WAR-FRAME TURRET SILENCED!'
+          : bld.kind === 'ark_umbilical_pylon'
+            ? 'UMBILICAL PYLON OVERLOAD!'
+            : 'SUBSTATION ARC BLAST!';
+      this.onCallout?.(shockTitle, 'High-voltage shockwave energizes crusher & chains into nearby structures!', '#6ef4ff');
       for (const f of roster) {
         if (!f.isAlive || f.phase === 'power_victim') continue;
         const dx = f.x - bld.x;
         const dz = f.z - bld.z;
         const d = Math.hypot(dx, dz) || 1;
-        if (d <= 13.5 + f.spec.radius) {
-          f.boil = clamp(f.boil + 14 * TUNE.boilMul, 0, 100);
+        if (f === breaker) {
+          f.boil = clamp(f.boil + 16 * TUNE.boilMul, 0, 100);
+          continue;
+        }
+        if (d <= 14.0 + f.spec.radius) {
+          f.boil = clamp(f.boil + 10 * TUNE.boilMul, 0, 100);
           f.balance = clamp(f.balance + 24 * TUNE.staggerMul, 0, f.spec.maxBalance);
           f.receiveHit({
             damage: 36,
@@ -497,26 +661,74 @@ export class ArenaEnvironmentController {
         }
       }
       for (const m of minions) {
-        if (m.isAlive && Math.hypot(m.x - bld.x, m.z - bld.z) <= 13.5) {
+        if (m.isAlive && m.owner !== breaker && Math.hypot(m.x - bld.x, m.z - bld.z) <= 14.0) {
           m.receiveHit({ damage: 55, knockX: 0, knockZ: 0 });
         }
+      }
+      if (!/** @type {any} */ (bld)._chain) {
+        /** @type {any} */ (bld)._chain = true;
+        this.city.damageArea(bld.x, bld.z, 13.5, 2, 72);
       }
       return;
     }
 
-    this.hazards.spawn(kind, bld.x, bld.z, 8.4, 15.0, -1);
+    this.hazards.spawn(kind, bld.x, bld.z, 8.4, 15.0, breaker ? breaker.slot : -1);
     const meta =
-      kind === 'frost'
-        ? { title: 'CRYO-WAREHOUSE RUPTURED!', sub: 'Sub-zero permafrost burst floods the pier', hex: 0x6af4ff, css: '#7ef4ff' }
-        : kind === 'mint_acid'
-          ? { title: 'NUTRIENT SILO BREACHED!', sub: 'Corrosive mint-sap acid spills across campus', hex: 0x58ff96, css: '#6effa4' }
-          : kind === 'tapioca'
-            ? { title: 'BOBA BOILER OVERFLOW!', sub: 'Sticky taro-tapioca syrup floods the promenade', hex: 0xc874ff, css: '#d896ff' }
-            : { title: 'WOK VAT RUPTURED!', sub: 'Boiling golden oil & butter slicks the street', hex: 0xffbe3c, css: '#ffd268' };
+      bld.kind === 'cloning_vat'
+        ? { title: 'CLONING VAT SHATTERED!', sub: 'Pressurized bio-sap & mint acid floods the hatchery!', hex: 0x58ff96, css: '#6effa4' }
+        : bld.kind === 'ark_train_loader'
+          ? { title: 'ARK LOADER RUPTURED!', sub: 'Cryo-seed slurry explodes across the railyard!', hex: 0x6af4ff, css: '#7ef4ff' }
+          : bld.kind === 'desalination_tower'
+            ? { title: 'DESALINATION TOWER SHATTERED!', sub: 'Pressurized brine-frost wave sweeps the port!', hex: 0x6af4ff, css: '#7ef4ff' }
+            : kind === 'frost'
+              ? { title: 'CRYO-WAREHOUSE RUPTURED!', sub: 'Sub-zero permafrost burst chills nearby rivals!', hex: 0x6af4ff, css: '#7ef4ff' }
+              : kind === 'mint_acid'
+                ? { title: 'NUTRIENT SILO BREACHED!', sub: 'Corrosive mint-sap acid spills across the ground!', hex: 0x58ff96, css: '#6effa4' }
+                : kind === 'tapioca'
+                  ? { title: 'BOBA BOILER OVERFLOW!', sub: 'Sticky taro-tapioca syrup traps rivals nearby!', hex: 0xc874ff, css: '#d896ff' }
+                  : { title: 'WOK VAT RUPTURED!', sub: 'Boiling golden oil & butter slicks the street!', hex: 0xffbe3c, css: '#ffd268' };
 
+    for (const f of roster) {
+      if (!f.isAlive || f.phase === 'power_victim') continue;
+      if (f === breaker) {
+        f.boil = clamp(f.boil + 12 * TUNE.boilMul, 0, 100);
+        continue;
+      }
+      const dx = f.x - bld.x;
+      const dz = f.z - bld.z;
+      const d = Math.hypot(dx, dz) || 1;
+      if (d <= 12.8 + f.spec.radius) {
+        if (kind === 'frost') f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.8);
+        f.balance = clamp(f.balance + 26 * TUNE.staggerMul, 0, f.spec.maxBalance);
+        f.receiveHit({
+          damage: 42,
+          armorDamage: 24,
+          balanceDamage: 0,
+          knockX: (dx / d) * 9.0,
+          knockZ: (dz / d) * 9.0,
+          attackerX: bld.x,
+          attackerZ: bld.z,
+          clockTime,
+        });
+        if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') f.triggerTopple(4.2);
+      }
+    }
+    for (const m of minions) {
+      if (m.isAlive && m.owner !== breaker && Math.hypot(m.x - bld.x, m.z - bld.z) <= 13.0) {
+        m.receiveHit({ damage: 50, knockX: 0, knockZ: 0 });
+      }
+    }
+    if (!/** @type {any} */ (bld)._chain) {
+      /** @type {any} */ (bld)._chain = true;
+      this.city.damageArea(bld.x, bld.z, 13.5, 2, 72);
+    }
+
+    this.fx.spawnScar?.(bld.x, bld.z, 0, 8.2, kind === 'frost' ? 'frost_crater' : kind === 'mint_acid' ? 'acid_burn' : 'scorch');
+    /** @type {any} */ (this.fx).triggerShockwave?.(bld.x, 3.0, bld.z, 26.0, meta.hex, 0.42);
     this.fx.ring(bld.x, bld.z, 1.6, 11.2, meta.hex, 0.46);
     this.fx.burst(bld.x, 4.5, bld.z, { count: 18, colors: [meta.hex, 0xffffff, 0xffd268], speed: 19, size: 0.68, life: 0.54 });
-    this.audio.playCollapse(0.72);
+    this.pixel?.pulseWorldLight(bld.x, 5.5, bld.z, meta.hex, 1.25);
+    this.audio.playMaterialDestruction?.(bld.kind, bld.x, bld.z, 0.82) ?? this.audio.playCollapse(0.72);
     this.onCallout?.(meta.title, meta.sub, meta.css);
   }
 }
