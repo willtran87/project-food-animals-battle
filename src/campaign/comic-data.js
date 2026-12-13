@@ -1,12 +1,17 @@
 // @ts-check
 /**
- * Wild Harvest — Issues #1–#4 Layered HD Pixel-Art Comic Scripts, Choreography & World-Decay Ledger (`src/campaign/comic-data.js`).
+ * Off the Menu — Issues #1–#4 Layered HD Pixel-Art Comic Scripts, Choreography & World-Decay Ledger (`src/campaign/comic-data.js`).
  */
 
 /**
  * @typedef {'atoll_crater' | 'atoll_mocktown' | 'atoll_ruins' | 'atoll_recon' | 'coldwar_map'
  *   | 'coastal_port' | 'cloning_hatchery' | 'strait_bridge' | 'slaughterhouse_pit'
- *   | 'ash_railyard' | 'green_ark_gates' | 'ark_dead_control' | 'posthuman_dawn'} ComicBgKey
+ *   | 'ash_railyard' | 'green_ark_gates' | 'ark_dead_control' | 'posthuman_dawn'
+ *   | 'cryo_hangar' | 'spore_breadbasket' | 'tabs_mainframe'} ComicBgKey
+ */
+
+/**
+ * @typedef {'fg_seawall' | 'fg_hatchery' | 'fg_bridge' | 'fg_chains' | 'fg_train' | 'fg_bulkhead' | 'fg_meadow' | 'fg_rubble'} ComicFgKey
  */
 
 /**
@@ -22,21 +27,29 @@
  *   cloudAlpha?: number,
  *   heroLayout?: { x: number, bottomY: number, scaleH: number, flipX?: boolean, sprite?: 'banquet_collared' | 'banquet_free' },
  *   rivalLayout?: { sprite: 'mantis' | 'yeti' | 'hydra', x: number, bottomY: number, scaleH: number, flipX?: boolean, pose?: 'idle' | 'stride' | 'roar' | 'brace', tethered?: boolean },
+ *   rival2Layout?: { sprite: 'mantis' | 'yeti' | 'hydra', x: number, bottomY: number, scaleH: number, flipX?: boolean, pose?: 'idle' | 'stride' | 'roar' | 'brace', tethered?: boolean },
  *   cubLayout?: { x: number, bottomY: number, scaleH: number },
  *   broodLayout?: { sprite: 'butterback_cub' | 'prototype_brood' | 'mint_sprouts', x: number, bottomY: number, scaleH: number },
  *   bunkerForeground?: boolean,
  *   bunkerZoom?: number,
  *   bunkerOffsetY?: number,
+ *   fgKey?: ComicFgKey,
+ *   fgZoom?: number,
+ *   fgOffsetY?: number,
  *   shakeOnReveal?: boolean,
  *   collarZap?: boolean,
  *   collarShatterFx?: boolean,
  *   beamClashFx?: boolean,
  *   borderless?: boolean,
+ *   warStage?: 1 | 2 | 3 | 4,
+ *   dawnExtras?: boolean,
+ *   hostageInset?: boolean,
  *   tabsLines?: string[],
  *   motionMode?: 'full_living' | 'freeze_recon' | 'tactical_holo' | 'terminal_still' | 'tabs_cursor',
  *   playerPose?: 'idle' | 'stride' | 'roar' | 'brace',
  *   fxCue?: 'cradle_steam' | 'crater_smoke' | 'rain_searchlights' | 'vat_bubbles' | 'tesla_cage' | 'falling_ash' | 'falling_snow' | 'dawn_pollen',
  *   actorGesture?: 'toast' | 'point' | 'cheer',
+ *   storyProp?: 'vance_toast' | 'distress_wave' | 'jammed_wave' | 'pen04_bars' | 'boarding_denied' | 'sato_tape' | 'umbilical_beams',
  *   motif?: 'collar_pulse' | 'target_grid' | 'speed_lines' | 'spy_satellite' | 'war_map'
  * }} ComicDioramaShot
  */
@@ -50,6 +63,7 @@
  *   telemetry?: string,
  *   telemetryAlert?: boolean,
  *   sfx?: string,
+ *   sfxPos?: 'top-left' | 'top-center',
  *   borderlessDawn?: boolean,
  *   interactivePrompt?: { keyCode: 'KeyT' | 'KeyF', keyLabel: string, label: string },
  *   shot: ComicDioramaShot
@@ -62,7 +76,7 @@
  *   issueLabel: string,
  *   title: string,
  *   era: 'propaganda' | 'coldwar' | 'mutiny' | 'terminal',
- *   layout: 'quad' | 'triptych',
+ *   layout: 'quad' | 'triptych' | 'mutiny' | 'finale',
  *   ctaLabel: string,
  *   uncropToGameplay?: boolean,
  *   ledger: Array<{ label: string, value: string, warn?: boolean }>,
@@ -79,7 +93,7 @@
  *   sfx?: string,
  *   style?: 'normal' | 'alert',
  *   duration?: number,
- *   focusTarget?: 'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs',
+ *   focusTarget?: 'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip',
  *   gesture?: 'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'
  * }} ComicCutInSpec
  */
@@ -191,8 +205,9 @@ export const ISSUE_1_INTRO = {
     {
       caption: 'PROJECT BANQUET-01 // DUAL-USE DETERRENT',
       speaker: 'Director Vance',
-      speech: '192,000 tons of self-sealing brioche armor. Flattens an enemy port on Tuesday—feeds a province on Wednesday!',
-      telemetry: '[MASS: 192KT // OBEDIENCE: 99.4% // FALLOUT: 0.00]',
+      speech: '192,000 tons of self-sealing brioche armor. Flattens an enemy port on Tuesday—serves a province on Wednesday! Even Butterback-07 stays on leash.',
+      speechAlign: 'right',
+      telemetry: '[MASS: 192KT // OBEDIENCE: 99.4% // OFF-MENU RISK: 0.00%]',
       shot: {
         bgKey: 'atoll_mocktown',
         bgZoomFrom: 1.24,
@@ -201,8 +216,8 @@ export const ISSUE_1_INTRO = {
         bgPanToX: 6,
         bgPanFromY: 10,
         bgPanToY: 4,
-        heroLayout: { x: 0.40, bottomY: 1.22, scaleH: 1.18 },
-        cubLayout: { x: 0.81, bottomY: 0.78, scaleH: 0.42 },
+        heroLayout: { x: 0.2, bottomY: 0.98, scaleH: 0.86 },
+        cubLayout: { x: 0.43, bottomY: 0.94, scaleH: 0.27 },
         motionMode: 'full_living',
         playerPose: 'brace',
         motif: 'collar_pulse',
@@ -219,8 +234,8 @@ export const ISSUE_1_INTRO = {
         bgZoomTo: 1.04,
         bgPanFromX: -10,
         bgPanToX: 8,
-        heroLayout: { x: 0.33, bottomY: 0.94, scaleH: 0.78 },
-        cubLayout: { x: 0.56, bottomY: 0.93, scaleH: 0.32 },
+        heroLayout: { x: 0.38, bottomY: 0.88, scaleH: 0.78 },
+        cubLayout: { x: 0.78, bottomY: 0.86, scaleH: 0.33 },
         motionMode: 'full_living',
         playerPose: 'stride',
         fxCue: 'cradle_steam',
@@ -239,7 +254,8 @@ export const ISSUE_1_INTRO = {
         bgPanToY: 6,
         cloudLayer: true,
         cloudAlpha: 0.44,
-        heroLayout: { x: 0.48, bottomY: 1.15, scaleH: 1.16 },
+        heroLayout: { x: 0.48, bottomY: 1.05, scaleH: 1.04 },
+        fgKey: 'fg_rubble',
         shakeOnReveal: true,
         motionMode: 'full_living',
         playerPose: 'roar',
@@ -275,7 +291,8 @@ export const ISSUE_1_OUTRO = {
         bgZoomTo: 1.06,
         bgPanFromX: 12,
         bgPanToX: -8,
-        heroLayout: { x: 0.54, bottomY: 1.02, scaleH: 0.92 },
+        heroLayout: { x: 0.68, bottomY: 0.98, scaleH: 0.9 },
+        fgKey: 'fg_rubble',
         shakeOnReveal: true,
         motionMode: 'full_living',
         playerPose: 'roar',
@@ -300,7 +317,7 @@ export const ISSUE_1_OUTRO = {
     {
       caption: 'MUTUALLY ASSURED GLUTTONY // FOUR CAPITALS MOBILIZE',
       speaker: 'Encrypted Cabinet Cable',
-      speech: 'Boreal, Eden, and Jade ministries have converted civilian grain domes into Mega-Titan vats. We cannot stop.',
+      speech: 'Boreal, Eden, and Jade ministries converted civilian domes into Titan vats—rumors say Jade already woke a three-headed Hydra-00 beneath the trench.',
       telemetry: '[NEXT DEPLOYMENT: COURSE 2 — COASTAL SUPPLY CHAIN STRIKE]',
       telemetryAlert: true,
       shot: {
@@ -311,6 +328,7 @@ export const ISSUE_1_OUTRO = {
         bgPanToX: 8,
         motionMode: 'tactical_holo',
         motif: 'war_map',
+        warStage: 1,
       },
     },
   ],
@@ -350,8 +368,8 @@ export const ISSUE_1_CUTINS = {
   },
   hesitation_seed: {
     id: 'hesitation_seed',
-    kicker: 'Telemetry Anomaly // Collar Node 04',
-    text: 'Subject paused 0.9s near juvenile herd acoustic cry. Boosting obedience voltage +12%.',
+    kicker: 'Telemetry Anomaly // Handler Sato (Whispered)',
+    text: 'Subject paused 0.9s near juvenile herd cry—I’ll log it as acoustic noise, Director... Collar boosting voltage +12%!',
     sub: 'DO NOT PERMIT EYE CONTACT WITH INVENTORY',
     sfx: 'ZAP-PULSE!',
     style: 'alert',
@@ -393,9 +411,9 @@ export const ISSUE_2_INTRO = {
   ],
   panels: [
     {
-      caption: 'BOREAL STRAIT // 31 MONTHS BEFORE ARK LOCKDOWN',
+      caption: 'BOREAL STRAIT // 29 MONTHS BEFORE ARK LOCKDOWN',
       speaker: 'Director Vance',
-      speech: 'Why bomb a city when you can simply turn off its drinking water and cold-storage silos?',
+      speech: 'Why bomb a city when you can take its drinking water off the menu before breakfast?',
       sfx: 'SPLOOOSH!!',
       shot: {
         bgKey: 'coastal_port',
@@ -403,7 +421,8 @@ export const ISSUE_2_INTRO = {
         bgZoomTo: 1.06,
         bgPanFromY: 14,
         bgPanToY: 0,
-        heroLayout: { x: 0.34, bottomY: 1.04, scaleH: 0.94 },
+        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.9, flipX: true },
+        fgKey: 'fg_seawall',
         motionMode: 'full_living',
         playerPose: 'stride',
         fxCue: 'rain_searchlights',
@@ -423,22 +442,24 @@ export const ISSUE_2_INTRO = {
         bgPanToX: 10,
         motionMode: 'full_living',
         fxCue: 'rain_searchlights',
+        storyProp: 'distress_wave',
         motif: 'target_grid',
       },
     },
     {
       caption: 'ORBITAL COMMAND LINK // FREQUENCY JAMMED',
       speaker: 'Chief Handler Sato',
-      speech: 'Jamming civilian distress band. Banquet-01, breach the four outer seawall locks and push inland!',
+      speech: 'My hands are shaking, Director—that’s a pediatric hospital band! ...Jamming civilian distress channel. Banquet-01, breach the seawall locks.',
       telemetry: '[COLLAR OVERRIDE: MUTE CIVILIAN ACOUSTICS // VOLTAGE +18%]',
       telemetryAlert: true,
       shot: {
-        bgKey: 'atoll_crater',
-        bgZoomFrom: 1.12,
-        bgZoomTo: 1.04,
+        bgKey: 'coastal_port',
+        bgZoomFrom: 1.04,
+        bgZoomTo: 1.14,
         bunkerForeground: true,
         bunkerZoom: 1.06,
         heroLayout: { x: 0.5, bottomY: 0.55, scaleH: 0.2 },
+        storyProp: 'jammed_wave',
         motionMode: 'full_living',
         fxCue: 'rain_searchlights',
       },
@@ -451,8 +472,9 @@ export const ISSUE_2_INTRO = {
         bgKey: 'coastal_port',
         bgZoomFrom: 1.24,
         bgZoomTo: 1.1,
-        heroLayout: { x: 0.48, bottomY: 1.14, scaleH: 1.12 },
-        cubLayout: { x: 0.78, bottomY: 0.95, scaleH: 0.35 },
+        heroLayout: { x: 0.44, bottomY: 1.03, scaleH: 1.0 },
+        cubLayout: { x: 0.77, bottomY: 0.8, scaleH: 0.28 },
+        fgKey: 'fg_seawall',
         shakeOnReveal: true,
         motionMode: 'full_living',
         playerPose: 'roar',
@@ -487,7 +509,7 @@ export const ISSUE_2_OUTRO = {
         bgKey: 'coastal_port',
         bgZoomFrom: 1.15,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.52, bottomY: 1.02, scaleH: 0.92 },
+        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.9 },
         motionMode: 'full_living',
         playerPose: 'brace',
         fxCue: 'crater_smoke',
@@ -497,22 +519,26 @@ export const ISSUE_2_OUTRO = {
       caption: '48 HOURS LATER // BOREAL CRYO-HANGARS OPEN',
       speaker: 'Intercepted Boreal Premier',
       speech: 'Atlantic starved our coast first. Unseal every Glacier Parfait vat—and drop spore-pods into their aquifers!',
-      telemetry: '[ALERT: RIVAL CLONING HATCHERIES DETECTED BENEATH BORDER BASIN]',
+      telemetry: '[T.A.B.S. v0.4 LOG: RIVAL CLONING HATCHERIES DETECTED BENEATH BORDER BASIN]',
       telemetryAlert: true,
       sfx: 'VROOOOM!!',
+      sfxPos: 'top-left',
       shot: {
-        bgKey: 'coastal_port',
+        bgKey: 'cryo_hangar',
         bgZoomFrom: 1.2,
         bgZoomTo: 1.08,
-        rivalLayout: { sprite: 'yeti', x: 0.58, bottomY: 1.08, scaleH: 1.0, pose: 'roar' },
+        rivalLayout: { sprite: 'yeti', x: 0.74, bottomY: 0.92, scaleH: 0.88, pose: 'roar', tethered: true },
         shakeOnReveal: true,
         motionMode: 'full_living',
         fxCue: 'falling_snow',
+        motif: 'speed_lines',
       },
     },
     {
       caption: 'NEXT OPERATION // SUBTERRANEAN CULL',
-      telemetry: '[COURSE 3 DIRECTIVE: INFILTRATE CLONING HATCHERY & SMASH 8 INCUBATION VATS]',
+      speaker: 'Director Vance',
+      speech: 'Boreal opened their vats—so hit Eden’s hatchery beneath the wheat belt before dawn.',
+      telemetry: '[COURSE 3: INFILTRATE HATCHERY & SMASH 8 VATS]',
       telemetryAlert: true,
       shot: {
         bgKey: 'coldwar_map',
@@ -520,6 +546,7 @@ export const ISSUE_2_OUTRO = {
         bgZoomTo: 1.03,
         motionMode: 'tactical_holo',
         motif: 'war_map',
+        warStage: 2,
       },
     },
   ],
@@ -550,20 +577,29 @@ export const ISSUE_2_CUTINS = {
   },
   towers_exposed: {
     id: 'towers_exposed',
-    kicker: 'Inner Cryo-Plaza // Boreal Guard Pack',
-    text: 'Seawall breached! Boreal Parfait Yeti defenders scrambled—demolish the Twin Desalination Towers!',
-    sub: 'SMASH BOTH NORTHERN CRYO-TOWERS & GUARD PACK',
+    kicker: 'Inner Cryo-Plaza // Boreal Port Enforcer',
+    text: 'Seawall breached! Glacier-04 scrambled to defend the cryo-yard—demolish the Twin Desalination Towers and break its charge!',
+    sub: 'SMASH BOTH NORTHERN CRYO-TOWERS & DEFEAT GLACIER-04',
     sfx: 'ALARM-WAIL!',
     style: 'alert',
-    focusTarget: 'minion',
-    gesture: 'gate_open',
+    focusTarget: 'rival',
+    gesture: 'pod_drop',
     duration: 5.4,
+  },
+  enforcer_surge: {
+    id: 'enforcer_surge',
+    kicker: 'Intercepted Boreal Distress // Glacier-04',
+    text: 'Port Novaya is freezing over! Boreal command overcharged Glacier-04’s collar—sidestep the frost nova!',
+    sub: 'COLLAR SURGE — USE CRYO-CRATES & [Shift] BRACE',
+    sfx: 'CRYO-SPIKE!',
+    style: 'alert',
+    focusTarget: 'rival',
+    gesture: 'zap',
+    duration: 4.8,
   },
 };
 
-// ============================================================================
 // ISSUE #3 — COURSE 3: PRUNING THE BATCH (SUBTERRANEAN CLONING HATCHERY)
-// ============================================================================
 
 /** @type {ComicSpreadSpec} */
 export const ISSUE_3_INTRO = {
@@ -582,15 +618,15 @@ export const ISSUE_3_INTRO = {
   ],
   panels: [
     {
-      caption: 'SUBTERRANEAN HATCHERY 09 // 22 MONTHS BEFORE ARK LOCKDOWN',
+      caption: 'WHEAT BASIN ABOVE HATCHERY 09 // 20 MONTHS BEFORE ARK LOCKDOWN',
       speaker: 'Chief Handler Sato',
-      speech: 'Eden bio-engineers built a rapid-cloning cavern under the wheat basin. Forty juvenile prototypes in glass cylinders.',
+      speech: 'Eden built a cloning cavern under the breadbasket—and Jade’s manifest lists a geothermal Hydra-00. Nobody is making food anymore, Director.',
       sfx: 'GLUB-HUMMM...',
       shot: {
-        bgKey: 'cloning_hatchery',
+        bgKey: 'spore_breadbasket',
         bgZoomFrom: 1.18,
         bgZoomTo: 1.06,
-        bgPanFromY: -12,
+        bgPanFromY: -10,
         bgPanToY: 8,
         motionMode: 'full_living',
         fxCue: 'vat_bubbles',
@@ -605,7 +641,8 @@ export const ISSUE_3_INTRO = {
         bgKey: 'cloning_hatchery',
         bgZoomFrom: 1.15,
         bgZoomTo: 1.06,
-        broodLayout: { sprite: 'mint_sprouts', x: 0.52, bottomY: 0.94, scaleH: 0.72 },
+        broodLayout: { sprite: 'mint_sprouts', x: 0.52, bottomY: 0.86, scaleH: 0.66 },
+        fgKey: 'fg_hatchery',
         motionMode: 'full_living',
         fxCue: 'vat_bubbles',
         motif: 'collar_pulse',
@@ -615,6 +652,7 @@ export const ISSUE_3_INTRO = {
       caption: 'NEURAL LEASH RESISTANCE SPIKE',
       speaker: 'Director Vance',
       speech: 'Don’t let it sniff them! They aren’t wildlife, Sato—they’re unlicensed enemy ordnance! Raise the shock current!',
+      speechAlign: 'right',
       telemetry: '[WARNING: PATTERN DOUBT LOGGED // LEASH STABILITY: 89.4%]',
       telemetryAlert: true,
       sfx: 'BZZT-CRACK!',
@@ -622,8 +660,9 @@ export const ISSUE_3_INTRO = {
         bgKey: 'cloning_hatchery',
         bgZoomFrom: 1.22,
         bgZoomTo: 1.12,
-        heroLayout: { x: 0.36, bottomY: 1.14, scaleH: 1.06 },
-        broodLayout: { sprite: 'mint_sprouts', x: 0.77, bottomY: 0.92, scaleH: 0.44 },
+        heroLayout: { x: 0.31, bottomY: 0.98, scaleH: 0.88 },
+        cubLayout: { x: 0.11, bottomY: 0.96, scaleH: 0.28 },
+        broodLayout: { sprite: 'mint_sprouts', x: 0.54, bottomY: 0.72, scaleH: 0.36 },
         collarZap: true,
         motionMode: 'full_living',
         playerPose: 'brace',
@@ -638,7 +677,9 @@ export const ISSUE_3_INTRO = {
         bgKey: 'cloning_hatchery',
         bgZoomFrom: 1.24,
         bgZoomTo: 1.1,
-        heroLayout: { x: 0.48, bottomY: 1.16, scaleH: 1.12 },
+        heroLayout: { x: 0.34, bottomY: 1.04, scaleH: 0.98 },
+        broodLayout: { sprite: 'prototype_brood', x: 0.71, bottomY: 0.86, scaleH: 0.42 },
+        fgKey: 'fg_hatchery',
         shakeOnReveal: true,
         motionMode: 'full_living',
         playerPose: 'roar',
@@ -673,7 +714,7 @@ export const ISSUE_3_OUTRO = {
         bgKey: 'cloning_hatchery',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.46, bottomY: 1.02, scaleH: 0.9 },
+        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.88 },
         motionMode: 'full_living',
         playerPose: 'idle',
         fxCue: 'vat_bubbles',
@@ -681,14 +722,18 @@ export const ISSUE_3_OUTRO = {
     },
     {
       caption: 'CONTINENTAL BREADBASKET // OVERRUN IN 14 DAYS',
+      speaker: 'T.A.B.S. v0.6 (Famine Forecast)',
+      speech: 'Global grain failure in 11 months. Requisitioning Jade’s geothermal Hydra-00 for Green Ark perimeter lockdown.',
       telemetry: '[FAMINE ALERT: WILD BRIAR-MELON & BOBA MYCELIUM CHOKING 49% OF HUMAN WHEAT BELTS]',
       telemetryAlert: true,
       shot: {
-        bgKey: 'atoll_recon',
+        bgKey: 'spore_breadbasket',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
-        motionMode: 'freeze_recon',
-        motif: 'spy_satellite',
+        cloudLayer: true,
+        cloudAlpha: 0.28,
+        motionMode: 'full_living',
+        fxCue: 'vat_bubbles',
       },
     },
     {
@@ -702,10 +747,12 @@ export const ISSUE_3_OUTRO = {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.18,
         bgZoomTo: 1.06,
-        rivalLayout: { sprite: 'mantis', x: 0.56, bottomY: 1.08, scaleH: 1.04, pose: 'roar' },
+        rivalLayout: { sprite: 'mantis', x: 0.54, bottomY: 1.02, scaleH: 0.98, pose: 'roar', tethered: true },
+        fgKey: 'fg_bridge',
         shakeOnReveal: true,
         motionMode: 'full_living',
         fxCue: 'rain_searchlights',
+        motif: 'speed_lines',
       },
     },
   ],
@@ -716,7 +763,7 @@ export const ISSUE_3_CUTINS = {
   start: {
     id: 'start',
     kicker: 'Hatchery Cavern 09 // Handler Sato',
-    text: 'Shatter all 8 glowing Cloning Vat Cylinders and clear the hatchery guardian pack!',
+    text: 'Eight cloning vats humming beneath the ridge, Banquet—the collars sound louder down here. Clear the cavern.',
     sub: 'SMASH 8 CLONING VATS + BROOD WAVE I',
     sfx: 'VAT-LOCK!',
     focusTarget: 'bunker',
@@ -747,9 +794,7 @@ export const ISSUE_3_CUTINS = {
   },
 };
 
-// ============================================================================
 // ISSUE #4 — COURSE 4: COUNTER-SERVICE (DMZ STRAIT SUSPENSION BRIDGE)
-// ============================================================================
 
 /** @type {ComicSpreadSpec} */
 export const ISSUE_4_INTRO = {
@@ -761,14 +806,14 @@ export const ISSUE_4_INTRO = {
   ctaLabel: 'HOLD THE STRAIT BRIDGE',
   uncropToGameplay: true,
   ledger: [
-    { label: 'HUMAN POP', value: '5.18B', warn: true },
+    { label: 'HUMAN POP', value: '4.20B', warn: true },
     { label: 'ARABLE LAND', value: '37%', warn: true },
     { label: 'NEURAL LEASH', value: '74.2%', warn: true },
     { label: 'GREEN ARK', value: 'CRASH BUILD', warn: true },
   ],
   panels: [
     {
-      caption: 'DMZ STRAIT BRIDGE // 14 MONTHS BEFORE ARK LOCKDOWN',
+      caption: 'DMZ STRAIT BRIDGE // 12 MONTHS BEFORE ARK LOCKDOWN',
       speaker: 'Director Vance',
       speech: 'Every nation with a bioreactor is firing Mega-Titans across the shipping lanes like ballistic missiles!',
       sfx: 'KRA-THUNDER!',
@@ -778,6 +823,7 @@ export const ISSUE_4_INTRO = {
         bgZoomTo: 1.04,
         motionMode: 'tactical_holo',
         motif: 'war_map',
+        warStage: 3,
       },
     },
     {
@@ -789,24 +835,27 @@ export const ISSUE_4_INTRO = {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.22,
         bgZoomTo: 1.08,
-        rivalLayout: { sprite: 'mantis', x: 0.62, bottomY: 1.08, scaleH: 1.06, pose: 'roar' },
+        rivalLayout: { sprite: 'mantis', x: 0.74, bottomY: 0.98, scaleH: 0.94, pose: 'roar', tethered: true },
         shakeOnReveal: true,
         motionMode: 'full_living',
         fxCue: 'rain_searchlights',
+        motif: 'speed_lines',
       },
     },
     {
       caption: 'TITAN STANDOFF OVER CHURNING BLACK WATER',
       speaker: 'Director Vance',
-      speech: 'Full boiler output, Sato! Burn out its collar if you have to—do NOT let Reaper cross that bridge!',
-      telemetry: '[COLLAR OVERCLOCK: 125% // PAIN DAMPENERS DISABLED]',
+      speech: 'Full boiler output, Sato! Remind Banquet-01 that Butterback-07 stays bolted inside Pen 04 until Reaper drops!',
+      telemetry: '[COLLAR OVERCLOCK: 125% // HOSTAGE LEVERAGE: BUTTERBACK-07]',
       telemetryAlert: true,
       shot: {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.28, bottomY: 1.06, scaleH: 0.94 },
-        rivalLayout: { sprite: 'mantis', x: 0.74, bottomY: 1.06, scaleH: 0.98, flipX: true, pose: 'brace' },
+        heroLayout: { x: 0.2, bottomY: 0.92, scaleH: 0.84 },
+        rivalLayout: { sprite: 'mantis', x: 0.8, bottomY: 0.93, scaleH: 0.88, flipX: false, pose: 'brace', tethered: true },
+        fgKey: 'fg_bridge',
+        hostageInset: true,
         motionMode: 'full_living',
         playerPose: 'brace',
         fxCue: 'rain_searchlights',
@@ -820,8 +869,9 @@ export const ISSUE_4_INTRO = {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.2,
         bgZoomTo: 1.08,
-        heroLayout: { x: 0.25, bottomY: 1.08, scaleH: 0.96 },
-        rivalLayout: { sprite: 'mantis', x: 0.76, bottomY: 1.08, scaleH: 1.0, flipX: true, pose: 'roar' },
+        heroLayout: { x: 0.25, bottomY: 1.02, scaleH: 0.94 },
+        rivalLayout: { sprite: 'mantis', x: 0.76, bottomY: 1.02, scaleH: 0.98, flipX: false, pose: 'roar', tethered: true },
+        fgKey: 'fg_bridge',
         beamClashFx: true,
         shakeOnReveal: true,
         motionMode: 'full_living',
@@ -857,7 +907,7 @@ export const ISSUE_4_OUTRO = {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.15,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.44, bottomY: 1.05, scaleH: 0.94 },
+        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.9 },
         motionMode: 'full_living',
         playerPose: 'roar',
         fxCue: 'crater_smoke',
@@ -867,7 +917,7 @@ export const ISSUE_4_OUTRO = {
       caption: 'GLOBAL CROP COLLAPSE // HUMANITY RETREATS UNDERGROUND',
       speaker: 'Cabinet Directive 99-Zero',
       speech: 'Surface agriculture is terminal. Seal the deep-earth Green Ark vaults for the surviving ministry elite!',
-      telemetry: '[POPULATION LEDGER: 3.12B -> FALLING // RATION STOCKPILES CRITICAL]',
+      telemetry: '[T.A.B.S. v0.8 TRANSFER: HYDRA-00 LOCKED TO GREEN ARK // ARABLE LAND: 14%]',
       telemetryAlert: true,
       shot: {
         bgKey: 'coldwar_map',
@@ -875,12 +925,13 @@ export const ISSUE_4_OUTRO = {
         bgZoomTo: 1.03,
         motionMode: 'tactical_holo',
         motif: 'war_map',
+        warStage: 4,
       },
     },
     {
       caption: 'FINAL RECALL ORDER // ASSET BANQUET-01',
       speaker: 'Director Vance',
-      speech: 'Recall Banquet-01 and every remaining juvenile to the Capital Slaughterhouse. We need five million Ark ration packs!',
+      speech: 'Recall Banquet-01 and Butterback-07’s nursery pen to the Capital Slaughterhouse. Back on the menu—we need five million Ark ration packs!',
       telemetry: '[COURSE 5 ROUTING: CAPITAL BIOMASS SLAUGHTERHOUSE — HARVEST TERMINATION]',
       telemetryAlert: true,
       sfx: 'CLANG-LOCK!',
@@ -888,6 +939,8 @@ export const ISSUE_4_OUTRO = {
         bgKey: 'slaughterhouse_pit',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
+        cubLayout: { x: 0.5, bottomY: 0.82, scaleH: 0.35 },
+        fgKey: 'fg_chains',
         motionMode: 'full_living',
         fxCue: 'tesla_cage',
       },
@@ -910,13 +963,24 @@ export const ISSUE_4_CUTINS = {
   },
   mid_duel: {
     id: 'mid_duel',
-    kicker: 'Stratospheric Plume // Handler Sato',
-    text: 'Spore fallout is saturating the storm front—neither capital cares anymore! Finish Reaper before our collar arcs out!',
-    sub: '[E] BROILER BEAM • [R] OVERBOIL APEX AT 100%',
-    sfx: 'ARC-SPARK!',
+    kicker: 'Private Channel // Handler Sato (Whispered)',
+    text: 'Spore fallout is choking every wheat belt... I’m copying Pen 04’s override keys tonight, Banquet. Survive this bridge for Pip!',
+    sub: 'SATO’S RESOLVE TURNING • [E] BROILER BEAM / [R] APEX',
+    sfx: 'KEY-COPY!',
     style: 'alert',
     focusTarget: 'bunker',
     gesture: 'speak',
-    duration: 5.2,
+    duration: 5.4,
+  },
+  reaper_overdrive: {
+    id: 'reaper_overdrive',
+    kicker: 'Eden Distress Feed // Reaper-02',
+    text: 'Eden handlers maxed Reaper’s pain-muzzle—corrosive mint spores flooding the bridge! Snap the high-voltage cables with [F]!',
+    sub: 'MINT GALE OVERDRIVE — SNAP BRIDGE CABLES TO STUN!',
+    sfx: 'SKREE-ZAP!',
+    style: 'alert',
+    focusTarget: 'mantis',
+    gesture: 'zap',
+    duration: 5.0,
   },
 };

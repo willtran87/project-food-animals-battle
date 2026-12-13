@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, lerp } from '../core/util.js';
 import { TITAN_SCALE, stepFighterDefeatFX } from '../titans/defeat.js';
+import { stepLiveTortoiseShellJetFx } from '../titans/tortoise-actuation.js';
 import {
   sample3DStrikeImpactPoint,
   stepStickyContactWeld,
@@ -42,7 +43,7 @@ const MAX_MORTARS = 9;
 const MAX_FISSURES = 6;
 
 export class CombatResolver {
-  /** @param {{ city?:any, hazards?:any, fx?:any, pixel?:any, camera?:any, audio?:any, scene?:any, onPowerMoveTrigger?:any, onCombatCallout?:any }} [deps] */
+  /** @param {{ city?:any, hazards?:any, fx?:any, pixel?:any, camera?:any, audio?:any, scene?:any, minions?:any, onPowerMoveTrigger?:any, onCombatCallout?:any }} [deps] */
   constructor(deps = {}) {
     this.city = deps.city || null;
     this.hazards = deps.hazards || null;
@@ -50,6 +51,13 @@ export class CombatResolver {
     this.pixel = deps.pixel || null;
     this.camera = deps.camera || null;
     this.audio = deps.audio || null;
+    if (this.city) {
+      this.city._audio = this.audio;
+      this.city._camera = this.camera;
+      this.city._pixel = this.pixel;
+    }
+    if (this.fx) this.fx._audio = this.audio;
+    this.minions = deps.minions || null;
     this.onPowerMoveTrigger = deps.onPowerMoveTrigger || null;
     this.onCombatCallout = deps.onCombatCallout || null;
 
@@ -59,6 +67,7 @@ export class CombatResolver {
     this.hitSlowDur = 0.14;
     this.hasPlayerContext = false;
     this.playerSlot = -1;
+    this.campaignMode = false;
 
     this.beamClashActive = false;
     /** @type {TitanFighter | null} */
@@ -155,6 +164,7 @@ export class CombatResolver {
   /** @param {TitanFighter[]} fighters */
   syncPostAnimBeams(fighters) {
     syncLiveBeamsPostAnim(this, fighters);
+    this.fx?.stepWeaponRibbons?.(fighters);
   }
 
   /** @param {TitanFighter} actor @param {number} wishX @param {number} wishZ */
@@ -256,7 +266,13 @@ export class CombatResolver {
     }
 
     if (this.hazards) {
-      if (this.hazards.lastReaction) {
+      if (this.hazards.pendingReactions?.length) {
+        while (this.hazards.pendingReactions.length) {
+          const rx = this.hazards.pendingReactions.shift();
+          if (rx) applyCulinaryHazardReaction(this, rx, fighters);
+        }
+        this.hazards.lastReaction = null;
+      } else if (this.hazards.lastReaction) {
         const rx = this.hazards.lastReaction;
         this.hazards.lastReaction = null;
         applyCulinaryHazardReaction(this, rx, fighters);
@@ -302,6 +318,7 @@ export class CombatResolver {
       }
       if (f.isAlive) {
         this._updateTelegraph(f.slot, f);
+        stepLiveTortoiseShellJetFx(this, f, dt);
       }
     }
 
@@ -321,6 +338,7 @@ export class CombatResolver {
         for (let j = i + 1; j < fighters.length; j++) {
           const b = fighters[j];
           if (!b.isAlive || (b.hitstopTimer || 0) > 0 || b.phase === 'clinch' || b.phase === 'grapple') continue;
+          if (this.campaignMode && a.slot > 0 && b.slot > 0) continue;
           this._checkMutualStrikeClash(a, b);
         }
       }
@@ -330,6 +348,7 @@ export class CombatResolver {
         if (!atk.isAlive || (atk.hitstopTimer || 0) > 0 || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
         for (const def of fighters) {
           if (def === atk || !def.isAlive) continue;
+          if (this.campaignMode && atk.slot > 0 && def.slot > 0) continue;
           this._checkMeleeStrike(atk, def);
         }
       }
@@ -398,7 +417,8 @@ export class CombatResolver {
       }
     }
 
-    const hitGate = mv.leapHeight ? 0.72 : mv.kind === 'clinch_attempt' ? 0.08 : 0.34;
+    const isTailSpin = (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk') && mv.id === 'heavy';
+    const hitGate = mv.leapHeight ? 0.72 : mv.kind === 'clinch_attempt' ? 0.06 : isTailSpin ? 0.34 : 0.16;
     if (attacker.phaseTime < attacker.phaseDur * hitGate) return;
 
     if (!/** @type {any} */ (attacker)._areaSmashed && this.city && mv.kind !== 'clinch_attempt' && (mv.leapHeight || attacker.phaseTime < attacker.phaseDur * 0.52)) {
@@ -413,17 +433,29 @@ export class CombatResolver {
 
       const res =
         typeof this.city.strikeBuildingAt === 'function'
-          ? this.city.strikeBuildingAt(sx, sy, sz, strikeRad, mv.buildingTier, strikeDmg, sinY, cosY)
-          : { hits: this.city.damageArea(sx, sz, strikeRad, mv.buildingTier, strikeDmg), breached: 1, hasGlass: true };
+          ? this.city.strikeBuildingAt(sx, sy, sz, strikeRad, mv.buildingTier, strikeDmg, sinY, cosY, attacker.slot)
+          : { hits: this.city.damageArea(sx, sz, strikeRad, mv.buildingTier, strikeDmg, attacker.slot), breached: 1, hasGlass: true, matKind: 'concrete', hitBld: null };
 
       if (res.hits > 0 || mv.leapHeight) {
-        this.camera?.addShake(mv.leapHeight ? 1.45 : res.breached > 0 ? 0.72 : 0.36);
+        this.camera?.addShake(mv.leapHeight ? 1.45 : res.breached > 0 ? 0.78 : 0.40);
         if (res.hits > 0) {
+          if (mv.kind === 'heavy' || mv.kind === 'charge_heavy' || mv.id === 'combo_finisher' || mv.id === 'riposte') {
+            attacker.moveHitConfirmed = true;
+          }
           attacker.boil = clamp(attacker.boil + (res.breached > 0 ? 4.5 : 2.0) * TUNE.boilMul, 0, 100);
-          this.camera?.addKick?.(sinY * 0.45, cosY * 0.45, -0.26, res.breached > 0 ? 0.8 : 0.32);
-          attacker.hitstopTimer = Math.max(attacker.hitstopTimer || 0, (res.breached > 0 ? 0.042 : 0.022) * TUNE.hitstopMul);
-          this.audio?.playBuildingCrunch?.(res.breached > 0 ? 0.95 : 0.62, res.hasGlass);
-          if (res.breached > 0) this.audio?.playCollapse(0.68);
+          this.camera?.addKick?.(sinY * 0.48, cosY * 0.48, -0.28, res.breached > 0 ? 0.95 : 0.36);
+          this.audio?.playMaterialDestruction?.(res.matKind || 'concrete', res.breached > 0 ? 1.0 : 0.65, sx, sz);
+          if (res.breached > 0) {
+            this.audio?.playCollapse(0.72);
+            this.pixel?.pulseWorldLight?.(sx, sy, sz, 0xffc864, 1.45);
+            this.pixel?.triggerShockwave?.(_vShock.set(sx, sy, sz), 0.022);
+          }
+          const hb = res.hitBld;
+          if (attacker.slot === 0 && hb && /** @type {any} */ (this).hud?.world?.spawnStructPopup) {
+            const hpPct = hb.maxHp > 0 ? Math.max(0, Math.round((hb.hp / hb.maxHp) * 100)) : 0;
+            const label = res.breached > 0 ? 'BREACHED!' : `${Math.round(strikeDmg)} DMG (${hpPct}%)`;
+            /** @type {any} */ (this).hud.world.spawnStructPopup(sx, Math.max(6, sy + 2), sz, label, res.breached > 0 ? 0xffe46c : 0xdbe8ff);
+          }
         }
       }
       if (mv.leapHeight || mv.id === 'riposte' || mv.id === 'combo_finisher') {
@@ -444,7 +476,8 @@ export class CombatResolver {
     const mv = attacker.currentMove;
     if (!mv || attacker.phase !== 'active' || mv.kind === 'breath') return;
 
-    const hitGate = mv.leapHeight ? 0.72 : mv.kind === 'clinch_attempt' ? 0.08 : 0.34;
+    const isTailSpin = (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk') && mv.id === 'heavy';
+    const hitGate = mv.leapHeight ? 0.72 : mv.kind === 'clinch_attempt' ? 0.06 : isTailSpin ? 0.34 : 0.16;
     if (attacker.phaseTime < attacker.phaseDur * hitGate) return;
 
     const defBit = 1 << defender.slot;
@@ -468,8 +501,8 @@ export class CombatResolver {
     // Close-quarters body-overlap catch: inside true physical body-hug range (`< 9.2 * TITAN_SCALE = 13.6u`,
     // well below the outer telegraph edge `0.92 * reach >= 15.4u`), account for the defender's physical 3D chest width
     // so point-blank strikes and `[F]` grapples never slip past a rival pressed right against your shoulder!
-    const closeBodyK = clamp((9.2 * TITAN_SCALE - dist) / (3.4 * TITAN_SCALE), 0, 1);
-    const effHalfArc = (defender.phase === 'clinch' ? halfArc + 0.48 : halfArc) + closeBodyK * 0.62;
+    const closeBodyK = clamp((9.2 * TITAN_SCALE - dist) / (3.0 * TITAN_SCALE), 0, 1);
+    const effHalfArc = (defender.phase === 'clinch' ? halfArc + 0.48 : halfArc) + closeBodyK * 2.35;
     if (offAngle > effHalfArc) {
       if (mv.leapHeight) attacker._hitMask |= defBit;
       triggerHeavyWhiffQuake(this, attacker);
@@ -512,9 +545,10 @@ export class CombatResolver {
 
     // 2. Overboil Apex Power Move Starter Hit-Confirm (skip if defender is locked inside another grapple)
     if (mv.isPowerStarter === 'apex' && this.onPowerMoveTrigger && !this.grapple.isLocked) {
+      const defCos = defender.spec.id === 'sandwich_tortoise' ? -1.0 : defender.spec.braceAngleCos;
       const isPerfect =
         defender.phase === 'brace' &&
-        Math.cos(Math.abs(angleDiff(defender.yaw, Math.atan2(-dx, -dz)))) >= defender.spec.braceAngleCos &&
+        Math.cos(Math.abs(angleDiff(defender.yaw, Math.atan2(-dx, -dz)))) >= defCos &&
         (this.clockTime - defender.braceStartedAt) * 1000 <= TUNE.perfectBraceMs;
 
       if (!isPerfect) {
@@ -554,6 +588,19 @@ export class CombatResolver {
       attacker.knockVz -= nz * 7.5;
     }
 
+    const defRelAngle = Math.abs(angleDiff(defender.yaw, Math.atan2(attacker.x - defender.x, attacker.z - defender.z)));
+    /** @type {'high'|'gut'|'flank'|'low'|'rear'} */
+    const hitZone =
+      defRelAngle > 2.1
+        ? 'rear'
+        : defRelAngle > 0.92
+          ? 'flank'
+          : isTailWhip || mv.id === 'backstep'
+            ? 'low'
+            : mv.id === 'launcher' || mv.id === 'light' || mv.leapHeight
+              ? 'high'
+              : 'gut';
+
     const res = defender.receiveHit({
       damage: mv.damage,
       armorDamage: mv.armorDamage,
@@ -563,6 +610,7 @@ export class CombatResolver {
       attackerX: attacker.x,
       attackerZ: attacker.z,
       clockTime: this.clockTime,
+      hitZone,
     });
     if (res.finalDamage > 0) attacker.damageDealt = (attacker.damageDealt || 0) + res.finalDamage;
     if (res.outcome === 'ko') {
@@ -588,6 +636,7 @@ export class CombatResolver {
       this.fx?.clashHalo?.(contactX, 10.8, contactZ, Math.atan2(nx, nz), 14.2, 0xfff2a6);
       this.fx?.dustPlume?.(contactX, contactZ, 14, 13.8);
       this._emitImpact(contactX, 10.8, contactZ, 0.28, 2.05, 0xfff5c0, -nx, -nz, defender, attacker);
+      this.camera?.addKick?.(-nx * 1.4, -nz * 1.4, -0.7, 3.8);
       this.pixel?.triggerFlash(0.38, 0xfff8d8);
       this.audio?.playPerfectBrace();
       this.onCombatCallout?.('PERFECT PARRY!', 'Attacker Staggered — [LMB/RMB] Riposte, [F] Grab, or Flank!', '#ffe885');
@@ -602,7 +651,7 @@ export class CombatResolver {
     }
 
     const isCounter = res.outcome === 'interrupted' || res.outcome === 'grab_stuffed' || res.outcome === 'throat_backfire';
-    const isSoft = res.outcome === 'soft_spot' || isCounter || res.outcome === 'whiff_punish';
+    const isSoft = res.outcome === 'soft_spot' || isCounter || res.outcome === 'whiff_punish' || res.outcome === 'guard_crush';
     const isArmored = res.outcome === 'armored' || res.outcome === 'braced';
     if (res.outcome === 'whiff_punish') rewardWhiffPunish(this, attacker, defender);
     else if (isCounter) rewardCounterHit(this, attacker, defender, res.outcome);
@@ -640,10 +689,20 @@ export class CombatResolver {
       if (this.hazards) {
         this.hazards.spawn(res.brokenZone.breakHazard, defender.x, defender.z, 8.8, 14, defender.slot);
       }
+      // Reward aggressive anatomy breaks with a modest comeback vitality rally!
+      if (attacker.isAlive) attacker.hp = Math.min(attacker.spec.maxHp, attacker.hp + 70);
+      this.camera?.addKick?.(nx * 1.8, nz * 1.8, -0.95, 4.4);
       this.pixel?.triggerFlash(0.45, 0xfff0c8);
-      this.onCombatCallout?.('ANATOMY SHATTERED!', `${res.brokenZone.name} Broken — RIVAL OPEN!`, '#ff8a4c');
+      this.onCombatCallout?.('ANATOMY SHATTERED!', `${res.brokenZone.name} Broken (+70 HP Rally) — RIVAL OPEN!`, '#ff8a4c');
     } else if (res.outcome === 'topple' || res.outcome === 'guard_crush') {
-      this.onCombatCallout?.('KAIJU TOPPLED!', `${defender.spec.name} OPEN — Press [F] for POWER MOVE!`, '#ffd24c');
+      this.camera?.addKick?.(nx * 1.9, nz * 1.9, -1.0, 4.8);
+      if (res.outcome === 'guard_crush' && defender.phase !== 'toppled') {
+        this.fx?.clashHalo?.(_impactPt.x, _impactPt.y, _impactPt.z, Math.atan2(nx, nz), 11.4, 0xffaa55);
+        this.pixel?.triggerFlash?.(0.32, 0xffaa55);
+        this.onCombatCallout?.('GUARD CRUSHED!', `${defender.spec.name}'s Brace Shattered — Punish Now!`, '#ff9c4c');
+      } else {
+        this.onCombatCallout?.('KAIJU TOPPLED!', `${defender.spec.name} OPEN — Press [F] for POWER MOVE!`, '#ffd24c');
+      }
     } else if (res.outcome === 'throat_backfire') {
       this.pixel?.triggerFlash(0.35, 0xffaa44);
       this.onCombatCallout?.('THROAT BACKFIRE!', 'Breath Wind-Up Interrupted!', '#ff7a45');
@@ -691,8 +750,14 @@ export class CombatResolver {
         this.fx.dustPlume?.(x, z, 9, 11.5);
       }
     }
-    if (this.pixel && hitstop >= 0.13) {
-      this.pixel.triggerShockwave(_vShock.set(x, y, z), 0.026);
+    if (this.pixel) {
+      this.pixel.pulseWorldLight?.(x, y, z, color, hitstop >= 0.14 ? 1.55 : 1.15);
+      if (hitstop >= 0.13) {
+        this.pixel.triggerShockwave(_vShock.set(x, y, z), hitstop >= 0.18 ? 0.036 : 0.028);
+        if (playerInvolved) {
+          this.pixel.triggerFlash?.(hitstop >= 0.2 ? 0.18 : 0.1, color);
+        }
+      }
     }
   }
 }

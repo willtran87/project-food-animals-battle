@@ -325,3 +325,67 @@ export function syncPostMatchHud(hud, p) {
     .join('|')}`;
   hud._setHtml(u.koScoreboard, renderUnveiledStandingsHtml(p.player, p.rivals), sbSig);
 }
+
+/** @param {any} hud */
+export function bindHudEvents(hud) {
+  hud.root.addEventListener('click', (/** @type {MouseEvent} */ e) => {
+    const targetEl = /** @type {HTMLElement} */ (e.target);
+    const bossCard = /** @type {HTMLElement | null} */ (targetEl.closest('.boss-card'));
+    if (bossCard && bossCard.dataset.rivalIdx !== undefined) {
+      hud.callbacks.onSelectRivalIndex?.(Number(bossCard.dataset.rivalIdx));
+      return;
+    }
+    const btn = /** @type {HTMLElement | null} */ (targetEl.closest('button'));
+    if (!btn) return;
+    const koTitan = /** @type {KB.TitanId | undefined} */ (btn.dataset.koTitan);
+    if (koTitan) {
+      hud.callbacks.onSelectTitan(koTitan);
+      return;
+    }
+    const titan = /** @type {KB.TitanId | undefined} */ (btn.dataset.titan);
+    if (titan) {
+      hud.callbacks.onSelectTitan(titan);
+      return;
+    }
+    const act = btn.dataset.act;
+    if (act === 'tune') hud.callbacks.onToggleTune();
+    else if (act === 'help') hud.toggleHelp(true);
+    else if (act === 'drawer') {
+      hud.drawerOpen = !hud.drawerOpen;
+      hud._setDisplay(hud.ui.systemDrawer, hud.drawerOpen ? 'flex' : 'none');
+      hud._setClass(hud.ui.btnDrawer, 'active', hud.drawerOpen);
+    } else if (act === 'hud-mode') hud.cycleHudMode();
+    else if (act === 'mute') hud.callbacks.onToggleMute?.();
+    else if (act === 'pause') hud.callbacks.onTogglePause?.();
+    else if (act === 'fps') hud.callbacks.onToggleFps?.();
+    else if (act === 'lockon') hud.callbacks.onToggleLockOn?.();
+    else if (act === 'cam-left') hud.callbacks.onRotateCam?.(1);
+    else if (act === 'rival') hud.callbacks.onCycleRival?.();
+    else if (act === 'mode') hud.callbacks.onToggleMode?.();
+    else if (act === 'arena') hud.callbacks.onCycleArena?.();
+    else if (act === 'dash') hud.callbacks.onDash?.();
+    else if (act === 'brace') hud.callbacks.onBrace?.();
+    else if (act === 'breath') hud.callbacks.onBreath?.();
+    else if (act === 'grapple') hud.callbacks.onGrapple?.();
+    else if (act === 'power') hud.callbacks.onPowerMove?.();
+    else if (act === 'assist') hud.callbacks.onAssist?.();
+    else if (act === 'rematch') hud.callbacks.onRematch();
+    else if (act === 'title') hud.callbacks.onOpenTitle?.();
+    else if (act === 'dossier' || act === 'full-reset') hud.callbacks.onCampaignAct?.(act, btn);
+    else if (act === 'ko-inspect') hud.toggleKoInspect();
+    else if (act === 'ko-collapse') {
+      hud.koStatsCollapsed = !hud.koStatsCollapsed;
+    } else if (act === 'ko-next-arena') hud.callbacks.onCycleArena?.();
+    else if (act === 'spec-ff') hud.callbacks.onToggleFastForward?.();
+    else if (act === 'swap') {
+      const order = /** @type {KB.TitanId[]} */ ([
+        'sandwich_tortoise',
+        'yogurt_yeti',
+        'boba_basilisk',
+        'melon_mint_mantis',
+      ]);
+      const next = order[(order.indexOf(hud._currentPlayerId) + 1) % order.length];
+      hud.callbacks.onSelectTitan(next);
+    }
+  });
+}

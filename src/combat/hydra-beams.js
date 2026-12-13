@@ -213,7 +213,8 @@ export function traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore
   /** @type {TitanFighter | null} */
   let alignedRival = null;
   let alignedDist = Infinity;
-  for (const t of fighters) {
+  const beamTargets = resolver.campaignMode && caster.slot > 0 ? fighters.filter((f) => f.slot === 0) : fighters;
+  for (const t of beamTargets) {
     if (t === caster || !t.isAlive) continue;
     const tdx = t.x - _muzC.x;
     const tdz = t.z - _muzC.z;
@@ -277,7 +278,7 @@ export function traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore
     }
 
     r.end.set(r.muz.x + dirX * rayLen, aimEndY, r.muz.z + dirZ * rayLen);
-    const hit = clipBeamRayAgainstTitans(r.muz, r.end, caster, fighters, r.end);
+    const hit = clipBeamRayAgainstTitans(r.muz, r.end, caster, beamTargets, r.end);
     if (hit.hitTarget && (!primaryHitTarget || i === 0)) {
       primaryHitTarget = hit.hitTarget;
     }

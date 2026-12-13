@@ -2,10 +2,12 @@
 /** Compartmentalized 4-story partial building collapse & 2-draw-call lit 3D architectural debris (`src/world/city-debris.js`). */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
+import { getDebrisPalette } from '../gfx/fx-geo.js';
+import { getBuildingMatFx } from './destruction-fx.js';
 import { clamp } from '../core/util.js';
 
-const SLAB_POOL = 240;
-const GIRDER_POOL = 110;
+const SLAB_POOL = 340;
+const GIRDER_POOL = 150;
 
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
@@ -14,35 +16,6 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
-
-/** @param {string} kind @returns {number[]} */
-function getDebrisPalette(kind) {
-  if (kind === 'container_stack' || kind === 'transit_shed') return [0xc83e36, 0x2f6cb4, 0xe2952c, 0x2e8e92, 0x626874];
-  if (kind === 'gantry_crane' || kind === 'harbor_lighthouse') return [0xd63e30, 0xedb432, 0xe8eff6, 0x9ad8f6];
-  if (kind === 'cryo_warehouse') return [0xe2ecf6, 0x58daff, 0x346cb0, 0x8a94a6];
-  if (kind === 'geodesic_dome' || kind === 'seed_greenhouse' || kind === 'conservatory_rib') {
-    return [0x68bab4, 0xe8eff6, 0x84ffb8, 0x488c52];
-  }
-  if (kind === 'nutrient_silo' || kind === 'agri_lab') return [0xe8eff6, 0x46de82, 0x549e9a, 0x9aa29c];
-  if (
-    kind === 'pagoda_tower' ||
-    kind === 'market_hall' ||
-    kind === 'tea_vat_pavilion' ||
-    kind === 'torii_gate' ||
-    kind === 'floating_teahouse'
-  ) {
-    return [0xc42b2b, 0xf5bc3c, 0x326660, 0x5c3c28, 0xc8703a];
-  }
-  if (kind === 'power_substation' || kind === 'skyrail_span' || kind === 'neon_diner') {
-    return [0x586272, 0x5ef0ff, 0xffa43c, 0x9ad8f6];
-  }
-  if (kind === 'brick_midrise') return [0xb4624c, 0x964f3e, 0xcab698, 0x949aa6, 0x94d2f4];
-  if (kind === 'stepped_artdeco') return [0xcab698, 0xaca092, 0x9298a4, 0x6694bc];
-  if (kind === 'teal_skyscraper') return [0x4e98a2, 0xa8aebc, 0x687080, 0x9ad8f6];
-  if (kind === 'glass_tower') return [0x5c8cb8, 0xaab0be, 0x687080, 0x9ad8f6];
-  if (kind === 'corner_retail') return [0xb86a52, 0xcab698, 0xc84640, 0x448860, 0x9ad8f6];
-  return [0xa8aebc, 0xb6ac9e, 0x6c7484, 0x6896be];
-}
 
 const GIRDER_COLORS = [0x3e4656, 0x78443a, 0x7e8898, 0x525a6a, 0x6e4e36];
 
@@ -169,13 +142,14 @@ export class CityDebrisManager {
    */
   spawnArchitecturalDebris(kind, x, y, z, spanX, spanZ, dirX, dirZ, slabCount, girderCount) {
     const pal = getDebrisPalette(kind);
+    const matFx = getBuildingMatFx(kind);
     for (let k = 0; k < slabCount; k++) {
       const idx = this._slabHead % SLAB_POOL;
       this._slabHead++;
       const ch = this.slabs[idx];
       if (!ch.settled) this._movingSlabs = Math.max(0, this._movingSlabs - 1);
 
-      const isGlass = k % 4 === 3;
+      const isGlass = Math.random() < matFx.glassRatio;
       const isMoundChunk = !isGlass && k % 3 === 0;
       const ang = Math.random() * Math.PI * 2;
       const outSpd = isMoundChunk ? 2.2 + Math.random() * 4.5 : (5.0 + Math.random() * 11.0) * (isGlass ? 1.25 : 1.0);
@@ -717,10 +691,11 @@ export function breakCompartmentStory(bld, cell, storyIdx, dirX, dirZ, debris, f
     bld.tier === 3 ? 6 : 4,
     bld.tier >= 2 ? 2 : 1
   );
-  // Crisp sparkling glass-pane & mortar burst right out of the punched hole!
+  // Material-matched shard & dust burst right out of the punched hole!
+  const matFx = getBuildingMatFx(bld.kind);
   fx.burst(cell.x + cell.leanX * cell.hw, fracY, cell.z + cell.leanZ * cell.hd, {
     count: 7,
-    colors: [0xaee2ff, 0xffffff, 0xb2a89c],
+    colors: matFx.sparkCols,
     speed: 17,
     size: 0.44,
     life: 0.62,
@@ -756,14 +731,15 @@ export function advanceCompartmentStage(bld, cell, targetStage, dirX, dirZ, debr
  * @param {number} dt
  * @param {CityDebrisManager} debris
  * @param {import('../gfx/fx.js').FxManager} fx
+ * @param {{ audio?: any, camera?: any, pixel?: any }} [hooks]
  */
-export function stepBuildingCollapse(bld, dt, debris, fx) {
+export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
   const cells = bld.cells;
   const f = bld._fracture;
   if (!cells || !f) return;
 
   let anyActive = false;
-  // Deliberate, slow 90m-scale collapse speed (~3.8s per story tier + staggered 0.62s overhang cascade = 3.5–5.0s!)
+  const matFx = getBuildingMatFx(bld.kind);
   const rate = bld.tier === 3 ? 0.25 : bld.tier === 2 ? 0.31 : 0.40;
 
   for (const c of cells) {
@@ -773,13 +749,17 @@ export function stepBuildingCollapse(bld, dt, debris, fx) {
       if (!st.falling || st.p >= 1) continue;
       anyActive = true;
       if (st.delay > 0) {
+        const prevD = st.delay;
         st.delay -= dt;
+        if (prevD >= 0.38 && st.delay < 0.38) {
+          hooks?.audio?.playStructuralGroan?.(bld.tier, c.x, c.z);
+        }
         // Bleed warning mortar dust just before an unsupported overhanging story gives way!
         if (st.delay > 0 && st.delay < 0.22 && Math.random() < 0.18) {
           const warnY = bld.h * (s * 0.25);
           fx.burst(c.x + c.leanX * c.hw, warnY, c.z + c.leanZ * c.hd, {
             count: 1,
-            colors: [0xb8b2a8, 0x9ad8f6],
+            colors: matFx.sparkCols,
             speed: 5,
             size: 0.35,
             life: 0.45,
@@ -793,22 +773,18 @@ export function stepBuildingCollapse(bld, dt, debris, fx) {
         st.emitStep = 1;
         const yNow = bld.h * ((s + 0.4) * 0.25) * (1 - st.p * 0.35);
         debris.spawnArchitecturalDebris(bld.kind, c.x, yNow, c.z, c.hw * 1.4, c.hd * 1.4, c.leanX, c.leanZ, 4, 2);
+        hooks?.audio?.playMaterialDestruction?.(bld.kind, 0.55, c.x, c.z);
       } else if (st.emitStep === 1 && st.p >= 0.80) {
         st.emitStep = 2;
-        debris.spawnArchitecturalDebris(
-          bld.kind,
-          c.x + c.leanX * 2.1,
-          1.8,
-          c.z + c.leanZ * 2.1,
-          c.hw * 1.6,
-          c.hd * 1.6,
-          c.leanX,
-          c.leanZ,
-          5,
-          2
-        );
-        fx.dustPlume(c.x + c.leanX * 1.5, c.z + c.leanZ * 1.5, 4, Math.max(c.hw, c.hd) * 2.5);
-        if (s === 0) fx.ring(c.x, c.z, 1.3, Math.max(c.hw, c.hd) * 2.6, 0xd8d2c6, 0.55);
+        const gx = c.x + c.leanX * 2.1;
+        const gz = c.z + c.leanZ * 2.1;
+        debris.spawnArchitecturalDebris(bld.kind, gx, 1.8, gz, c.hw * 1.6, c.hd * 1.6, c.leanX, c.leanZ, 5, 2);
+        fx.dustPlume(gx, gz, 4, Math.max(c.hw, c.hd) * 2.5);
+        fx.spawnScar?.(gx, gz, 0, Math.max(c.hw, c.hd) * 1.1, matFx.scarKind);
+        hooks?.pixel?.pulseWorldLight?.(gx, 3.2, gz, matFx.lightHex, bld.tier >= 3 ? 1.5 : 0.9);
+        hooks?.camera?.addShake?.(bld.tier >= 3 ? 0.52 : 0.26);
+        hooks?.audio?.playSlabSlam?.(bld.tier, gx, gz);
+        if (s === 0) fx.ring(c.x, c.z, 1.3, Math.max(c.hw, c.hd) * 2.6, matFx.dustCol, 0.55);
       }
     }
   }

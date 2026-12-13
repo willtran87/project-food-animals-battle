@@ -313,17 +313,11 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       actor.x = victim.x - sinY * (9.25 * TITAN_SCALE);
       actor.z = victim.z - cosY * (9.25 * TITAN_SCALE);
 
-      victim.receiveHit({
-        damage: Math.round(142 * bonus),
-        armorDamage: Math.round(108 * bonus),
-        balanceDamage: Math.round(56 * bonus),
-        knockX: sinY * 22,
-        knockZ: cosY * 22,
-        attackerX: actor.x,
-        attackerZ: actor.z,
-        clockTime: R.clockTime,
-        unblockable: true,
+      const sr = victim.receiveHit({
+        damage: Math.round(142 * bonus), armorDamage: Math.round(108 * bonus), balanceDamage: Math.round(56 * bonus),
+        knockX: sinY * 22, knockZ: cosY * 22, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
       });
+      if (sr.finalDamage) actor.damageDealt += sr.finalDamage;
       if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
       actor.boil = clamp(actor.boil + 22 * TUNE.boilMul, 0, 100);
       const cx = lerp(actor.x, victim.x, 0.6);
@@ -333,7 +327,7 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       R.fx?.spawnScar?.(cx, cz, yaw, 9.4, 'crater');
       R.fx?.clashHalo?.(cx, 6.5, cz, yaw, 11.5, actor.spec.themeColor);
       R.fx?.dustPlume?.(cx, cz, 16, 15.5);
-      R._emitImpact(cx, 5.2, cz, 0.2, 1.9, actor.spec.themeColor, sinY, cosY);
+      R._emitImpact(cx, 5.2, cz, 0.2, 1.9, actor.spec.themeColor, sinY, cosY, actor, victim);
       R.audio?.playCollapse(0.95);
       R.onCombatCallout?.('BULLDOZER TAKEDOWN CRUSH!', `${actor.spec.name} slams 64,000 tons through ${victim.spec.name}!`, '#ffb347');
     } else {
@@ -407,17 +401,11 @@ export function stepMaulFinisher(grapple, actor, victim, p, dt) {
 
   if ((grapple.finisherStage === 0 && p >= 0.32) || (grapple.finisherStage === 1 && p >= 0.62)) {
     grapple.finisherStage++;
-    victim.receiveHit({
-      damage: Math.round(44 * bonus),
-      armorDamage: Math.round(30 * bonus),
-      balanceDamage: 10,
-      knockX: sinY * 2.5,
-      knockZ: cosY * 2.5,
-      attackerX: actor.x,
-      attackerZ: actor.z,
-      clockTime: R.clockTime,
-      unblockable: true,
+    const mr1 = victim.receiveHit({
+      damage: Math.round(44 * bonus), armorDamage: Math.round(30 * bonus), balanceDamage: 10,
+      knockX: sinY * 2.5, knockZ: cosY * 2.5, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
     });
+    if (mr1.finalDamage) actor.damageDealt += mr1.finalDamage;
     if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
     R.fx?.burst(lerp(actor.x, victim.x, 0.56), 11.2, lerp(actor.z, victim.z, 0.56), {
       count: 14,
@@ -434,19 +422,13 @@ export function stepMaulFinisher(grapple, actor, victim, p, dt) {
 
   if (grapple.finisherStage < 3 && p >= 0.9) {
     grapple.finisherStage = 3;
-    victim.receiveHit({
-      damage: Math.round(36 * bonus),
-      armorDamage: Math.round(24 * bonus),
-      balanceDamage: 14,
-      knockX: sinY * 19,
-      knockZ: cosY * 19,
-      attackerX: actor.x,
-      attackerZ: actor.z,
-      clockTime: R.clockTime,
-      unblockable: true,
+    const mr2 = victim.receiveHit({
+      damage: Math.round(36 * bonus), armorDamage: Math.round(24 * bonus), balanceDamage: 14,
+      knockX: sinY * 19, knockZ: cosY * 19, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
     });
+    if (mr2.finalDamage) actor.damageDealt += mr2.finalDamage;
     actor.boil = clamp(actor.boil + 25 * TUNE.boilMul, 0, 100);
-    R._emitImpact(lerp(actor.x, victim.x, 0.6), 10.8, lerp(actor.z, victim.z, 0.6), 0.14, 1.35, actor.spec.themeColor, sinY, cosY);
+    R._emitImpact(lerp(actor.x, victim.x, 0.6), 10.8, lerp(actor.z, victim.z, 0.6), 0.14, 1.35, actor.spec.themeColor, sinY, cosY, actor, victim);
   }
 }
 
@@ -472,17 +454,11 @@ export function stepShoveFinisher(grapple, actor, victim, p, dt) {
     grapple.finisherStage = 1;
     actor.knockVx -= sinY * 12.0;
     actor.knockVz -= cosY * 12.0;
-    victim.receiveHit({
-      damage: Math.round(72 * bonus),
-      armorDamage: Math.round(50 * bonus),
-      balanceDamage: Math.round(60 * bonus),
-      knockX: sinY * 31,
-      knockZ: cosY * 31,
-      attackerX: actor.x,
-      attackerZ: actor.z,
-      clockTime: R.clockTime,
-      unblockable: true,
+    const shv = victim.receiveHit({
+      damage: Math.round(72 * bonus), armorDamage: Math.round(50 * bonus), balanceDamage: Math.round(60 * bonus),
+      knockX: sinY * 31, knockZ: cosY * 31, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
     });
+    if (shv.finalDamage) actor.damageDealt += shv.finalDamage;
     if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
     const cx = (actor.x + victim.x) * 0.5;
     const cz = (actor.z + victim.z) * 0.5;
@@ -490,7 +466,7 @@ export function stepShoveFinisher(grapple, actor, victim, p, dt) {
     R.fx?.spawnScar?.(victim.x, victim.z, grapple.throwStartYaw, 5.8, 'skid');
     R.fx?.spawnScar?.(actor.x, actor.z, grapple.throwStartYaw, 4.0, 'skid');
     R.fx?.dustPlume?.(cx, cz, 11, 11.5);
-    R._emitImpact(cx, 10.4, cz, 0.13, 1.35, 0xffffff, sinY, cosY);
+    R._emitImpact(cx, 10.4, cz, 0.13, 1.35, 0xffffff, sinY, cosY, actor, victim);
     R.onCombatCallout?.('SEISMIC CHEST-BLAST!', 'Heavy Two-Body Posture Shock!', '#e8f6ff');
   } else {
     actor.x += actor.knockVx * dt;
@@ -520,20 +496,19 @@ function buildOrientedHullSpheres(f, scale, out) {
   const sy = Math.sin(f.yaw);
   const cy = Math.cos(f.yaw);
   const isTort = f.spec.id === 'sandwich_tortoise';
-  const isBas = f.spec.id === 'boba_basilisk';
-  const isMantis = f.spec.id === 'melon_mint_mantis';
   const rBase = f.spec.radius * scale;
+  // Tight upright Godzilla trunk hull (`~7.5-8.2u` true chest-to-chest physical contact — zero 13.7u invisible bumper wall!)
   out[0].x = f.x;
   out[0].z = f.z;
-  out[0].r = rBase * 0.84;
-  const fwdOff = (isTort ? 1.55 : isBas || isMantis ? 1.48 : 1.42) * TITAN_SCALE * scale;
+  out[0].r = rBase * 0.76;
+  const fwdOff = 0.42 * TITAN_SCALE * scale;
   out[1].x = f.x + sy * fwdOff;
   out[1].z = f.z + cy * fwdOff;
-  out[1].r = rBase * 0.72;
-  const backOff = (isTort ? 2.45 : isBas ? 1.75 : isMantis ? 1.65 : 1.15) * TITAN_SCALE * scale;
+  out[1].r = rBase * 0.68;
+  const backOff = (isTort ? 0.75 : 0.4) * TITAN_SCALE * scale;
   out[2].x = f.x - sy * backOff;
   out[2].z = f.z - cy * backOff;
-  out[2].r = rBase * (isTort ? 0.78 : isBas ? 0.68 : isMantis ? 0.66 : 0.64);
+  out[2].r = rBase * (isTort ? 0.7 : 0.65);
 }
 
 const _hullA = [
@@ -622,25 +597,27 @@ export function resolveBodyContact(grapple, a, b) {
   b.x += nx * overlap * shareB;
   b.z += nz * overlap * shareB;
 
-  // #3 Smooth Tangential Shoulder-Slip when brushing past another Titan so monsters glide past flanks instead of dead-stopping!
+  // Smooth Tangential Shoulder-Slip: gentle normal damping (`0.32`) lets monsters glide cleanly past flanks without gluey speed stalls!
   if (closing > 0) {
     const aDot = a.vx * nx + a.vz * nz;
     if (aDot > 0) {
-      a.vx -= nx * aDot * shareA * 0.85;
-      a.vz -= nz * aDot * shareA * 0.85;
+      a.vx -= nx * aDot * shareA * 0.32;
+      a.vz -= nz * aDot * shareA * 0.32;
     }
     const bDot = b.vx * nx + b.vz * nz;
     if (bDot < 0) {
-      b.vx -= nx * bDot * shareB * 0.85;
-      b.vz -= nz * bDot * shareB * 0.85;
+      b.vx -= nx * bDot * shareB * 0.32;
+      b.vz -= nz * bDot * shareB * 0.32;
     }
   }
 
-  // Off-center glancing hull lever-arm torque: shoulder-checking a flank physically turns/spins the defender!
-  const leverA = (cx - a.x) * -nz - (cz - a.z) * -nx;
-  const leverB = (cx - b.x) * nz - (cz - b.z) * nx;
-  a.yaw += clamp(leverA * overlap * 0.045 * shareA, -0.09, 0.09);
-  b.yaw += clamp(leverB * overlap * 0.045 * shareB, -0.09, 0.09);
+  // Only high-speed sprint collisions impart glancing yaw torque — zero involuntary yaw twist during normal close-quarters fighting!
+  if (closing > 12.0) {
+    const leverA = (cx - a.x) * -nz - (cz - a.z) * -nx;
+    const leverB = (cx - b.x) * nz - (cz - b.z) * nx;
+    a.yaw += clamp(leverA * overlap * 0.025 * shareA, -0.05, 0.05);
+    b.yaw += clamp(leverB * overlap * 0.025 * shareB, -0.05, 0.05);
+  }
 
   const strain = clamp(0.56 + Math.max(0, closing) * 0.04 + overlap * 0.3, 0.56, 1.0);
   a.contactStrain = Math.max(a.contactStrain, strain);

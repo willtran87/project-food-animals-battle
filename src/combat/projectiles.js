@@ -18,6 +18,7 @@ import {
   traceAndSyncHydraFreeBeams,
 } from './hydra-beams.js';
 import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
+import { applyProjectileCityStrike } from '../world/destruction-fx.js';
 
 const _vStartA = new THREE.Vector3();
 const _vStartB = new THREE.Vector3();
@@ -109,6 +110,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
     if (m.y < 14.5) {
       for (const f of fighters) {
         if (f.slot === m.ownerSlot || !f.isAlive) continue;
+        if (resolver.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
         if (Math.hypot(f.x - m.x, f.z - m.z) <= f.spec.radius + 1.8) {
           directTarget = f;
           break;
@@ -128,24 +130,18 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
         size: 0.65,
         life: 0.48,
       });
-      if (resolver.city) {
-        if (typeof resolver.city.strikeBuildingAt === 'function') {
-          const hit = resolver.city.strikeBuildingAt(m.x, Math.max(2.0, m.y), m.z, 4.4, 2, 58, m.vx, m.vz);
-          if (hit.hits > 0) resolver.audio?.playBuildingCrunch?.(0.65, hit.hasGlass);
-        } else {
-          resolver.city.damageArea(m.x, m.z, 4.4, 2, 58);
-        }
-      }
+      applyProjectileCityStrike(resolver, fighters, m.ownerSlot, m.x, Math.max(2.0, m.y), m.z, 4.4, 58, m.vx, m.vz, 2.5);
 
       for (const f of fighters) {
         if (f.slot === m.ownerSlot || !f.isAlive) continue;
+        if (resolver.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
         const dTarget = Math.hypot(f.x - m.x, f.z - m.z);
         if (dTarget <= f.spec.radius + 5.2) {
           if (isFighterEvading(f)) {
             triggerPerfectEvade(resolver, f, caster);
             continue;
           }
-          f.receiveHit({
+          const hr = f.receiveHit({
             damage: f === directTarget ? 54 : 32,
             armorDamage: 34,
             balanceDamage: 15,
@@ -155,6 +151,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
             attackerZ: caster.z,
             clockTime: resolver.clockTime,
           });
+          if (hr.finalDamage) caster.damageDealt += hr.finalDamage;
         }
       }
     } else {
@@ -190,13 +187,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
         const grow = 0.85 + (fs.nextSpike / fs.maxDist) * 0.65;
         resolver.fx?.spawnIceSpike?.(sx, sz, grow);
       }
-      if (resolver.city) {
-        if (typeof resolver.city.strikeBuildingAt === 'function') {
-          resolver.city.strikeBuildingAt(sx, isMint ? 6.2 : 3.2, sz, isMint ? 4.2 : 3.6, 2, 68, fs.dx, fs.dz);
-        } else {
-          resolver.city.damageArea(sx, sz, 3.6, 2, 62);
-        }
-      }
+      applyProjectileCityStrike(resolver, fighters, fs.ownerSlot, sx, isMint ? 6.2 : 3.2, sz, isMint ? 4.2 : 3.6, 68, fs.dx, fs.dz, 2.2);
       if ((isMint && Math.abs(fs.nextSpike - 8.4) < 2.2) || (fs.nextSpike > 10 && Math.abs(fs.nextSpike - 18) < 2.6)) {
         resolver.hazards?.spawn(isMint ? 'mint_acid' : 'frost', sx, sz, 5.8, 10.5, fs.ownerSlot);
       }
@@ -206,6 +197,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
     const caster = fighters.find((f) => f.slot === fs.ownerSlot) || fighters[0];
     for (const target of fighters) {
       if (target.slot === fs.ownerSlot || !target.isAlive || (target.y || 0) >= (isMint ? 9.5 : 4.5)) continue;
+      if (resolver.campaignMode && fs.ownerSlot > 0 && target.slot > 0) continue;
       const bit = 1 << target.slot;
       if ((fs.hitMask & bit) !== 0) continue;
       if (Math.hypot(target.x - fx, target.z - fz) <= target.spec.radius + (isMint ? 3.8 : 3.2)) {
@@ -214,7 +206,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
           triggerPerfectEvade(resolver, target, caster);
           continue;
         }
-        target.receiveHit({
+        const hr = target.receiveHit({
           damage: isMint ? 92 : 86,
           armorDamage: isMint ? 76 : 62,
           balanceDamage: 26,
@@ -224,10 +216,11 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
           attackerZ: caster.z,
           clockTime: resolver.clockTime,
         });
+        if (hr.finalDamage) caster.damageDealt += hr.finalDamage;
         if (isMint) {
           resolver.hazards?.spawn('mint_acid', target.x, target.z, 6.0, 11.0, fs.ownerSlot);
         }
-        resolver._emitImpact(fx, isMint ? 8.8 : 6.5, fz, 0.09, 0.95, isMint ? 0x6eff92 : 0x7ef4ff, fs.dx, fs.dz);
+        resolver._emitImpact(fx, isMint ? 8.8 : 6.5, fz, 0.09, 0.95, isMint ? 0x6eff92 : 0x7ef4ff, fs.dx, fs.dz, caster, target);
       }
     }
 
@@ -257,6 +250,7 @@ export function resolveBeamsAndClashMulti(resolver, fighters, dt) {
     for (let j = i + 1; j < firing.length; j++) {
       const a = firing[i];
       const b = firing[j];
+      if (resolver.campaignMode && a.slot > 0 && b.slot > 0) continue;
       const toBYaw = Math.atan2(b.x - a.x, b.z - a.z);
       const toAYaw = Math.atan2(a.x - b.x, a.z - b.z);
       if (Math.abs(angleDiff(a.yaw, toBYaw)) < 0.78 && Math.abs(angleDiff(b.yaw, toAYaw)) < 0.78) {
@@ -421,6 +415,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     resolver.pixel?.triggerShockwave?.(_vStartS, 0.03);
     resolver.pixel?.triggerFlash?.(0.11, caster.spec.themeColor);
     resolver.fx?.ring(caster.x, caster.z, 2.2, 16.0, caster.spec.themeColor, 0.44);
+    resolver.fx?.clashHalo?.(_vStartS.x, _vStartS.y, _vStartS.z, caster.yaw, 9.5, caster.spec.themeColor);
     resolver.fx?.dustPlume?.(caster.x - dirX * 2.6, caster.z - dirZ * 2.6, 9, 11.5);
     resolver.fx?.spawnScar?.(caster.x, caster.z, caster.yaw, 5.2, 'skid');
     resolver.camera?.addShake(1.32);
@@ -450,7 +445,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
   } else {
     if (resolver.city) {
       if (typeof resolver.city.traceBeamDamage === 'function') {
-        const bRes = resolver.city.traceBeamDamage(caster.x, caster.z, dirX, dirZ, beamLen, 148 * dt, _vStartS.y * 0.72);
+        const bRes = resolver.city.traceBeamDamage(caster.x, caster.z, dirX, dirZ, beamLen, 148 * dt, _vStartS.y * 0.72, caster.slot);
         beamLen = bRes.hitLen;
         hittingBuilding = !!bRes.hitting;
         if (bRes.collapsed) {
@@ -481,8 +476,9 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     casterAny._lastBeamCityLen = beamLen;
 
     // Aim vertical beam slope through the aligned rival's 3D chest mass (or down onto the street at max range)
+    const beamTargets = resolver.campaignMode && caster.slot > 0 ? fighters.filter((f) => f.slot === 0) : fighters;
     let aimEndY = lerp(_vStartS.y, 3.2, clamp(beamLen / mv.range, 0, 1));
-    for (const t of fighters) {
+    for (const t of beamTargets) {
       if (t === caster || !t.isAlive) continue;
       const tdx = t.x - _vStartS.x;
       const tdz = t.z - _vStartS.z;
@@ -498,7 +494,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     _vEndS.set(_vStartS.x + dirX * beamLen, aimEndY, _vStartS.z + dirZ * beamLen);
 
     // True 3D Ray-vs-12-Sphere Model Collision: stop beam flush on the outer 3D model surface of the first Titan struck!
-    const beamHit = clipBeamRayAgainstTitans(_vStartS, _vEndS, caster, fighters, _vEndS);
+    const beamHit = clipBeamRayAgainstTitans(_vStartS, _vEndS, caster, beamTargets, _vEndS);
     hitTarget = beamHit.hitTarget;
     effHorizLen = Math.hypot(_vEndS.x - _vStartS.x, _vEndS.z - _vStartS.z);
     resolver.fx?.setBeam(caster.slot, true, _vStartS, _vEndS, resolver.clockTime, caster.spec.themeColor, bCore);
@@ -521,55 +517,58 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     resolver.audio?.playBeamPulse?.(caster.spec.id, Boolean(hitTarget || hittingBuilding));
   }
 
+  const beamPlayerInvolved = resolver.isPlayerParticipant(caster, hitTarget);
   if (hitTarget && hitTarget.isAlive) {
-    // Massive First-Contact 3D Surface Detonation!
-    if (!casterAny._beamHitConfirmed) {
-      casterAny._beamHitConfirmed = true;
-      resolver.fx?.ring(hitTarget.x, hitTarget.z, 2.0, 12.5, bCore, 0.36);
-      resolver.pixel?.triggerShockwave?.(_vEndS, 0.025);
-      resolver.pixel?.triggerFlash?.(0.08, caster.spec.themeColor);
-      resolver.hitSlowDur = 0.2;
-      resolver.hitSlowTimer = Math.max(resolver.hitSlowTimer, 0.2);
-      resolver.camera?.addShake(1.2);
-      resolver.camera?.addKick?.(dirX * 1.2, dirZ * 1.2, -0.58, 2.1);
-      resolver.audio?.playImpact?.(0.98, 'hit');
-    }
+    if (isFighterEvading(hitTarget)) {
+      triggerPerfectEvade(resolver, hitTarget, caster);
+    } else {
+      // Massive First-Contact 3D Surface Detonation!
+      if (!casterAny._beamHitConfirmed) {
+        casterAny._beamHitConfirmed = true;
+        resolver.fx?.ring(hitTarget.x, hitTarget.z, 2.0, 12.5, bCore, 0.36);
+        resolver.fx?.clashHalo?.(_vEndS.x, _vEndS.y, _vEndS.z, caster.yaw, 12.2, bCore);
+        resolver.pixel?.triggerShockwave?.(_vEndS, 0.025);
+        resolver.pixel?.triggerFlash?.(0.08, caster.spec.themeColor);
+        if (beamPlayerInvolved) {
+          resolver.hitSlowDur = 0.2;
+          resolver.hitSlowTimer = Math.max(resolver.hitSlowTimer, 0.2);
+          resolver.camera?.addKick?.(dirX * 1.2, dirZ * 1.2, -0.58, 2.1);
+        }
+        resolver.camera?.addShake(beamPlayerInvolved ? 1.2 : 0.32);
+        resolver.audio?.playImpact?.(0.98, 'hit');
+      }
 
-    caster._beamTick = (caster._beamTick || 0) + dt;
-    if (caster._beamTick >= 0.13) {
-      const ticks = Math.max(1, mv.active / 0.13);
-      caster._beamTick = 0;
-      const isFinalBurst = caster.phaseTime >= caster.phaseDur - 0.18;
-      const pushSpd = isFinalBurst ? 17.5 : 10.2;
-      hitTarget.receiveHit({
-        damage: mv.damage / ticks,
-        armorDamage: mv.armorDamage / ticks,
-        balanceDamage: mv.balanceDamage / ticks,
-        knockX: dirX * pushSpd,
-        knockZ: dirZ * pushSpd,
-        attackerX: caster.x,
-        attackerZ: caster.z,
-        clockTime: resolver.clockTime,
-      });
-      hitTarget.hitShudder = Math.max(hitTarget.hitShudder, 0.58);
-      hitTarget.hitFlashTimer = Math.max(hitTarget.hitFlashTimer || 0, 0.085);
-      hitTarget._flinchImpulse = {
-        pitch: -1.1,
-        roll: (Math.random() - 0.5) * 0.85,
-        yaw: (Math.random() - 0.5) * 0.75,
-      };
-      resolver.fx?.spawnScar?.(hitTarget.x, hitTarget.z, caster.yaw, 4.6, 'skid');
-      resolver.fx?.dustPlume?.(hitTarget.x, hitTarget.z, 6, 9.8);
-      resolver.fx?.ring(_vEndS.x, _vEndS.z, 1.5, isFinalBurst ? 14.5 : 9.2, caster.spec.themeColor, 0.32);
-      resolver.fx?.burst(_vEndS.x, _vEndS.y, _vEndS.z, {
-        count: 8,
-        colors: splashColors,
-        speed: 22,
-        size: 0.64,
-        life: 0.4,
-        dirX: -dirX * 0.8,
-        dirZ: -dirZ * 0.8,
-      });
+      caster._beamTick = (caster._beamTick || 0) + dt;
+      if (caster._beamTick >= 0.13 && resolver.clockTime >= (/** @type {any} */ (hitTarget)._beamParriedUntil || 0)) {
+        const ticks = Math.max(1, mv.active / 0.13);
+        caster._beamTick = 0;
+        const isFinalBurst = caster.phaseTime >= caster.phaseDur - 0.18;
+        const pushSpd = isFinalBurst ? 17.5 : 10.2;
+        const br = hitTarget.receiveHit({
+          damage: mv.damage / ticks,
+          armorDamage: mv.armorDamage / ticks,
+          balanceDamage: mv.balanceDamage / ticks,
+          knockX: dirX * pushSpd,
+          knockZ: pushSpd * dirZ,
+          attackerX: caster.x,
+          attackerZ: caster.z,
+          clockTime: resolver.clockTime,
+        });
+        if (br.finalDamage) caster.damageDealt += br.finalDamage;
+        if (br.outcome === 'perfect_brace') {
+          /** @type {any} */ (hitTarget)._beamParriedUntil = resolver.clockTime + 0.45;
+          resolver.fx?.clashHalo?.(_vEndS.x, _vEndS.y, _vEndS.z, hitTarget.yaw, 11.5, 0xfff2a6);
+          resolver.audio?.playPerfectBrace?.();
+        } else {
+          hitTarget.hitShudder = Math.max(hitTarget.hitShudder, 0.58);
+          hitTarget.hitFlashTimer = Math.max(hitTarget.hitFlashTimer || 0, 0.085);
+          hitTarget._flinchImpulse = { pitch: -1.1, roll: (Math.random() - 0.5) * 0.85, yaw: (Math.random() - 0.5) * 0.75 };
+          resolver.fx?.spawnScar?.(hitTarget.x, hitTarget.z, caster.yaw, 4.6, 'skid');
+          resolver.fx?.dustPlume?.(hitTarget.x, hitTarget.z, 6, 9.8);
+          resolver.fx?.ring(_vEndS.x, _vEndS.z, 1.5, isFinalBurst ? 14.5 : 9.2, caster.spec.themeColor, 0.32);
+          resolver.fx?.burst(_vEndS.x, _vEndS.y, _vEndS.z, { count: 8, colors: splashColors, speed: 22, size: 0.64, life: 0.4, dirX: -dirX * 0.8, dirZ: -dirZ * 0.8 });
+        }
+      }
     }
   } else if (hittingBuilding && Math.random() < 0.6) {
     resolver.fx?.burst(_vEndS.x, _vEndS.y, _vEndS.z, {
@@ -584,7 +583,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
   }
 
   caster.hitShudder = Math.max(caster.hitShudder, 0.28);
-  resolver.camera?.addShake(hitTarget ? 0.76 : 0.52);
+  resolver.camera?.addShake((hitTarget ? 0.76 : 0.52) * (beamPlayerInvolved ? 1 : 0.28));
 
   caster._hazTick = (caster._hazTick || 0) + dt;
   if (mv.hazard && resolver.hazards && caster._hazTick >= 0.20) {
@@ -597,9 +596,15 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
   }
 }
 
+/** @type {Record<string, [number, number]>} */
+const BEAM_PALETTE = {
+  sandwich_tortoise: [0xffbe2a, 0xfff8cf],
+  boba_basilisk: [0xb668ff, 0xfff0d6],
+  melon_mint_mantis: [0x4ee878, 0xf2ffb8],
+};
+
 /**
- * Anchor a targeted energy beam (Cutscene Power Move OR Clinch Grapple Mouth-Blast) directly to `caster`'s
- * animated 3D open mouth (`rig.muzzleAnchor`) and clip its endpoint flush on `opponents`' 12-sphere 3D model surface!
+ * Anchor a targeted energy beam directly to `caster`'s mouth and clip on 3D surface.
  * @param {import('../gfx/fx.js').FxManager | null | undefined} fx
  * @param {number} slot
  * @param {TitanFighter} caster
@@ -610,24 +615,9 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
  */
 export function syncTargetedMouthBeam(fx, slot, caster, target, opponents, pulseTime, opts = {}) {
   if (!fx) return;
-  const bOuter =
-    opts.outerHex ??
-    (caster.spec.id === 'sandwich_tortoise'
-      ? 0xffbe2a
-      : caster.spec.id === 'boba_basilisk'
-        ? 0xb668ff
-        : caster.spec.id === 'melon_mint_mantis'
-           ? 0x4ee878
-           : 0x68eeff);
-  const bCore =
-    opts.coreHex ??
-    (caster.spec.id === 'sandwich_tortoise'
-      ? 0xfff8cf
-      : caster.spec.id === 'boba_basilisk'
-        ? 0xfff0d6
-        : caster.spec.id === 'melon_mint_mantis'
-          ? 0xf2ffb8
-          : 0xffffff);
+  const pal = BEAM_PALETTE[caster.spec.id];
+  const bOuter = opts.outerHex ?? (pal ? pal[0] : 0x68eeff);
+  const bCore = opts.coreHex ?? (pal ? pal[1] : 0xffffff);
 
   if (hasHydraTripleMuzzles(caster)) {
     syncHydraTargetedMouthBeams(fx, slot, caster, target, opponents, pulseTime, bOuter, bCore, opts);
@@ -820,17 +810,11 @@ export function stepBreathBlastFinisher(grapple, actor, victim, p, dt) {
     if ((grapple.finisherStage === 0 && p >= 0.32) || (grapple.finisherStage === 1 && p >= 0.56)) {
       grapple.finisherStage++;
       R.audio?.playBeamPulse?.(actor.spec.id, true);
-      victim.receiveHit({
-        damage: Math.round(38 * bonus),
-        armorDamage: Math.round(32 * bonus),
-        balanceDamage: Math.round(16 * bonus),
-        knockX: sinY * 2,
-        knockZ: cosY * 2,
-        attackerX: actor.x,
-        attackerZ: actor.z,
-        clockTime: R.clockTime,
-        unblockable: true,
+      const br1 = victim.receiveHit({
+        damage: Math.round(38 * bonus), armorDamage: Math.round(32 * bonus), balanceDamage: Math.round(16 * bonus),
+        knockX: sinY * 2, knockZ: cosY * 2, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
       });
+      if (br1.finalDamage) actor.damageDealt += br1.finalDamage;
       if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
       const haz =
         actor.spec.id === 'sandwich_tortoise'
@@ -845,20 +829,14 @@ export function stepBreathBlastFinisher(grapple, actor, victim, p, dt) {
   } else if (grapple.finisherStage < 2) {
     grapple.finisherStage = 2;
     R.fx?.setBeam(actor.slot, false);
-    victim.receiveHit({
-      damage: Math.round(62 * bonus),
-      armorDamage: Math.round(52 * bonus),
-      balanceDamage: Math.round(38 * bonus),
-      knockX: sinY * 25,
-      knockZ: cosY * 25,
-      attackerX: actor.x,
-      attackerZ: actor.z,
-      clockTime: R.clockTime,
-      unblockable: true,
+    const br2 = victim.receiveHit({
+      damage: Math.round(62 * bonus), armorDamage: Math.round(52 * bonus), balanceDamage: Math.round(38 * bonus),
+      knockX: sinY * 25, knockZ: cosY * 25, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
     });
+    if (br2.finalDamage) actor.damageDealt += br2.finalDamage;
     if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
     actor.boil = clamp(actor.boil + 18 * TUNE.boilMul, 0, 100);
-    R._emitImpact(victim.x - sinY * 2.2, 10.4, victim.z - cosY * 2.2, 0.14, 1.45, actor.spec.themeColor, sinY, cosY);
+    R._emitImpact(victim.x - sinY * 2.2, 10.4, victim.z - cosY * 2.2, 0.14, 1.45, actor.spec.themeColor, sinY, cosY, actor, victim);
   } else {
     R.fx?.setBeam(actor.slot, false);
     victim.x += victim.knockVx * dt;

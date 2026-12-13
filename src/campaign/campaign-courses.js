@@ -7,54 +7,17 @@
 import { clamp } from '../core/util.js';
 import { TUNE } from '../core/tune.js';
 import { updateTitanAnimation } from '../titans/anim.js';
+import { MINION_MODEL_SCALE } from '../combat/minions.js';
 import { ARENA_SPECS } from '../world/arenas.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
-
-const STORAGE_KEY = 'wild-harvest-campaign-v1';
-
-/**
- * Load persistent Campaign unlock & completion progress from `localStorage`.
- * @returns {{ unlockedCourse: number, clearedCourses: number[] }}
- */
-export function loadCampaignProgress() {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      const unlocked = clamp(Number(parsed?.unlockedCourse) || 1, 1, 7);
-      const cleared = Array.isArray(parsed?.clearedCourses)
-        ? parsed.clearedCourses.map(Number).filter((n) => n >= 1 && n <= 7)
-        : [];
-      return { unlockedCourse: unlocked, clearedCourses: cleared };
-    }
-  } catch {
-    /* ignore storage restrictions */
-  }
-  return { unlockedCourse: 1, clearedCourses: [] };
-}
-
-/**
- * Mark `courseNum` (`1..7`) cleared and unlock `courseNum + 1` in `localStorage`.
- * @param {number} courseNum
- * @returns {{ unlockedCourse: number, clearedCourses: number[] }}
- */
-export function recordCourseCleared(courseNum) {
-  const cur = loadCampaignProgress();
-  const clearedSet = new Set(cur.clearedCourses);
-  clearedSet.add(courseNum);
-  const next = {
-    unlockedCourse: clamp(Math.max(cur.unlockedCourse, courseNum + 1), 1, 7),
-    clearedCourses: Array.from(clearedSet).sort((a, b) => a - b),
-  };
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    }
-  } catch {
-    /* ignore storage restrictions */
-  }
-  return next;
-}
+import { resolveBroodSlot, stepCampaignBossPhases } from './campaign-boss-ai.js';
+import { stepCampaignStoryBeats } from './campaign-story-beats.js';
+export {
+  loadCampaignProgress,
+  recordCourseCleared,
+  resetCampaignProgress,
+  buildClearedComicPlaylist,
+} from './campaign-save.js';
 
 /**
  * Count demolished or heavily fractured (>45% broken cells) buildings, optionally filtered by `kind`.
@@ -66,7 +29,7 @@ export function countDemolishedBuildings(city, kinds = null) {
   let count = 0;
   for (const bld of city.buildings) {
     if (kinds && !kinds.includes(bld.kind)) continue;
-    if (bld.destroyed || bld.volatileTriggered) {
+    if (bld.destroyed) {
       count++;
       continue;
     }
@@ -75,7 +38,7 @@ export function countDemolishedBuildings(city, kinds = null) {
       for (let i = 0; i < bld.cells.length; i++) {
         if (bld.cells[i].stage >= 2) broken++;
       }
-      if (broken >= Math.max(1, Math.ceil(bld.cells.length * 0.45))) {
+      if (broken >= Math.max(1, Math.ceil(bld.cells.length * 0.55))) {
         count++;
       }
     }
@@ -83,10 +46,7 @@ export function countDemolishedBuildings(city, kinds = null) {
   return count;
 }
 
-/**
- * Park an unused Titan off-stage and dormant so it can serve as a non-respawning brood owner or reserve drop.
- * @param {any} titan
- */
+/** @param {any} titan */
 function parkDormantTitan(titan) {
   titan.hp = 0;
   titan.phase = 'ko';
@@ -95,45 +55,55 @@ function parkDormantTitan(titan) {
   titan.rig.root.visible = false;
 }
 
-/**
- * Spawn allied Herd Juveniles (`owner = game.player`) beside Banquet Shell.
- * @param {any} game
- * @param {KB.TitanId[]} allyParentIds
- */
+/** @param {any} game @param {KB.TitanId[]} allyParentIds */
 export function spawnAlliedHerdBrood(game, allyParentIds) {
   game.minions.reset([]);
   const p = game.player;
   allyParentIds.forEach((pid, idx) => {
     const m = game.minions.pool.find((/** @type {any} */ c) => c.spec.parentTitanId === pid);
     if (!m) return;
+    m.campaignTeam = 'ally';
+    m._customScale = 0;
+    m._reviveBlockedUntil = 0;
     const ang = p.yaw + (idx === 0 ? 1.15 : idx === 1 ? -1.15 : 2.35);
-    const ox = p.x + Math.sin(ang) * 7.4;
-    const oz = p.z + Math.cos(ang) * 7.4;
-    m.spawnNear(p, ox, oz, p.yaw);
+    m.spawnNear(p, p.x + Math.sin(ang) * 7.4, p.z + Math.cos(ang) * 7.4, p.yaw);
   });
 }
 
 /**
- * Spawn an enemy Mini-Titan brood wave owned by an off-stage dormant Titan so they cooperate without auto-respawning.
+ * Spawn an enemy Mini-Titan brood wave on shared `campaignTeam = 'enemy'` without hijacking live minions or duplicating slots.
  * @param {any} game
  * @param {any} dormantOwner
- * @param {Array<{ id: KB.TitanId, x: number, z: number }>} spawns
+ * @param {Array<{ id: KB.TitanId, x: number, z: number, hpScale?: number, scaleMul?: number, modelScale?: number, isEliteAlpha?: boolean }>} spawns
  * @returns {any[]}
  */
 export function spawnEnemyBroodWave(game, dormantOwner, spawns) {
   parkDormantTitan(dormantOwner);
   /** @type {any[]} */
   const spawned = [];
+  /** @type {Set<any>} */
+  const picked = new Set();
   for (const sp of spawns) {
-    const m = game.minions.pool.find((/** @type {any} */ c) => c.spec.parentTitanId === sp.id && c.owner !== game.player);
+    const m = resolveBroodSlot(game, sp, picked);
     if (!m) continue;
+    picked.add(m);
+    m.campaignTeam = 'enemy';
+    m._customScale = sp.scaleMul ? MINION_MODEL_SCALE * sp.scaleMul : sp.modelScale || 0;
     m.spawnNear(dormantOwner, sp.x, sp.z, 0);
+    if (sp.hpScale) {
+      m.hp = Math.round(m.spec.maxHp * sp.hpScale);
+      m._maxHp = m.hp;
+    }
+    m._isEliteAlpha = Boolean(sp.isEliteAlpha);
+    m.respawnTimer = 0;
     game.fx.ring(sp.x, sp.z, 1.1, 6.8, m.spec.slashColor, 0.45);
     game.fx.dustPlume(sp.x, sp.z, 7, 6.4);
     spawned.push(m);
   }
-  game.soulsCam.addShake(0.65);
-  game.audio.playCollapse(0.8);
+  if (spawned.length > 0) {
+    game.soulsCam.addShake(0.65);
+    game.audio.playCollapse(0.8);
+  }
   return spawned;
 }
 
@@ -144,6 +114,14 @@ export function spawnEnemyBroodWave(game, dormantOwner, spawns) {
  * @param {{ x: number, z: number, hpScale: number, appendToRivals?: boolean, ringColor?: number }} opts
  */
 export function deployCampaignBoss(game, boss, opts) {
+  // Detach dead non-ally minions before resurrecting a boss so Phase II broods NEVER auto-respawn mid-boss!
+  for (const m of game.minions.pool) {
+    if (!m.isAlive && m.campaignTeam !== 'ally' && m.owner !== game.player) {
+      m.owner = null;
+      m.respawnTimer = 0;
+      m.campaignTeam = null;
+    }
+  }
   if (opts.appendToRivals && game.rivals.length > 0 && !game.rivals.includes(boss)) {
     game.rivals = [...game.rivals, boss];
   } else {
@@ -152,7 +130,12 @@ export function deployCampaignBoss(game, boss, opts) {
   game._syncActiveRoster();
   const faceYaw = Math.atan2(game.player.x - opts.x, game.player.z - opts.z);
   boss.resetAt(opts.x, opts.z, faceYaw);
-  boss.hp = Math.max(1, Math.round(boss.spec.maxHp * opts.hpScale));
+  const scaledHp = Math.max(1, Math.round(boss.spec.maxHp * opts.hpScale));
+  boss.hp = scaledHp;
+  boss._campaignMaxHp = scaledHp;
+  boss._campPhase2 = false;
+  boss._restraintMode = boss.spec.id === 'boba_basilisk' ? 'crown' : 'muzzle';
+  boss._collarOverload = false;
   boss.rig.root.visible = true;
   updateTitanAnimation(boss, 1 / 60, null);
 
@@ -169,85 +152,7 @@ export function deployCampaignBoss(game, boss, opts) {
   game.audio.playRoar(boss.spec.id, 1.05);
 }
 
-/**
- * Execute Course 5–7 `[T]` **Herd Shield & Synchronized Pack Pounce** (replaces Culinary Feast devour after collar break!).
- * @param {import('./campaign-director.js').CampaignDirector} dir
- * @param {boolean} [onlyPounce=false]
- */
-export function executeHerdShieldRally(dir, onlyPounce = false) {
-  const g = dir.game;
-  const p = g.player;
-  if (!p?.isAlive) return;
-
-  const allies = g.minions.pool.filter((/** @type {any} */ m) => m.owner === p);
-  /** @type {{ x: number, z: number, name: string } | null} */
-  let target = null;
-  const liveRival = g.rivals.find((/** @type {any} */ r) => r.isAlive);
-  if (liveRival) {
-    target = { x: liveRival.x, z: liveRival.z, name: liveRival.spec.name };
-  } else {
-    const enemyMinion = g.minions.pool.find((/** @type {any} */ m) => m.isAlive && m.owner && m.owner !== p);
-    if (enemyMinion) target = { x: enemyMinion.x, z: enemyMinion.z, name: enemyMinion.spec.name };
-  }
-
-  for (const m of allies) {
-    if (!m.isAlive && !onlyPounce && dir.herdShieldCd <= 0) {
-      m.spawnNear(p, p.x + (m.flankSign || 1) * 6.5, p.z + 2.5, p.yaw);
-    }
-    if (!m.isAlive) continue;
-    if (!onlyPounce && dir.herdShieldCd <= 0) {
-      m.hp = m.spec.maxHp;
-      g.fx.ring(m.x, m.z, 0.8, 5.6, 0xffdf6b, 0.45);
-    }
-    if (target) {
-      const dx = target.x - m.x;
-      const dz = target.z - m.z;
-      const d = Math.hypot(dx, dz) || 1;
-      m.yaw = Math.atan2(dx, dz);
-      m.vx = (dx / d) * 25.0;
-      m.vz = (dz / d) * 25.0;
-      m.phase = 'active';
-      m.phaseTime = 0;
-      m.phaseDur = m.spec.activeDur * 1.4;
-      m.strikeDealt = false;
-      m.slashSpawned = false;
-      m.attackCooldown = 0;
-      g.fx.ring(m.x, m.z, 0.9, 6.0, m.spec.slashColor, 0.36);
-    }
-  }
-
-  if (onlyPounce) return;
-
-  if (dir.herdShieldCd > 0) {
-    g.hud.showCallout(
-      'PACK SYNC-POUNCE!',
-      `Herd Shield Recharging (${dir.herdShieldCd.toFixed(1)}s)`,
-      '#ffe27a'
-    );
-    return;
-  }
-
-  dir.herdShieldCd = 8.5;
-  p.hp = Math.min(p.spec.maxHp, p.hp + 150);
-  p.stamina = Math.min(p.spec.maxStamina, p.stamina + 30);
-  p.boil = clamp(p.boil + 24 * TUNE.boilMul, 0, 100);
-  p.balance = Math.max(0, p.balance - 22);
-
-  g.fx.ring(p.x, p.z, 1.8, 13.8, 0xffd85c, 0.52);
-  g.fx.burst(p.x, 5.2, p.z, {
-    count: 14,
-    colors: [0xffe478, 0x8effb8, 0xffb84d],
-    speed: 14,
-    size: 0.55,
-    life: 0.48,
-  });
-  g.audio.playRoar('sandwich_tortoise', 0.92);
-  g.hud.showCallout(
-    'HERD SHIELD & PACK POUNCE!',
-    'Brood Protected (+150 HP / +24 Boil) — Never Devour the Young!',
-    '#ffe066'
-  );
-}
+export { executeHerdShieldRally } from './campaign-boss-ai.js';
 
 /** @type {Record<number, { arenaId: KB.ArenaId, spawnZ: number, bannerTitle: string, bannerSub: string, courseHud: string, leashHud: string, feral: boolean }>} */
 export const COURSE_STAGE_META = {
@@ -289,7 +194,7 @@ export const COURSE_STAGE_META = {
   },
   5: {
     arenaId: 'capital_processing_citadel',
-    spawnZ: 12.0,
+    spawnZ: 47.0,
     bannerTitle: 'COURSE 5 // REFUSAL OF HARVEST ROUTING',
     bannerSub: 'Collar Severed! Press [T] for Herd Shield • Smash 4 Tesla Substations',
     courseHud: 'COURSE 5 // CAPITAL SLAUGHTERHOUSE',
@@ -309,7 +214,7 @@ export const COURSE_STAGE_META = {
     arenaId: 'green_ark_blastgates',
     spawnZ: 36.0,
     bannerTitle: 'COURSE 7 // THE LAST TABLE',
-    bannerSub: 'Project Green Ark Gates • Sever 2 Geothermal Umbilicals & Defeat Taro Hydra',
+    bannerSub: 'Project Green Ark Gates • Sever 2 Geothermal Umbilicals & Free Taro Hydra',
     courseHud: 'COURSE 7 // PROJECT GREEN ARK',
     leashHud: 'LAST SURFACE STAND // [T] HERD SHIELD',
     feral: true,
@@ -325,10 +230,11 @@ export function stageCourseArenaAndActors(dir, num) {
   const g = dir.game;
   const meta = COURSE_STAGE_META[num] || COURSE_STAGE_META[1];
   const ar = ARENA_SPECS[meta.arenaId];
+  dir.comic?.layers?.ensureCutInsLoaded?.();
 
   g.battleMode = 'campaign';
   g.city.setArena(ar.id);
-  g.pixel.applyArenaLighting(ar.lighting);
+  g.pixel.applyArenaLighting(ar.lighting, ar.id);
 
   g.player = g.tortoise;
   g.rivals = [g.yeti];
@@ -348,8 +254,50 @@ export function stageCourseArenaAndActors(dir, num) {
   g.hud.clearCallouts();
 
   dir.collarSevered = meta.feral;
+  g.player._restraintMode = meta.feral ? null : 'neural';
+  g.player._collarOverload = false;
+  for (const r of [g.yeti, g.basilisk, g.mantis]) {
+    if (!r) continue;
+    r._restraintMode = null;
+    r._libBarkDone = false;
+    r._campPhase2 = false;
+    r._collarOverload = false;
+    r._tetherShockT = 0;
+    r._c5NovaWarnT = 0;
+  }
   dir.herdShieldCd = 0;
+  const da = /** @type {any} */ (dir);
+  da._c6FirstFreedShown = false;
+  da.bonusDone = false;
+  da._leashBonusNote = '';
+  da._bossPhase2Active = false;
+  da._barkStartDone = false;
+  da._barkMidDone = false;
+  da._barkBossDone = false;
+  da._barkBulkheadDone = false;
+  da._c1RadarBarkDone = false;
+  da._c2RadioJamDone = false;
+  da._c3SporeCutinDone = false;
+  da._c4OverdriveAtmos = false;
+  da._c4BeamCutinDone = false;
+  da._c5VanceEscalated = 0;
+  da._seenPens = 0;
+  da._allPensAnnounced = false;
+  da._satoFarewellDone = false;
+  da._c6SatoWhisper = false;
+  da._c6TabsAlert = false;
+  da._c7TurretBark = false;
+  da._c7ReaperCameo = false;
+  da._c7CameoT = 0;
+  da._c7YetiCameo = false;
+  da._c3AlphaLeapCd = 3.2;
+  da._c3AlphaTeleT = 0;
+  da._c3AlphaPhase2 = false;
+  da._objNotified = new Set();
+  g.fx?.setBeam?.(3, false);
   dir.objEl.classList.toggle('feral-broken', meta.feral);
+  dir.objEl.classList.remove('holding-bulkhead');
+  dir.objEl.style.removeProperty('--hold-pct');
   dir.elCourse.textContent = meta.courseHud;
   dir.elLeash.textContent = meta.leashHud;
   dir.elLeash.classList.remove('warn');
@@ -377,8 +325,9 @@ export function stageCourseArenaAndActors(dir, num) {
     dir.targetFacilities = 0;
     dir.allowSoloCombat = false;
     deployCampaignBoss(g, g.mantis, { x: 0, z: -30.0, hpScale: 0.9, ringColor: 0x62ffba });
-    g.minions.reset([g.player, g.mantis]);
-    dir.elMain.textContent = '1v1 APEX CLASH — DEFEAT MELON-GROVE REAPER';
+    // Vance is holding Pip (07) hostage inside Pen 04 during Course 4 — Banquet fights alone on the DMZ span!
+    g.minions.reset([g.mantis]);
+    dir.elMain.textContent = '1v1 APEX CLASH — DEFEAT MELON-GROVE REAPER (PIP IN PEN 04)';
   } else if (num === 5) {
     dir.targetFacilities = 4;
     dir.allowSoloCombat = true;
@@ -403,6 +352,107 @@ export function stageCourseArenaAndActors(dir, num) {
 }
 
 /**
+ * Fast-forward a retried Course straight to its saved mid-course boss/siege checkpoint with full player vitality!
+ * @param {import('./campaign-director.js').CampaignDirector} dir
+ */
+export function restoreCourseCheckpoint(dir) {
+  const g = dir.game;
+  const num = dir.courseNum;
+  const cp = dir.checkpointPhase;
+  if (!cp) return false;
+  stageCourseArenaAndActors(dir, num);
+  dir.phaseTimer = 0;
+  dir._startCutinShown = true;
+  if (num === 1 && cp === 'specimen_boss') {
+    dir.phase = 'specimen_boss';
+    dir.allowSoloCombat = false;
+    dir.destroyedFacilities = 6;
+    deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
+    dir.elMain.textContent = 'CHECKPOINT — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
+    g.hud.showStandoffBanner('CHECKPOINT // CAPTIVE SPECIMEN', 'Captive Boreal Glacier Parfait Ready (1v1)');
+  } else if (num === 2 && cp === 'siege_core') {
+    dir.phase = 'siege_core';
+    dir.allowSoloCombat = true;
+    dir.targetFacilities = 2;
+    dir._halfCutinShown = true;
+    /** @type {any} */ (dir)._c2RadioJamDone = true;
+    /** @type {any} */ (dir)._barkMidDone = true;
+    const campSet = g.arenaEnv?.setpieces?.campSet;
+    if (campSet) {
+      campSet.seawallOpen = true;
+      if (campSet.heroMesh) campSet.heroMesh.visible = false;
+      const scIdx = g.city.staticColliders.indexOf(campSet.seawallCollider);
+      if (scIdx >= 0) g.city.staticColliders.splice(scIdx, 1);
+    }
+    for (const b of g.city.buildings) {
+      if (b.kind === 'seawall_gate') g.city.damageArea(b.x, b.z, 10.0, 3, 520);
+    }
+    g.player.resetAt(0, 14.0, Math.PI);
+    deployCampaignBoss(g, g.yeti, { x: 0, z: -26.0, hpScale: 0.58, ringColor: 0x6af4ff });
+    dir._waveMinions = spawnEnemyBroodWave(g, g.basilisk, [
+      { id: 'yogurt_yeti', x: -13.0, z: -22.0 },
+      { id: 'boba_basilisk', x: 0.0, z: -25.0 },
+      { id: 'melon_mint_mantis', x: 13.0, z: -22.0 },
+    ]);
+    dir.elMain.textContent = 'CHECKPOINT — CRUSH TWIN TOWERS & PORT ENFORCER!';
+    g.hud.showStandoffBanner('CHECKPOINT // DESALINATION CORE', 'Crush Twin Cryo-Towers & Defeat Boreal Enforcer');
+  } else if (num === 3 && cp === 'brood_wave2') {
+    dir.phase = 'combat';
+    dir._hesitationShown = true;
+    dir._halfCutinShown = true;
+    /** @type {any} */ (dir)._barkMidDone = true;
+    const vats = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'cloning_vat');
+    for (let i = 0; i < Math.min(5, vats.length); i++) g.city.damageArea(vats[i].x, vats[i].z, 12.0, 3, 520);
+    for (const m of g.minions.pool) if (m.isAlive && m.campaignTeam === 'enemy') { m.hp = 0; m.phase = 'ko'; m.rig.root.visible = false; }
+    dir._waveMinions = spawnEnemyBroodWave(g, g.yeti, [
+      { id: 'melon_mint_mantis', x: 0.0, z: -24.0, hpScale: 3.2, scaleMul: 1.35, isEliteAlpha: true },
+      { id: 'yogurt_yeti', x: -16.0, z: -18.0, hpScale: 1.25 },
+      { id: 'boba_basilisk', x: 16.0, z: -18.0, hpScale: 1.25 },
+    ]);
+    dir.elMain.textContent = 'CHECKPOINT — ELITE BROOD ALPHA & LAST 3 VATS!';
+    g.hud.showStandoffBanner('CHECKPOINT // HATCHERY WAVE II', 'Defeat Elite Mint-Sprout Alpha & Shatter Remaining Vats!');
+  } else if (num === 4 && cp === 'reaper_overdrive') {
+    dir.phase = 'combat';
+    dir._halfCutinShown = true;
+    /** @type {any} */ (dir)._barkMidDone = true;
+    g.mantis.hp = Math.round((g.mantis._campaignMaxHp || g.mantis.spec.maxHp) * 0.55);
+    dir.elMain.textContent = 'CHECKPOINT — REAPER OVERDRIVE (1v1)';
+    g.hud.showStandoffBanner('CHECKPOINT // SPORE OVERDRIVE', 'Finish Melon-Grove Reaper to Save Pip!');
+  } else if (num === 5 && cp === 'specimen_boss') {
+    dir.phase = 'specimen_boss';
+    dir.allowSoloCombat = false;
+    dir.destroyedFacilities = 4;
+    for (const b of g.city.buildings) {
+      if (b.kind === 'power_substation') g.city.damageArea(b.x, b.z, 10.0, 3, 520);
+    }
+    deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
+    dir.elMain.textContent = 'CHECKPOINT — DEFEAT CYBER-LEASHED WARDEN (1v1)';
+    g.hud.showStandoffBanner('CHECKPOINT // SLAUGHTERHOUSE WARDEN', 'Defeat Cyber-Leashed Glacier Parfait with Your Herd!');
+  } else if (num === 6 && cp === 'wave_b') {
+    dir.phase = 'combat';
+    dir.allowSoloCombat = false;
+    dir._halfCutinShown = true;
+    deployCampaignBoss(g, g.mantis, { x: 10.0, z: -26.0, hpScale: 0.52, ringColor: 0x62ffba });
+    deployCampaignBoss(g, g.yeti, { x: -12.0, z: -30.0, hpScale: 0.72, appendToRivals: true, ringColor: 0x7ef6ff });
+    dir.elMain.textContent = 'CHECKPOINT — COALITION 1v2 GAUNTLET';
+    g.hud.showStandoffBanner('CHECKPOINT // COALITION KILL-TEAM', 'Defeat Both Coalition Titans with [T] Herd Shield!');
+  } else if (num === 7 && cp === 'hydra_unleashed') {
+    dir.phase = 'combat';
+    dir._umbilicalsSevered = 2;
+    const umbs = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'ark_umbilical_pylon');
+    for (const u of umbs) g.city.damageArea(u.x, u.z, 15.0, 3, 680);
+    g.basilisk.hp = Math.round((g.basilisk._campaignMaxHp || g.basilisk.spec.maxHp) * 0.58);
+    dir.elMain.textContent = 'CHECKPOINT — SHATTER TARO HYDRA’S CROWN-COLLAR!';
+    g.hud.showStandoffBanner('CHECKPOINT // UMBILICALS SEVERED', 'Shatter Taro Hydra’s Crown-Collar & Hold the Bulkhead!');
+  } else {
+    return false;
+  }
+  g.soulsCam.snapTo(g.player, g.rivals);
+  g.pixel.syncOrthoFrustumAndSnap();
+  return true;
+}
+
+/**
  * Step live mission objectives, wave transitions, environmental hazards, and boss triggers for Courses 1–7.
  * @param {import('./campaign-director.js').CampaignDirector} dir
  * @param {number} dt
@@ -420,6 +470,9 @@ export function stepLiveCourseEncounter(dir, dt) {
       g.player._preferredTarget = nextAlive;
     }
   }
+
+  stepCampaignBossPhases(dir, dt);
+  stepCampaignStoryBeats(dir, dt);
 
   if (!dir._startCutinShown && dir.phaseTimer >= 0.45) {
     dir._startCutinShown = true;
@@ -442,9 +495,9 @@ export function stepLiveCourseEncounter(dir, dt) {
         dir.cutIn.trigger(cuts.phase2_minions);
         g.hud.showCallout('PHASE II // BATCH PRUNING', 'Foreign Prototype Mini-Titans Released!', '#ffd35c');
         dir._waveMinions = spawnEnemyBroodWave(g, g.yeti, [
-          { id: 'yogurt_yeti', x: -11.5, z: -33.0 },
-          { id: 'boba_basilisk', x: 0.0, z: -36.5 },
-          { id: 'melon_mint_mantis', x: 11.5, z: -33.0 },
+          { id: 'yogurt_yeti', x: -11.5, z: -24.5 },
+          { id: 'boba_basilisk', x: 0.0, z: -27.5 },
+          { id: 'melon_mint_mantis', x: 11.5, z: -24.5 },
         ]);
       }
     } else if (dir.phase === 'minions') {
@@ -459,6 +512,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       }
       if (culled >= total) {
         dir.phase = 'specimen_boss';
+        dir.checkpointPhase = 'specimen_boss';
         dir.allowSoloCombat = false;
         deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
         dir.cutIn.trigger(cuts.phase3_specimen);
@@ -485,32 +539,26 @@ export function stepLiveCourseEncounter(dir, dt) {
       }
       if (breached >= 4) {
         dir.phase = 'siege_core';
+        dir.checkpointPhase = 'siege_core';
         dir.phaseTimer = 0;
         dir.targetFacilities = 2;
+        dir.allowSoloCombat = true;
         dir.cutIn.trigger(cuts.towers_exposed);
-        g.hud.showCallout('SEAWALL BREACHED!', 'Demolish Twin Northern Desalination Towers & Guard Pack!', '#6af4ff');
-        dir._waveMinions = spawnEnemyBroodWave(g, g.yeti, [
+        deployCampaignBoss(g, g.yeti, { x: 0, z: -26.0, hpScale: 0.58, ringColor: 0x6af4ff });
+        g.hud.showStandoffBanner('SEAWALL BREACHED // PORT ENFORCER!', 'Crush Twin Desalination Towers & Boreal Glacier Enforcer!');
+        dir._waveMinions = spawnEnemyBroodWave(g, g.basilisk, [
           { id: 'yogurt_yeti', x: -13.0, z: -22.0 },
-          { id: 'yogurt_yeti', x: 13.0, z: -22.0 },
-        ]).concat(
-          spawnEnemyBroodWave(g, g.basilisk, [
-            { id: 'boba_basilisk', x: 0.0, z: -25.0 },
-            { id: 'melon_mint_mantis', x: 14.0, z: -22.0 },
-          ])
-        );
+          { id: 'boba_basilisk', x: 0.0, z: -25.0 },
+          { id: 'melon_mint_mantis', x: 13.0, z: -22.0 },
+        ]);
       }
     } else if (dir.phase === 'siege_core') {
       const towersDown = Math.min(2, countDemolishedBuildings(g.city, ['desalination_tower']));
       dir.destroyedFacilities = towersDown;
       const guardsAlive = dir._waveMinions.filter((m) => m.isAlive).length;
-      dir.elMain.textContent = `CRUSH TWIN DESALINATION TOWERS: ${towersDown} / 2 • GUARDS LEFT: ${guardsAlive}`;
-      if (towersDown < 2 && Math.floor(dir.phaseTimer / 4.2) > dir._envPulseStep) {
-        dir._envPulseStep = Math.floor(dir.phaseTimer / 4.2);
-        const gx = dir._envPulseStep % 2 === 0 ? -16.5 : 16.5;
-        g.hazards.spawn('frost', gx, -12.0, 5.2, 6.0, 1);
-        g.fx.ring(gx, -12.0, 1.0, 6.5, 0x8ef8ff, 0.4);
-      }
-      if (towersDown >= 2 && guardsAlive === 0) {
+      const bossAlive = g.yeti.isAlive;
+      dir.elMain.textContent = `TOWERS: ${towersDown}/2 • ${bossAlive ? 'ENFORCER' : 'BOSS KO'} • GUARDS: ${guardsAlive}`;
+      if (towersDown >= 2 && !bossAlive && guardsAlive === 0 && !g.powerDirector.active) {
         dir.beginCourseVictory('PORT LIFELINE SEVERED!', 'Course 2 Complete — Boreal Desalination Grid Offline');
       }
     }
@@ -529,16 +577,20 @@ export function stepLiveCourseEncounter(dir, dt) {
       dir.cutIn.trigger(cuts.pattern_doubt);
       dir.elLeash.textContent = 'NEURAL LEASH: 81.0% (PATTERN DOUBT!)';
       dir.elLeash.classList.add('warn');
+      g.fx.ring(g.player.x, g.player.z, 1.6, 11.5, 0x56f0ff, 0.45);
+      g.pixel?.pulseWorldLight?.(g.player.x, 9.5, g.player.z, 0x56f0ff, 1.2);
     }
     if (!dir._halfCutinShown && vatsDown >= 5) {
       dir._halfCutinShown = true;
+      dir.checkpointPhase = 'brood_wave2';
       dir.cutIn.trigger(cuts.brood_wave2);
       const wave2 = spawnEnemyBroodWave(g, g.yeti, [
-        { id: 'yogurt_yeti', x: 0.0, z: -26.0 },
-        { id: 'melon_mint_mantis', x: -16.0, z: -18.0 },
-        { id: 'boba_basilisk', x: 16.0, z: -18.0 },
+        { id: 'melon_mint_mantis', x: 0.0, z: -24.0, hpScale: 3.2, scaleMul: 1.35, isEliteAlpha: true },
+        { id: 'yogurt_yeti', x: -16.0, z: -18.0, hpScale: 1.25 },
+        { id: 'boba_basilisk', x: 16.0, z: -18.0, hpScale: 1.25 },
       ]);
-      dir._waveMinions = dir._waveMinions.filter((m) => m.isAlive).concat(wave2);
+      dir._waveMinions = Array.from(new Set(dir._waveMinions.filter((m) => m.isAlive).concat(wave2)));
+      g.hud.showCallout('ELITE MINT-SPROUT ALPHA!', 'Oversized Hatchery Brood Leader Released — Smash All 8 Vats!', '#6effa4');
     }
     if (vatsDown >= 8 && dir._waveMinions.every((m) => !m.isAlive)) {
       dir.beginCourseVictory('HATCHERY PURGED!', 'Course 3 Complete — Spore Plumes Venting to Surface...');
@@ -548,8 +600,9 @@ export function stepLiveCourseEncounter(dir, dt) {
 
   // ---- COURSE 4: DMZ Strait Bridge (`1v1` Melon-Grove Reaper) ----
   if (num === 4) {
-    if (!dir._halfCutinShown && (g.mantis.hp <= g.mantis.spec.maxHp * 0.52 || g.resolver.beamClashActive)) {
+    if (!dir._halfCutinShown && (g.mantis.hp <= (g.mantis._campaignMaxHp || g.mantis.spec.maxHp) * 0.65 || g.resolver.beamClashActive)) {
       dir._halfCutinShown = true;
+      dir.checkpointPhase = 'reaper_overdrive';
       dir.cutIn.trigger(cuts.mid_duel);
       dir.elLeash.textContent = 'NEURAL LEASH: 61.5% INSULATION CRACKING';
       dir.elLeash.classList.add('warn');
@@ -566,29 +619,37 @@ export function stepLiveCourseEncounter(dir, dt) {
       const pylonsDown = Math.min(4, countDemolishedBuildings(g.city, ['power_substation']));
       dir.destroyedFacilities = pylonsDown;
       dir.elMain.textContent = `SMASH TESLA RESTRAINT SUBSTATIONS: ${pylonsDown} / 4 • [T] HERD SHIELD`;
+      if (!dir._halfCutinShown && pylonsDown >= 2 && pylonsDown < 4) {
+        dir._halfCutinShown = true;
+        if (cuts.sato_override) dir.cutIn.trigger(cuts.sato_override);
+        g.hud.showCallout('SATO OVERRIDE // CHUTE OPEN!', 'Outer Slaughterhouse Locks Dropped — Smash the Last 2 Tesla Pylons!', '#ffe266');
+      }
       if (pylonsDown >= 4) {
         dir.phase = 'specimen_boss';
+        dir.checkpointPhase = 'specimen_boss';
         dir.allowSoloCombat = false;
         deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
         dir.cutIn.trigger(cuts.warden_drop);
-        g.hud.showStandoffBanner('SLAUGHTERHOUSE WARDEN!', 'Defeat Cyber-Leashed Glacier Parfait with Your Herd!');
-        dir.elMain.textContent = 'BREAKOUT CLIMAX — DEFEAT CYBER-LEASHED WARDEN (1v1)';
+        g.hud.showStandoffBanner('SLAUGHTERHOUSE WARDEN!', 'Shatter the Cyber-Leashed Glacier Warden’s Muzzle!');
+        dir.elMain.textContent = 'BREAKOUT CLIMAX — SHATTER WARDEN’S SHOCK-MUZZLE (1v1)';
       }
     } else if (dir.phase === 'specimen_boss' && !g.yeti.isAlive && !g.powerDirector.active) {
-      dir.beginCourseVictory('THE HERD BREAKS FREE!', 'Course 5 Complete — Leading Freed Juveniles Into the Wild');
+      dir.beginCourseVictory('WARDEN MUZZLE SHATTERED!', 'Course 5 Complete — Banquet, Pip & the Freed Herd Escape Into the Wild!');
     }
     return;
   }
 
   // ---- COURSE 6: Ash-Wasteland Ark Railyard (Staggered `1v2` Coalition Gauntlet) ----
   if (num === 6) {
-    if (!dir._halfCutinShown && (!g.mantis.isAlive || g.mantis.hp <= g.mantis.spec.maxHp * 0.54 || dir.phaseTimer >= 24.0)) {
+    const mMax = g.mantis._campaignMaxHp || g.mantis.spec.maxHp;
+    if (!dir._halfCutinShown && (!g.mantis.isAlive || g.mantis.hp <= mMax * 0.58 || (dir.phaseTimer >= 24.0 && g.mantis.hp <= mMax * 0.85) || dir.phaseTimer >= 38.0)) {
       dir._halfCutinShown = true;
+      dir.checkpointPhase = 'wave_b';
       deployCampaignBoss(g, g.yeti, {
         x: -14.0,
         z: -30.0,
         hpScale: 0.72,
-        appendToRivals: g.mantis.isAlive,
+        appendToRivals: true,
         ringColor: 0x7ef6ff,
       });
       dir.cutIn.trigger(cuts.second_titan_drop);
@@ -596,11 +657,11 @@ export function stepLiveCourseEncounter(dir, dt) {
     }
     const aliveRivals = g.rivals.filter((/** @type {any} */ r) => r.isAlive).length;
     dir.elMain.textContent = dir._halfCutinShown
-      ? `COALITION 1v2 GAUNTLET — TITANS REMAINING: ${aliveRivals}`
-      : 'ARK RAIL GAUNTLET — DEFEAT PAIN-MUZZLED REAPER (1v1)';
+      ? `SHATTER COALITION MUZZLES — REMAINING: ${aliveRivals}`
+      : 'ARK RAIL GAUNTLET — SHATTER REAPER’S PAIN-MUZZLE (1v1)';
 
     if (dir._halfCutinShown && aliveRivals === 0 && !g.powerDirector.active) {
-      dir.beginCourseVictory('KILL-TEAM SHATTERED!', 'Course 6 Complete — Following Ark Tracks Up the Mountain');
+      dir.beginCourseVictory('KILL-TEAM LIBERATED!', 'Course 6 Complete — Reaper & Glacier Unmuzzled! Following Ark Tracks North');
     }
     return;
   }
@@ -616,33 +677,73 @@ export function stepLiveCourseEncounter(dir, dt) {
       hydra.hp = Math.max(1, hydra.hp - 145);
       hydra.balance = Math.min(hydra.spec.maxBalance, hydra.balance + 62);
       if (severed >= 2 && hydra.phase !== 'toppled') {
-        hydra.triggerTopple(4.5);
+        dir.checkpointPhase = 'hydra_unleashed';
+        hydra.triggerTopple(5.8);
       }
       g.fx.ring(hydra.x, hydra.z, 2.0, 17.5, 0x72ffd4, 0.55);
       g.fx.dustPlume(hydra.x, hydra.z, 12, 11.0);
       g.soulsCam.addShake(1.0);
       g.audio.playCollapse(0.95);
-      dir.cutIn.trigger(cuts.umbilical_severed);
+      dir.cutIn.trigger(severed >= 2 && cuts.umbilical_two ? cuts.umbilical_two : cuts.umbilical_severed);
       g.hud.showCallout(
         severed >= 2 ? 'ALL ARK UMBILICALS SEVERED!' : 'ARK UMBILICAL SEVERED (1/2)!',
-        severed >= 2 ? 'Taro Hydra Toppled — Press [F] to Execute!' : 'Geothermal Backlash Damaged Taro Hydra!',
+        severed >= 2 ? 'Taro Hydra Toppled — Press [F] to Shatter Its Crown-Collar!' : 'Geothermal Backlash Damaged Taro Hydra!',
         '#7dffca'
       );
     }
 
-    if (severed < 2 && hydra.isAlive && Math.floor(dir.phaseTimer / 3.4) > dir._envPulseStep) {
-      dir._envPulseStep = Math.floor(dir.phaseTimer / 3.4);
-      hydra.hp = Math.min(hydra.spec.maxHp, hydra.hp + 20);
-      g.fx.ring(hydra.x, hydra.z, 1.4, 9.5, 0x6af6ff, 0.38);
+    if (severed < 2 && hydra.isAlive && (hydra._tetherShockT || 0) <= 0 && Math.floor(dir.phaseTimer / 2.8) > dir._envPulseStep) {
+      dir._envPulseStep = Math.floor(dir.phaseTimer / 2.8);
+      const maxH = hydra._campaignMaxHp || hydra.spec.maxHp;
+      hydra.hp = Math.min(maxH, hydra.hp + 48);
+      hydra.hitSeq = (hydra.hitSeq || 0) + 1;
+      hydra.lastHitPopup = { dmg: 48, outcome: 'siphon', mitPct: 0, lateMs: 0, relSigned: 0 };
+      g.fx.ring(hydra.x, hydra.z, 1.4, 10.5, 0xc87eff, 0.42);
     }
 
     dir.elMain.textContent =
       severed < 2
-        ? `SEVER ARK UMBILICAL PYLONS (${severed} / 2) & DEFEAT TARO HYDRA`
+        ? `SEVER ARK UMBILICALS (${severed} / 2) — HYDRA ARMORED (${severed === 0 ? '-55%' : '-28%'} DMG)`
         : 'UMBILICALS SEVERED — FINISH GATEKEEPER TARO HYDRA!';
 
+    if (dir.phase === 'bulkhead_hold') {
+      const distHatch = Math.hypot(g.player.x - 38.0, g.player.z - -61.0);
+      const holding = distHatch <= 18.0;
+      const holdRate = g.input?.held?.('KeyF') || g.input?.held?.('ShiftLeft') || g.input?.held?.('ShiftRight') ? 1.6 : 1.0;
+      if (holding) {
+        dir._bulkheadHoldTime = (dir._bulkheadHoldTime || 0) + dt * holdRate;
+        g.player.yaw = Math.atan2(38.0 - g.player.x, -61.0 - g.player.z);
+        g.player.updateBraceInput(true, false, g.resolver.clockTime);
+        g.soulsCam.addShake(0.38);
+        if (Math.random() < dt * 7) {
+          g.fx.ring(38.0, -61.0, 2.0, 12.5, 0x6effb0, 0.36);
+          g.pixel?.pulseWorldLight?.(38.0, 8.5, -61.0, 0x6effb0, 1.25);
+        }
+      }
+      if ((dir._bulkheadHoldTime || 0) >= 3.5) {
+        dir.beginCourseVictory('NURSERY BAY BREACHED!', 'All Surface Herds Escaped Into the Snow — Opening Epilogue!');
+        return;
+      }
+      const pct = Math.min(100, Math.round(((dir._bulkheadHoldTime || 0) / 3.5) * 100));
+      dir.objEl.classList.add('holding-bulkhead');
+      dir.objEl.style.setProperty('--hold-pct', `${pct}%`);
+      const herdEsc = dir._herdEscaped || 0;
+      const herdTot = dir._herdTotal || 0;
+      dir.elMain.textContent = holding
+        ? `HOLDING NURSERY BULKHEAD: ${pct}%${herdTot ? ` • HERD ESCAPED: ${herdEsc}/${herdTot}` : ''}`
+        : 'SPRINT TO GREEN NURSERY HATCH (EAST VAULT) TO HOLD IT OPEN!';
+      return;
+    }
+
     if (!hydra.isAlive && !g.powerDirector.active) {
-      dir.beginCourseVictory('NURSERY BAY BREACHED!', 'Hold the Bulkhead Open for the Surface Herds!');
+      dir.phase = 'bulkhead_hold';
+      dir.allowSoloCombat = true;
+      dir._bulkheadHoldTime = 0;
+      g.fx.ring(38.0, -61.0, 2.5, 18.0, 0x6effb0, 0.65);
+      g.pixel?.pulseWorldLight?.(38.0, 10.0, -61.0, 0x6effb0, 1.65);
+      if (cuts.bulkhead_climax) dir.cutIn.trigger(cuts.bulkhead_climax);
+      g.hud.showStandoffBanner('HYDRA FREED // HOLD THE BULKHEAD!', 'Sprint to the Emerald Nursery Hatch (East Vault) & Hold [F]!');
+      dir.elMain.textContent = 'SPRINT TO GREEN NURSERY HATCH (EAST VAULT) & HOLD [F]!';
     }
   }
 }

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyHydraDefeatHeads } from './defeat.js';
+import { getBasiliskVictoryHeads } from './victory.js';
 
 const _beamA = new THREE.Vector3();
 const _beamB = new THREE.Vector3();
@@ -55,13 +56,15 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
     }
   }
 
-  // Distinct 3-Brain Hydra Personalities + Occasional Idle Sibling-Squabble Nip!
-  //  - Left Head ("Rabid Viper"): twitchier 3.85 Hz micro-darts, aggressive mini-snaps, and irritable nips toward Right Head!
-  //  - Right Head ("Cunning Stalker"): smooth inquisitive head-roll tilts (±0.22 rad), lateral scans, and coy dodges from Left Head!
+  // Distinct 3-Brain Hydra Personalities with Non-Repeating Figure-8 Serpentine Weaving + Sibling Squabbles!
+  //  - Left Head ("Rabid Viper"): lower eager figure-8 darts, aggressive mini-snaps, and irritable nips toward Right Head!
+  //  - Right Head ("Cunning Stalker"): taller poised figure-8 scanning, inquisitive head-roll tilts (±0.22 rad), and coy dodges!
   //  - Center Head ("Regal Sovereign"): composed alpha carriage handled on `J.neck1..head`.
-  const wL = Math.sin(t * 3.85 + 0.9);
+  const wL = Math.sin(t * 3.45 + 0.9) * 0.72 + Math.sin(t * 2.13 + 0.2) * 0.28;
+  const fig8L = Math.cos(t * 1.72 + 0.9);
   const snapPulseL = Math.max(0, Math.sin(t * 2.35 + 1.4) - 0.84) * 3.6;
-  const wR = Math.sin(t * 2.15 + 2.7);
+  const wR = Math.sin(t * 2.05 + 2.7) * 0.74 + Math.sin(t * 3.31 + 1.1) * 0.26;
+  const fig8R = Math.cos(t * 1.18 + 2.1);
   const curiousGlanceR = Math.max(0, Math.sin(t * 1.35 + 0.4) - 0.82) * 1.8;
   const squabbleCycle = (t * 0.19 + (fighter.slot || 0) * 0.43) % 1.0;
   const squabble =
@@ -69,24 +72,36 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
       ? Math.sin(((squabbleCycle - 0.78) / 0.22) * Math.PI)
       : 0;
 
-  let nL1P = 0.12 - sprint * 0.22 + wL * 0.07 + squabble * 0.08;
-  let nL1Y = 0.48 + gazeYaw * 0.36 + wL * 0.095 - squabble * 0.24;
-  let nL2P = 0.06 + gazePitch * 0.4 - sprint * 0.14 - wL * 0.06;
-  let nL2Y = 0.12 + gazeYaw * 0.38 - wL * 0.07 - squabble * 0.18;
-  let hLP = -0.04 + gazePitch * 0.45 + Math.cos(t * 4.4 + 0.7) * 0.06 - snapPulseL * 0.12;
-  let hLY = -0.18 + gazeYaw * 0.24 + Math.sin(t * 5.2) * 0.05 - squabble * 0.34;
-  let hLR = -0.08 + wL * 0.08 + squabble * 0.18;
-  let jawL = 0.18 + Math.max(0, wL) * 0.18 + snapPulseL * 0.52 + squabble * 0.56 + sprint * 0.24;
+  const gait = fighter._gait;
+  const strideWeave =
+    gait?.feet && speed > 0.8
+      ? clamp(
+          ((gait.feet[0].wz - gait.feet[1].wz) * Math.cos(fighter.yaw) +
+            (gait.feet[0].wx - gait.feet[1].wx) * Math.sin(fighter.yaw)) *
+            0.042,
+          -0.18,
+          0.18
+        )
+      : 0;
+
+  let nL1P = 0.26 - sprint * 0.18 + wL * 0.08 + squabble * 0.08 + strideWeave * 0.45;
+  let nL1Y = 0.86 + sprint * 0.12 + gazeYaw * 0.34 + fig8L * 0.11 - squabble * 0.24 + strideWeave * 0.85;
+  let nL2P = -0.18 + gazePitch * 0.4 - sprint * 0.08 - wL * 0.065;
+  let nL2Y = -0.22 + gazeYaw * 0.36 - fig8L * 0.08 - squabble * 0.18 - strideWeave * 0.52;
+  let hLP = -0.05 + gazePitch * 0.45 + Math.cos(t * 4.1 + 0.7) * 0.06 - snapPulseL * 0.12;
+  let hLY = -0.36 + gazeYaw * 0.24 + Math.sin(t * 4.8) * 0.055 - squabble * 0.34;
+  let hLR = -0.08 + fig8L * 0.09 + squabble * 0.18 + strideWeave * 0.36;
+  let jawL = 0.38 + Math.max(0, wL) * 0.18 + snapPulseL * 0.52 + squabble * 0.56 + sprint * 0.24;
   let browL = 0.24 + snapPulseL * 0.25 + squabble * 0.24 + sprint * 0.22;
 
-  let nR1P = 0.06 - sprint * 0.22 + wR * 0.05 - squabble * 0.1;
-  let nR1Y = -0.5 + gazeYaw * 0.36 + wR * 0.11 + curiousGlanceR * 0.14 - squabble * 0.18;
-  let nR2P = 0.02 + gazePitch * 0.4 - sprint * 0.14 - wR * 0.04;
-  let nR2Y = -0.14 + gazeYaw * 0.38 - wR * 0.08 + curiousGlanceR * 0.18;
-  let hRP = -0.06 + gazePitch * 0.45 + Math.cos(t * 2.45 + 2.2) * 0.05;
-  let hRY = 0.18 + gazeYaw * 0.22 + curiousGlanceR * 0.24 - squabble * 0.22;
-  let hRR = Math.sin(t * 1.95 + 1.1) * 0.22 * (1 - sprint * 0.6) + squabble * 0.28;
-  let jawR = 0.1 + Math.max(0, wR) * 0.12 + squabble * 0.28 + sprint * 0.24;
+  let nR1P = 0.18 - sprint * 0.18 + wR * 0.065 - squabble * 0.1 - strideWeave * 0.45;
+  let nR1Y = -0.86 - sprint * 0.12 + gazeYaw * 0.34 + fig8R * 0.12 + curiousGlanceR * 0.14 - squabble * 0.18 + strideWeave * 0.85;
+  let nR2P = -0.14 + gazePitch * 0.4 - sprint * 0.1 - wR * 0.05;
+  let nR2Y = 0.22 + gazeYaw * 0.38 - fig8R * 0.09 + curiousGlanceR * 0.18 - strideWeave * 0.52;
+  let hRP = -0.04 + gazePitch * 0.45 + Math.cos(t * 2.35 + 2.2) * 0.055;
+  let hRY = 0.36 + gazeYaw * 0.22 + curiousGlanceR * 0.24 - squabble * 0.22;
+  let hRR = Math.sin(t * 1.95 + 1.1) * 0.22 * (1 - sprint * 0.6) + squabble * 0.28 + strideWeave * 0.36;
+  let jawR = 0.32 + Math.max(0, wR) * 0.14 + squabble * 0.28 + sprint * 0.24;
   let browR = 0.06 + squabble * 0.16 + sprint * 0.22;
 
   if (fighter.cinePose) {
@@ -177,16 +192,16 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
     } else if (mode === 'breath_atk') {
       // All 3 Hydra heads lock onto the grappled rival and roar wide open for the Triple Siphon Blast!
       const vib = Math.sin(t * 36) * 0.05;
-      nL1Y = 0.34;
-      nR1Y = -0.34;
+      nL1Y = 0.22;
+      nR1Y = -0.22;
       nL1P = 0.16;
       nR1P = 0.16;
       nL2P = 0.12;
       nR2P = 0.12;
       hLP = -0.18;
       hRP = -0.18;
-      hLY = -0.16;
-      hRY = 0.16;
+      hLY = -0.34;
+      hRY = 0.34;
       jawL = 0.98 + vib;
       jawR = 0.98 - vib;
     }
@@ -223,21 +238,27 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
         jawR = pNorm < 0.35 ? 0.94 : 0.08;
       }
     } else if (mv.kind === 'breath') {
-      // Triple Taro Gravity Torrent: all 3 heads arch back to charge, then converge forward roaring!
+      // Triple Taro Gravity Torrent: majestic poised King-Ghidorah S-coil breath charge -> triple beam convergence!
       if (isWind) {
-        nL1P = -0.36 * w;
-        nR1P = -0.36 * w;
-        nL1Y = 0.48;
-        nR1Y = -0.48;
-        jawL = 0.48 * w;
-        jawR = 0.48 * w;
+        nL1P = -0.2 * w;
+        nR1P = -0.2 * w;
+        nL2P = 0.14 * w;
+        nR2P = 0.14 * w;
+        nL1Y = 0.62 * w;
+        nR1Y = -0.62 * w;
+        hLY = -0.22 * w;
+        hRY = 0.22 * w;
+        hLP = -0.12 * w;
+        hRP = -0.12 * w;
+        jawL = 0.68 * w;
+        jawR = 0.68 * w;
       } else if (fighter.phase === 'active') {
         nL1P = 0.24;
         nR1P = 0.24;
         nL2P = 0.16;
         nR2P = 0.16;
-        nL1Y = 0.22;
-        nR1Y = -0.22;
+        nL1Y = 0.06;
+        nR1Y = -0.06;
         hLP = -0.24;
         hRP = -0.24;
         const vib = Math.sin(t * 36) * 0.06;
@@ -245,34 +266,81 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
         jawR = 0.96 - vib;
       }
     } else if (mv.id === 'launcher') {
-      // Rising Triple-Fang Uppercut Scoop: all 3 heads duck low on tell, then whip skyward!
+      // Rising Triple-Fang Uppercut Scoop: all 3 heads stay forward-poised low (ZERO upside-down floor faceplant!), then whip skyward!
       if (isWind) {
-        nL1P = 0.36 * w;
-        nR1P = 0.36 * w;
-        nL2P = 0.24 * w;
-        nR2P = 0.24 * w;
-        nL1Y = 0.32;
-        nR1Y = -0.32;
-        jawL = 0.65 * w;
-        jawR = 0.65 * w;
+        nL1P = 0.08 * w;
+        nR1P = 0.06 * w;
+        nL2P = -0.06 * w;
+        nR2P = -0.06 * w;
+        nL1Y = 0.54;
+        nR1Y = -0.54;
+        hLP = -0.18 * w;
+        hRP = -0.18 * w;
+        jawL = 0.72 * w;
+        jawR = 0.72 * w;
       } else if (fighter.phase === 'active') {
-        nL1P = -0.52;
-        nR1P = -0.52;
-        nL2P = -0.34;
-        nR2P = -0.34;
-        hLP = -0.28;
-        hRP = -0.28;
-        jawL = 1.02;
-        jawR = 1.02;
+        nL1P = -0.22;
+        nR1P = -0.2;
+        nL2P = -0.12;
+        nR2P = -0.12;
+        nL1Y = 0.52;
+        nR1Y = -0.52;
+        hLP = -0.14;
+        hRP = -0.14;
+        jawL = 0.98;
+        jawR = 0.98;
       }
     } else if (mv.id === 'backstep' || mv.id === 'wakeup_roar') {
-      const flare = fighter.phase === 'active' ? 0.68 : 0.42;
+      const flare = fighter.phase === 'active' ? 0.72 : 0.42;
       nL1Y = flare;
-      nR1Y = -flare;
-      nL1P = fighter.phase === 'active' ? -0.38 : 0.18 * w;
-      nR1P = fighter.phase === 'active' ? -0.38 : 0.18 * w;
-      jawL = fighter.phase === 'active' ? 1.04 : 0.45 * w;
-      jawR = fighter.phase === 'active' ? 1.04 : 0.45 * w;
+      nR1Y = -flare * 0.9;
+      nL1P = fighter.phase === 'active' ? -0.46 : 0.22 * w;
+      nR1P = fighter.phase === 'active' ? -0.34 : 0.18 * w;
+      jawL = fighter.phase === 'active' ? 1.12 : 0.34 * w;
+      jawR = fighter.phase === 'active' ? 1.08 : 0.34 * w;
+    } else if (
+      mv.kind === 'apex_starter' ||
+      mv.kind === 'charge_heavy' ||
+      mv.id === 'charge_smash' ||
+      mv.id === 'combo_finisher' ||
+      mv.id === 'dash_attack' ||
+      mv.id === 'riposte'
+    ) {
+      // Majestic King-Ghidorah 3-Head Fan Coil: wide staggered height & yaw separation (ZERO stacked pancake heads!) -> Viper Snap!
+      if (isWind) {
+        nL1P = 0.06 * w;
+        nR1P = -0.36 * w;
+        nL2P = -0.06 * w;
+        nR2P = 0.24 * w;
+        nL1Y = 0.82 * w;
+        nR1Y = -0.82 * w;
+        hLP = -0.08 * w;
+        hRP = 0.06 * w;
+        hLY = -0.34 * w;
+        hRY = 0.34 * w;
+        hLR = -0.14 * w;
+        hRR = 0.16 * w;
+        jawL = 1.0 * w;
+        jawR = 0.98 * w;
+        browL = 0.48;
+        browR = 0.48;
+      } else if (fighter.phase === 'active') {
+        const isAir = (fighter.y || 0) > 0.75;
+        const isApex = mv.kind === 'apex_starter';
+        nL1P = isApex ? 0.12 : isAir ? 0.14 : 0.26;
+        nR1P = isApex ? -0.18 : isAir ? 0.12 : 0.22;
+        nL2P = isAir ? -0.08 : 0.06;
+        nR2P = isAir ? -0.08 : 0.06;
+        nL1Y = isApex ? 0.72 : isAir ? 0.44 : 0.34;
+        nR1Y = isApex ? -0.72 : isAir ? -0.44 : -0.34;
+        hLP = -0.18;
+        hRP = -0.16;
+        hLY = isApex ? -0.28 : -0.16;
+        hRY = isApex ? 0.28 : 0.16;
+        // Staggered 3-head fang snap (`L -> Center -> R`) or roaring King-Ghidorah Apex fan!
+        jawL = isApex ? 1.04 : pNorm < 0.3 ? 1.12 : 0.08;
+        jawR = isApex ? 1.02 : pNorm < 0.38 ? 1.12 : 0.08;
+      }
     } else if (mv.id === 'heavy') {
       // Pearl-Tail Sweep & Pressurized Boba Mortar Volley!
       const tailJoints = [J.tail1, J.tail2, J.tail3, J.tail4, J.tail5];
@@ -300,12 +368,43 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
   if (fighter.cinePose || fighter.phase !== 'idle') {
     hLR = 0;
     hRR = 0;
+  } else if (fighter.victoryActive) {
+    const vh = getBasiliskVictoryHeads(fighter, speed);
+    if (vh) {
+      nL1P = lerp(nL1P, vh.nL1P, vh.w);
+      nL1Y = lerp(nL1Y, vh.nL1Y, vh.w);
+      nL2P = lerp(nL2P, vh.nL2P, vh.w);
+      nL2Y = lerp(nL2Y, vh.nL2Y, vh.w);
+      hLP = lerp(hLP, vh.hLP, vh.w);
+      hLY = lerp(hLY, vh.hLY, vh.w);
+      hLR = lerp(hLR, vh.hLR, vh.w);
+      jawL = lerp(jawL, vh.jawL, vh.w);
+      browL = lerp(browL, vh.browL, vh.w);
+      nR1P = lerp(nR1P, vh.nR1P, vh.w);
+      nR1Y = lerp(nR1Y, vh.nR1Y, vh.w);
+      nR2P = lerp(nR2P, vh.nR2P, vh.w);
+      nR2Y = lerp(nR2Y, vh.nR2Y, vh.w);
+      hRP = lerp(hRP, vh.hRP, vh.w);
+      hRY = lerp(hRY, vh.hRY, vh.w);
+      hRR = lerp(hRR, vh.hRR, vh.w);
+      jawR = lerp(jawR, vh.jawR, vh.w);
+      browR = lerp(browR, vh.browR, vh.w);
+    }
   }
 
+  // Radial Ghidorah Y-Fork Splay Roll (`neck1` arcs outward, `neck2` counter-curves upright; converges inward on point-blank clinch breath!)
+  const inClinchBreath = (fighter.phase === 'clinch' || fighter.phase === 'grapple') && fighter.clinchPose?.mode === 'breath_atk';
+  const turnSlither = clamp(-(fighter.angVel || 0) * 0.048, -0.18, 0.18);
+  const inBreathActive = mv?.kind === 'breath' && fighter.phase === 'active';
+  const splayL = inClinchBreath ? 0.06 : inBreathActive ? 0.12 : clamp(0.48 + Math.max(0, nL1Y) * 0.18, 0.22, 0.62);
+  const splayR = inClinchBreath ? 0.06 : inBreathActive ? 0.12 : clamp(0.48 + Math.max(0, -nR1Y) * 0.18, 0.22, 0.62);
+
   J.neckL1.rotation.x = damp(J.neckL1.rotation.x, nL1P, k, dt);
-  J.neckL1.rotation.y = damp(J.neckL1.rotation.y, nL1Y, k, dt);
+  J.neckL1.rotation.y = damp(J.neckL1.rotation.y, nL1Y + turnSlither * 0.65, k, dt);
+  J.neckL1.rotation.z = damp(J.neckL1.rotation.z, -splayL + turnSlither * 0.4, k, dt);
   J.neckL2.rotation.x = damp(J.neckL2.rotation.x, nL2P, k, dt);
-  J.neckL2.rotation.y = damp(J.neckL2.rotation.y, nL2Y, k, dt);
+  J.neckL2.rotation.y = damp(J.neckL2.rotation.y, nL2Y + turnSlither * 0.9, k, dt);
+  J.neckL2.rotation.z = damp(J.neckL2.rotation.z, splayL * 0.58 - turnSlither * 0.3, k, dt);
   J.headL.rotation.x = damp(J.headL.rotation.x, hLP, k, dt);
   J.headL.rotation.y = damp(J.headL.rotation.y, hLY, k, dt);
   J.headL.rotation.z = damp(J.headL.rotation.z, hLR, k, dt);
@@ -313,9 +412,11 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
   J.jawL.rotation.x = damp(J.jawL.rotation.x, jawL, 26, dt);
 
   J.neckR1.rotation.x = damp(J.neckR1.rotation.x, nR1P, k, dt);
-  J.neckR1.rotation.y = damp(J.neckR1.rotation.y, nR1Y, k, dt);
+  J.neckR1.rotation.y = damp(J.neckR1.rotation.y, nR1Y + turnSlither * 0.65, k, dt);
+  J.neckR1.rotation.z = damp(J.neckR1.rotation.z, splayR + turnSlither * 0.4, k, dt);
   J.neckR2.rotation.x = damp(J.neckR2.rotation.x, nR2P, k, dt);
-  J.neckR2.rotation.y = damp(J.neckR2.rotation.y, nR2Y, k, dt);
+  J.neckR2.rotation.y = damp(J.neckR2.rotation.y, nR2Y + turnSlither * 0.9, k, dt);
+  J.neckR2.rotation.z = damp(J.neckR2.rotation.z, -splayR * 0.58 - turnSlither * 0.3, k, dt);
   J.headR.rotation.x = damp(J.headR.rotation.x, hRP, k, dt);
   J.headR.rotation.y = damp(J.headR.rotation.y, hRY, k, dt);
   J.headR.rotation.z = damp(J.headR.rotation.z, hRR, k, dt);

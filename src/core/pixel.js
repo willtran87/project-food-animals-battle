@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import './three-patches.js';
 import { FX_TIME, SHADE } from '../gfx/build.js';
 import { TUNE } from './tune.js';
+import { BLUR_FRAG, BRIGHT_FRAG, COMPOSE_FRAG, FINAL_FRAG, QUAD_VERT } from './pixel-shaders.js';
 
 const N_DECL = `\nlayout(location = 1) out highp vec4 kbNormalOut;\n`;
 const N_SKIP = `#ifdef OPAQUE\n kbNormalOut = vec4(0.5, 0.5, 1.0, 1.0);\n#else\n kbNormalOut = vec4(1.0, 1.0, 1.0, 0.0);\n#endif\n`;
@@ -82,301 +83,9 @@ const isPatched = (src) => src.indexOf('kbNormalOut') >= 0;
   }
 }
 
-const QUAD_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
-
-const BRIGHT_FRAG = /* glsl */ `
-uniform sampler2D tColor;
-uniform vec2 texel;
-uniform float thresh;
-varying vec2 vUv;
-void main() {
-  vec3 c = vec3(0.0);
-  c += texture2D(tColor, vUv + texel * vec2(-0.5, -0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2( 0.5, -0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2(-0.5,  0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2( 0.5,  0.5)).rgb;
-  c *= 0.25;
-  gl_FragColor = vec4(min(max(c - thresh, 0.0), vec3(2.8)), 1.0);
-}`;
-
-const BLUR_FRAG = /* glsl */ `
-uniform sampler2D tColor;
-uniform vec2 dir;
-varying vec2 vUv;
-void main() {
-  vec3 c = texture2D(tColor, vUv).rgb * 0.294;
-  c += (texture2D(tColor, vUv + dir * 1.38).rgb + texture2D(tColor, vUv - dir * 1.38).rgb) * 0.353;
-  gl_FragColor = vec4(c, 1.0);
-}`;
-
-const COMPOSE_FRAG = /* glsl */ `
-uniform sampler2D tColor;
-uniform sampler2D tDepth;
-uniform sampler2D tNormal;
-uniform sampler2D tOccColor;
-uniform sampler2D tOccDepth;
-uniform sampler2D tOccNormal;
-uniform float hasOcc;
-uniform vec2 texel;
-uniform float depthRange;
-uniform vec3 outlineColor;
-uniform vec3 outlineHue;
-uniform float outlineMix;
-uniform float creaseAmt;
-uniform float innerAmt;
-uniform float stickerAmt;
-uniform vec3 stickerColor;
-uniform float levels;
-uniform float ditherAmt;
-uniform vec2 pixOff;
-uniform vec2 camOff;
-uniform float ppuV;
-uniform float time;
-uniform vec3 fogColor;
-uniform vec3 skyTopColor;
-varying vec2 vUv;
-
-float readOrthoDepth(vec2 uv) {
-  return texture2D(tDepth, uv).r * depthRange;
-}
-
-vec3 readNormal(vec2 uv) {
-  return texture2D(tNormal, uv).rgb * 2.0 - 1.0;
-}
-
-float bayer4(vec2 p) {
-  ivec2 q = ivec2(mod(p, 4.0));
-  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  return float(m[q.x + q.y * 4]) * 0.0625 - 0.47;
-}
-
-void main() {
-  float rawDepth = texture2D(tDepth, vUv).r;
-  float rawOccD = hasOcc > 0.5 ? texture2D(tOccDepth, vUv).r : 1.0;
-  float b = bayer4(gl_FragCoord.xy + pixOff);
-
-  if (rawDepth >= 0.9998 && rawOccD >= 0.9998) {
-    float skyT = clamp(vUv.y * 1.15, 0.0, 1.0);
-    vec3 sky = mix(fogColor, skyTopColor, skyT);
-    sky = floor(clamp(sky, 0.0, 1.0) * levels + 0.5 + b * ditherAmt) / levels;
-    gl_FragColor = vec4(sky, 0.0);
-    return;
-  }
-
-  vec2 offs[4];
-  offs[0] = vec2(texel.x, 0.0);
-  offs[1] = vec2(-texel.x, 0.0);
-  offs[2] = vec2(0.0, texel.y);
-  offs[3] = vec2(0.0, -texel.y);
-
-  vec3 col;
-  float d;
-  float isChar = 0.0;
-
-  if (rawDepth >= 0.9998) {
-    float skyT = clamp(vUv.y * 1.15, 0.0, 1.0);
-    vec3 sky = mix(fogColor, skyTopColor, skyT);
-    col = sky * sky;
-    d = depthRange;
-  } else {
-    vec4 c0 = texture2D(tColor, vUv);
-    d = rawDepth * depthRange;
-    vec3 n = readNormal(vUv);
-    col = c0.rgb;
-    isChar = step(c0.a, 0.75);
-
-    float dsum = 0.0;
-    float nsum = 0.0;
-    float csum = 0.0;
-    float isum = 0.0;
-    float interEdge = 0.0;
-    float contactAo = 0.0;
-    float lapx = -2.0 * d;
-    float lapy = -2.0 * d;
-    float dnArr[4];
-
-    float m0 = max(c0.r, max(c0.g, c0.b));
-    vec3 h0 = isChar > 0.5 ? c0.rgb / max(m0, 0.02) : vec3(0.0);
-
-    for (int i = 0; i < 4; i++) {
-      float dn = readOrthoDepth(vUv + offs[i]);
-      dnArr[i] = dn;
-      dsum += clamp((dn - d) * 0.64, 0.0, 1.15);
-
-      float dd = abs(dn - d);
-      vec4 cn = isChar > 0.5 ? texture2D(tColor, vUv + offs[i]) : vec4(0.0, 0.0, 0.0, 1.0);
-      if (isChar > 0.5 && cn.a < 0.75 && abs(c0.a - cn.a) > 0.12) {
-        // Neighbor pixel belongs to the OTHER Titan! Draw a crisp 1-texel pixel-art ink line on the nearer limb + subtle 3D contact AO!
-        if (d <= dn + 0.08) {
-          interEdge = 1.0;
-        }
-        if (dd < 1.1) {
-          contactAo = max(contactAo, 1.0 - dd / 1.1);
-        }
-      }
-
-      if (dd <= 1.25) {
-        vec3 nn = readNormal(vUv + offs[i]);
-        float side = smoothstep(-0.02, 0.02, dot(n - nn, vec3(0.58, 1.0, 0.36)));
-        float nd = 1.0 - dot(n, nn);
-        nsum += nd * side;
-        csum += nd * (1.0 - side);
-
-        if (isChar > 0.5 && dd < 0.95) {
-          float mn = max(cn.r, max(cn.g, cn.b));
-          if (cn.a < 0.75 && m0 < mn) {
-            isum += step(0.24, distance(h0, cn.rgb / max(mn, 0.02)));
-          }
-        }
-      }
-      if (i < 2) lapx += dn; else lapy += dn;
-    }
-
-    float dEdge = smoothstep(0.23, 0.43, dsum);
-    float nEdge = smoothstep(mix(0.24, 0.38, isChar), mix(0.68, 0.86, isChar), nsum) * (1.0 - dEdge);
-    float cEdge = isChar > 0.5
-      ? max(smoothstep(0.14, 0.34, max(lapx, lapy)) * step(0.22, n.z), smoothstep(0.54, 0.92, csum))
-      : 0.0;
-
-    col *= 1.0 - contactAo * 0.24;
-    float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    vec3 oc = mix(col * outlineColor, outlineHue * (0.05 + lum * 0.48), 0.36);
-    float outerInk = max(dEdge * outlineMix, interEdge * 0.92);
-    col = mix(col, oc * (1.0 - interEdge * 0.18), outerInk);
-    if (isChar > 0.5) {
-      float nonOuter = 1.0 - max(dEdge, interEdge);
-      // Deep anatomical sulcus cavity AO (darkens muscle clefts, rib furrows, and scale folds cleanly!)
-      vec3 sulcusShade = mix(col * vec3(0.58, 0.53, 0.64), oc, 0.32);
-      col = mix(col, sulcusShade, cEdge * nonOuter * 0.72);
-      float partSeam = min(1.0, isum) * nonOuter * (1.0 - cEdge * 0.5);
-      col = mix(col, mix(col * outlineColor, oc, 0.48) * 1.18, partSeam * innerAmt);
-    }
-    col += col * nEdge * creaseAmt * mix(1.0, 0.78, isChar);
-
-    // Exterior warm sticker contrast rim around character silhouettes
-    if (stickerAmt > 0.0 && isChar < 0.5) {
-      float rim = 0.0;
-      float dThr = d - 1.1;
-      for (int i = 0; i < 4; i++) {
-        if (dnArr[i] < dThr && texture2D(tColor, vUv + offs[i]).a < 0.75) {
-          rim = 1.0;
-          break;
-        }
-      }
-      col = mix(col, mix(col, stickerColor, 0.58), rim * stickerAmt);
-    }
-  }
-
-  float occAlpha = 0.0;
-  if (rawOccD < 0.9998 && rawOccD < rawDepth - 0.0001) {
-    vec4 occC = texture2D(tOccColor, vUv);
-    occAlpha = clamp(occC.a, 0.0, 1.0);
-    float od = rawOccD * depthRange;
-    vec3 on = texture2D(tOccNormal, vUv).rgb * 2.0 - 1.0;
-    float odsum = 0.0;
-    float onsum = 0.0;
-    for (int i = 0; i < 4; i++) {
-      float odn = texture2D(tOccDepth, vUv + offs[i]).r * depthRange;
-      odsum += clamp((odn - od) * 0.64, 0.0, 1.15);
-      if (abs(odn - od) <= 1.25) {
-        vec3 onn = texture2D(tOccNormal, vUv + offs[i]).rgb * 2.0 - 1.0;
-        float oside = smoothstep(-0.02, 0.02, dot(on - onn, vec3(0.58, 1.0, 0.36)));
-        onsum += (1.0 - dot(on, onn)) * oside;
-      }
-    }
-    float odEdge = smoothstep(0.23, 0.43, odsum);
-    float onEdge = smoothstep(0.24, 0.68, onsum) * (1.0 - odEdge);
-    vec3 ocol = occC.rgb;
-    float olum = dot(ocol, vec3(0.299, 0.587, 0.114));
-    vec3 ooc = mix(ocol * outlineColor, outlineHue * (0.05 + olum * 0.48), 0.36);
-    ocol = mix(ocol, ooc, odEdge * outlineMix);
-    ocol += ocol * onEdge * creaseAmt;
-    col = mix(col, ocol, occAlpha);
-    d = mix(d, od, occAlpha);
-  }
-
-  float charMix = isChar * (1.0 - occAlpha);
-
-  // World-anchored diagonal Golden-Dusk volumetric sun-shafts drifting gently across the downtown avenues!
-  vec2 worldPlane = camOff + (vUv - 0.5) / max(texel * ppuV, vec2(0.0001));
-  float shaftCoord = worldPlane.x * 0.052 - worldPlane.y * 0.036 + time * 0.11;
-  float shaftBand = pow(0.5 + 0.5 * sin(shaftCoord), 4.0) * (0.55 + 0.45 * sin(shaftCoord * 2.3 - 0.8));
-  float verticalFade = smoothstep(0.08, 0.88, vUv.y);
-  col += vec3(1.0, 0.78, 0.48) * shaftBand * verticalFade * mix(0.085, 0.045, charMix);
-
-  float atmoF = smoothstep(235.0, 365.0, d) * mix(0.62, 0.14, charMix);
-  col = mix(col, fogColor, atmoF);
-
-  col = sqrt(clamp(col, 0.0, 1.48));
-  // Painterly Golden-Dusk / Indigo-Plum Split-Tone Color Grade
-  float lumaOut = dot(col, vec3(0.299, 0.587, 0.114));
-  vec3 splitTint = mix(vec3(0.90, 0.88, 1.07), vec3(1.08, 1.02, 0.92), smoothstep(0.14, 0.82, lumaOut));
-  col = mix(col, col * splitTint, mix(0.75, 0.55, charMix));
-  col = clamp((col - 0.5) * 1.09 + 0.5, 0.0, 1.0);
-
-  float bl = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(bl), col, mix(0.90, 1.0, charMix));
-
-  col = floor(clamp(col, 0.0, 1.0) * levels + 0.5 + b * ditherAmt) / levels;
-  gl_FragColor = vec4(col, charMix);
-}`;
-
-const FINAL_FRAG = /* glsl */ `
-uniform sampler2D tComp;
-uniform sampler2D tBloom;
-uniform vec2 screenTexels;
-uniform vec2 compSize;
-uniform vec2 frac;
-uniform float pxScale;
-uniform float bloomAmt;
-uniform float vignette;
-uniform float flash;
-uniform vec3 flashColor;
-uniform vec4 shock;
-uniform float aspect;
-varying vec2 vUv;
-
-void main() {
-  vec2 sp = vUv;
-  if (shock.w > 0.0001) {
-    vec2 dv = (vUv - shock.xy) * vec2(aspect, 1.0);
-    float dd = length(dv);
-    float ring = 1.0 - smoothstep(0.0, 0.058, abs(dd - shock.z));
-    sp += (dv / max(dd, 0.001)) * ring * shock.w * vec2(1.0 / aspect, 1.0);
-  }
-
-  vec2 uv = (sp * screenTexels + 1.0 + frac) / compSize;
-  vec2 tp = uv * compSize;
-  vec2 seam = floor(tp + 0.5);
-  uv = (seam + clamp((tp - seam) * pxScale, -0.5, 0.5)) / compSize;
-
-  vec4 c4 = texture2D(tComp, uv);
-  vec3 col = c4.rgb;
-  float isChar = c4.a;
-
-  if (bloomAmt > 0.01) {
-    vec3 bl = texture2D(tBloom, sp).rgb;
-    col += min(sqrt(max(bl, vec3(0.0))) * bloomAmt * 0.78, vec3(0.68)) * (1.0 - isChar * 0.32);
-  }
-
-  vec2 v = vUv - 0.5;
-  if (vignette > 0.0) {
-    float vg = smoothstep(0.40, 0.98, length(v * vec2(1.0, 1.12)));
-    col *= 1.0 - vg * vignette;
-  }
-  if (flash > 0.0) {
-    col = mix(col, flashColor, flash);
-  }
-  gl_FragColor = vec4(col, 1.0);
-}`;
-
 const _projTmp = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
+const _sunBaseOffset = new THREE.Vector3(78, 138, 60);
 
 export class PixelRenderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -461,7 +170,7 @@ export class PixelRenderer {
     this.brightMat = mkShader(BRIGHT_FRAG, {
       tColor: { value: null },
       texel: { value: new THREE.Vector2() },
-      thresh: { value: 0.90 },
+      thresh: { value: 1.06 },
     });
 
     this.blurMat = mkShader(BLUR_FRAG, {
@@ -494,6 +203,13 @@ export class PixelRenderer {
       time: { value: 0 },
       fogColor: { value: new THREE.Color(0.18, 0.19, 0.31) },
       skyTopColor: { value: new THREE.Color(0.07, 0.08, 0.17) },
+      shaftColor: { value: new THREE.Color(1.0, 0.78, 0.48) },
+      shaftStrength: { value: 0.085 },
+      shaftDir: { value: new THREE.Vector2(0.052, -0.036) },
+      indoorFlag: { value: 0 },
+      splitCool: { value: new THREE.Color(0.90, 0.88, 1.07) },
+      splitWarm: { value: new THREE.Color(1.08, 1.02, 0.92) },
+      atmoRange: { value: new THREE.Vector2(185, 335) },
     });
 
     this.finalMat = mkShader(FINAL_FRAG, {
@@ -503,12 +219,16 @@ export class PixelRenderer {
       compSize: { value: new THREE.Vector2() },
       frac: { value: this.frac },
       pxScale: { value: 1 },
-      bloomAmt: { value: 0.80 },
+      bloomAmt: { value: 0.72 },
       vignette: { value: 0.30 },
+      vignetteColor: { value: new THREE.Color(0.05, 0.06, 0.11) },
       flash: { value: 0 },
       flashColor: { value: new THREE.Color(1, 0.96, 0.86) },
       shock: { value: new THREE.Vector4(0.5, 0.5, 0, 0) },
       aspect: { value: 1.78 },
+      uTime: { value: 0 },
+      overboilGlow: { value: 0 },
+      overboilColor: { value: new THREE.Color(1.0, 0.72, 0.22) },
     });
 
     this.fsScene = new THREE.Scene();
@@ -544,18 +264,26 @@ export class PixelRenderer {
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.camera.near = 20;
     this.sun.shadow.camera.far = 310;
-    const sc = 96;
+    const sc = 68;
     this.sun.shadow.camera.left = -sc;
     this.sun.shadow.camera.right = sc;
     this.sun.shadow.camera.top = sc;
     this.sun.shadow.camera.bottom = -sc;
-    this.sun.shadow.bias = -0.0014;
+    this.sun.shadow.bias = -0.0011;
     this.sun.shadow.radius = 16;
     this.sun.shadow.camera.layers.enable(1);
+    this._sunOffset = new THREE.Vector3(78, 138, 60);
+    this._shadowLookX = 0;
+    this._shadowLookZ = 0;
 
     this.hemi = new THREE.HemisphereLight(0x88ace8, 0x3e2d3f, 1.05);
     this.clashLight = new THREE.PointLight(0xffaa44, 0, 108, 1.35);
     this.beamLight = new THREE.PointLight(0xffaa44, 0, 96, 1.35);
+    this.heroLight = new THREE.PointLight(0x4cf2ff, 1.65, 132, 1.3);
+    this.heroLight.position.set(0, 14, 0);
+    this._heroLightBase = 1.65;
+    this._heroLightFlicker = false;
+    this._overboilTarget = 0;
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -572,6 +300,90 @@ export class PixelRenderer {
     scene.add(this.hemi);
     scene.add(this.clashLight);
     scene.add(this.beamLight);
+    scene.add(this.heroLight);
+  }
+
+  /**
+   * Tune the persistent 0-draw-call biome Hero Centerpiece PointLight for all 11 arenas!
+   * @param {string} arenaId
+   */
+  setArenaHeroLight(arenaId) {
+    /** @type {Record<string, [number, number, number, number, number]>} */
+    const CFG = {
+      downtown_bayfront: [0, 14, 0, 0x4cf2ff, 1.85],
+      harbor_pier: [18, 12, 16, 0xffaa48, 1.55],
+      eden_domes: [0, 15, 0, 0x5eff9e, 1.85],
+      lantern_market: [0, 14, 0, 0xff9e2c, 2.15],
+      atoll_proving_ground: [0, 12, 0, 0xffe07a, 1.45],
+      coastal_agro_port: [0, 10, 18, 0x64eeff, 1.65],
+      subterranean_hatchery: [0, 10, 0, 0x46ff96, 2.25],
+      dmz_strait_bridge: [0, 14, 0, 0xff9848, 1.75],
+      capital_processing_citadel: [0, 10, 0, 0xff6e2c, 2.35],
+      wasteland_ark_railyard: [0, 12, -26, 0x6cffb4, 1.95],
+      green_ark_blastgates: [0, 14, -24, 0x88e6ff, 1.95],
+    };
+    const [x, y, z, hex, intensity] = CFG[arenaId] || CFG.downtown_bayfront;
+    this.heroLight.position.set(x, y, z);
+    this.heroLight.color.setHex(hex);
+    this._heroLightBase = intensity;
+    this.heroLight.intensity = intensity;
+    this._heroLightFlicker =
+      arenaId === 'lantern_market' ||
+      arenaId === 'capital_processing_citadel' ||
+      arenaId === 'wasteland_ark_railyard';
+    this._arenaId = arenaId;
+    const isIndoor = arenaId === 'subterranean_hatchery' || arenaId === 'capital_processing_citadel';
+    const isStorm =
+      arenaId === 'coastal_agro_port' ||
+      arenaId === 'dmz_strait_bridge' ||
+      arenaId === 'green_ark_blastgates';
+    const isAsh = arenaId === 'wasteland_ark_railyard';
+    this.composeMat.uniforms.indoorFlag.value = isIndoor ? 1 : isStorm ? 2 : isAsh ? 3 : 0;
+    /** @type {Record<string, number>} */
+    const ARENA_SHAFTS = {
+      eden_domes: 0.105,
+      downtown_bayfront: 0.088,
+      capital_processing_citadel: 0.075,
+      subterranean_hatchery: 0.072,
+      lantern_market: 0.068,
+      green_ark_blastgates: 0.058,
+      wasteland_ark_railyard: 0.062,
+    };
+    if (ARENA_SHAFTS[arenaId] !== undefined) this.composeMat.uniforms.shaftStrength.value = ARENA_SHAFTS[arenaId];
+    SHADE.wet.value =
+      arenaId === 'coastal_agro_port' || arenaId === 'dmz_strait_bridge'
+        ? 1.0
+        : arenaId === 'subterranean_hatchery'
+          ? 0.42
+          : arenaId === 'harbor_pier' || arenaId === 'lantern_market'
+            ? 0.35
+            : arenaId === 'capital_processing_citadel'
+              ? 0.28
+              : arenaId === 'downtown_bayfront'
+                ? 0.24
+                : 0.0;
+    /** @type {Record<string, [number, number, number]>} */
+    const INKS = {
+      downtown_bayfront: [0.36, 0.20, 0.34],
+      harbor_pier: [0.22, 0.26, 0.40],
+      eden_domes: [0.16, 0.34, 0.24],
+      lantern_market: [0.36, 0.20, 0.16],
+      atoll_proving_ground: [0.28, 0.26, 0.22],
+      coastal_agro_port: [0.18, 0.26, 0.38],
+      subterranean_hatchery: [0.14, 0.34, 0.26],
+      dmz_strait_bridge: [0.22, 0.24, 0.36],
+      capital_processing_citadel: [0.38, 0.18, 0.14],
+      wasteland_ark_railyard: [0.28, 0.24, 0.26],
+      green_ark_blastgates: [0.18, 0.28, 0.44],
+    };
+    const ink = INKS[arenaId] || INKS.downtown_bayfront;
+    this.composeMat.uniforms.outlineHue.value.setRGB(ink[0], ink[1], ink[2]);
+  }
+
+  /** @param {number} amt @param {number} [hex=0xffb838] */
+  setOverboilAura(amt, hex = 0xffb838) {
+    this._overboilTarget = amt;
+    this.finalMat.uniforms.overboilColor.value.setHex(hex);
   }
 
   /**
@@ -583,19 +395,94 @@ export class PixelRenderer {
    *   coolRgb: [number, number, number], warmRgb: [number, number, number],
    *   stickerRgb: [number, number, number]
    * }} theme
+   * @param {string} [arenaId]
    */
-  applyArenaLighting(theme) {
+  applyArenaLighting(theme, arenaId = '') {
+    if (arenaId) this._arenaId = arenaId;
     this.sun.color.setHex(theme.sunColor);
     this.sun.intensity = theme.sunIntensity;
-    this.sun.position.set(theme.sunPos[0], theme.sunPos[1], theme.sunPos[2]);
+    this._sunOffset.set(theme.sunPos[0], theme.sunPos[1], theme.sunPos[2]);
+    this.sun.position.set(
+      this._shadowLookX + theme.sunPos[0],
+      theme.sunPos[1],
+      this._shadowLookZ + theme.sunPos[2]
+    );
     this.hemi.color.setHex(theme.hemiSky);
     this.hemi.groundColor.setHex(theme.hemiGround);
     this.hemi.intensity = theme.hemiIntensity;
-    this.composeMat.uniforms.fogColor.value.setRGB(theme.fogRgb[0], theme.fogRgb[1], theme.fogRgb[2]);
-    this.composeMat.uniforms.skyTopColor.value.setRGB(theme.skyTopRgb[0], theme.skyTopRgb[1], theme.skyTopRgb[2]);
-    this.composeMat.uniforms.stickerColor.value.setRGB(theme.stickerRgb[0], theme.stickerRgb[1], theme.stickerRgb[2]);
+    const cu = this.composeMat.uniforms;
+    cu.fogColor.value.setRGB(theme.fogRgb[0], theme.fogRgb[1], theme.fogRgb[2]);
+    cu.skyTopColor.value.setRGB(theme.skyTopRgb[0], theme.skyTopRgb[1], theme.skyTopRgb[2]);
+    cu.stickerColor.value.setRGB(theme.stickerRgb[0], theme.stickerRgb[1], theme.stickerRgb[2]);
     SHADE.cool.value.setRGB(theme.coolRgb[0], theme.coolRgb[1], theme.coolRgb[2]);
     SHADE.warm.value.setRGB(theme.warmRgb[0], theme.warmRgb[1], theme.warmRgb[2]);
+
+    // Auto-derive arena-specific volumetric shaft color, strength, and split-tone grade (zero late shader compiles!)
+    const sunCol = this.sun.color;
+    const fogLuma = theme.fogRgb[0] * 0.3 + theme.fogRgb[1] * 0.59 + theme.fogRgb[2] * 0.11;
+    const isDarkBiome = fogLuma < 0.22;
+    cu.shaftColor.value.setRGB(
+      Math.min(1, sunCol.r * 0.72 + theme.fogRgb[0] * 0.55),
+      Math.min(1, sunCol.g * 0.72 + theme.fogRgb[1] * 0.55),
+      Math.min(1, sunCol.b * 0.72 + theme.fogRgb[2] * 0.55)
+    );
+    /** @type {Record<string, number>} */
+    const SHAFTS = {
+      eden_domes: 0.105,
+      downtown_bayfront: 0.088,
+      capital_processing_citadel: 0.075,
+      subterranean_hatchery: 0.072,
+      lantern_market: 0.068,
+      green_ark_blastgates: 0.058,
+      wasteland_ark_railyard: 0.062,
+    };
+    cu.shaftStrength.value = (this._arenaId && SHAFTS[this._arenaId]) || (isDarkBiome ? 0.052 : 0.082);
+    const sLen = Math.hypot(theme.sunPos[0], theme.sunPos[2]) || 1;
+    cu.shaftDir.value.set((theme.sunPos[0] / sLen) * 0.062, -(theme.sunPos[2] / sLen) * 0.048);
+    cu.splitCool.value.setRGB(
+      0.86 + theme.coolRgb[0] * 0.14,
+      0.86 + theme.coolRgb[1] * 0.14,
+      0.86 + theme.coolRgb[2] * 0.16
+    );
+    cu.splitWarm.value.setRGB(
+      0.88 + theme.warmRgb[0] * 0.16,
+      0.88 + theme.warmRgb[1] * 0.14,
+      0.86 + theme.warmRgb[2] * 0.12
+    );
+    cu.atmoRange.value.set(isDarkBiome ? 178 : 192, isDarkBiome ? 320 : 348);
+    this.brightMat.uniforms.thresh.value = isDarkBiome ? 0.96 : 1.14;
+    this.finalMat.uniforms.vignette.value = isDarkBiome ? 0.36 : 0.21;
+    this.finalMat.uniforms.vignetteColor.value.setRGB(
+      theme.skyTopRgb[0] * 0.42,
+      theme.skyTopRgb[1] * 0.42,
+      theme.skyTopRgb[2] * 0.42
+    );
+  }
+
+  /**
+   * Texel-snapped camera-tracking shadow frustum (~2x sharper cast shadows with zero shimmer).
+   * @param {number} lookX @param {number} lookZ
+   */
+  updateShadowFocus(lookX, lookZ) {
+    const texelStep = (68 * 2) / 1024;
+    const sx = Math.round(lookX / texelStep) * texelStep;
+    const sz = Math.round(lookZ / texelStep) * texelStep;
+    this._shadowLookX = sx;
+    this._shadowLookZ = sz;
+    this.sun.target.position.set(sx, 0, sz);
+    this.sun.target.updateMatrixWorld();
+    this.sun.position.set(sx + this._sunOffset.x, this._sunOffset.y, sz + this._sunOffset.z);
+  }
+
+  /**
+   * Pulse one of the 2 pre-warmed dynamic world PointLights for explosions, Tesla arcs, volatile blasts, or Overboil!
+   * @param {number} x @param {number} y @param {number} z @param {number} hex @param {number} [power=1.0]
+   */
+  pulseWorldLight(x, y, z, hex, power = 1.0) {
+    const light = this.clashLight.intensity <= this.beamLight.intensity ? this.clashLight : this.beamLight;
+    light.position.set(x, Math.max(3.5, y), z);
+    light.color.setHex(hex);
+    light.intensity = Math.max(light.intensity, 4.4 * power);
   }
 
   syncOrthoFrustumAndSnap() {
@@ -671,16 +558,16 @@ export class PixelRenderer {
   }
 
   /**
-   * 3D Isometric Rival Silhouette Ray-Snap: resolves 30° orthographic elevation parallax (`~22u` ground offset behind
-   * a 13u-tall torso!) by testing the mouse ray directly against living rivals' 3D chest/waist volumes before falling
-   * back to the `Y = 0` ground plane!
+   * Full-height (`0..36u`) 3D Silhouette Ray-Pick across Rival Titans (6 vertical spheres) and Enemy Minions (3 spheres)
+   * so hovering ANY part of an upright Kaiju's legs, chest, shoulders, head, or dorsal crown aims straight at them!
    * @param {number} ndcX
    * @param {number} ndcY
    * @param {any[]} rivals
    * @param {THREE.Vector3} out
-   * @returns {{ ok: boolean, hitRival: any | null }}
+   * @param {any[]} [minions]
+   * @returns {{ ok: boolean, hitRival: any | null, hitMinion?: any | null }}
    */
-  screenToRivalOrGround(ndcX, ndcY, rivals, out) {
+  screenToRivalOrGround(ndcX, ndcY, rivals, out, minions) {
     const cam = this.camera;
     const halfW = (cam.right - cam.left) * 0.5;
     const halfH = (cam.top - cam.bottom) * 0.5;
@@ -696,10 +583,10 @@ export class PixelRenderer {
     if (Array.isArray(rivals)) {
       for (const rv of rivals) {
         if (!rv || !rv.isAlive) continue;
-        const pickR = (rv.spec?.radius || 7.1) * 1.28;
+        const pickR = (rv.spec?.radius || 5.0) * 1.68;
         const r2 = pickR * pickR;
         const baseY = rv.y || 0;
-        for (const cy of [baseY + 7.2, baseY + 13.8]) {
+        for (const cy of [baseY + 4.5, baseY + 10.0, baseY + 15.5, baseY + 21.0, baseY + 26.5, baseY + 32.5]) {
           const ox = rv.x - _rayOrigin.x;
           const oy = cy - _rayOrigin.y;
           const oz = rv.z - _rayOrigin.z;
@@ -715,10 +602,36 @@ export class PixelRenderer {
     }
     if (bestRival) {
       out.set(bestRival.x, 0, bestRival.z);
-      return { ok: true, hitRival: bestRival };
+      return { ok: true, hitRival: bestRival, hitMinion: null };
+    }
+    if (Array.isArray(minions)) {
+      let bestMinion = null;
+      let bestMinPerp2 = Infinity;
+      for (const m of minions) {
+        if (!m || !m.isAlive) continue;
+        const pickR = (m.spec?.radius || 2.5) * 1.55;
+        const r2 = pickR * pickR;
+        const baseY = m.y || 0;
+        for (const cy of [baseY + 3.2, baseY + 8.0, baseY + 12.8]) {
+          const ox = m.x - _rayOrigin.x;
+          const oy = cy - _rayOrigin.y;
+          const oz = m.z - _rayOrigin.z;
+          const proj = ox * fx + oy * fy + oz * fz;
+          if (proj < 0) continue;
+          const perp2 = ox * ox + oy * oy + oz * oz - proj * proj;
+          if (perp2 <= r2 && perp2 < bestMinPerp2) {
+            bestMinPerp2 = perp2;
+            bestMinion = m;
+          }
+        }
+      }
+      if (bestMinion) {
+        out.set(bestMinion.x, 0, bestMinion.z);
+        return { ok: true, hitRival: null, hitMinion: bestMinion };
+      }
     }
     const ok = this.screenToGround(ndcX, ndcY, out, 0);
-    return { ok, hitRival: null };
+    return { ok, hitRival: null, hitMinion: null };
   }
 
   /**
@@ -842,13 +755,28 @@ export class PixelRenderer {
     FX_TIME.value += dt;
     this._frameTick++;
 
-    if ((this._frameTick & 1) === 0) {
-      this.renderer.shadowMap.needsUpdate = true;
-    }
+    // Every-frame shadow update eliminates 30Hz lag during rapid dashes, leaps & knockbacks
+    this.renderer.shadowMap.needsUpdate = true;
 
     this.flash = Math.max(0, this.flash - dt * 3.8);
-    if (this.beamLight.intensity > 0) this.beamLight.intensity = Math.max(0, this.beamLight.intensity - dt * 28);
-    if (this.clashLight.intensity > 0) this.clashLight.intensity = Math.max(0, this.clashLight.intensity - dt * 28);
+    if (this.heroLight) {
+      const flk = this._heroLightFlicker
+        ? 0.88 + 0.09 * Math.sin(FX_TIME.value * 5.7) + 0.06 * Math.sin(FX_TIME.value * 13.3)
+        : 0.92 + 0.08 * Math.sin(FX_TIME.value * 3.1);
+      this.heroLight.intensity = this._heroLightBase * flk;
+    }
+    this.finalMat.uniforms.uTime.value = FX_TIME.value;
+    const curOb = this.finalMat.uniforms.overboilGlow.value;
+    this.finalMat.uniforms.overboilGlow.value = curOb + (this._overboilTarget - curOb) * Math.min(1, dt * 6);
+    const lightDecay = Math.exp(-dt * 7.8);
+    if (this.beamLight.intensity > 0) {
+      this.beamLight.intensity *= lightDecay;
+      if (this.beamLight.intensity < 0.03) this.beamLight.intensity = 0;
+    }
+    if (this.clashLight.intensity > 0) {
+      this.clashLight.intensity *= lightDecay;
+      if (this.clashLight.intensity < 0.03) this.clashLight.intensity = 0;
+    }
     if (this.shockT > 0) {
       this.shockT += dt;
       if (this.shockT >= this.shockDur) {

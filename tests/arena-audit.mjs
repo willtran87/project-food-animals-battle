@@ -12,7 +12,12 @@ import * as THREE from 'three';
 import { TITAN_SPECS } from '../src/titans/specs.js';
 import { buildSandwichTortoiseRig } from '../src/titans/tortoise-model.js';
 import { buildYogurtYetiRig } from '../src/titans/yeti-model.js';
+import { buildBobaBasiliskRig } from '../src/titans/basilisk-model.js';
+import { buildMelonMintMantisRig } from '../src/titans/mantis-model.js';
+import { updateTitanAnimation } from '../src/titans/anim.js';
 import { TitanFighter } from '../src/combat/fighter.js';
+import { CombatResolver } from '../src/combat/clash.js';
+import { resolvePlayerAimYaw, stepEndgameAndAttribution } from '../src/combat/commands.js';
 import { MinionManager } from '../src/combat/minions.js';
 import { CityArena } from '../src/world/city.js';
 import { ARENA_ORDER, ArenaEnvironmentController, isArenaWaterZone } from '../src/world/arenas.js';
@@ -227,6 +232,215 @@ for (const aid of ARENA_ORDER) {
   arenaEnv.reset();
   city.damageArea(9.2, 9.2, 8.0, 3, 180);
   assert.equal(arenaEnv.setpieces.obelisks[3].broken, true, 'Sustained heavy damage must demolish Downtown Tesla Arc Pylons');
+}
+
+// 7. Upright Godzilla Posture, ~7.6u Zero-Wall Contact, 150° Rear/Flank Turn-Hit, Stale-Mouse Aim, Minion Crush-Punt & Zero-Resistance Stomp!
+{
+  const allTitans = [
+    new TitanFighter(0, TITAN_SPECS.sandwich_tortoise, buildSandwichTortoiseRig()),
+    new TitanFighter(1, TITAN_SPECS.yogurt_yeti, buildYogurtYetiRig()),
+    new TitanFighter(2, TITAN_SPECS.boba_basilisk, buildBobaBasiliskRig()),
+    new TitanFighter(3, TITAN_SPECS.melon_mint_mantis, buildMelonMintMantisRig()),
+  ];
+
+  // A. All 4 Apex Titans maintain proud upright Godzilla trunk posture (`|torsoPitch| <= 0.14 rad` = >=82° vertical!) while walking
+  for (const tf of allTitans) {
+    tf.resetAt(0, 0, 0);
+    for (let i = 0; i < 45; i++) {
+      tf.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+      updateTitanAnimation(tf, 1 / 60, null);
+    }
+    assert.ok(
+      Math.abs(tf.rig.joints.torso.rotation.x) <= 0.15,
+      `[${tf.spec.name}] Walking torso must stand proud & upright like Godzilla (rot.x=${tf.rig.joints.torso.rotation.x.toFixed(3)})`
+    );
+  }
+
+  // B. Zero 15u Invisible Wall (`touchDist <= 8.8u`) & 150° Rear/Flank Turn-and-Hit Reliability!
+  const res = new CombatResolver({ fx });
+  const t0 = allTitans[0];
+  const y0 = allTitans[1];
+  t0.resetAt(0, 0, 0);
+  y0.resetAt(0, 12.5, 0); // Rear-facing defender (defYaw = 0, previously pushed to 15.4u by dorsal carapace!)
+  for (let i = 0; i < 45; i++) {
+    t0.update({ dt: 1 / 60, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+    res.update([t0, y0], 1 / 60);
+    updateTitanAnimation(t0, 1 / 60, null);
+    updateTitanAnimation(y0, 1 / 60, null);
+  }
+  const closeTouch = Math.hypot(y0.x - t0.x, y0.z - t0.z);
+  assert.ok(closeTouch <= 8.8, `Neutral body contact must close to ~7.6-8.5u with zero 15u invisible wall (got ${closeTouch.toFixed(2)}u)`);
+
+  // 150° flank/rear target: attacker facing 0, defender at 150° (`2.62 rad`, 11.5u away) -> startMove + tell turns in and hits!
+  res.reset();
+  const rearYaw = 2.62;
+  t0.resetAt(0, 0, 0);
+  y0.resetAt(Math.sin(rearYaw) * 11.5, Math.cos(rearYaw) * 11.5, rearYaw + Math.PI);
+  const yHpRear = y0.hp;
+  assert.equal(t0.startMove('light', rearYaw), true);
+  for (let i = 0; i < 60; i++) {
+    res.update([t0, y0], 1 / 60);
+    t0.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: rearYaw, charge: false });
+  }
+  assert.ok(y0.hp < yHpRear, 'Attack aimed 150° behind flank must pivot smoothly during startup+tell and connect');
+
+  // C. Stale-Mouse WASD Smart Targeting (`mouseMoveAge > 0.45s`) & [F] Minion Crush-Punt!
+  t0.resetAt(0, 0, 0);
+  y0.resetAt(11.0, 0, -Math.PI * 0.5); // Rival to +X (`yaw = +PI/2`)
+  const mockGame = {
+    player: t0,
+    rival: y0,
+    rivals: [y0],
+    minions,
+    _cursorWorld: new THREE.Vector3(0, 0, -40), // Stale cursor sitting way behind player (-Z)!
+    input: { lockedOn: false, hasMouse: true, mouseMoveAge: 1.5, mouseNdcX: 0, mouseNdcY: -0.8 },
+    pixel: { screenToRivalOrGround: (_nx, _ny, _rv, out) => { out.set(0, 0, -40); return { ok: true, hitRival: null, hitMinion: null }; } },
+    _getPlayerWishXZ: () => ({ wishX: 1, wishZ: 0 }), // Player holding D (+X) toward rival!
+  };
+  const smartYaw = resolvePlayerAimYaw(mockGame, true);
+  assert.ok(Math.abs(smartYaw - Math.PI * 0.5) < 0.05, `Stale mouse must never hijack WASD attack away from rival (got ${smartYaw.toFixed(2)})`);
+
+  city.setArena('downtown_bayfront');
+  arenaEnv.reset();
+  minions.reset([t0, y0]);
+  const enemyMin = minions.pool.find((m) => m.owner === y0);
+  assert.ok(enemyMin);
+  t0.resetAt(0, 0, 0);
+  enemyMin.spawnNear(y0, 0, 7.5, Math.PI);
+  const mHp0 = enemyMin.hp;
+  assert.equal(minions.tryGrappleCrushMinion(t0, res, 0), true, '[F] at point-blank enemy minion must trigger Minion Crush-Punt');
+  assert.ok(enemyMin.hp < mHp0 || !enemyMin.isAlive, 'Minion Crush-Punt must deal heavy crush damage');
+
+  // D. Zero Building Melee Hitstop, Zero Substation Self-Damage & Walk-Through Setpiece Topple!
+  const bldNear = city.buildings.find((b) => !b.destroyed && b.tier >= 2);
+  assert.ok(bldNear);
+  const resCity = new CombatResolver({ city, hazards, fx, audio });
+  t0.resetAt(bldNear.x, bldNear.z - bldNear.d * 0.5 - 6.0, 0);
+  y0.resetAt(0, -60, 0);
+  t0.startMove('heavy', 0);
+  t0.phase = 'active';
+  t0.phaseTime = t0.phaseDur * 0.5;
+  resCity.update([t0, y0], 1 / 60);
+  assert.equal(t0.hitstopTimer, 0, 'Striking buildings must NEVER freeze attacker with melee hitstopTimer');
+
+  const subBld = city.buildings.find((b) => b.volatileKind === 'shock' && !b.destroyed);
+  if (subBld) {
+    t0.resetAt(subBld.x, subBld.z, 0);
+    t0.vx = 0;
+    t0.vz = 12;
+    const hpBeforeSub = t0.hp;
+    const boilBeforeSub = t0.boil;
+    city.damageArea(subBld.x, subBld.z, 10, 3, 250);
+    arenaEnv.update(1 / 60, [t0, y0], minions.pool, 10.0);
+    assert.equal(t0.hp, hpBeforeSub, 'Stomping through a power substation must deal ZERO self-damage to the crusher');
+    assert.ok(t0.boil > boilBeforeSub, 'Crushing a power substation must energize the crusher with +Boil');
+  }
+
+  city.setArena('harbor_pier');
+  arenaEnv.reset();
+  t0.resetAt(0, 7.2, Math.PI);
+  t0.vx = 0;
+  t0.vz = -12;
+  arenaEnv.update(1 / 60, [t0, y0], minions.pool, 12.0);
+  assert.equal(arenaEnv.setpieces.craneCollapsed, true, 'Walking/stomping straight through central Hammerhead Crane must topple it with zero invisible wall');
+
+  // E. Perimeter Edge & Corner Buildings Destructible Across All 4 Arenas (Zero Indestructible Edge Walls!)
+  /** @type {Array<{ arena: KB.ArenaId, x: number, z: number, label: string }>} */
+  const edgeProbes = [
+    { arena: 'downtown_bayfront', x: 82.2, z: 82.2, label: 'Downtown SE corner block' },
+    { arena: 'downtown_bayfront', x: 82.2, z: -19.7, label: 'Downtown East rim storefront' },
+    { arena: 'harbor_pier', x: -76.0, z: 6.0, label: 'Harbor Western rail-yard edge stack' },
+    { arena: 'eden_domes', x: 76.5, z: 0.0, label: 'Eden outer perimeter geodesic dome' },
+    { arena: 'lantern_market', x: 74.0, z: 24.0, label: 'Wok Lagoon outer embankment market hall' },
+  ];
+  for (const probe of edgeProbes) {
+    city.setArena(probe.arena);
+    const edgeBld = city.buildings.find((b) => Math.hypot(b.x - probe.x, b.z - probe.z) < 4.5);
+    assert.ok(edgeBld, `[${probe.arena}] Expected destructible edge building at ${probe.label} (${probe.x}, ${probe.z})`);
+    const body = { x: edgeBld.x, z: edgeBld.z, radius: 6.5 };
+    const breached = city.resolveBody(body, 3, 220);
+    assert.ok(
+      breached === edgeBld || edgeBld.damaged || edgeBld.cells?.some((c) => c.stage > 0),
+      `[${probe.arena}] Edge building at ${probe.label} must shatter when stomped/struck`
+    );
+    assert.ok(
+      Math.hypot(body.x - probe.x, body.z - probe.z) < 9.5,
+      `[${probe.arena}] Arena boundary must allow reaching edge building ${probe.label} (clamped to ${body.x.toFixed(1)}, ${body.z.toFixed(1)})`
+    );
+  }
+
+  // F. Bespoke Multi-Act Species Victory Animations Across All 4 Food Monsters + Companion Minion Celebrations!
+  city.setArena('downtown_bayfront');
+  for (const victor of allTitans) {
+    const fallen = allTitans.find((f) => f !== victor) || y0;
+    victor.resetAt(0, 0, Math.PI);
+    fallen.resetAt(0, -24, 0);
+    fallen.hp = 0;
+    minions.reset([victor, fallen]);
+
+    const mockEndGame = {
+      player: victor,
+      rivals: [fallen],
+      activeRoster: [victor, fallen],
+      _prevAlive: [true, false],
+      _endgameCuePlayed: false,
+      powerDirector: { active: false },
+      campaign: { active: false },
+      soulsCam: { yaw: Math.PI * 0.25, addShake: () => {}, addKick: () => {} },
+      fx,
+      audio,
+    };
+    stepEndgameAndAttribution(mockEndGame, 1 / 60);
+    assert.equal(victor.victoryActive, true, `[${victor.spec.name}] Surviving match winner must enter victoryActive`);
+
+    let maxJaw = 0;
+    let maxArmRaise = 0;
+    let maxFootLift = 0;
+    let maxWingFlare = 0;
+    let maxHydraCrown = 0;
+    let maxMinionHop = 0;
+    const J = victor.rig.joints;
+    const ownMinion = minions.pool.find((m) => m.owner === victor);
+    const foeMinion = minions.pool.find((m) => m.owner === fallen);
+    if (ownMinion) ownMinion.spawnNear(victor, 6.2, 2.2, victor.yaw);
+
+    for (let i = 0; i < 175; i++) {
+      const dt = 1 / 60;
+      stepEndgameAndAttribution(mockEndGame, dt);
+      victor.update({ dt, wishX: 0, wishZ: 0, targetYaw: null, charge: false });
+      updateTitanAnimation(victor, dt, null);
+      minions.update(dt, [victor, fallen], res, false);
+
+      assert.ok(Number.isFinite(J.torso.rotation.x) && Number.isFinite(J.head.rotation.x), `[${victor.spec.name}] Non-finite victory joint angle`);
+      if (J.jaw.rotation.x > maxJaw) maxJaw = J.jaw.rotation.x;
+      if (-Math.min(J.armL.rotation.x, J.armR.rotation.x) > maxArmRaise) {
+        maxArmRaise = -Math.min(J.armL.rotation.x, J.armR.rotation.x);
+      }
+      const f1Lift = victor._gait?.feet?.[1]?.wy || 0;
+      if (f1Lift > maxFootLift) maxFootLift = f1Lift;
+      if (J.wingR && J.wingR.rotation.y > maxWingFlare) maxWingFlare = J.wingR.rotation.y;
+      if (J.neckL1 && J.neckR1) {
+        const span = J.neckL1.rotation.y - J.neckR1.rotation.y;
+        if (span > maxHydraCrown) maxHydraCrown = span;
+      }
+      if (ownMinion && ownMinion.y > maxMinionHop) maxMinionHop = ownMinion.y;
+    }
+
+    assert.ok(maxJaw > 0.62, `[${victor.spec.name}] Victory animation must unleash wide skyward triumph roar (maxJaw=${maxJaw.toFixed(2)})`);
+    if (victor.spec.id === 'sandwich_tortoise') {
+      assert.ok(maxFootLift > 2.5, `Banquet Shell victory must execute high-knee Broiler Stomp (lift=${maxFootLift.toFixed(2)})`);
+    } else if (victor.spec.id === 'yogurt_yeti') {
+      assert.ok(maxArmRaise > 1.85, `Glacier Parfait victory must raise gauntlets high overhead (maxArmRaise=${maxArmRaise.toFixed(2)})`);
+    } else if (victor.spec.id === 'boba_basilisk') {
+      assert.ok(maxHydraCrown > 1.05, `Taro Hydra victory must flare 3-head Ghidorah crown (span=${maxHydraCrown.toFixed(2)})`);
+    } else if (victor.spec.id === 'melon_mint_mantis') {
+      assert.ok(maxWingFlare > 0.72 && maxArmRaise > 1.55, `Melon-Grove Reaper victory must flourish scythes & fan Mint-Elytra wings (wing=${maxWingFlare.toFixed(2)})`);
+    }
+    assert.ok(maxMinionHop > 0.75, `[${victor.spec.name}] Victorious Companion Minion must perform celebratory victory hops (hop=${maxMinionHop.toFixed(2)})`);
+    if (foeMinion) {
+      assert.equal(foeMinion.isAlive, false, 'Defeated rival minion must stand down / faint when match victor celebrates');
+    }
+  }
 }
 
 console.log('PASS: All 4 Lived-In Arenas, 400+ Destructible Props, Landmarks & Toppleable Hero Centerpieces verified!');

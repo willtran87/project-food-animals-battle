@@ -82,8 +82,12 @@ try {
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function');
 
-  // Hold RAF loop for deterministic stepping
-  await page.evaluate(() => /** @type {any} */ (window).__battle.hold(true));
+  // Hold RAF loop and reset to t=0 for deterministic stepping regardless of SwiftShader boot duration
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    B.hold(true);
+    B.reset();
+  });
   await page.evaluate(() => /** @type {any} */ (window).__battle.advance(600));
 
   const s0 = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));

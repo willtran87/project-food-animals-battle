@@ -110,8 +110,9 @@ export class KaijuRivalAI {
    * @param {import('./clash.js').CombatResolver} resolver
    * @param {number} dt
    * @param {(victim: import('./fighter.js').TitanFighter) => boolean} tryTriggerExecution
+   * @param {import('./fighter.js').TitanFighter[]} [peerRivals]
    */
-  update(self, opponentsOrTarget, resolver, dt, tryTriggerExecution) {
+  update(self, opponentsOrTarget, resolver, dt, tryTriggerExecution, peerRivals) {
     if (!self.isAlive) {
       return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
     }
@@ -152,7 +153,8 @@ export class KaijuRivalAI {
       }
 
       const selfDom = self === resolver.grapple.initiator ? resolver.clinchLeverage : -resolver.clinchLeverage;
-      if (this.clinchWait > 0.52 && this.clinchWait < 1.55 && resolver.grapple.pummelTimer <= 0 && this.rnd() < 0.042) {
+      const pummelP = 1 - Math.pow(1 - 0.042, Math.max(0.01, dt * 60));
+      if (this.clinchWait > 0.52 && this.clinchWait < 1.55 && resolver.grapple.pummelTimer <= 0 && this.rnd() < pummelP) {
         resolver.pummelClinch(self);
       }
       const commitThreshold = lm && selfDom > 0.15 ? 1.45 : 2.15;
@@ -184,7 +186,11 @@ export class KaijuRivalAI {
     const toFoeYaw = Math.atan2(dx, dz);
     const facingErr = Math.abs(angleDiff(self.yaw, toFoeYaw));
 
-    if (self.phase === 'toppled' && self.phaseTime >= 1.35 && this.rnd() < 0.08) {
+    const dtScale = Math.max(0.01, dt * 60);
+    /** @param {number} p60 */
+    const frameChance = (p60) => this.rnd() < 1 - Math.pow(1 - p60, dtScale);
+
+    if (self.phase === 'toppled' && self.phaseTime >= 1.35 && frameChance(0.08)) {
       // #4 AI uses Wake-Up Shockwave Roar or Rolling Escape when crowded on knockdown!
       const crowded = opponents.some((o) => o && o !== self && o.isAlive && Math.hypot(o.x - self.x, o.z - self.z) < 20);
       if (crowded) {
@@ -209,26 +215,29 @@ export class KaijuRivalAI {
       }
     }
 
-    // Hit-Confirmed Combo Follow-ups (disciplined 45% commitment instead of 72% nonstop 3-hit rushdowns!)
-    if (self.currentMove?.nextCombo && self.moveHitConfirmed && dist < 22.8 && self.stamina >= 18) {
+    const holdOff = Boolean(/** @type {any} */ (self)._campaignHoldOff);
+    const p2 = Boolean(/** @type {any} */ (self)._campPhase2);
+
+    // Hit-Confirmed Combo Follow-ups (disciplined commitment, honors Course 6 tag-team hold-off & Phase 2 tempo!)
+    if (!holdOff && self.currentMove?.nextCombo && self.moveHitConfirmed && dist < 22.8 && self.stamina >= 18) {
       if ((self.phase === 'active' && self.phaseTime > self.phaseDur * 0.68) || (self.phase === 'recovery' && self.phaseTime < 0.22)) {
-        if (this.rnd() < 0.45) {
+        if (this.rnd() < (p2 ? 0.62 : 0.45)) {
           const wantBranch = self.currentMove.id === 'light' && this.rnd() < 0.38;
           self.tryChainCombo(toFoeYaw, wantBranch);
-          this.thinkTimer = 1.45 + this.rnd() * 0.65;
+          this.thinkTimer = (p2 ? 1.05 : 1.45) + this.rnd() * 0.55;
         }
       }
     } else if (self.phase === 'tell' && self.currentMove && !self.currentMove.isPowerStarter && self.stamina >= 22) {
       // #2 AI Late-Tell Feint Dash-Cancel if foe suddenly winds up an unstoppable armored counter or slips out of range!
       const outOfReach = dist > (self.currentMove.range || 18) * 1.28 && self.phaseTime > self.phaseDur * 0.45;
-      if (((foe.phase === 'active' && (foe.currentMove?.poise || 0) >= 80 && dist < 19) || outOfReach) && this.rnd() < 0.055) {
+      if (((foe.phase === 'active' && (foe.currentMove?.poise || 0) >= 80 && dist < 19) || outOfReach) && frameChance(0.055)) {
         const latX = Math.cos(toFoeYaw) * this.strafeSign;
         const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
         self.tryTellDashCancel(latX, latZ);
         this.thinkTimer = 1.15;
       }
     } else if (self.phase === 'heave' && !self.heaveRecovering && !/** @type {any} */ (self)._isSidestep && dist < 20 && facingErr < 0.68 && self.stamina >= 22) {
-      if (this.rnd() < 0.02) {
+      if (frameChance(0.02)) {
         self.tryDashAttack(toFoeYaw);
         this.thinkTimer = 1.45;
       }
@@ -241,13 +250,13 @@ export class KaijuRivalAI {
       self.updateBraceInput(false, false, resolver.clockTime);
     }
 
-    if (self.momentum >= 0.48 && self.canAct && dist < 22.5 && facingErr < 0.55) {
+    if (!holdOff && self.momentum >= 0.48 && self.canAct && dist < 22.5 && facingErr < 0.55) {
       if (self.tryChargeSmash(toFoeYaw)) {
         this.thinkTimer = 0.55;
       }
     }
 
-    if (self.riposteTimer > 0 && self.canAct && dist < 22) {
+    if (!holdOff && self.riposteTimer > 0 && self.canAct && dist < 22) {
       self.updateBraceInput(false, false, resolver.clockTime);
       if (self.tryRiposte(toFoeYaw)) {
         this.wantBraceTimer = 0;
@@ -268,15 +277,18 @@ export class KaijuRivalAI {
     const isAssassin = arch === 'melon_mint_mantis';
     const isGrappler = arch === 'yogurt_yeti';
     const isJuggernaut = arch === 'sandwich_tortoise';
-    const otherAttackerActive = opponents.some(
-      (o) =>
-        o &&
-        o !== self &&
-        o !== foe &&
-        o.isAlive &&
-        o._preferredTarget === foe &&
-        (o.phase === 'tell' || o.phase === 'commit' || o.phase === 'active')
-    );
+    const peerPool = peerRivals && peerRivals.length > 0 ? opponents.concat(peerRivals) : opponents;
+    const otherAttackerActive =
+      Boolean(/** @type {any} */ (self)._campaignHoldOff) ||
+      peerPool.some(
+        (o) =>
+          o &&
+          o !== self &&
+          o !== foe &&
+          o.isAlive &&
+          o._preferredTarget === foe &&
+          (o.phase === 'tell' || o.phase === 'commit' || o.phase === 'active')
+      );
 
     // Deliberate stalking cadence: when AI whiffs or recoils from a parry, enforce a clear 1.0s-1.35s opening before acting again!
     if (self.recoilTimer > 0) {
@@ -286,90 +298,96 @@ export class KaijuRivalAI {
     }
 
     if (this.thinkTimer <= 0 && self.canAct) {
-      this.thinkTimer = (otherAttackerActive ? 2.85 : 2.05) + this.rnd() * 0.95;
-
-      // Human-realistic 320ms visual reaction delay so AI never frame-1 input-reads player startups & respects feints!
-      const foeWindElapsed =
-        foe.phase === 'tell'
-          ? foe.phaseTime
-          : foe.phase === 'commit'
-            ? (foe.currentMove?.tell || 0.45) + foe.phaseTime
-            : 0;
-      const foeAttacking = (foe.phase === 'tell' || foe.phase === 'commit') && foeWindElapsed >= 0.32;
-      const foeWhiffed = foe.phase === 'recovery' && !foe.moveHitConfirmed && foe.phaseDur - foe.phaseTime > 0.48;
-      const foeBracing = foe.phase === 'brace';
-
-      // Hurl held architectural weapon if carrying one, or occasionally rip up debris at mid-far range!
-      if (resolver.weapons?.hasHeldWeapon(self) && facingErr < 0.45 && dist < 48) {
-        resolver.weapons.hurlHeldProp(resolver, self, toFoeYaw);
-        this.thinkTimer = 1.45;
-      } else if (dist > 26 && dist < 44 && !foeAttacking && this.rnd() < 0.14 && resolver.weapons?.tryGrabOrHurlProp(resolver, self, opponents, toFoeYaw)) {
-        this.thinkTimer = 1.05;
-      } else if (otherAttackerActive && !foeAttacking && dist < 30 && !isArtillery) {
-        // Anti-dogpile hold: circle laterally & wait your turn instead of overlapping two off-angle windups!
+      if (holdOff) {
+        // Strict Course 6 tag-team flanking hold: never fall through to breath/heavy/apex while partner leads!
         this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
-      } else if (foeAttacking && dist < 22.0) {
-        const isGrabPounce = foe.currentMove?.kind === 'clinch_attempt';
-        const roll = this.rnd();
-        if (isGrabPounce) {
-          if (roll < 0.24 && dist < 17.5 && facingErr < 0.65) {
-            self.startMove(isAssassin ? 'backstep' : 'light', toFoeYaw);
-            this.thinkTimer = 1.45;
-          } else if (roll < 0.56 && self.stamina >= 16) {
+        this.thinkTimer = 1.65 + this.rnd() * 0.55;
+      } else {
+        this.thinkTimer = ((otherAttackerActive ? 2.65 : 1.15) + this.rnd() * (otherAttackerActive ? 0.85 : 0.60)) * (p2 ? 0.78 : 1.0);
+
+        // Human-realistic 320ms visual reaction delay so AI never frame-1 input-reads player startups & respects feints!
+        const foeWindElapsed =
+          foe.phase === 'tell'
+            ? foe.phaseTime
+            : foe.phase === 'commit'
+              ? (foe.currentMove?.tell || 0.45) + foe.phaseTime
+              : 0;
+        const foeAttacking = (foe.phase === 'tell' || foe.phase === 'commit') && foeWindElapsed >= 0.32;
+        const foeWhiffed = foe.phase === 'recovery' && !foe.moveHitConfirmed && foe.phaseDur - foe.phaseTime > 0.48;
+        const foeBracing = foe.phase === 'brace';
+
+        // Hurl held architectural weapon if carrying one, or occasionally rip up debris at mid-far range!
+        if (resolver.weapons?.hasHeldWeapon(self) && facingErr < 0.45 && dist < 48) {
+          resolver.weapons.hurlHeldProp(resolver, self, toFoeYaw);
+          this.thinkTimer = 1.45;
+        } else if (dist > 26 && dist < 44 && !foeAttacking && this.rnd() < 0.14 && resolver.weapons?.tryGrabOrHurlProp(resolver, self, opponents, toFoeYaw)) {
+          this.thinkTimer = 1.05;
+        } else if (otherAttackerActive && !foeAttacking && dist < 30 && !isArtillery) {
+          // Anti-dogpile hold: circle laterally & wait your turn instead of overlapping two off-angle windups!
+          this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
+        } else if (foeAttacking && dist < 22.0) {
+          const isGrabPounce = foe.currentMove?.kind === 'clinch_attempt';
+          const roll = this.rnd();
+          if (isGrabPounce) {
+            if (roll < 0.24 && dist < 17.5 && facingErr < 0.65) {
+              self.startMove(isAssassin ? 'backstep' : 'light', toFoeYaw);
+              this.thinkTimer = 1.45;
+            } else if (roll < 0.56 && self.stamina >= 16) {
+              const latX = Math.cos(toFoeYaw) * this.strafeSign;
+              const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
+              self.startHeave(latX, latZ);
+              this.thinkTimer = 1.35;
+            }
+          } else if (isAssassin && roll < 0.32 && dist < 19.5) {
+            self.startMove('backstep', toFoeYaw);
+            this.thinkTimer = 1.35;
+          } else if (roll < (isJuggernaut ? 0.18 : 0.38) && self.stamina >= 16) {
             const latX = Math.cos(toFoeYaw) * this.strafeSign;
             const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
             self.startHeave(latX, latZ);
             this.thinkTimer = 1.35;
+          } else if (roll < (isJuggernaut ? 0.88 : 0.78) && self.stamina >= 20) {
+            this.wantBraceTimer = 0.85 + this.rnd() * 0.35;
+            self.updateBraceInput(true, true, resolver.clockTime);
+            this.thinkTimer = 1.1;
           }
-        } else if (isAssassin && roll < 0.32 && dist < 19.5) {
-          self.startMove('backstep', toFoeYaw);
-          this.thinkTimer = 1.35;
-        } else if (roll < (isJuggernaut ? 0.18 : 0.38) && self.stamina >= 16) {
-          const latX = Math.cos(toFoeYaw) * this.strafeSign;
-          const latZ = -Math.sin(toFoeYaw) * this.strafeSign;
-          self.startHeave(latX, latZ);
-          this.thinkTimer = 1.35;
-        } else if (roll < (isJuggernaut ? 0.88 : 0.78) && self.stamina >= 20) {
-          this.wantBraceTimer = 0.85 + this.rnd() * 0.35;
-          self.updateBraceInput(true, true, resolver.clockTime);
-          this.thinkTimer = 1.1;
+        } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.72) {
+          self.startMove('apex_starter', toFoeYaw);
+          this.thinkTimer = 1.85;
+        } else if (foeBracing && dist < 23.5 && facingErr < 0.68 && this.rnd() < 0.78) {
+          self.startMove('clinch_attempt', toFoeYaw);
+          this.thinkTimer = 1.75;
+        } else if (foeWhiffed && dist < 27.0 && facingErr < 0.68) {
+          self.startMove(isAssassin ? 'dash_attack' : dist > 21.5 || (self.stamina >= 35 && this.rnd() < 0.45) ? 'charge_heavy' : 'heavy', toFoeYaw);
+          this.thinkTimer = 1.85;
+        } else if (
+          self.boil >= 42 &&
+          facingErr < 0.46 &&
+          ((foe.currentMove?.kind === 'breath' && (foe.phase === 'commit' || foe.phase === 'active')) ||
+            (dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
+        ) {
+          self.startMove('breath', toFoeYaw);
+          this.thinkTimer = 2.05;
+        } else if (this.rnd() < 0.22) {
+          // Intentional Neutral Footsies Stalk / Flank-Circle Turn (22% of neutral beats): hold spacing & circle!
+          this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
+          this.thinkTimer = 1.05 + this.rnd() * 0.55;
+        } else if (dist > 22.5 && dist <= 33.5 && facingErr < 0.56 && self.stamina >= 36) {
+          const r = this.rnd();
+          if (isArtillery || r < 0.44) self.startMove('heavy', toFoeYaw);
+          else if (r < 0.74) self.startMove('charge_heavy', toFoeYaw);
+          else self.startHeave(dx / dist, dz / dist, true);
+          this.thinkTimer = 1.65 + this.rnd() * 0.65;
+        } else if (dist <= 22.5 && facingErr < 0.64 && self.stamina >= 24) {
+          const r = this.rnd();
+          const grabCut = isGrappler ? 0.38 : 0.22;
+          if (isArtillery && dist < 17.5 && r < 0.34) self.startMove('backstep', toFoeYaw);
+          else if (r < 0.38) self.startMove('light', toFoeYaw);
+          else if (r < 0.38 + grabCut) self.startMove('clinch_attempt', toFoeYaw);
+          else if (r < 0.88) self.startMove('heavy', toFoeYaw);
+          else self.startMove('charge_heavy', toFoeYaw);
+          this.thinkTimer = 1.55 + this.rnd() * 0.65;
         }
-      } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.72) {
-        self.startMove('apex_starter', toFoeYaw);
-        this.thinkTimer = 1.85;
-      } else if (foeBracing && dist < 23.5 && facingErr < 0.68 && this.rnd() < 0.78) {
-        self.startMove('clinch_attempt', toFoeYaw);
-        this.thinkTimer = 1.75;
-      } else if (foeWhiffed && dist < 27.0 && facingErr < 0.68) {
-        self.startMove(isAssassin ? 'dash_attack' : dist > 21.5 || (self.stamina >= 35 && this.rnd() < 0.45) ? 'charge_heavy' : 'heavy', toFoeYaw);
-        this.thinkTimer = 1.85;
-      } else if (
-        self.boil >= 42 &&
-        facingErr < 0.46 &&
-        ((foe.currentMove?.kind === 'breath' && (foe.phase === 'commit' || foe.phase === 'active')) ||
-          (dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
-      ) {
-        self.startMove('breath', toFoeYaw);
-        this.thinkTimer = 2.05;
-      } else if (this.rnd() < 0.36) {
-        // Intentional Neutral Footsies Stalk / Flank-Circle Turn (36% of neutral beats): hold spacing & circle instead of spamming!
-        this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
-        this.thinkTimer = 1.35 + this.rnd() * 0.75;
-      } else if (dist > 22.5 && dist <= 33.5 && facingErr < 0.56 && self.stamina >= 36) {
-        const r = this.rnd();
-        if (isArtillery || r < 0.44) self.startMove('heavy', toFoeYaw);
-        else if (r < 0.74) self.startMove('charge_heavy', toFoeYaw);
-        else self.startHeave(dx / dist, dz / dist, true);
-        this.thinkTimer = 2.25 + this.rnd() * 0.85;
-      } else if (dist <= 22.5 && facingErr < 0.64 && self.stamina >= 24) {
-        const r = this.rnd();
-        const grabCut = isGrappler ? 0.38 : 0.22;
-        if (isArtillery && dist < 17.5 && r < 0.34) self.startMove('backstep', toFoeYaw);
-        else if (r < 0.38) self.startMove('light', toFoeYaw);
-        else if (r < 0.38 + grabCut) self.startMove('clinch_attempt', toFoeYaw);
-        else if (r < 0.88) self.startMove('heavy', toFoeYaw);
-        else self.startMove('charge_heavy', toFoeYaw);
-        this.thinkTimer = 2.15 + this.rnd() * 0.85;
       }
     }
 
@@ -404,9 +422,88 @@ export class KaijuRivalAI {
       charge = false;
     }
 
+    // Environmental IQ: Sidestep Course 6 Ark Shuttle Kill-Track & Contest Fallen Eden Nectar Melons!
+    const sp = /** @type {any} */ (resolver.city)?.arenaEnv?.setpieces;
+    const cs = sp?.campSet;
+    if (
+      cs?.arenaId === 'wasteland_ark_railyard' &&
+      (cs.trainWarned || (cs.trainActive && cs.trainZ > self.z - 14 && cs.trainZ < self.z + 54)) &&
+      Math.abs(self.x) < 10.2
+    ) {
+      const side = self.x >= 0 ? 1 : -1;
+      if (self.canAct && Math.abs(self.x) < 7.0 && self.stamina >= 16) {
+        self.startHeave(side, 0);
+      }
+      return { wishX: side, wishZ: 0, targetYaw: toFoeYaw, charge: true };
+    }
+    if (
+      resolver.city?.arenaId === 'eden_domes' &&
+      !holdOff &&
+      !otherAttackerActive &&
+      (self.hp < self.spec.maxHp * 0.88 || self.boil < 85) &&
+      sp?.nectarOrbs?.length
+    ) {
+      /** @type {any} */
+      let bestOrb = null;
+      let bestD = 34.0;
+      for (const orb of sp.nectarOrbs) {
+        if (!orb.active || orb.y >= 11) continue;
+        const od = Math.hypot(orb.x - self.x, orb.z - self.z);
+        if (od < bestD) {
+          bestD = od;
+          bestOrb = orb;
+        }
+      }
+      if (bestOrb) {
+        const ox = bestOrb.x - self.x;
+        const oz = bestOrb.z - self.z;
+        const ol = Math.hypot(ox, oz) || 1;
+        return {
+          wishX: ox / ol,
+          wishZ: oz / ol,
+          targetYaw: Math.atan2(ox, oz),
+          charge: bestD > 14 && self.stamina > 34,
+        };
+      }
+    }
+
+    let wishX = nx * radial + tx * tangent;
+    let wishZ = nz * radial + tz * tangent;
+    // Arena Hazard Avoidance: steer away from damaging enemy puddles, Harbor ocean slips & Course 5 Broiler Gantry!
+    if (resolver.hazards?.pool) {
+      const ownHaz = arch === 'sandwich_tortoise' ? 'butter' : arch === 'yogurt_yeti' ? 'frost' : arch === 'boba_basilisk' ? 'tapioca' : 'mint_acid';
+      for (const h of resolver.hazards.pool) {
+        if (h.ttl <= 0 || h.kind === ownHaz) continue;
+        const hx = self.x - h.x;
+        const hz = self.z - h.z;
+        const hd = Math.hypot(hx, hz) || 0.1;
+        if (hd < h.radius + self.spec.radius + 3.5) {
+          wishX += (hx / hd) * 0.85;
+          wishZ += (hz / hd) * 0.85;
+        }
+      }
+    }
+    if (resolver.city?.arenaId === 'harbor_pier') {
+      if (self.x > 19.0 && Math.abs(self.z) > 12.0) wishX -= 1.2;
+      if (self.z < -22.0 && Math.abs(self.x) > 16.5) wishZ += 1.2;
+    } else if (
+      cs?.arenaId === 'capital_processing_citadel' &&
+      cs.heroMesh?.visible &&
+      (cs.broilerSurgeTimer > 0 || resolver.city?.buildings?.some((/** @type {any} */ b) => b.kind === 'power_substation' && !b.destroyed))
+    ) {
+      const bx = Math.cos(cs.gantryAngle || 0);
+      const bz = -Math.sin(cs.gantryAngle || 0);
+      const perp = -self.x * bz + self.z * bx;
+      if (Math.abs(self.x * bx + self.z * bz) < 33 && Math.abs(perp) < 8.5) {
+        const pushSign = perp >= 0 ? 1 : -1;
+        wishX += -bz * pushSign * 1.1;
+        wishZ += bx * pushSign * 1.1;
+      }
+    }
+
     return {
-      wishX: nx * radial + tx * tangent,
-      wishZ: nz * radial + tz * tangent,
+      wishX,
+      wishZ,
       targetYaw: toFoeYaw,
       charge,
     };

@@ -87,10 +87,10 @@ export class IsometricKaijuCamera {
       (r) => r && r.rig?.root?.visible !== false
     );
     const livingRivals = rivals.filter((r) => r.isAlive === undefined || r.isAlive);
-    const focusRivals = livingRivals.length > 0 ? livingRivals : rivals;
     if (player && (player.isAlive === undefined || player.isAlive)) {
-      return [player, ...focusRivals];
+      return [player, ...livingRivals];
     }
+    const focusRivals = livingRivals.length > 0 ? livingRivals : rivals;
     return focusRivals.length > 0 ? focusRivals : [player];
   }
 
@@ -176,14 +176,16 @@ export class IsometricKaijuCamera {
    * @param {boolean} _lockedOn
    * @param {number} freeYawDelta
    * @param {number} dt
+   * @param {boolean} [inHitstop=false]
    */
-  update(player, rivalsOrRival, _lockedOn, freeYawDelta, dt) {
+  update(player, rivalsOrRival, _lockedOn, freeYawDelta, dt, inHitstop = false) {
+    const punchDt = inHitstop ? dt * 0.2 : dt;
     this.shakeTime += dt;
-    this.shakeAmp = Math.max(0, this.shakeAmp - dt * 3.8);
-    this.kickX = damp(this.kickX, 0, 12, dt);
-    this.kickY = damp(this.kickY, 0, 12, dt);
-    this.kickZ = damp(this.kickZ, 0, 12, dt);
-    this.zoomPunch = damp(this.zoomPunch, 0, 8.2, dt);
+    this.shakeAmp = Math.max(0, this.shakeAmp - punchDt * 3.8);
+    this.kickX = damp(this.kickX, 0, 12, punchDt);
+    this.kickY = damp(this.kickY, 0, 12, punchDt);
+    this.kickZ = damp(this.kickZ, 0, 12, punchDt);
+    this.zoomPunch = damp(this.zoomPunch, 0, 8.2, punchDt);
 
     const sx = Math.sin(this.shakeTime * 23.1) * this.shakeAmp * 0.48 + this.kickX;
     const sy = Math.cos(this.shakeTime * 19.3) * this.shakeAmp * 0.44 + this.kickY;
@@ -224,14 +226,14 @@ export class IsometricKaijuCamera {
     const livingCount =
       (player && (player.isAlive === undefined || player.isAlive) ? 1 : 0) +
       rivalsList.filter((r) => r && (r.isAlive === undefined || r.isAlive)).length;
-    const postMatchHero = livingCount <= 1;
+    const postMatchHero = livingCount <= 1 && !Boolean(/** @type {any} */ (player)?._campaignSolo);
     const isThreeWayLive = active.length > 2;
 
     const clinchA = active.find((f) => f.phase === 'clinch' && f.clinchPartner);
     const playerInClinch = player.isAlive && player.phase === 'clinch' && player.clinchPartner;
-    const inClinch = Boolean(playerInClinch || (!isThreeWayLive && clinchA));
+    const inClinch = Boolean((playerInClinch || clinchA) && !isThreeWayLive);
     const inFinisher =
-      !inClinch && Boolean((player.isAlive && player.phase === 'grapple') || (!isThreeWayLive && active.some((f) => f.phase === 'grapple')));
+      !inClinch && Boolean(!isThreeWayLive && ((player.isAlive && player.phase === 'grapple') || active.some((f) => f.phase === 'grapple')));
     const inGrapple = inClinch || inFinisher;
 
     let effectiveTargetYaw = this.targetYaw;
@@ -257,18 +259,25 @@ export class IsometricKaijuCamera {
     const elevBias = postMatchHero ? 4.2 : inGrapple && !isThreeWayLive ? 3.0 : 0;
     this.elev = damp(this.elev, ((TUNE.isoElevDeg || 30) - elevBias) * DEG2RAD, postMatchHero ? 4.8 : 8, dt);
 
-    // 1. Compute bounding box & player-weighted battle center across all living Titans
+    // 1. Compute bounding box & player-weighted battle center across all living Titans (clamping non-focused outliers in 4-way FFA!)
     let minX = active[0].x;
     let maxX = active[0].x;
     let minZ = active[0].z;
     let maxZ = active[0].z;
     let maxAir = 0;
     let anyBreathOrLeap = false;
+    const focusTarget = player?.isAlive ? player._preferredTarget : null;
     for (const f of active) {
-      if (f.x < minX) minX = f.x;
-      if (f.x > maxX) maxX = f.x;
-      if (f.z < minZ) minZ = f.z;
-      if (f.z > maxZ) maxZ = f.z;
+      let fx = f.x;
+      let fz = f.z;
+      if (isThreeWayLive && player?.isAlive && f !== player && f !== focusTarget) {
+        fx = player.x + clamp(fx - player.x, -34, 34);
+        fz = player.z + clamp(fz - player.z, -34, 34);
+      }
+      if (fx < minX) minX = fx;
+      if (fx > maxX) maxX = fx;
+      if (fz < minZ) minZ = fz;
+      if (fz > maxZ) maxZ = fz;
       if ((f.y || 0) > maxAir) maxAir = f.y || 0;
       if (f.currentMove?.kind === 'breath' || f.currentMove?.kind === 'charge_heavy') {
         anyBreathOrLeap = true;
@@ -285,6 +294,9 @@ export class IsometricKaijuCamera {
       const boxWeight = inGrapple && !isThreeWayLive ? 1.0 : isThreeWayLive ? 0.34 : 0.48;
       wantX = lerp(player.x, boxMidX, boxWeight) + leadX;
       wantZ = lerp(player.z, boxMidZ, boxWeight) + leadZ;
+    } else if (focusTarget?.isAlive) {
+      wantX = lerp(focusTarget.x, boxMidX, 0.35);
+      wantZ = lerp(focusTarget.z, boxMidZ, 0.35);
     }
     const wantY = (postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
 
@@ -304,8 +316,8 @@ export class IsometricKaijuCamera {
       let rx = f.x - wantX;
       let rz = f.z - wantZ;
       if (isThreeWayLive && player?.isAlive && f !== player && f !== playerFocus) {
-        rx = clamp(rx, -27, 27);
-        rz = clamp(rz, -27, 27);
+        rx = clamp(rx, -34, 34);
+        rz = clamp(rz, -34, 34);
       }
       const hr = Math.abs(rx * cyYaw - rz * syYaw);
       const hd = Math.abs(rx * syYaw + rz * cyYaw) * sinElev + (f.y || 0) * 0.95;
@@ -318,8 +330,9 @@ export class IsometricKaijuCamera {
     const spanDepth = maxHalfDepth * 2 + padD;
     const actionPull = anyBreathOrLeap ? 3.5 : 0;
 
-    const minVH = (postMatchHero ? 45.5 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
-    const maxVH = isThreeWayLive ? 74 : 68;
+    const isSoloSiege = Boolean(/** @type {any} */ (player)?._campaignSolo);
+    const minVH = (postMatchHero ? 45.5 : isSoloSiege ? 56.0 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
+    const maxVH = isThreeWayLive ? 86 : 68;
     const reqHeight = Math.max(minVH, spanDepth, spanRight / aspect) + actionPull - this.zoomPunch;
     const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78);
     this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : postMatchHero ? 4.2 : inGrapple ? 7.8 : 5.8, dt);

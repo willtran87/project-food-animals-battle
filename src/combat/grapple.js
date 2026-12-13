@@ -5,6 +5,7 @@ import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { getSpeciesClinchPummelLabel } from './tactics.js';
 import { braceOrCounterReverseClinch, crushAirborneVictim, emit3DClinchAnchorFx, emitRegripSlamFx, resolveBodyContact as solveBodyContact, startBreathBlastFinisher, stepBreathBlastFinisher, stepBulldozerSlamFinisher, stepMaulFinisher, stepShoveFinisher, surgeDriveClinch } from './contact.js';
+import { pickBestThrowLandmark } from '../world/destruction-fx.js';
 
 const LOCKED_SEP = 9.85 * TITAN_SCALE;
 
@@ -198,7 +199,7 @@ export class GrappleController {
     R.fx?.clashHalo?.(this.midX, 10.6, this.midZ, this.axisYaw, 8.8, 0xffe8a4);
     R.fx?.spawnScar?.(defender.x, defender.z, this.axisYaw, 5.2, 'skid');
     R.fx?.dustPlume?.(this.midX, this.midZ, 10, 11.0);
-    R._emitImpact(this.midX, 10.6, this.midZ, 0.11, 1.25, 0xfff2c6, sinY, cosY);
+    R._emitImpact(this.midX, 10.6, this.midZ, 0.11, 1.25, 0xfff2c6, sinY, cosY, attacker, defender);
     R.audio?.playRoar(attacker.spec.id, 0.82);
     R.onCombatCallout?.(
       'KAIJU GRAPPLE TACKLE!',
@@ -218,8 +219,9 @@ export class GrappleController {
 
     const victim = actor === this.initiator ? this.defender : this.initiator;
     const sign = actor === this.initiator ? 1 : -1;
+    const samePummeler = this.pummelActor === actor;
     this.pummelActor = actor;
-    this.pummelCount = this.pummelActor === actor ? this.pummelCount + 1 : 1;
+    this.pummelCount = samePummeler ? this.pummelCount + 1 : 1;
     this.pummelIndex = (this.pummelIndex + 1) % 2;
     this.pummelTimer = 0.36;
     this.timer = Math.min(4.4, this.timer + 0.38);
@@ -239,17 +241,11 @@ export class GrappleController {
     else this.initLiftV = 11.2;
 
     const R = this.resolver;
-    victim.receiveHit({
-      damage: 36,
-      armorDamage: 26,
-      balanceDamage: 12,
-      knockX: sinY * 3.5,
-      knockZ: cosY * 3.5,
-      attackerX: actor.x,
-      attackerZ: actor.z,
-      clockTime: R.clockTime,
-      unblockable: true,
+    const pr = victim.receiveHit({
+      damage: 36, armorDamage: 26, balanceDamage: 12, knockX: sinY * 3.5, knockZ: cosY * 3.5,
+      attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
     });
+    if (pr.finalDamage) actor.damageDealt += pr.finalDamage;
     if (victim.isAlive && /** @type {KB.ActionPhase} */ (victim.phase) !== 'toppled') {
       victim.phase = 'clinch';
     }
@@ -261,8 +257,10 @@ export class GrappleController {
     emit3DClinchAnchorFx(this, actor, victim, 'pummel');
     R.fx?.spawnScar?.(victim.x, victim.z, actor.yaw, 4.4, 'skid');
     R.fx?.dustPlume?.(victim.x, victim.z, 6, 8.5);
-    R.hitstopTimer = Math.max(R.hitstopTimer, 0.055 * TUNE.hitstopMul);
-    R.camera?.addShake(0.88);
+    const pHs = 0.055 * TUNE.hitstopMul;
+    actor.hitstopTimer = Math.max(actor.hitstopTimer || 0, pHs);
+    victim.hitstopTimer = Math.max(victim.hitstopTimer || 0, pHs);
+    R.camera?.addShake(R.isPlayerParticipant(actor, victim) ? 0.88 : 0.24);
     R.audio?.playImpact(0.88, 'hit');
     R.onCombatCallout?.(moveLabel, `Clinch Pummel ${this.pummelCount}/3 — +26% Leverage!`, '#ffd86b');
     return true;
@@ -306,7 +304,7 @@ export class GrappleController {
     const dirZ = Math.cos(actor.yaw);
 
     if (choice === 'throw') {
-      const bld = R.city?.findNearestIntactBuilding(victim.x, victim.z, 21.5) || null;
+      const bld = pickBestThrowLandmark(R.city, victim.x, victim.z, 21.5);
       if (bld && R.onPowerMoveTrigger) {
         for (let s = 0; s < 4; s++) R.fx?.setTelegraph?.(s, false, 0, 0, 0, 1, 'ring');
         R.fx?.setClinchGauge?.(false);
@@ -348,17 +346,11 @@ export class GrappleController {
 
     if (choice === 'maul') {
       this.finisherDur = 0.78;
-      victim.receiveHit({
-        damage: Math.round(38 * bonus),
-        armorDamage: Math.round(26 * bonus),
-        balanceDamage: 8,
-        knockX: dirX * 2,
-        knockZ: dirZ * 2,
-        attackerX: actor.x,
-        attackerZ: actor.z,
-        clockTime: R.clockTime,
-        unblockable: true,
+      const mr = victim.receiveHit({
+        damage: Math.round(38 * bonus), armorDamage: Math.round(26 * bonus), balanceDamage: 8, knockX: dirX * 2, knockZ: dirZ * 2,
+        attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
       });
+      if (mr.finalDamage) actor.damageDealt += mr.finalDamage;
       if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
       actor.clinchPose = { mode: 'maul_atk', t: 0, p: 0, surge: 1, leverage: actorDom, dominance: bonus };
       victim.clinchPose = { mode: 'maul_vic', t: 0, p: 0, surge: -1, leverage: actorDom, dominance: bonus };
@@ -624,7 +616,7 @@ export class GrappleController {
           pinned.wallSplatTimer = 0.45;
           driver.boil = clamp(driver.boil + 20 * TUNE.boilMul, 0, 100);
           R.fx?.clashHalo?.(pinned.x, 10.5, pinned.z, driver.yaw, 10.5, driver.spec.themeColor);
-          R._emitImpact(pinned.x, 10.5, pinned.z, 0.16, 1.55, driver.spec.themeColor, Math.sin(driver.yaw), Math.cos(driver.yaw));
+          R._emitImpact(pinned.x, 10.5, pinned.z, 0.16, 1.55, driver.spec.themeColor, Math.sin(driver.yaw), Math.cos(driver.yaw), driver, pinned);
           R.onCombatCallout?.('SKYSCRAPER GRAPPLE CRUSH!', `${driver.spec.name} slams ${pinned.spec.name} through concrete!`, '#ff9e4a');
         }
       }
@@ -661,7 +653,7 @@ export class GrappleController {
 
     const domVictim = this.leverage >= 0 ? def : init;
     const domDriver = this.leverage >= 0 ? init : def;
-    this.targetLandmark = R.city?.findNearestIntactBuilding(domVictim.x, domVictim.z, 21.5) || null;
+    this.targetLandmark = pickBestThrowLandmark(R.city, domVictim.x, domVictim.z, 21.5);
     const pushYaw = this.targetLandmark
       ? Math.atan2(this.targetLandmark.x - this.midX, this.targetLandmark.z - this.midZ)
       : domDriver.yaw;
@@ -793,24 +785,18 @@ export class GrappleController {
           victim.x = body.x;
           victim.z = body.z;
 
-          victim.receiveHit({
-            damage: Math.round(148 * bonus),
-            armorDamage: Math.round(104 * bonus),
-            balanceDamage: Math.round(52 * bonus),
-            knockX: sinY * 29,
-            knockZ: cosY * 29,
-            attackerX: actor.x,
-            attackerZ: actor.z,
-            clockTime: R.clockTime,
-            unblockable: true,
+          const tr = victim.receiveHit({
+            damage: Math.round(148 * bonus), armorDamage: Math.round(104 * bonus), balanceDamage: Math.round(52 * bonus),
+            knockX: sinY * 29, knockZ: cosY * 29, attackerX: actor.x, attackerZ: actor.z, clockTime: R.clockTime, unblockable: true,
           });
+          if (tr.finalDamage) actor.damageDealt += tr.finalDamage;
           if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
           actor.boil = clamp(actor.boil + 20 * TUNE.boilMul, 0, 100);
           const hitBays = R.city?.damageArea(victim.x, victim.z, 8.4, 3, 155) || 0;
           if (hitBays > 0) R.audio?.playBuildingCrunch?.(0.95, true);
           R.fx?.spawnScar?.(victim.x, victim.z, endYaw, 9.2, 'crater');
           R.fx?.dustPlume?.(victim.x, victim.z, 16, 15.5);
-          R._emitImpact(victim.x, 4.5, victim.z, 0.21, 1.95, actor.spec.themeColor, sinY, cosY);
+          R._emitImpact(victim.x, 4.5, victim.z, 0.21, 1.95, actor.spec.themeColor, sinY, cosY, actor, victim);
           R.audio?.playCollapse(0.9);
         } else {
           victim.y = 0;

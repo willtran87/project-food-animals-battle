@@ -6,7 +6,7 @@ import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, rotateToward, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE, beginFighterDefeat, stepDeadFighterKinematics } from '../titans/defeat.js';
 import { prepareSmartSurgeDash, stepActionPhaseKinematics, stepNeutralLocomotion, stepSurgeDashLocomotion } from './locomotion.js';
-import { ensureTacticalMoves, getAnatomyBreakMods, stepFighterTacticalState, tryTellFeintDash, tryToppleWakeupOption } from './tactics.js';
+import { ensureTacticalMoves, getAnatomyBreakMods, tryTellFeintDash, tryToppleWakeupOption } from './tactics.js';
 
 export class TitanFighter {
   /** @param {number} slot @param {KB.TitanSpec} spec @param {any} [rig=null] */
@@ -25,6 +25,13 @@ export class TitanFighter {
     this.knockVz = 0;
     this.yaw = 0;
     this.angVel = 0;
+    this._turnVel = 0;
+    /** @type {number | null} */
+    this._moveAimYaw = null;
+    this.victoryActive = false;
+    this.victoryTime = 0;
+    /** @type {number | null} */
+    this._victoryHeroYaw = null;
 
     this.hp = spec.maxHp;
     this.stamina = spec.maxStamina;
@@ -94,6 +101,12 @@ export class TitanFighter {
     this._regripSlamPulse = 0;
     /** @type {'L' | 'R'} */
     this._regripSide = 'L';
+    /** @type {number} */
+    this._campaignDr = 0;
+    /** @type {number} */
+    this._campaignMaxHp = 0;
+    /** @type {boolean} */
+    this._campaignHoldOff = false;
     this._regripFxCd = 0;
     this._clinchSkidding = false;
 
@@ -124,12 +137,15 @@ export class TitanFighter {
     /** @type {{ name: string, move: string } | null} */
     this.felledBy = null;
     this.hitSeq = 0;
+    /** @type {{ dmg: number, outcome: string, mitPct: number, lateMs: number, relSigned: number, atkX?: number, atkZ?: number } | null} */
     this.lastHitPopup = {
       dmg: 0,
       outcome: '',
       mitPct: 0,
       lateMs: 0,
       relSigned: 0,
+      atkX: 0,
+      atkZ: 0,
     };
     /** @type {'stamina' | 'boil' | ''} */
     this.rejectKind = '';
@@ -163,6 +179,11 @@ export class TitanFighter {
     this.knockVz = 0;
     this.yaw = yaw;
     this.angVel = 0;
+    this._turnVel = 0;
+    this._moveAimYaw = null;
+    this.victoryActive = false;
+    this.victoryTime = 0;
+    this._victoryHeroYaw = null;
 
     this.hp = this.spec.maxHp;
     this.stamina = this.spec.maxStamina;
@@ -216,6 +237,12 @@ export class TitanFighter {
     this._regripSlamPulse = 0;
     /** @type {'L' | 'R'} */
     this._regripSide = 'L';
+    /** @type {number} */
+    this._campaignDr = 0;
+    /** @type {number} */
+    this._campaignMaxHp = 0;
+    /** @type {boolean} */
+    this._campaignHoldOff = false;
     this._regripFxCd = 0;
     this._clinchSkidding = false;
     this.cinePose = null;
@@ -314,8 +341,10 @@ export class TitanFighter {
     this.phase = 'tell';
     this.phaseTime = 0;
     this.phaseDur = mv.tell * TUNE.windupMul * (forceChain && mv.id !== 'riposte' ? 0.84 : 1.0);
+    this._moveAimYaw = typeof targetYaw === 'number' ? targetYaw : null;
+    this._turnVel = 0;
     if (typeof targetYaw === 'number') {
-      this.yaw = rotateToward(this.yaw, targetYaw, forceChain ? 0.85 : 0.65);
+      this.yaw = rotateToward(this.yaw, targetYaw, forceChain ? 0.52 : 0.36);
     }
     return true;
   }
@@ -323,7 +352,7 @@ export class TitanFighter {
   /** @param {number} [targetYaw] @param {boolean} [wantFinisher=false] */
   tryChainCombo(targetYaw, wantFinisher = false) {
     if (!this.isAlive || !this.currentMove?.nextCombo) return false;
-    const inLateActive = this.phase === 'active' && this.phaseTime >= this.phaseDur * 0.40;
+    const inLateActive = this.phase === 'active' && (this.phaseTime >= this.phaseDur * 0.40 || (this.moveHitConfirmed && this.phaseTime >= this.phaseDur * 0.24));
     const inEarlyRecov = this.phase === 'recovery' && this.phaseTime <= Math.max(0.40, this.phaseDur * 0.65);
     if (!inLateActive && !inEarlyRecov) return false;
     const nextId =
@@ -443,6 +472,13 @@ export class TitanFighter {
       (this.phase === 'heave' ||
         (this.phase === 'tell' && !this.currentMove?.isPowerStarter) ||
         (this.phase === 'recovery' && (this.moveHitConfirmed || this.phaseTime >= this.phaseDur * 0.68)));
+    if (wantBrace && (this.phase === 'idle' || canReactiveGuardCancel) && this.stamina <= 5) {
+      if (freshPress) {
+        this.rejectKind = 'stamina';
+        this.rejectTimer = 0.48;
+      }
+      return;
+    }
     if (wantBrace && (this.phase === 'idle' || canReactiveGuardCancel) && this.stamina > 5) {
       if (canReactiveGuardCancel) {
         this.y = 0;
@@ -455,9 +491,26 @@ export class TitanFighter {
       if (freshPress || clockTime - this.braceStartedAt > 0.6) {
         this.braceStartedAt = clockTime;
         this.parryFlashTimer = (TUNE.perfectBraceMs || 320) / 1000;
+        /** @type {any} */ (this)._braceTapHoldUntil = freshPress ? clockTime + 0.22 : 0;
       }
-    } else if (!wantBrace && this.phase === 'brace') {
+    } else if (!wantBrace && this.phase === 'brace' && clockTime >= (/** @type {any} */ (this)._braceTapHoldUntil || 0)) {
       this.phase = 'idle';
+    }
+  }
+
+  /** @param {number | null} [heroYaw=null] */
+  beginVictory(heroYaw = null) {
+    if (!this.isAlive || this.victoryActive) return;
+    this.victoryActive = true;
+    this.victoryTime = 0;
+    this._victoryHeroYaw = heroYaw;
+    this.recoilTimer = 0;
+    this.wallSplatTimer = 0;
+    this.hitFoldTimer = 0;
+    this.hitShudder = 0;
+    if (this.phase === 'brace' || this.phase === 'toppled') {
+      this.phase = 'idle';
+      this.currentMove = null;
     }
   }
 
@@ -477,7 +530,7 @@ export class TitanFighter {
     this.lastEvent = 'TOPPLED';
   }
 
-  /** @param {{ damage:number, armorDamage:number, balanceDamage:number, knockX:number, knockZ:number, attackerX:number, attackerZ:number, clockTime:number, unblockable?:boolean, preserveRoot?:boolean, minorChip?:boolean }} hit */
+  /** @param {{ damage:number, armorDamage:number, balanceDamage:number, knockX:number, knockZ:number, attackerX:number, attackerZ:number, clockTime:number, unblockable?:boolean, preserveRoot?:boolean, minorChip?:boolean, hitZone?:'high'|'gut'|'flank'|'low'|'rear' }} hit */
   receiveHit(hit) {
     if (!this.isAlive) {
       return { outcome: 'dead', finalDamage: 0, brokenZone: null };
@@ -493,6 +546,12 @@ export class TitanFighter {
     if (!hit.minorChip) {
       const flinchMag = clamp(hit.damage / 100, 0.42, 1.55);
       const hitDist = Math.hypot(toAtkX, toAtkZ) || 1;
+      const sideSign = Math.abs(relSigned) > 0.12 ? -Math.sign(relSigned) : this.slot % 2 === 0 ? -1 : 1;
+      const resolvedZone =
+        hit.hitZone ||
+        (relAngle > 2.1 ? 'rear' : relAngle > 0.92 ? 'flank' : hit.damage >= 115 ? 'gut' : 'high');
+      /** @type {any} */ (this)._lastHitZone = resolvedZone;
+      /** @type {any} */ (this)._lastHitSide = sideSign;
       this.hitShudderX = -toAtkX / hitDist;
       this.hitShudderZ = -toAtkZ / hitDist;
       this.hitShudder = clamp(0.48 + hit.damage / 135, 0.48, 1.35);
@@ -524,7 +583,7 @@ export class TitanFighter {
         this.lastEvent = 'PERFECT BRACE';
         this.lastEventTime = hit.clockTime;
         this.hitSeq++;
-        this.lastHitPopup = { dmg: 0, outcome: 'perfect_brace', mitPct: 100, lateMs: 0, relSigned };
+        this.lastHitPopup = { dmg: 0, outcome: 'perfect_brace', mitPct: 100, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
         return { outcome: 'perfect_brace', finalDamage: 0, brokenZone: null };
       }
 
@@ -557,21 +616,52 @@ export class TitanFighter {
         if (this.hp <= 0) {
           beginFighterDefeat(this, hit.knockX, hit.knockZ, false);
           this.hitSeq++;
-          this.lastHitPopup = { dmg: finalDmg, outcome: 'ko', mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned };
+          this.lastHitPopup = { dmg: finalDmg, outcome: 'ko', mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
           return { outcome: 'ko', finalDamage: finalDmg, brokenZone };
         }
         if (this.balance >= this.spec.maxBalance || brokenZone) {
           this.triggerTopple(brokenZone ? 5.6 : 5.2);
           const out = brokenZone ? 'part_break' : 'guard_crush';
           this.hitSeq++;
-          this.lastHitPopup = { dmg: finalDmg, outcome: out, mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned };
+          this.lastHitPopup = { dmg: finalDmg, outcome: out, mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
           return { outcome: out, finalDamage: finalDmg, brokenZone };
         }
         this.lastEvent = 'BRACED';
         this.lastEventTime = hit.clockTime;
         this.hitSeq++;
-        this.lastHitPopup = { dmg: finalDmg, outcome: 'braced', mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned };
+        this.lastHitPopup = { dmg: finalDmg, outcome: 'braced', mitPct: Math.round(this.spec.braceMitigation * 100), lateMs, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
         return { outcome: 'braced', finalDamage: finalDmg, brokenZone: null };
+      } else {
+        this.stamina = 0;
+        this.staminaDelay = 1.15;
+        const crushDmg = Math.round(hit.damage * 0.82);
+        this.hp = Math.max(0, this.hp - crushDmg);
+        this.damageTaken += crushDmg;
+        this.boil = clamp(this.boil + 12 * TUNE.boilMul, 0, 100);
+        this.balance = clamp(this.balance + hit.balanceDamage * 0.9 * TUNE.staggerMul, 0, this.spec.maxBalance);
+        this.knockVx += hit.knockX * 1.1;
+        this.knockVz += hit.knockZ * 1.1;
+        this.lastEvent = 'GUARD CRUSH';
+        this.lastEventTime = hit.clockTime;
+        this.hitSeq++;
+        if (this.hp <= 0) {
+          beginFighterDefeat(this, hit.knockX, hit.knockZ, false);
+          this.lastHitPopup = { dmg: crushDmg, outcome: 'ko', mitPct: 0, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
+          return { outcome: 'ko', finalDamage: crushDmg, brokenZone: null };
+        }
+        if (this.balance >= this.spec.maxBalance) {
+          this.triggerTopple(5.2);
+        } else {
+          this.phase = 'recovery';
+          this.phaseTime = 0;
+          this.phaseDur = 1.25;
+          this.recoilTimer = 1.15;
+          this.rejectKind = 'stamina';
+          this.rejectTimer = 0.7;
+          this.currentMove = null;
+        }
+        this.lastHitPopup = { dmg: crushDmg, outcome: 'guard_crush', mitPct: 0, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
+        return { outcome: 'guard_crush', finalDamage: crushDmg, brokenZone: null };
       }
     }
 
@@ -650,6 +740,9 @@ export class TitanFighter {
     if (hitZone && this.inMintAcid) {
       hitZone.hp -= hit.armorDamage * 0.22;
     }
+    if (this._campaignDr > 0) {
+      mult *= 1 - clamp(this._campaignDr, 0, 0.65);
+    }
     let glazeMul = 1.0;
     if (this.rootGlazeTimer > 0 && !hit.preserveRoot) {
       this.rootGlazeTimer = 0;
@@ -675,7 +768,7 @@ export class TitanFighter {
     if (this.hp <= 0) {
       beginFighterDefeat(this, hit.knockX, hit.knockZ, false);
       this.hitSeq++;
-      this.lastHitPopup = { dmg: finalDamage, outcome: 'ko', mitPct, lateMs: 0, relSigned };
+      this.lastHitPopup = { dmg: finalDamage, outcome: 'ko', mitPct, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
       return { outcome: 'ko', finalDamage, brokenZone };
     }
 
@@ -683,7 +776,7 @@ export class TitanFighter {
       this.triggerTopple(brokenZone ? 5.6 : 5.3);
       const out = brokenZone ? 'part_break' : 'topple';
       this.hitSeq++;
-      this.lastHitPopup = { dmg: finalDamage, outcome: out, mitPct, lateMs: 0, relSigned };
+      this.lastHitPopup = { dmg: finalDamage, outcome: out, mitPct, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
       return { outcome: out, finalDamage, brokenZone };
     }
 
@@ -701,7 +794,7 @@ export class TitanFighter {
 
     if (!hit.minorChip) {
       this.hitSeq++;
-      this.lastHitPopup = { dmg: finalDamage, outcome, mitPct, lateMs: 0, relSigned };
+      this.lastHitPopup = { dmg: finalDamage, outcome, mitPct, lateMs: 0, relSigned, atkX: hit.attackerX, atkZ: hit.attackerZ };
     }
     return { outcome, finalDamage, brokenZone };
   }
@@ -748,13 +841,14 @@ export class TitanFighter {
       this.butterBurnAcc += dt;
       if (this.butterBurnAcc >= 0.5) {
         this.butterBurnAcc = 0;
-        this.hp = Math.max(1, this.hp - (this.inButter && this.inMintAcid ? 8 : 5));
+        const burn = Math.min(Math.max(0, this.hp - 1), this.inButter && this.inMintAcid ? 8 : 5);
+        this.hp -= burn;
+        this.damageTaken += burn;
       }
     } else {
       this.butterBurnAcc = 0;
     }
 
-    stepFighterTacticalState(this, null, dt);
     const breakMods = getAnatomyBreakMods(this);
     const frostMul = (this.inFrost ? 0.76 : 1.0) * (this.cryoSlowTimer > 0 ? 0.74 : 1.0);
     const tapiocaPool = this.inTapioca ? 0.80 : 1.0;
@@ -798,7 +892,8 @@ export class TitanFighter {
       return;
     }
 
-    this.angVel = dt > 0.0001 ? wrapAngle(this.yaw - prevYaw) / dt : 0;
+    const rawAngVel = dt > 0.0001 ? wrapAngle(this.yaw - prevYaw) / dt : 0;
+    this.angVel = damp(this.angVel || 0, clamp(rawAngVel, -6.5, 6.5), 18, dt);
     this.x += (this.vx + this.knockVx + this.plowVx) * dt;
     this.z += (this.vz + this.knockVz + this.plowVz) * dt;
   }

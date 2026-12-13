@@ -9,6 +9,7 @@ import { snapGaitFeet } from '../titans/ik.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
 import { choreographBasiliskPowerMove } from '../titans/basilisk-actuation.js';
 import { choreographMantisPowerMove } from '../titans/mantis-actuation.js';
+import { choreographTortoisePowerMove } from '../titans/tortoise-actuation.js';
 import { syncTargetedMouthBeam } from './projectiles.js';
 
 const DEG2RAD = Math.PI / 180;
@@ -179,7 +180,10 @@ export class PowerMoveDirector {
 
     if (shotIdx !== this._lastShotIdx) {
       this._lastShotIdx = shotIdx;
-      if (shot.shake) this.camera?.addShake(shot.shake * 0.65);
+      if (shot.shake) {
+        this.camera?.addShake(shot.shake * 0.68);
+        this.camera?.addKick?.(0, 0, -0.35 * clamp(shot.shake, 0.4, 1.8), clamp(shot.shake * 1.45, 0.8, 3.2));
+      }
     }
 
     // Step continuous two-body choreography FIRST so camera tracks the exact live midpoint & airborne height!
@@ -197,7 +201,12 @@ export class PowerMoveDirector {
       const midX = lerp(this.attacker.x, this.victim.x, 0.52);
       const midZ = lerp(this.attacker.z, this.victim.z, 0.52);
       const maxAir = Math.max(this.attacker.y || 0, this.victim.y || 0);
-      this.camera.cutLookPos.set(midX, 11.4 + maxAir * 0.62, midZ);
+      // Calibrated for `TITAN_SCALE = 1.48`: center vertically on the live chest/head action centroid (`~15.6u` grounded)
+      // so roaring crowns never clip the top letterbox bar and the lower third isn't wasted on empty asphalt!
+      const atkPelvisOff = (this.attacker.cinePose?.pelvisY || 0) * TITAN_SCALE * 0.35;
+      const vicPelvisOff = (this.victim.cinePose?.pelvisY || 0) * TITAN_SCALE * 0.35;
+      const focalY = 10.6 * TITAN_SCALE + (atkPelvisOff + vicPelvisOff) * 0.5 + maxAir * 0.68;
+      this.camera.cutLookPos.set(midX, clamp(focalY, 12.2, 46.0), midZ);
       this.camera.cutFov = shot.fov;
 
       // Single-take C1-continuous orbital crane interpolation across shot waypoints (zero hard angle cuts!)
@@ -215,7 +224,9 @@ export class PowerMoveDirector {
 
       const span = Math.hypot(this.victim.x - this.attacker.x, this.victim.z - this.attacker.z);
       const vhWay = lerp(shot.isoViewHeight ?? 28, nextShot.isoViewHeight ?? (shot.isoViewHeight ?? 28), shotBlend) * (TITAN_SCALE / 1.15);
-      const reqVH = Math.max(vhWay, 21 + span * 0.76 + maxAir * 0.92);
+      // Subtle wind-up tension tighten (`p < 0.28`) -> full framing headroom (`24.5 * S/1.48`) across tall crowns & leaps!
+      const tensionTighten = p < 0.28 ? -1.4 * Math.sin((p / 0.28) * Math.PI) : 0;
+      const reqVH = Math.max(vhWay + tensionTighten, 24.5 + span * 0.78 + maxAir * 0.96);
       this.camera.cutViewHeight = lerp(this.entryCamVH, reqVH, openBlend);
     }
 
@@ -279,6 +290,7 @@ export class PowerMoveDirector {
     this._pendingBeam = null;
     if (choreographBasiliskPowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
     if (choreographMantisPowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
+    if (choreographTortoisePowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
     const slot = atk.slot;
 
     if (pm.id === 'broiler_jaw_pry') {
@@ -324,69 +336,6 @@ export class PowerMoveDirector {
 
       if (pouring) this.setCutsceneBeam(slot, 0xffbe2a, 0xfff8cf, true, 1);
       else this.clearCutsceneBeam(slot);
-    } else if (pm.id === 'banquet_crater_press') {
-      const skidK = smooth(clamp(p / 0.26, 0, 1));
-      const postK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
-      const impX = this.vic0.x + sinY * 3.0;
-      const impZ = this.vic0.z + cosY * 3.0;
-      const coilX = this.atk0.x - sinY * 1.2;
-      const coilZ = this.atk0.z - cosY * 1.2;
-      const shellHitX = impX - sinY * (10.8 * TITAN_SCALE);
-      const shellHitZ = impZ - cosY * (10.8 * TITAN_SCALE);
-
-      vic.x = lerp(this.vic0.x, impX, skidK) + sinY * (3.2 * postK);
-      vic.z = lerp(this.vic0.z, impZ, skidK) + cosY * (3.2 * postK);
-      vic.y = lerp(this.vic0.y, 0, skidK);
-      vic.yaw = lerpAngle(this.vic0.yaw, wrapAngle(this.stageYaw + Math.PI), skidK);
-
-      if (p < 0.24) {
-        const k = smooth(p / 0.24);
-        atk.x = lerp(this.atk0.x, coilX, k);
-        atk.z = lerp(this.atk0.z, coilZ, k);
-        atk.y = lerp(this.atk0.y, 0, k);
-        atk.yaw = lerpAngle(this.atk0.yaw, this.stageYaw, k);
-        atk.cinePose = { pelvisY: -1.65 * k, squashY: 1 - 0.12 * k, torsoPitch: -0.16 * k, headPitch: -0.24 * k, armLPitch: 0.45 * k, armRPitch: 0.45 * k, jawOpen: 0.68 };
-        vic.cinePose = { pelvisY: -1.45 * k, torsoPitch: -0.16 * k, headPitch: -0.22 * k };
-      } else if (p < 0.64) {
-        const airP = (p - 0.24) / 0.4;
-        const sAir = smooth(airP);
-        atk.x = lerp(coilX, shellHitX, sAir);
-        atk.z = lerp(coilZ, shellHitZ, sAir);
-        atk.y = Math.sin(airP * Math.PI) * (18.2 * TITAN_SCALE) + sAir * (6.2 * TITAN_SCALE);
-        atk.yaw = this.stageYaw;
-        const tuck = Math.sin(airP * Math.PI);
-        atk.cinePose = {
-          pelvisY: -1.35 * tuck,
-          pelvisPitch: 0.42 * tuck,
-          pelvisRoll: this.hemiSign * 0.38 * tuck,
-          torsoPitch: 0.36 * tuck,
-          headPitch: -0.22,
-          armLPitch: 0.68,
-          armRPitch: 0.68,
-          legLPitch: -1.15,
-          legRPitch: -1.15,
-          jawOpen: 0.45,
-        };
-        vic.cinePose = { pelvisY: -1.75, pelvisPitch: -0.24 * sAir, torsoPitch: -0.24 * sAir, headPitch: -0.45, jawOpen: 0.68 };
-        if (Math.random() < 0.55) {
-          this.fx?.burst(atk.x - sinY * 2.5, atk.y + 4.8, atk.z - cosY * 2.5, {
-            count: 3,
-            colors: [0xffd84a, 0xff7818],
-            speed: 15,
-            size: 0.85,
-            life: 0.38,
-          });
-        }
-      } else {
-        const reb = (p - 0.64) / 0.36;
-        const sReb = smooth(reb);
-        atk.x = lerp(shellHitX, impX - sinY * (13.4 * TITAN_SCALE), sReb);
-        atk.z = lerp(shellHitZ, impZ - cosY * (13.4 * TITAN_SCALE), sReb);
-        atk.y = (1 - sReb) * (6.2 * TITAN_SCALE) + Math.sin(reb * Math.PI) * 2.2;
-        atk.yaw = this.stageYaw;
-        atk.cinePose = { pelvisY: -1.35 * (1 - sReb * 0.35), squashY: 0.88 + sReb * 0.12, torsoPitch: -0.06, headPitch: -0.16, jawOpen: 0.72 * (1 - sReb * 0.5) };
-        vic.cinePose = { pelvisY: -2.05, squashY: 0.86, pelvisPitch: -0.28, torsoPitch: -0.26, headPitch: -0.34, jawOpen: 0.55 };
-      }
     } else if (pm.id === 'skyscraper_suplex') {
       const lockAtkX = this.vic0.x - sinY * (11.1 * TITAN_SCALE);
       const lockAtkZ = this.vic0.z - cosY * (11.1 * TITAN_SCALE);
@@ -720,7 +669,19 @@ export class PowerMoveDirector {
     const vic = this.victim;
     const atk = this.attacker;
 
-    vic.hp = Math.max(0, vic.hp - this.spec.damage);
+    const dr = /** @type {any} */ (vic)._campaignDr || 0;
+    const effDmg = Math.max(1, Math.round(this.spec.damage * (1 - dr)));
+    vic.hp = Math.max(0, vic.hp - effDmg);
+    atk.damageDealt = (atk.damageDealt || 0) + effDmg;
+    vic.damageTaken = (vic.damageTaken || 0) + effDmg;
+    vic.hitSeq++;
+    vic.lastHitPopup = {
+      dmg: effDmg,
+      outcome: vic.hp <= 0 ? 'ko' : 'soft_spot',
+      mitPct: Math.round(dr * 100),
+      lateMs: 0,
+      relSigned: 0,
+    };
     vic.balance = 0;
 
     for (const z of vic.armorZones) {

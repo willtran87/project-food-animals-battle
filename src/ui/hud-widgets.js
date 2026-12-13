@@ -147,8 +147,8 @@ export function renderControlsCardHtml(isPad) {
       <span>COMBAT MANUAL</span>
       <span class="controls-mode-pill">${modeLabel} &bull; [H] Hide</span>
     </div>
-    <div><kbd>${g.move}</kbd> Stride (2x/Hold: Cruise) &nbsp; <kbd>${g.sprint}</kbd> Sprint &nbsp; <kbd>${g.cam}</kbd> Cam</div>
-    <div><kbd>${g.light}</kbd> Combo / <kbd>${g.light}</kbd>→<kbd>${g.heavy}</kbd> Launcher &nbsp; <kbd>Back+Atk</kbd> Retreat</div>
+    <div><kbd>${g.move}</kbd> Stride (Hold: Cruise) &nbsp; <kbd>${g.sprint}</kbd> Sprint &nbsp; <kbd>${g.cam}</kbd> Cam</div>
+    <div><kbd>${g.light}</kbd> Combo / <kbd>${g.light}</kbd>→<kbd>${g.heavy}</kbd> Launcher &nbsp; <kbd>Back+RMB</kbd> Retreat</div>
     <div><kbd>${g.sprint}</kbd>+Atk Stampede &nbsp; <kbd>${g.dash}</kbd> Dash / Windup Feint</div>
     <div><kbd>${g.brace}</kbd> Species Parry / Brace &nbsp; <kbd>T</kbd> Companion Assist</div>
     <div><kbd>${g.breath}</kbd> Breath &nbsp; <kbd>${g.grapple}</kbd> Grapple / Exec / Grab Debris</div>
@@ -239,7 +239,8 @@ export function collectFighterStatusPills(f, includeOverboil = false) {
   }
   const fa = /** @type {any} */ (f);
   if (fa.heldPropKind) {
-    pills.push({ label: 'ARMED: DEBRIS', cls: 'pill-gold' });
+    const lbl = fa.heldPropLabel ? `ARMED: ${String(fa.heldPropLabel).slice(0, 20)}` : 'ARMED: DEBRIS';
+    pills.push({ label: lbl, cls: 'pill-gold' });
   }
   if (fa.rootGlazeTimer > 0) {
     pills.push({ label: 'BRULEE-ROOTED', cls: 'pill-butter' });
@@ -297,7 +298,7 @@ export function renderMovesetGuideHtml(spec, isPad) {
     ['light', g.light],
     ['launcher', `${g.light}→${g.heavy}`],
     ['combo_finisher', `${g.light}x3`],
-    ['backstep', `Back+${g.light}`],
+    ['backstep', `Back+${g.heavy}`],
     ['heavy', g.heavy],
     ['charge_heavy', `Hold ${g.heavy}`],
     ['riposte', `${g.brace}→${g.light}`],

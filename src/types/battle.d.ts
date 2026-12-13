@@ -1,4 +1,4 @@
-// Ambient type definitions for Wild Harvest (checked via checkJs)
+// Ambient type definitions for Off the Menu (checked via checkJs)
 declare namespace KB {
   type TitanId = 'sandwich_tortoise' | 'yogurt_yeti' | 'boba_basilisk' | 'melon_mint_mantis';
   type ArenaId =

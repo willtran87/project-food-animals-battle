@@ -39,8 +39,8 @@ export function addJointBulb(b, opts) {
       const phi = (u - 0.5) * Math.PI;
       const ring = Math.cos(phi);
       const sp = Math.sin(phi);
-      // Lean, angular anatomical condyle (`0.58x` core vs old `0.74x` ball — seals ±105° pivots with ZERO puffy joint spheres!)
-      const streamline = 0.58 + 0.06 * Math.abs(sp);
+      // Matched anatomical condyle (`0.78x` core — completely encloses hemispherical child limb domes with zero protruding saucer rings!)
+      const streamline = 0.78 + 0.06 * Math.abs(sp);
       // Crisp bony/tendon landmarks: posterior olecranon/calcaneal spur, anterior patellar shield, lateral/medial condyle ridges
       const olecranon = (kind === 'elbow' || kind === 'ankle') && sa < -0.22 ? Math.pow(-sa - 0.22, 1.45) * 0.31 * ring : 0;
       const patella = (kind === 'knee' || kind === 'shoulder') && sa > 0.22 ? Math.pow(sa - 0.22, 1.45) * 0.21 * ring : 0;
@@ -117,16 +117,50 @@ export function measureSurfaceSocket(parentGroup, origin, dir, coneCos = 0.72, i
   return [ox + dx * reach, oy + dy * reach, oz + dz * reach];
 }
 
+/** @type {THREE.DataTexture | null} */
+let _shadowAlphaTex = null;
+
+/** Boot-generated 32x32 4x4-Bayer-dithered radial contact-shadow alpha mask (0 DOM dependency, works in WebGL2 & Node!). */
+export function getContactShadowAlphaTex() {
+  if (_shadowAlphaTex) return _shadowAlphaTex;
+  const sz = 32;
+  const data = new Uint8Array(sz * sz * 4);
+  const b4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let y = 0; y < sz; y++) {
+    for (let x = 0; x < sz; x++) {
+      const dx = ((x + 0.5) / sz - 0.5) * 2;
+      const dy = ((y + 0.5) / sz - 0.5) * 2;
+      const dist = Math.hypot(dx, dy);
+      const falloff = clamp((1 - dist * dist) * 1.18, 0, 1);
+      const thr = (b4[(x & 3) + (y & 3) * 4] + 0.5) / 16;
+      const v = dist < 0.52 ? 255 : dist < 0.98 && falloff > thr ? 255 : 0;
+      const idx = (y * sz + x) * 4;
+      data[idx] = v;
+      data[idx + 1] = v;
+      data[idx + 2] = v;
+      data[idx + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, sz, sz, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _shadowAlphaTex = tex;
+  return tex;
+}
+
 /**
- * Create a soft ground-contact shadow disc placed beneath planted feet so 60,000-ton contact reads clearly.
+ * Create a Bayer-dithered twilight-indigo ground-contact shadow disc placed beneath planted feet.
  */
 export function createFootShadowMesh() {
-  const geo = new THREE.CircleGeometry(2.3, 16);
+  const geo = new THREE.CircleGeometry(2.55, 16);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x070910,
+    color: 0x0d1226,
+    alphaMap: getContactShadowAlphaTex(),
     transparent: true,
-    opacity: 0.38,
+    opacity: 0.52,
     depthWrite: false,
     toneMapped: false,
   });

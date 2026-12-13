@@ -67,6 +67,69 @@ const ARENA_MOODS = {
     beamB: 'rgba(255, 102, 150, 0.16)',
     starsMul: 1.35,
   },
+  atoll_proving_ground: {
+    sunCore: 'rgba(255, 242, 186, 0.50)',
+    sunHalo: 'rgba(255, 196, 110, 0.24)',
+    rayTop: 'rgba(255, 232, 156, 0.16)',
+    rayMid: 'rgba(130, 212, 235, 0.06)',
+    beamA: 'rgba(255, 224, 134, 0.18)',
+    beamB: 'rgba(122, 226, 255, 0.14)',
+    starsMul: 0.15,
+  },
+  coastal_agro_port: {
+    sunCore: 'rgba(148, 206, 246, 0.26)',
+    sunHalo: 'rgba(72, 138, 196, 0.18)',
+    rayTop: 'rgba(154, 216, 255, 0.10)',
+    rayMid: 'rgba(66, 116, 176, 0.05)',
+    beamA: 'rgba(130, 224, 255, 0.20)',
+    beamB: 'rgba(255, 188, 102, 0.12)',
+    starsMul: 0.35,
+  },
+  subterranean_hatchery: {
+    sunCore: 'rgba(110, 255, 176, 0.30)',
+    sunHalo: 'rgba(46, 188, 128, 0.20)',
+    rayTop: 'rgba(92, 255, 162, 0.14)',
+    rayMid: 'rgba(38, 148, 106, 0.06)',
+    beamA: 'rgba(98, 255, 172, 0.20)',
+    beamB: 'rgba(176, 255, 136, 0.14)',
+    starsMul: 0.05,
+  },
+  dmz_strait_bridge: {
+    sunCore: 'rgba(182, 214, 248, 0.26)',
+    sunHalo: 'rgba(220, 124, 88, 0.18)',
+    rayTop: 'rgba(184, 216, 255, 0.11)',
+    rayMid: 'rgba(116, 106, 148, 0.05)',
+    beamA: 'rgba(255, 168, 92, 0.18)',
+    beamB: 'rgba(140, 212, 255, 0.18)',
+    starsMul: 0.4,
+  },
+  capital_processing_citadel: {
+    sunCore: 'rgba(255, 124, 62, 0.36)',
+    sunHalo: 'rgba(210, 48, 34, 0.22)',
+    rayTop: 'rgba(255, 138, 66, 0.14)',
+    rayMid: 'rgba(164, 52, 38, 0.06)',
+    beamA: 'rgba(255, 144, 68, 0.22)',
+    beamB: 'rgba(255, 216, 98, 0.15)',
+    starsMul: 0.15,
+  },
+  wasteland_ark_railyard: {
+    sunCore: 'rgba(232, 168, 114, 0.30)',
+    sunHalo: 'rgba(148, 86, 78, 0.20)',
+    rayTop: 'rgba(226, 166, 118, 0.11)',
+    rayMid: 'rgba(112, 86, 94, 0.05)',
+    beamA: 'rgba(120, 245, 186, 0.16)',
+    beamB: 'rgba(255, 152, 82, 0.16)',
+    starsMul: 0.55,
+  },
+  green_ark_blastgates: {
+    sunCore: 'rgba(218, 246, 255, 0.42)',
+    sunHalo: 'rgba(116, 206, 248, 0.24)',
+    rayTop: 'rgba(202, 242, 255, 0.16)',
+    rayMid: 'rgba(110, 232, 188, 0.07)',
+    beamA: 'rgba(128, 255, 198, 0.20)',
+    beamB: 'rgba(162, 228, 255, 0.20)',
+    starsMul: 0.65,
+  },
 };
 
 export class LivingEnvironmentFX {
@@ -96,6 +159,8 @@ export class LivingEnvironmentFX {
     this.titans = opts.titanCanvases;
     /** @type {string} */
     this.arenaId = 'downtown_bayfront';
+    /** @type {string} */
+    this.focusedTitan = 'sandwich_tortoise';
 
     /** @type {Array<{ x: number, y: number, r: number, maxR: number, color: string }>} */
     this.ripples = [];
@@ -132,6 +197,11 @@ export class LivingEnvironmentFX {
   /** @param {string} arenaId */
   setArenaMood(arenaId) {
     this.arenaId = ARENA_MOODS[arenaId] ? arenaId : 'downtown_bayfront';
+  }
+
+  /** @param {string} id */
+  setFocusedTitan(id) {
+    this.focusedTitan = id || 'sandwich_tortoise';
   }
 
   /** Trigger wet-boulevard puddle ripple rings and scatter a distant rooftop bird flock! */
@@ -215,10 +285,10 @@ export class LivingEnvironmentFX {
     stctx.imageSmoothingEnabled = false;
     /** @type {Array<{ cvs: HTMLCanvasElement, x: number, footY: number, w: number, reflH: number, alpha: number }>} */
     const placements = [
-      { cvs: this.titans.tortoise, x: 8, footY: 308, w: 168, reflH: 40, alpha: 0.18 },
-      { cvs: this.titans.hydra, x: 138, footY: 286, w: 156, reflH: 38, alpha: 0.17 },
-      { cvs: this.titans.mantis, x: 298, footY: 268, w: 122, reflH: 28, alpha: 0.11 },
-      { cvs: this.titans.yeti, x: 458, footY: 308, w: 172, reflH: 40, alpha: 0.18 },
+      { cvs: this.titans.tortoise, x: 8, footY: 315, w: 170, reflH: 38, alpha: 0.19 },
+      { cvs: this.titans.hydra, x: 132, footY: 309, w: 162, reflH: 38, alpha: 0.19 },
+      { cvs: this.titans.mantis, x: 298, footY: 274, w: 122, reflH: 28, alpha: 0.11 },
+      { cvs: this.titans.yeti, x: 454, footY: 315, w: 176, reflH: 38, alpha: 0.19 },
     ];
 
     const slices = 10;
@@ -230,7 +300,7 @@ export class LivingEnvironmentFX {
 
       const sliceOutH = pl.reflH / slices;
       const srcRegionH = ch * 0.58;
-      const srcBottom = ch * 0.94;
+      const srcBottom = ch * 0.985;
 
       for (let s = 0; s < slices; s++) {
         const frac0 = s / slices;
@@ -244,6 +314,24 @@ export class LivingEnvironmentFX {
         stctx.globalAlpha = pl.alpha * (1 - frac0 * 0.9);
         stctx.drawImage(pl.cvs, 0, sy, cw, sh, pl.x + rippleX, dy, pl.w, dh);
       }
+    }
+    // Soft water-rippled focused-Titan elemental puddle underglow on the wet boulevard!
+    /** @type {Record<string, [number, number, string]>} */
+    const GLOW = {
+      sandwich_tortoise: [96, 326, 'rgba(255, 198, 72, 0.24)'],
+      boba_basilisk: [218, 322, 'rgba(202, 128, 255, 0.24)'],
+      melon_mint_mantis: [362, 298, 'rgba(104, 255, 166, 0.20)'],
+      yogurt_yeti: [542, 326, 'rgba(120, 232, 255, 0.24)'],
+    };
+    const g = GLOW[this.focusedTitan];
+    if (g) {
+      const pulse = 0.85 + 0.15 * Math.sin(t * 3.4);
+      const gr = stctx.createRadialGradient(g[0], g[1], 6, g[0], g[1], 72 * pulse);
+      gr.addColorStop(0, g[2]);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      stctx.globalAlpha = 1;
+      stctx.fillStyle = gr;
+      stctx.fillRect(g[0] - 80, g[1] - 26, 160, 52);
     }
     stctx.globalAlpha = 1;
   }
@@ -322,6 +410,56 @@ export class LivingEnvironmentFX {
         sctx.fillRect(lx, ly, 3, 4);
         sctx.fillStyle = '#fff5b8';
         sctx.fillRect(lx + 1, ly + 1, 1, 2);
+      }
+    } else if (this.arenaId === 'green_ark_blastgates' || this.arenaId === 'coastal_agro_port' || this.arenaId === 'dmz_strait_bridge') {
+      const isRain = this.arenaId !== 'green_ark_blastgates';
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.y += ms.spd * (isRain ? 9.5 : 2.1) * dt;
+        ms.x -= ms.spd * (isRain ? 2.4 : 0.8) * dt;
+        if (ms.y > 235) { ms.y = -8; ms.x = (ms.x + 113) % FX_W; }
+        if (ms.x < -8) ms.x += FX_W + 8;
+        sctx.fillStyle = isRain ? 'rgba(176, 224, 255, 0.42)' : 'rgba(232, 248, 255, 0.72)';
+        sctx.fillRect(ms.x | 0, ms.y | 0, isRain ? 1 : 2, isRain ? 8 : 2);
+      }
+    } else if (this.arenaId === 'eden_domes' || this.arenaId === 'subterranean_hatchery' || this.arenaId === 'capital_processing_citadel') {
+      const isFire = this.arenaId === 'capital_processing_citadel';
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.y -= ms.spd * (isFire ? 2.2 : 1.1) * dt;
+        if (ms.y < -10) { ms.y = 225; ms.x = (ms.x + 89) % FX_W; }
+        const lx = Math.round(ms.x + Math.sin(t * 2.0 + ms.ph) * 8);
+        sctx.fillStyle = isFire ? 'rgba(255, 148, 56, 0.68)' : 'rgba(116, 255, 184, 0.58)';
+        sctx.fillRect(lx, ms.y | 0, 2, 2);
+      }
+    } else if (this.arenaId === 'wasteland_ark_railyard') {
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.y += ms.spd * 1.4 * dt;
+        ms.x += ms.spd * 2.2 * dt;
+        if (ms.y > 235) { ms.y = -8; ms.x = (ms.x + 73) % FX_W; }
+        if (ms.x > FX_W + 8) ms.x = -6;
+        sctx.fillStyle = i % 3 === 0 ? 'rgba(255, 138, 54, 0.72)' : 'rgba(164, 158, 152, 0.45)';
+        sctx.fillRect(ms.x | 0, ms.y | 0, i % 3 === 0 ? 3 : 2, 1);
+      }
+    } else if (this.arenaId === 'atoll_proving_ground') {
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.x += ms.spd * 1.6 * dt;
+        ms.y += Math.sin(t * 1.8 + ms.ph) * 14 * dt;
+        if (ms.x > FX_W + 8) { ms.x = -6; ms.y = (ms.y + 53) % 210; }
+        sctx.fillStyle = i % 2 === 0 ? 'rgba(255, 224, 148, 0.48)' : 'rgba(156, 234, 255, 0.42)';
+        sctx.fillRect(ms.x | 0, ms.y | 0, 2, 2);
+      }
+    } else {
+      // Downtown Bayfront & Harbor Pier golden-dusk pollen & harbour beacon motes
+      for (let i = 0; i < this.moodSprites.length; i++) {
+        const ms = this.moodSprites[i];
+        ms.y -= ms.spd * 0.75 * dt;
+        ms.x += Math.sin(t * 1.1 + ms.ph) * 10 * dt;
+        if (ms.y < -8) { ms.y = 220; ms.x = (ms.x + 97) % FX_W; }
+        sctx.fillStyle = i % 3 === 0 ? 'rgba(136, 222, 255, 0.45)' : 'rgba(255, 214, 138, 0.52)';
+        sctx.fillRect(ms.x | 0, ms.y | 0, 2, 2);
       }
     }
 

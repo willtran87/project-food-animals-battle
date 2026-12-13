@@ -1,17 +1,13 @@
 // @ts-check
 /**
  * 4-Tier Lived-In Biome Props, Live Moving Traffic/Boats/Rovers & Bespoke Crush Bursts (`src/world/arena-props.js`).
- * Gives every arena 105–130 distinct, biome-authentic, 100% destructible human-scale objects in 4 `InstancedMesh` calls:
- *  - `downtown_bayfront`: Live driving cars/taxis, glass bus shelters & cafe umbrellas, streetlights & fire hydrants (water geysers!), metro kiosks & planter trees.
- *  - `harbor_pier`:       Live shuttling mast forklifts, 18-wheeler cargo trailers & guard booths, hazmat/cryo drum pallets & floodlight towers, cargo-net crates & barriers.
- *  - `eden_domes`:        Live orbiting 6-wheel bio-rovers, mini glass seedling greenhouses, solar-petal lamp posts & holo-plaques, glowing specimen melon pods.
- *  - `lantern_market`:    Gliding lagoon sampan vendor boats & rickshaw carts, red-canopy noodle stalls, banquet tables & dim-sum steamer stacks, stone lanterns & festival banners.
  */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { mulberry32 } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { populateProvingGroundProps } from './proving-ground.js';
+import { getPropDestructColors, launchCrushedPropPhysics, stepFlyingProps } from './destruction-fx.js';
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
@@ -47,14 +43,70 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
   /** @type {Array<Array<{x:number, z:number, yaw:number, hex:number, scale?:number, motion?:'lineX'|'lineZ'|'orbit', spd?:number, span?:number, phase?:number, orbitR?:number}>>} */
   const buckets = [[], [], [], []];
 
-  const isCampMilitary =
-    aid === 'atoll_proving_ground' ||
-    aid === 'coastal_agro_port' ||
-    aid === 'dmz_strait_bridge' ||
-    aid === 'capital_processing_citadel' ||
-    aid === 'wasteland_ark_railyard' ||
-    aid === 'green_ark_blastgates';
-  if (isCampMilitary) {
+  const isCampMilitary = aid === 'atoll_proving_ground' || aid === 'capital_processing_citadel';
+  if (aid === 'wasteland_ark_railyard') {
+    // Course 6 Linear Flanking Rail-Corridor Convoy & Barricades (keeps central `|X| < 9` kill-track crystal clear!)
+    for (const sx of [-1, 1]) {
+      for (const tz of [-20, 20]) {
+        buckets[0].push({ x: sx * 9.8, z: tz, yaw: 0, hex: carHexes[Math.abs(tz) % 4], motion: 'lineZ', spd: 5.4, span: 18, phase: tz * 0.1 });
+        buckets[0].push({ x: sx * 29.8, z: tz * 0.9, yaw: 0, hex: carHexes[(Math.abs(tz) + 1) % 4], motion: 'lineZ', spd: 4.8, span: 16, phase: tz * 0.14 });
+      }
+      for (const mx of [12, 32]) buckets[0].push({ x: sx * mx, z: 48, yaw: Math.PI, hex: carHexes[mx % 4] });
+      for (const sz of [-32, -4, 4, 32]) buckets[1].push({ x: sx * 14.8, z: sz, yaw: 0, hex: carHexes[Math.abs(sz) % 4], scale: 0.92 });
+      for (const sz of [-42, -16, 16, 42]) buckets[1].push({ x: sx * 31.5, z: sz, yaw: 0, hex: carHexes[(Math.abs(sz) + 2) % 4], scale: 0.9 });
+      for (const bz of [-46, -34, -12, 0, 12, 34, 46]) buckets[2].push({ x: sx * 12.8, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
+      for (const jz of [-38, -8, 8, 38]) buckets[3].push({ x: sx * 13.6, z: jz, yaw: Math.PI * 0.5, hex: 0xffffff });
+      buckets[3].push({ x: sx * 31.0, z: -26, yaw: 0, hex: 0xffffff }, { x: sx * 31.0, z: 26, yaw: 0, hex: 0xffffff });
+      buckets[3].push({ x: sx * 14, z: 46, yaw: 0, hex: 0xffffff }, { x: sx * 28, z: 46, yaw: 0, hex: 0xffffff });
+    }
+  } else if (aid === 'green_ark_blastgates') {
+    // Course 7 Linear Alpine Causeway Convoy & Layered Blast-Barricades (clear of bunkers, umbilicals & Nursery Hatch!)
+    for (const sx of [-1, 1]) {
+      for (const cz of [-12, 12, 34]) {
+        buckets[0].push({ x: sx * 9.2, z: cz, yaw: 0, hex: carHexes[Math.abs(cz) % 4], motion: 'lineZ', spd: 5.0, span: 13, phase: cz * 0.12 });
+      }
+      buckets[0].push({ x: sx * 12, z: -52.5, yaw: 1.57, hex: carHexes[0], motion: 'lineX', spd: 4.5, span: 10, phase: sx });
+      buckets[0].push({ x: sx * 14, z: 44.5, yaw: 1.57, hex: carHexes[1], motion: 'lineX', spd: 4.5, span: 14, phase: -sx });
+      for (const sz of [12, -16]) buckets[1].push({ x: sx * 32.5, z: sz, yaw: 0, hex: carHexes[Math.abs(sz) % 4], scale: 0.94 });
+      for (const sz of [-4, 20, -40]) buckets[1].push({ x: sx * 44.5, z: sz, yaw: 0, hex: carHexes[(Math.abs(sz) + 1) % 4], scale: 0.9 });
+      for (const bz of [-48, -36, -14, 6, 28, 46]) buckets[2].push({ x: sx * 24.8, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
+      buckets[3].push({ x: sx * 6.5, z: 24, yaw: 0.15 * sx, hex: 0xffffff }, { x: sx * 13.5, z: 24, yaw: -0.15 * sx, hex: 0xffffff });
+      buckets[3].push({ x: sx * 11.5, z: 4, yaw: 0, hex: 0xffffff }, { x: sx * 19.5, z: 4, yaw: 0, hex: 0xffffff });
+      buckets[3].push({ x: sx * 9.5, z: -15, yaw: 0, hex: 0xffffff }, { x: sx * 8.5, z: -35, yaw: 0, hex: 0xffffff });
+      for (const pz of [-28, 16, 38]) buckets[3].push({ x: sx * 25.5, z: pz, yaw: Math.PI * 0.5, hex: 0xffffff });
+    }
+    buckets[2].push({ x: 28, z: -50, yaw: 0, hex: 0xffffff }, { x: 46, z: -50, yaw: 0, hex: 0xffffff });
+  } else if (aid === 'dmz_strait_bridge') {
+    // Strictly deck-clamped bridge military convoy (`|X| <= 19.5` — zero floating props over strait water!)
+    for (let z = -52; z <= 52; z += 13) {
+      buckets[0].push({ x: z % 26 === 0 ? -5.5 : 5.5, z, yaw: 0, hex: carHexes[Math.abs(z) % 4], motion: 'lineZ', spd: 5.8, span: 18, phase: z * 0.1 });
+      buckets[1].push({ x: -11.5, z: z + 4, yaw: 0, hex: carHexes[(Math.abs(z) + 1) % 4], scale: 0.9 });
+      buckets[1].push({ x: 11.5, z: z - 4, yaw: Math.PI, hex: carHexes[(Math.abs(z) + 2) % 4], scale: 0.9 });
+      buckets[2].push({ x: -19.2, z, yaw: 0, hex: 0xffffff });
+      buckets[2].push({ x: 19.2, z, yaw: Math.PI, hex: 0xffffff });
+      buckets[3].push({ x: -8.5, z: z + 6.5, yaw: 0.2, hex: 0xffffff });
+      buckets[3].push({ x: 8.5, z: z - 6.5, yaw: -0.2, hex: 0xffffff });
+    }
+  } else if (aid === 'coastal_agro_port') {
+    // Strictly concrete-quay props (`Z <= 32` — zero floating crates in the southern surf!)
+    for (let x = -34; x <= 34; x += 11.5) {
+      buckets[0].push({ x, z: 12.0, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], motion: 'lineX', spd: 4.8, span: 12, phase: x * 0.2 });
+      buckets[1].push({ x, z: -8.5, yaw: 0, hex: carHexes[(Math.abs(x | 0) + 1) % 4], scale: 0.92 });
+      buckets[2].push({ x: x + 3.2, z: 31.5, yaw: 0, hex: 0xffffff });
+      buckets[2].push({ x: x - 3.2, z: -24.5, yaw: 0, hex: 0xffffff });
+      buckets[3].push({ x, z: 27.5, yaw: 1.57, hex: 0xffffff });
+      buckets[3].push({ x: x * 0.85, z: -18.0, yaw: 0, hex: 0xffffff });
+    }
+  } else if (aid === 'subterranean_hatchery') {
+    // Subterranean basalt cavern props: industrial carts, bio-drums, warning beacons & steel crates (zero Eden solar benches!)
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.19;
+      buckets[0].push({ x: Math.cos(a) * 16.5, z: Math.sin(a) * 16.5, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR: 16.5, spd: (i % 2 ? 1 : -1) * 0.14, phase: a });
+      buckets[1].push({ x: Math.cos(a) * 31.0, z: Math.sin(a) * 31.0, yaw: -a + 1.57, hex: carHexes[(i + 1) % 4], scale: 0.9 });
+      buckets[2].push({ x: Math.cos(a) * 44.5, z: Math.sin(a) * 44.5, yaw: a, hex: 0xffffff });
+      buckets[3].push({ x: Math.cos(a) * 53.0, z: Math.sin(a) * 53.0, yaw: a + 0.4, hex: 0xffffff });
+    }
+  } else if (isCampMilitary) {
     populateProvingGroundProps(buckets, carHexes);
   } else if (aid === 'harbor_pier') {
     // Tier 0: Working Mast Forklifts (12 live shuttling + 16 parked at cargo bays)
@@ -93,7 +145,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       buckets[2].push({ x: -16.2, z: nz, yaw: 0.8, hex: 0xffffff });
       buckets[3].push({ x: 16.4, z: nz, yaw: 0, hex: 0xffffff });
     }
-  } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
+  } else if (aid === 'eden_domes') {
     // Tier 0: 14 Autonomous 6-Wheel Bio-Rovers orbiting the marble sanctuary rings + parked lab rovers!
     for (let i = 0; i < 14; i++) {
       const orbitR = i < 6 ? 26.2 : i < 11 ? 35.2 : 47.5;
@@ -187,7 +239,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
   for (let tier = 0; tier < 4; tier++) {
     const list = buckets[tier];
     const inst = new THREE.InstancedMesh(geos[tier], WORLD_TOON, Math.max(1, list.length));
-    if (tier === 0) inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     inst.receiveShadow = true;
     inst.frustumCulled = false;
 
@@ -227,14 +279,30 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     propInsts.push(inst);
   }
 
-  // Build 2 Orbiting Aerial Witness Helicopters / Patrol Quad-Drones
-  for (let i = 0; i < 2; i++) {
+  // Build 2 Orbiting Aerial Witness Helicopters / Patrol Quad-Drones (suppressed underground & at Hour Zero Ark!)
+  const heliCount =
+    aid === 'subterranean_hatchery' || aid === 'green_ark_blastgates' || aid === 'capital_processing_citadel'
+      ? 0
+      : 2;
+  for (let i = 0; i < heliCount; i++) {
     const group = new THREE.Group();
     const hb = new Builder(ARENA_PAL);
+    hb.inlineGlow = true;
     hb.rbox(arenaSpec.heliBodyKey, 0.95, 0.78, 2.3, 0, 0, 0, 0.2);
+    hb.tbox('glassLit', 0.92, 0.44, 1.05, 0.72, 0.76, 0, 0.14, 0.78);
+    hb.cyl('steel', 0.14, 0.22, 0.28, 6, 0, 0.42, 0);
     hb.box('steel', 0.26, 0.28, 1.85, 0, 0.1, -1.75);
-    hb.ball('carRed', 0.18, 0, 0, 0.45, -2.55);
-    hb.ball('neonCyan', 0.24, 0, 0, -0.38, 0.95);
+    hb.tbox(arenaSpec.heliBodyKey, 0.14, 0.68, 0.54, 0.45, 0.62, 0, 0.36, -2.52);
+    hb.box('steel', 0.06, 0.58, 0.1, 0.14, 0.42, -2.58);
+    for (const sx of [-0.54, 0.54]) {
+      hb.box('steel', 0.08, 0.08, 2.15, sx, -0.58, 0.08);
+      hb.box('steel', 0.08, 0.28, 0.08, sx, -0.44, 0.48);
+      hb.box('steel', 0.08, 0.28, 0.08, sx, -0.44, -0.36);
+    }
+    hb.flex(5.0);
+    hb.gball('carRed', 2.0, 0.18, 0, 0, 0.45, -2.55);
+    hb.flex(0);
+    hb.gball('neonCyan', 2.1, 0.24, 0, 0, -0.38, 0.95);
     group.add(hb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
 
     const rb = new Builder(ARENA_PAL);
@@ -258,12 +326,13 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
 }
 
 /**
- * Step live bustling vehicles, port forklifts, autonomous bio-rovers & gliding canal sampans!
  * @param {LivedInProp[]} streetProps
  * @param {THREE.InstancedMesh[]} propInsts
  * @param {number} clock
+ * @param {number} [dt=0.016]
  */
-export function stepLivedInProps(streetProps, propInsts, clock) {
+export function stepLivedInProps(streetProps, propInsts, clock, dt = 0.016) {
+  stepFlyingProps(streetProps, propInsts, dt);
   const inst0 = propInsts[0];
   if (!inst0) return;
   let dirty = false;
@@ -307,10 +376,10 @@ export function stepLivedInProps(streetProps, propInsts, clock) {
  * @param {import('../gfx/fx.js').FxManager} fx
  * @param {import('./city-debris.js').CityDebrisManager} debris
  * @param {number} x @param {number} z @param {number} radius
+ * @param {any} [audio=null]
  */
-export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris, x, z, radius) {
+export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris, x, z, radius, audio = null) {
   let crushedNow = 0;
-  const dirty = [false, false, false, false];
   for (let i = 0; i < streetProps.length; i++) {
     const p = streetProps[i];
     if (p.crushed) continue;
@@ -321,48 +390,15 @@ export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris,
 
     p.crushed = true;
     crushedNow++;
-    dirty[p.tier] = true;
-    const inst = propInsts[p.tier];
-    if (inst) {
-      _euler.set(0.08, p.yaw + 0.35, -0.06);
-      _quat.setFromEuler(_euler);
-      _scale.set(p.scale * 1.18, p.scale * 0.13, p.scale * 1.18);
-      _mat.compose(_pos.set(p.x, 0.03, p.z), _quat, _scale);
-      inst.setMatrixAt(p.idx, _mat);
-    }
+    launchCrushedPropPhysics(p, x, z);
+    audio?.playStreetPropCrunch?.(arenaId, p.tier, p.x, p.z);
 
-    // Spawn 3D physical flying debris chunk + bespoke biome destruction burst!
     const dLen = Math.hypot(dx, dz) || 1;
+    const { debKind, cols } = getPropDestructColors(arenaId, p.tier);
     if (crushedNow <= 4) {
-      const debKind =
-        arenaId === 'harbor_pier'
-          ? 'container_stack'
-          : arenaId === 'eden_domes'
-            ? 'geodesic_dome'
-            : arenaId === 'lantern_market'
-              ? 'market_hall'
-              : 'corner_retail';
       debris.spawnArchitecturalDebris(debKind, p.x, 0.9, p.z, 1.2, 1.2, dx / dLen, dz / dLen, 1, p.tier <= 1 ? 1 : 0);
     }
-
-    if (arenaId === 'downtown_bayfront' && p.tier === 2) {
-      // Bursting Red Fire Hydrant Water Geyser + Streetlight Sparks!
-      fx.burst(p.x, 1.2, p.z, { count: 9, colors: [0x7ee8ff, 0xffffff, 0xffd24c], speed: 15, size: 0.48, life: 0.55 });
-    } else if (arenaId === 'harbor_pier' && p.tier === 2) {
-      // Pressurized Cryo/Hazmat Drum Mist Burst!
-      fx.burst(p.x, 1.0, p.z, { count: 8, colors: [0x6ef4ff, 0xf2b632, 0xffffff], speed: 14, size: 0.52, life: 0.5 });
-    } else if (arenaId === 'eden_domes') {
-      // Bioluminescent Pollen & Shattered Hydroponic Glass!
-      fx.burst(p.x, 1.0, p.z, { count: 7, colors: [0x82ffc4, 0xffe25a, 0xd896ff], speed: 12, size: 0.46, life: 0.5 });
-    } else if (arenaId === 'lantern_market') {
-      // Billowing Dim-Sum Steam, Lantern Embers & Red Timber Splinters!
-      fx.burst(p.x, 1.1, p.z, { count: 8, colors: [0xffbe3b, 0xff4a3a, 0xfff5e4], speed: 13, size: 0.48, life: 0.52 });
-    } else {
-      fx.burst(p.x, 0.7, p.z, { count: 6, colors: [0xa6acb8, 0xe2b232, 0x9ad8f6], speed: 11, size: 0.42, life: 0.45 });
-    }
-  }
-  for (let t = 0; t < 4; t++) {
-    if (dirty[t] && propInsts[t]) propInsts[t].instanceMatrix.needsUpdate = true;
+    fx.burst(p.x, 1.0, p.z, { count: crushedNow <= 3 ? 8 : 5, colors: cols, speed: 14, size: 0.46, life: 0.48 });
   }
   return crushedNow;
 }
@@ -377,16 +413,88 @@ function _buildBiomePropGeometries(aid, treeHex) {
   const b1 = new Builder(ARENA_PAL);
   const b2 = new Builder(ARENA_PAL);
   const b3 = new Builder(ARENA_PAL);
+  b0.inlineGlow = true;
+  b1.inlineGlow = true;
+  b2.inlineGlow = true;
+  b3.inlineGlow = true;
 
-  if (
-    aid === 'harbor_pier' ||
-    aid === 'atoll_proving_ground' ||
-    aid === 'coastal_agro_port' ||
-    aid === 'dmz_strait_bridge' ||
+  if (aid === 'subterranean_hatchery') {
+    // 0: Autonomous Bio-Sample Cart
+    b0.rbox(0xffffff, 1.25, 0.55, 1.9, 0, 0.36, 0, 0.14);
+    b0.cyl('domeGlass', 0.42, 0.42, 1.05, 8, 0, 1.08, -0.2);
+    b0.gball('sapGreen', 1.65, 0.32, 0, 0, 1.08, -0.2);
+    // 1: Pressurized Mutagen Canister Skid
+    b1.box('ironBlack', 1.85, 0.36, 2.75, 0, 0.18, 0);
+    for (const cz of [-0.7, 0.7]) {
+      b1.cyl('domeGlass', 0.48, 0.48, 1.45, 8, -0.42, 1.05, cz);
+      b1.gcyl('sapGreen', 1.6, 0.34, 0.34, 1.1, 8, 0.42, 0.95, cz);
+    }
+    // 2: Bioluminescent Spore-Vent Lamp Tripod
+    b2.cyl('ironBlack', 0.14, 0.24, 2.9, 6, 0, 1.45, 0);
+    b2.flex(6.0);
+    b2.gball('domeGlow', 1.9, 0.52, 0, 0, 2.95, 0);
+    b2.flex(0);
+    b2.box('steel', 1.1, 0.18, 1.1, 0, 0.1, 0);
+    // 3: Cracked Incubation Egg-Pod Cluster
+    b3.cyl('concreteDark', 0.85, 1.05, 0.48, 8, 0, 0.24, 0);
+    b3.ball('sapGreen', 0.72, 1, -0.25, 0.95, 0.1, 0.9, 1.35, 0.9);
+    b3.flex(6.0);
+    b3.gball('domeGlow', 1.75, 0.52, 1, 0.48, 0.75, -0.2, 0.9, 1.25, 0.9);
+    b3.flex(0);
+  } else if (
     aid === 'capital_processing_citadel' ||
     aid === 'wasteland_ark_railyard' ||
     aid === 'green_ark_blastgates'
   ) {
+    // 0: Armored Ministry/Ark APC Half-Track
+    b0.rbox(0xffffff, 1.45, 0.82, 2.45, 0, 0.56, 0, 0.16);
+    b0.box('hullDark', 1.62, 0.42, 2.2, 0, 0.24, 0);
+    b0.box('steel', 0.75, 0.45, 0.85, 0, 1.12, -0.15);
+    // 1: Armored Cryo-Ration Supply Skid & Canopy
+    b1.box('hullDark', 1.65, 0.42, 3.4, 0, 0.26, 0);
+    b1.rbox(0xffffff, 1.5, 1.25, 2.4, 0, 1.08, -0.2, 0.12);
+    b1.box('craneYellow', 1.56, 0.2, 2.46, 0, 1.1, -0.2);
+    // 2: Tripod Floodlight & Perimeter Sentry Beacon (strobing HDR cyan!)
+    b2.box('concreteDark', 1.25, 0.48, 1.25, 0, 0.24, 0);
+    b2.cyl('steel', 0.12, 0.18, 2.8, 6, 0, 1.65, 0);
+    b2.flex(5.0);
+    b2.gbox('cryoCyan', 2.0, 0.62, 0.36, 0.36, 0, 3.05, 0);
+    b2.flex(0);
+    // 3: Heavy Concrete Jersey Blast-Barrier & Hazard Stanchion
+    b3.tbox('dockConcrete', 2.4, 1.15, 0.95, 0.5, 0.5, 0, 0.58, 0);
+    b3.box('craneYellow', 2.44, 0.22, 0.65, 0, 0.96, 0);
+    b3.cyl('rustRed', 0.28, 0.32, 0.95, 8, -0.95, 0.48, 0.72);
+  } else if (
+    aid === 'atoll_proving_ground' ||
+    aid === 'coastal_agro_port' ||
+    aid === 'dmz_strait_bridge'
+  ) {
+    // 0: 6x6 Armored Military Convoy Truck (replaces Harbor forklift on military campaign theaters!)
+    b0.box('hullDark', 1.38, 0.34, 2.78, 0, 0.44, 0);
+    b0.rbox(0xffffff, 1.32, 0.72, 0.96, 0, 0.92, 0.84, 0.12);
+    b0.box('glassLit', 1.16, 0.24, 0.22, 0, 1.02, 1.24);
+    b0.gbox('neonAmber', 1.85, 0.34, 0.14, 0.22, 0, 1.34, 0.82);
+    b0.rbox(0xffffff, 1.44, 0.94, 1.62, 0, 1.04, -0.52, 0.14);
+    b0.box('craneYellow', 1.48, 0.16, 1.66, 0, 0.72, -0.52);
+    for (const wz of [-0.96, -0.18, 0.88]) {
+      b0.cyl('ironBlack', 0.32, 0.32, 0.26, 8, -0.72, 0.32, wz, 0, 0, Math.PI * 0.5);
+      b0.cyl('ironBlack', 0.32, 0.32, 0.26, 8, 0.72, 0.32, wz, 0, 0, Math.PI * 0.5);
+    }
+    // 1: Armored Field Supply Skid & Canopy
+    b1.box('hullDark', 1.65, 0.42, 3.4, 0, 0.26, 0);
+    b1.rbox(0xffffff, 1.5, 1.25, 2.4, 0, 1.08, -0.2, 0.12);
+    b1.box('craneYellow', 1.56, 0.2, 2.46, 0, 1.1, -0.2);
+    // 2: Military Tripod Floodlight & Perimeter Beacon (strobing HDR amber!)
+    b2.box('concreteDark', 1.25, 0.48, 1.25, 0, 0.24, 0);
+    b2.cyl('steel', 0.12, 0.18, 2.8, 6, 0, 1.65, 0);
+    b2.flex(5.0);
+    b2.gbox('neonAmber', 2.0, 0.62, 0.36, 0.36, 0, 3.05, 0);
+    b2.flex(0);
+    // 3: Heavy Concrete Jersey Blast-Barrier & Hazard Stanchion
+    b3.tbox('dockConcrete', 2.4, 1.15, 0.95, 0.5, 0.5, 0, 0.58, 0);
+    b3.box('craneYellow', 2.44, 0.22, 0.65, 0, 0.96, 0);
+    b3.cyl('rustRed', 0.28, 0.32, 0.95, 8, -0.95, 0.48, 0.72);
+  } else if (aid === 'harbor_pier') {
     // 0: Port Mast Forklift
     b0.rbox(0xffffff, 1.15, 0.75, 1.75, 0, 0.44, -0.15, 0.14);
     b0.box('steel', 0.96, 0.88, 0.96, 0, 1.1, -0.15);
@@ -403,12 +511,12 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b2.cyl('contRed', 0.36, 0.36, 1.18, 8, 0.38, 0.74, -0.22);
     b2.cyl('cryoCyan', 0.36, 0.36, 1.18, 8, 0.0, 0.74, 0.38);
     b2.cyl('steel', 0.08, 0.1, 2.8, 6, 0.55, 1.45, 0.55);
-    b2.box('neonAmber', 0.55, 0.32, 0.22, 0.55, 2.9, 0.55);
+    b2.gbox('neonAmber', 1.9, 0.55, 0.32, 0.22, 0.55, 2.9, 0.55);
     // 3: Netted Wooden Export Crate + Yellow Quay Safety Barrier & Iron Bollard
     b3.box('wood', 1.35, 1.25, 1.35, -0.35, 0.63, 0);
     b3.box('craneYellow', 1.85, 0.72, 0.28, 0.25, 0.45, 0.85);
     b3.cyl('hullDark', 0.28, 0.36, 0.95, 8, 0.85, 0.48, -0.35);
-  } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
+  } else if (aid === 'eden_domes') {
     // 0: 6-Wheel Autonomous Bio-Rover
     b0.rbox(0xffffff, 1.4, 0.5, 2.1, 0, 0.44, 0, 0.16);
     b0.ball('domeGlass', 0.66, 1, 0, 0.86, 0.1, 1, 0.78, 1.28);
@@ -419,26 +527,32 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b1.box('sapGreen', 1.45, 0.35, 2.0, 0, 0.65, 0);
     // 2: Curved Solar-Petal Bioluminescent Lamp Post & Holo-Pedestal
     b2.cyl('whiteSteel', 0.12, 0.2, 3.2, 7, 0, 1.6, 0);
-    b2.ball('domeGlow', 0.52, 1, 0, 3.3, 0.25, 1.3, 0.45, 1.3);
+    b2.gball('domeGlow', 1.85, 0.52, 1, 0, 3.3, 0.25, 1.3, 0.45, 1.3);
     b2.cyl('marbleWarm', 0.42, 0.5, 0.95, 8, 0.75, 0.48, 0);
-    b2.box('cryoCyan', 0.55, 0.45, 0.12, 0.75, 1.18, 0);
+    b2.gbox('cryoCyan', 1.7, 0.55, 0.45, 0.12, 0.75, 1.18, 0);
     // 3: Giant Glowing Bio-Melon Planter Pod & Topiary
     b3.cyl('whiteSteel', 0.92, 1.05, 0.5, 10, 0, 0.25, 0);
     b3.ball('sapGreen', 0.95, 1, 0, 1.15, 0, 1, 1.3, 1);
-    b3.ball('domeGlow', 0.38, 0, 0, 2.2, 0);
+    b3.flex(6.0);
+    b3.gball('domeGlow', 1.85, 0.38, 0, 0, 2.2, 0);
+    b3.flex(0);
   } else if (aid === 'lantern_market') {
     // 0: Lantern-Lit Hawker Rickshaw / Gliding Wooden Vendor Boat
     b0.rbox('timberDark', 1.45, 0.78, 2.45, 0, 0.45, 0, 0.22);
     b0.tbox(0xffffff, 1.72, 0.62, 2.5, 0.68, 0.86, 0, 1.58, 0);
-    b0.ball('lanternGold', 0.3, 0, 0, 1.22, 1.25);
+    b0.flex(6.0);
+    b0.gball('lanternGold', 2.0, 0.3, 0, 0, 1.22, 1.25);
+    b0.flex(0);
     // 1: Red-and-Gold Canopy Night-Market Noodle Cooking Stall
     b1.box('timberDark', 2.1, 1.1, 2.5, 0, 0.55, 0);
     b1.tbox(0xffffff, 2.45, 0.75, 2.85, 0.65, 0.85, 0, 2.15, 0);
     b1.cyl('pagodaRed', 0.1, 0.1, 1.15, 6, -0.92, 1.45, 1.05);
     b1.cyl('pagodaRed', 0.1, 0.1, 1.15, 6, 0.92, 1.45, 1.05);
     b1.cyl('copperVat', 0.48, 0.42, 0.55, 10, 0, 1.32, 0.35);
-    b1.ball('lanternRed', 0.32, 0, -0.75, 1.68, 1.25);
-    b1.ball('lanternGold', 0.32, 0, 0.75, 1.68, 1.25);
+    b1.flex(6.0);
+    b1.gball('lanternRed', 1.95, 0.32, 0, -0.75, 1.68, 1.25);
+    b1.gball('lanternGold', 1.95, 0.32, 0, 0.75, 1.68, 1.25);
+    b1.flex(0);
     // 2: Round Red Festival Banquet Table with Stools & Towering Dim-Sum Steamer Stack
     b2.cyl('pagodaRed', 0.98, 0.98, 0.16, 12, 0, 0.82, 0);
     b2.cyl('timberDark', 0.22, 0.35, 0.8, 8, 0, 0.4, 0);
@@ -449,7 +563,9 @@ function _buildBiomePropGeometries(aid, treeHex) {
     }
     // 3: Carved Stone Pagoda Lantern Pillar & Crimson Silk Festival Banner Pole
     b3.cyl('sandstone', 0.48, 0.62, 1.35, 8, -0.35, 0.68, 0);
-    b3.box('lanternGold', 0.58, 0.58, 0.58, -0.35, 1.62, 0);
+    b3.flex(6.0);
+    b3.gbox('lanternGold', 2.05, 0.58, 0.58, 0.58, -0.35, 1.62, 0);
+    b3.flex(0);
     b3.tbox('roofJade', 1.05, 0.42, 1.05, 0.45, 0.45, -0.35, 2.08, 0);
     b3.cyl('timberDark', 0.08, 0.1, 3.6, 6, 0.55, 1.8, 0);
     b3.box('pagodaRed', 0.62, 2.1, 0.08, 0.88, 2.45, 0);
@@ -458,10 +574,16 @@ function _buildBiomePropGeometries(aid, treeHex) {
     // 0: Detailed Commuter Sedan / Taxi with Windshield & Headlights
     b0.rbox(0xffffff, 1.02, 0.5, 1.98, 0, 0.3, 0, 0.13);
     b0.rbox('glassLit', 0.84, 0.34, 1.02, 0, 0.62, -0.06, 0.09);
-    b0.box('neonAmber', 0.32, 0.14, 0.22, 0, 0.84, -0.05);
+    b0.gbox('neonAmber', 1.75, 0.32, 0.14, 0.22, 0, 0.84, -0.05);
+    for (const wz of [-0.62, 0.62]) {
+      b0.cyl('ironBlack', 0.22, 0.22, 0.16, 8, -0.52, 0.22, wz, 0, 0, Math.PI * 0.5);
+      b0.cyl('ironBlack', 0.22, 0.22, 0.16, 8, 0.52, 0.22, wz, 0, 0, Math.PI * 0.5);
+    }
+    b0.gbox('neonAmber', 1.85, 0.22, 0.12, 0.08, -0.34, 0.34, 0.99);
+    b0.gbox('neonAmber', 1.85, 0.22, 0.12, 0.08, 0.34, 0.34, 0.99);
     // 1: Illuminated Glass Bus-Stop Transit Shelter + Striped Sidewalk Bistro Cafe Umbrella!
     b1.box('steel', 1.55, 1.75, 0.14, -0.3, 0.88, -0.65);
-    b1.box('neonCyan', 0.72, 1.25, 0.18, -0.55, 0.92, -0.62);
+    b1.gbox('neonCyan', 1.65, 0.72, 1.25, 0.18, -0.55, 0.92, -0.62);
     b1.box('glassLit', 1.75, 0.14, 1.15, -0.3, 1.8, -0.2);
     b1.cyl('steel', 0.07, 0.07, 1.7, 6, 0.85, 0.85, 0.55);
     b1.cone(0xffffff, 1.05, 0.52, 10, 0.85, 1.82, 0.55);
@@ -469,8 +591,8 @@ function _buildBiomePropGeometries(aid, treeHex) {
     // 2: Twin-Arm Glowing Amber Boulevard Streetlight + Red Fire Hydrant!
     b2.cyl('steel', 0.1, 0.16, 3.6, 7, 0, 1.8, 0);
     b2.box('steel', 1.45, 0.1, 0.1, 0, 3.55, 0);
-    b2.ball('neonAmber', 0.24, 0, -0.68, 3.42, 0);
-    b2.ball('neonAmber', 0.24, 0, 0.68, 3.42, 0);
+    b2.gball('neonAmber', 1.95, 0.24, 0, -0.68, 3.42, 0);
+    b2.gball('neonAmber', 1.95, 0.24, 0, 0.68, 3.42, 0);
     b2.cyl('carRed', 0.22, 0.26, 0.78, 8, 0.58, 0.39, 0.28);
     b2.ball('carRed', 0.24, 0, 0.58, 0.82, 0.28);
     // 3: Brick Planter Boulevard Tree + Illuminated Metro Directory Pillar!
@@ -478,7 +600,7 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b3.cyl('wood', 0.16, 0.22, 1.55, 6, -0.25, 0.95, 0);
     b3.ball(treeHex, 1.05, 1, -0.25, 2.15, 0, 1, 1.28, 1);
     b3.box('hullDark', 0.48, 1.65, 0.28, 0.75, 0.82, 0.35);
-    b3.box('neonCyan', 0.38, 0.95, 0.32, 0.75, 1.02, 0.35);
+    b3.gbox('neonCyan', 1.75, 0.38, 0.95, 0.32, 0.75, 1.02, 0.35);
   }
 
   return [

@@ -280,25 +280,41 @@ try {
   assert.equal(state.campaign?.comicSpreadId, 'issue_2_intro');
   await page.click('[data-comic-act="skip"]');
 
-  const c2Cleared = JSON.parse(
-    await page.evaluate(() => {
-      const B = /** @type {any} */ (window).__battle;
-      const g = B.game;
-      for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'seawall_gate')) {
-        g.city.damageArea(bld.x, bld.z, 12.0, 3, 420);
-      }
-      B.advance(200);
-      for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'desalination_tower')) {
-        g.city.damageArea(bld.x, bld.z, 16.0, 3, 620);
-      }
-      for (const m of g.campaign._waveMinions) {
-        if (m.isAlive) m.receiveHit({ damage: 999, knockX: 0, knockZ: -8, attackerTitan: g.player });
-      }
-      B.advance(2100);
-      return /** @type {any} */ (window).render_game_to_text();
-    })
+  const c2Cleared = await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'seawall_gate')) {
+      g.city.damageArea(bld.x, bld.z, 12.0, 3, 420);
+    }
+    B.advance(200);
+    const enforcerDeployed = g.yeti.isAlive && g.rivals.includes(g.yeti);
+    for (const bld of g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'desalination_tower')) {
+      g.city.damageArea(bld.x, bld.z, 16.0, 3, 620);
+    }
+    if (g.yeti.isAlive) {
+      g.yeti.receiveHit({
+        damage: 5000,
+        armorDamage: 300,
+        balanceDamage: 100,
+        knockX: 0,
+        knockZ: -14,
+        attackerX: g.player.x,
+        attackerZ: g.player.z,
+        clockTime: g.resolver.clockTime,
+      });
+    }
+    for (const m of g.campaign._waveMinions) {
+      if (m.isAlive) m.receiveHit({ damage: 999, knockX: 0, knockZ: -8, attackerTitan: g.player });
+    }
+    B.advance(2300);
+    return { enforcerDeployed, text: JSON.parse(/** @type {any} */ (window).render_game_to_text()) };
+  });
+  assert.equal(c2Cleared.enforcerDeployed, true, 'Breaching Course 2 Seawall must deploy the Boreal Port Enforcer mini-boss');
+  assert.equal(
+    c2Cleared.text.campaign?.comicSpreadId,
+    'issue_2_outro',
+    'Clearing Course 2 towers, Port Enforcer & guards must open Issue #2 Outro'
   );
-  assert.equal(c2Cleared.campaign?.comicSpreadId, 'issue_2_outro', 'Clearing Course 2 towers & guards must open Issue #2 Outro');
 
   // 6. Verify Course 3 (`subterranean_hatchery` 8 Cloning Vats + Pattern Doubt cut-in) & Course 4 (`dmz_strait_bridge` 1v1 Reaper)
   const c3And4Check = await page.evaluate(() => {
@@ -404,7 +420,7 @@ try {
     await page.screenshot({ path: join(shotDir, '09-course7-green-ark-gates.png') });
   }
 
-  await page.evaluate(() => {
+  const bulkheadEntered = await page.evaluate(() => {
     const B = /** @type {any} */ (window).__battle;
     const g = B.game;
     g.basilisk.receiveHit({
@@ -417,7 +433,17 @@ try {
       attackerZ: g.player.z,
       clockTime: g.resolver.clockTime,
     });
-    B.advance(2100);
+    B.advance(300);
+    return g.campaign.phase;
+  });
+  assert.equal(bulkheadEntered, 'bulkhead_hold', 'Defeating Taro Hydra must trigger the live 3.5s Nursery Bulkhead Hold climax');
+  await page.evaluate(() => {
+    const B = /** @type {any} */ (window).__battle;
+    const g = B.game;
+    g.player.x = 38.0;
+    g.player.z = -56.0;
+    B.advance(3800);
+    B.advance(2300);
   });
   await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
   state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
@@ -440,8 +466,98 @@ try {
     await page.screenshot({ path: join(shotDir, '10-issue7-epilogue-dawn.png') });
   }
 
+  // 7. Complete Epilogue -> Post-Human Chronicle Dossier -> Verify Partial & Full Comic Archive + Progress Reset!
+  await page.click('#comic-btn-next');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  // Courses 1, 2, and 7 were cleared (`unlockedCourse = 7` -> 7 Intros + 3 Outros = 10 unlocked spreads; Course 4 Outro still locked)
+  const partialReadAllText = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
+  assert.ok(partialReadAllText.includes('(10)'), `Expected 10 spreads unlocked after clearing [1,2,7], got: ${partialReadAllText}`);
+  const c4OutroBtn = await page.$('[data-read-comic="4:outro"]');
+  assert.equal(c4OutroBtn, null, 'Unbeaten Course 4 must keep its Outro Comic locked');
+
+  // Now mark remaining Courses 3, 4, 5, 6 cleared to verify full 7/7 completion state (14/14 spreads unlocked)
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'wild-harvest-campaign-v1',
+      JSON.stringify({ unlockedCourse: 7, clearedCourses: [1, 2, 3, 4, 5, 6, 7] })
+    );
+  });
+
+  // Return to Title Menu and verify `7/7 CLEARED ★` + `[C] Comic Archive & Chapters`
+  await page.click('#campaign-btn-return-title');
+  await page.waitForTimeout(240);
+  const titleBadge7 = await page.$eval('#title-camp-badge', (el) => (el.textContent || '').trim());
+  assert.ok(titleBadge7.includes('7/7'), `Expected 7/7 CLEARED badge on Title Menu, got: ${titleBadge7}`);
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '11-title-campaign-complete.png') });
+  }
+
+  // Open Comic Archive from Title Menu and verify all 14 spreads & cleared Issue #4 Outro Reader (`Reveal All` + `Comic Archive [Esc]`)
+  await page.click('#title-btn-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  const fullReadAllText = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
+  assert.ok(fullReadAllText.includes('(14)'), `Expected all 14 spreads unlocked after 7/7 clear, got: ${fullReadAllText}`);
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '12-comic-archive-dossier.png') });
+  }
+
+  await page.click('[data-read-comic="4:outro"]');
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicOpen, true);
+  assert.equal(state.campaign?.comicSpreadId, 'issue_4_outro');
+  await page.click('#comic-btn-reveal-all');
+  await page.waitForTimeout(240);
+  const allRevealedCount = await page.$$eval('#comic-overlay .comic-panel.revealed', (els) => els.length);
+  assert.equal(allRevealedCount, 3, 'Reveal All in Archive Reader must reveal every panel on the spread');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '13-archive-reader-reveal-all.png') });
+  }
+  await page.click('#comic-btn-exit-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+
+  // Verify `Read All Unlocked Comics (14)` chains Issue #1 Intro -> Issue #1 Outro + Prev Spread navigation
+  await page.click('#campaign-btn-read-all');
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro');
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  await page.click('#comic-btn-next');
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicSpreadId, 'issue_1_outro', 'Archive playlist must advance into Issue #1 Outro without starting combat');
+  await page.click('#comic-btn-prev-spread');
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro', 'Prev Spread button must return to previous spread');
+  await page.click('#comic-btn-exit-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+
+  // Test two-step `Clear Progress / New Run` -> `Clear Save Only` & verify Title Screen resets to `0/7 CLEARED` / `BEGIN ISSUE #1`
+  await page.click('#campaign-btn-reset-progress');
+  await page.click('#campaign-btn-confirm-clear');
+  const readAllAfterClear = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
+  assert.ok(readAllAfterClear.includes('(1)'), `After clearing save, only Issue #1 Opening (1 spread) should remain unlocked, got: ${readAllAfterClear}`);
+  await page.click('#campaign-btn-close-archive');
+  const titleBadge0 = await page.$eval('#title-camp-badge', (el) => (el.textContent || '').trim());
+  const startLabel0 = await page.$eval('#title-btn-start .tsb-label', (el) => (el.textContent || '').trim());
+  assert.equal(titleBadge0, '0/7 CLEARED');
+  assert.equal(startLabel0, 'BEGIN ISSUE #1');
+  if (shotDir) {
+    await page.screenshot({ path: join(shotDir, '14-title-after-reset.png') });
+  }
+
+  // Test `Restart Game (Issue #1)` full restart action from Archive Dossier
+  await page.click('#title-btn-archive');
+  await page.click('#campaign-btn-reset-progress');
+  await page.click('#campaign-btn-confirm-new-run');
+  state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
+  assert.equal(state.mode, 'campaign');
+  assert.equal(state.campaign?.courseNum, 1);
+  assert.equal(state.campaign?.unlockedCourse, 1);
+  assert.deepEqual(state.campaign?.clearedCourses, []);
+  assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro');
+
   assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
-  console.log('PASS: Complete 7-Course Campaign, Layered HD Pixel-Art Comics, Interactive [T]/[F] Frame-Breaks & Epilogue verified!');
+  console.log('PASS: Complete 7-Course Campaign, Layered HD Pixel-Art Comics, Comic Archive Reader & Full Progress Reset verified!');
 } finally {
   await browser.close();
   server.close();

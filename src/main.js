@@ -1,5 +1,5 @@
 // @ts-check
-/** Wild Harvest — Main Entry Point (`src/main.js`). */
+/** Off the Menu — Main Entry Point (`src/main.js`). */
 import './ui/style.css';
 import * as THREE from 'three';
 import { TUNE } from './core/tune.js';
@@ -7,8 +7,9 @@ import { InputManager } from './core/input.js';
 import { PixelRenderer } from './core/pixel.js';
 import { KaijuAudio } from './core/audio.js';
 import { FxManager } from './gfx/fx.js';
+import { ensureTortoiseShellJetMeshes } from './gfx/weapon-ribbons.js';
 import { CityArena } from './world/city.js';
-import { ARENA_ORDER, ARENA_SPECS, ArenaEnvironmentController } from './world/arenas.js';
+import { ARENA_ORDER, ARENA_SPECS, ArenaEnvironmentController, getArenaSkirmishSpawns } from './world/arenas.js';
 import { HazardManager } from './world/hazards.js';
 import { IsometricKaijuCamera } from './game/camera.js';
 import { TITAN_SPECS } from './titans/specs.js';
@@ -22,6 +23,7 @@ import { enforce3DCityClearance, enforce3DPairClearance } from './titans/volumes
 import { TitanFighter } from './combat/fighter.js';
 import { CombatResolver } from './combat/clash.js';
 import {
+  handleGameSpecialKey,
   installDebugBattleHook,
   processPlayerCombatCommands,
   resolvePlayerAimYaw,
@@ -35,11 +37,13 @@ import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { TunePanel } from './ui/tunepanel.js';
 import { CampaignDirector } from './campaign/campaign-director.js';
+import { getUnlockedSkirmishArenas } from './campaign/campaign-boss-ai.js';
 
 class KaijuBattleGame {
   constructor() {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game-canvas'));
     const uiRoot = /** @type {HTMLElement} */ (document.getElementById('ui-root'));
+    this._uiRoot = uiRoot;
 
     this.scene = new THREE.Scene();
     this.pixel = new PixelRenderer(canvas);
@@ -118,6 +122,8 @@ class KaijuBattleGame {
       fpsVisible: false,
       fastForward: false,
       campaignHoldKo: false,
+      campaignBeacons: /** @type {any[]} */ ([]),
+      allowSoloCombat: false,
     };
 
     this.hud = new BattleHud(uiRoot, {
@@ -134,18 +140,21 @@ class KaijuBattleGame {
         }
       },
       onRematch: () => (this.campaign?.active ? this.campaign.retryCurrentCourse() : this.resetMatch()),
-      onOpenTitle: () => {
-        this.userPaused = false;
-        const wasCamp = Boolean(this.campaign?.active);
-        if (wasCamp) this.campaign.stopCampaign();
-        this._syncHud(0);
-        this.titleMenu.open(
-          this.player.spec.id,
-          ARENA_ORDER.includes(this.city.arenaId) ? this.city.arenaId : 'downtown_bayfront',
-          wasCamp ? 'campaign' : this.battleMode,
-          this.rival?.spec.id || null
-        );
+      onCampaignAct: (/** @type {string} */ act, /** @type {HTMLElement} */ btn) => {
+        if (act === 'dossier') {
+          this.campaign.openArchiveModal('pause');
+        } else if (act === 'full-reset') {
+          if (btn.dataset.armed !== '1') {
+            btn.dataset.armed = '1';
+            btn.textContent = 'Confirm Full Game Reset?';
+          } else {
+            btn.dataset.armed = '0';
+            btn.textContent = 'Reset Progress & Restart Game';
+            this.campaign.clearProgressAndRestart(false, true);
+          }
+        }
       },
+      onOpenTitle: () => this.openTitleMenu(),
       onToggleTune: () => this.tunePanel.toggle(),
       onToggleMute: () => {
         const muted = this.audio.toggleMute();
@@ -190,6 +199,7 @@ class KaijuBattleGame {
           this.input.buffer('apex');
         }
       },
+      onAssist: () => this.input.buffer('assist'),
     });
 
     this.powerDirector = new PowerMoveDirector({
@@ -204,6 +214,7 @@ class KaijuBattleGame {
 
     this.resolver = new CombatResolver({
       scene: this.scene,
+      minions: this.minions,
       city: this.city,
       hazards: this.hazards,
       fx: this.fx,
@@ -221,76 +232,25 @@ class KaijuBattleGame {
       city: this.city,
       hazards: this.hazards,
       fx: this.fx,
+      pixel: this.pixel,
+      camera: this.soulsCam,
       audio: this.audio,
       onCallout: (main, sub, color) => this.hud.showCallout(main, sub, color),
     });
 
-    this.input.onSpecialKey = (code) => {
-      const livingTotal = (this.player.isAlive ? 1 : 0) + this.rivals.filter((r) => r.isAlive).length;
-      const concluded = livingTotal <= 1 && !this.powerDirector.active;
-      if (code === 'Backquote') this.tunePanel.toggle();
-      else if (code === 'Tab') {
-        if (concluded) this.hud.toggleKoInspect();
-      } else if (code === 'KeyF') {
-        if (!this.player.isAlive && !concluded) this.spectatorFastForward = !this.spectatorFastForward;
-      } else if (code === 'Digit1') this.selectPlayerTitan('sandwich_tortoise');
-      else if (code === 'Digit2') this.selectPlayerTitan('yogurt_yeti');
-      else if (code === 'Digit3') this.selectPlayerTitan('boba_basilisk');
-      else if (code === 'Digit4') this.selectPlayerTitan('melon_mint_mantis');
-      else if (code === 'KeyB') this.toggleBattleMode();
-      else if (code === 'KeyN') this.cycleArena();
-      else if (code === 'KeyV') this.cycleRivalTitan();
-      else if (code === 'AimModeChanged') this._announceAimMode();
-      else if (code === 'KeyH') this.hud.toggleHelp();
-      else if (code === 'KeyM') {
-        const muted = this.audio.toggleMute();
-        this.hud.showCallout(
-          muted ? 'AUDIO MUTED' : 'AUDIO ACTIVE',
-          muted ? 'Press [M] to unmute' : 'Procedural Kaiju WebAudio online',
-          '#c8dcff'
-        );
-      } else if (code === 'KeyG') {
-        this.fpsVisible = !this.fpsVisible;
-      } else if (code === 'F10') {
-        this.hud.cycleHudMode();
-      } else if (code === 'KeyP' || code === 'Escape') {
-        if (this.tunePanel.isOpen && code === 'Escape') this.tunePanel.toggle();
-        else if (concluded && code === 'Escape') {
-          this.userPaused = false;
-          this._syncHud(0);
-          this.titleMenu.open(this.player.spec.id, this.city.arenaId, this.battleMode, this.rival?.spec.id || null);
-        } else this.toggleUserPause();
-      } else if (code === 'Enter') {
-        if (this.campaign?.active && !this.player.isAlive) this.campaign.retryCurrentCourse();
-        else if (!this.player.isAlive || (!this.campaign?.active && livingTotal <= 1)) this.resetMatch();
-        else if (this.userPaused) this.toggleUserPause();
-      }
-    };
+    this.input.onSpecialKey = (code) => handleGameSpecialKey(this, code);
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('mute') === '1') this.audio.muted = true;
-    const qTitan = params.get('titan');
+    const qTitan = /** @type {KB.TitanId | null} */ (params.get('titan'));
     /** @type {KB.TitanId} */
-    const initialTitan =
-      qTitan === 'yogurt_yeti'
-        ? 'yogurt_yeti'
-        : qTitan === 'boba_basilisk'
-          ? 'boba_basilisk'
-          : qTitan === 'melon_mint_mantis'
-            ? 'melon_mint_mantis'
-            : 'sandwich_tortoise';
-
+    const initialTitan = qTitan && TITAN_SPECS[qTitan] ? qTitan : 'sandwich_tortoise';
     const qArena = /** @type {KB.ArenaId | null} */ (params.get('arena'));
     /** @type {KB.ArenaId} */
     const initialArena = qArena && ARENA_SPECS[qArena] ? qArena : 'downtown_bayfront';
     const qMode = params.get('mode');
     /** @type {KB.BattleMode} */
-    const initialMode =
-      qMode === 'campaign'
-        ? 'campaign'
-        : qMode === '1v1' || qMode === 'duel_1v1'
-          ? 'duel_1v1'
-          : 'four_way_ffa';
+    const initialMode = qMode === 'campaign' ? 'campaign' : qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
     const qRival = /** @type {KB.TitanId | null} */ (params.get('rival'));
     const initialRival = qRival && TITAN_SPECS[qRival] && qRival !== initialTitan ? qRival : null;
     this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
@@ -301,7 +261,7 @@ class KaijuBattleGame {
     this._lastRaf = performance.now();
 
     this.city.setArena(initialArena);
-    this.pixel.applyArenaLighting(ARENA_SPECS[initialArena].lighting);
+    this.pixel.applyArenaLighting(ARENA_SPECS[initialArena].lighting, initialArena);
     this.selectPlayerTitan(initialTitan, initialRival || undefined);
     this._warmAllAssets();
     this._syncActiveRoster();
@@ -333,11 +293,11 @@ class KaijuBattleGame {
         }
         this.campaign.stopCampaign();
         if (mode) this.battleMode = mode;
-        const targetArena = arenaId && ARENA_ORDER.includes(arenaId) ? arenaId : 'downtown_bayfront';
+        const targetArena = arenaId && ARENA_SPECS[arenaId] ? arenaId : 'downtown_bayfront';
         if (targetArena !== this.city.arenaId) {
           const ar = ARENA_SPECS[targetArena] || ARENA_SPECS.downtown_bayfront;
           this.city.setArena(ar.id);
-          this.pixel.applyArenaLighting(ar.lighting);
+          this.pixel.applyArenaLighting(ar.lighting, ar.id);
         }
         if (rivalId) this.preferredDuelRivalId = rivalId;
         this.selectPlayerTitan(id, rivalId);
@@ -345,7 +305,13 @@ class KaijuBattleGame {
         this.pixel.render(this.scene, 1 / 60);
       },
       onToggleMute: () => this.audio.toggleMute(),
+      onUiBlip: (f0, f1, dur) => this.audio.playUiBlip(f0, f1, dur),
       onToggleTune: () => this.tunePanel.toggle(),
+      isOverlayBlocked: () => this.campaign.isModalOverlayOpen(),
+      onOpenArchive: () => this.campaign.openArchiveModal('title'),
+      onResetCampaign: () => {
+        this.campaign.clearProgressAndRestart(false, false);
+      },
     });
 
     const forceTitle = params.get('title') === '1';
@@ -363,6 +329,7 @@ class KaijuBattleGame {
 
   _warmAllAssets() {
     const rigs = this.roster.map((f) => f.rig);
+    const jetRig = ensureTortoiseShellJetMeshes(this.tortoise.rig, this.tortoise.rig.joints);
     this.pixel.warmUp(
       this.scene,
       () => {
@@ -370,6 +337,7 @@ class KaijuBattleGame {
         this.city.setWarmVisibility(true);
         this.hazards.setWarmVisibility(true);
         this.minions.setWarmVisibility(true);
+        if (jetRig) jetRig.group.visible = true;
         for (const r of rigs) {
           if (!r) continue;
           r.root.visible = true;
@@ -386,6 +354,7 @@ class KaijuBattleGame {
         this.city.setWarmVisibility(false);
         this.hazards.setWarmVisibility(false);
         this.minions.setWarmVisibility(true);
+        if (jetRig) jetRig.group.visible = false;
         for (const f of this.roster) {
           f.rig.root.visible = true;
           for (const z of f.armorZones) f._syncArmorMesh(z);
@@ -403,13 +372,14 @@ class KaijuBattleGame {
     }
     const ar = ARENA_SPECS[arenaId] || ARENA_SPECS.downtown_bayfront;
     this.city.setArena(ar.id);
-    this.pixel.applyArenaLighting(ar.lighting);
+    this.pixel.applyArenaLighting(ar.lighting, ar.id);
     this.resetMatch();
   }
 
   cycleArena() {
-    const nextIdx = (ARENA_ORDER.indexOf(this.city.arenaId) + 1) % ARENA_ORDER.length;
-    this.selectArena(ARENA_ORDER[nextIdx]);
+    const pool = getUnlockedSkirmishArenas(this.campaign?.progress?.clearedCourses || []);
+    const nextIdx = (pool.indexOf(this.city.arenaId) + 1) % pool.length;
+    this.selectArena(pool[nextIdx]);
   }
 
   /** @param {KB.TitanId} id @param {KB.TitanId} [rivalId] */
@@ -442,7 +412,7 @@ class KaijuBattleGame {
       this.campaign.stopCampaign();
       if (!ARENA_ORDER.includes(this.city.arenaId)) {
         this.city.setArena('downtown_bayfront');
-        this.pixel.applyArenaLighting(ARENA_SPECS.downtown_bayfront.lighting);
+        this.pixel.applyArenaLighting(ARENA_SPECS.downtown_bayfront.lighting, 'downtown_bayfront');
       }
     }
     this.battleMode = mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
@@ -502,11 +472,25 @@ class KaijuBattleGame {
         f.z = 999;
       }
     }
+    this._uiRoot?.classList.toggle('mode-campaign', Boolean(this.campaign?.active));
+  }
+
+  openTitleMenu() {
+    this.userPaused = false;
+    const wasCamp = Boolean(this.campaign?.active);
+    if (wasCamp) this.campaign.stopCampaign();
+    this._syncHud(0);
+    this.titleMenu.open(
+      this.player.spec.id,
+      ARENA_ORDER.includes(this.city.arenaId) ? this.city.arenaId : 'downtown_bayfront',
+      wasCamp ? 'campaign' : this.battleMode,
+      this.rival?.spec.id || null
+    );
   }
 
   toggleUserPause() {
     const livingTotal = (this.player.isAlive ? 1 : 0) + this.rivals.filter((r) => r.isAlive).length;
-    if (livingTotal < 2) return;
+    if (livingTotal < 2 && !(this.campaign?.active && this.player.isAlive)) return;
     this.userPaused = !this.userPaused;
     this._syncHud(0);
   }
@@ -540,6 +524,15 @@ class KaijuBattleGame {
     this._hudCtx.fpsVisible = this.fpsVisible;
     this._hudCtx.fastForward = this.spectatorFastForward;
     this._hudCtx.campaignHoldKo = Boolean(this.campaign?.holdKoModal);
+    this._hudCtx.campaignActive = Boolean(this.campaign?.active);
+    this._hudCtx.collarSevered = Boolean(this.campaign?.collarSevered);
+    this._hudCtx.herdShieldCd = this.campaign?.herdShieldCd || 0;
+    this._hudCtx.campaignBeacons = this.campaign?.active ? this.campaign.getObjectiveBeacons() : [];
+    this._hudCtx.allowSoloCombat = Boolean(this.campaign?.allowSoloCombat);
+    this.pixel.setOverboilAura(
+      this.player.isAlive && !this.titleMenu.isOpen && this.player.boil >= 99 ? 1.0 : 0,
+      this.player.spec.themeColor || 0xffb838
+    );
     this.hud.update(this.player, this.rivals, this.resolver, dt, this.rival, this._hudCtx);
   }
 
@@ -551,6 +544,7 @@ class KaijuBattleGame {
     this.hud._koRevealTimer = 0;
     this.powerDirector.reset();
     this.resolver.reset();
+    /** @type {any} */ (this.city).campaignMode = this.battleMode === 'campaign';
     this.city.reset();
     this.arenaEnv.reset();
     this.hazards.reset();
@@ -562,14 +556,11 @@ class KaijuBattleGame {
 
     this._syncActiveRoster();
     this.rival = this.rivals[0];
-    if (this.battleMode === 'duel_1v1') {
-      this.player.resetAt(0, 38.0, Math.PI);
-      this.rivals[0].resetAt(0, -38.0, 0);
-    } else {
-      this.player.resetAt(0, 51.0, Math.PI);
-      this.rivals[0].resetAt(0, -51.0, 0);
-      if (this.rivals[1]) this.rivals[1].resetAt(51.0, 0, -Math.PI * 0.5);
-      if (this.rivals[2]) this.rivals[2].resetAt(-51.0, 0, Math.PI * 0.5);
+    const sp = getArenaSkirmishSpawns(this.city.arenaId, this.battleMode);
+    this.player.resetAt(sp[0][0], sp[0][1], sp[0][2]);
+    for (let i = 0; i < this.rivals.length; i++) {
+      const t = sp[i + 1] || sp[sp.length - 1];
+      if (this.rivals[i]) this.rivals[i].resetAt(t[0], t[1], t[2]);
     }
     this.player._preferredTarget = this.rival;
 
@@ -580,7 +571,6 @@ class KaijuBattleGame {
     this.minions.reset(this.activeRoster);
     this.soulsCam.snapTo(this.player, this.rivals);
     this.pixel.syncOrthoFrustumAndSnap();
-    this.input.lockedOn = false;
     this.input.combatInputCount = 0;
     if (this.input.hasMouse) {
       this.pixel.screenToGround(this.input.mouseNdcX, this.input.mouseNdcY, this._cursorWorld, 0);
@@ -600,7 +590,7 @@ class KaijuBattleGame {
     const modeSub =
       this.battleMode === 'duel_1v1'
         ? `${this.player.spec.name} vs. ${this.rival.spec.name}  •  ${ar.hookLabel}`
-        : `${ar.hookLabel}  •  ${this.activeRoster.map((f) => f.spec.name).join(' • ')}`;
+        : ar.hookLabel;
     this.hud.showStandoffBanner(modeTitle, modeSub);
   }
 
@@ -631,7 +621,9 @@ class KaijuBattleGame {
 
   _updateThreeWayOcclusion(dt) {
     this._occA.set(this.player.x, 12, this.player.z);
+    const alpha = !this.rivals[0] ? this.minions?.pool?.find((m) => m.isAlive && m._isEliteAlpha) : null;
     if (this.rivals[0]) this._occB.set(this.rivals[0].x, 12, this.rivals[0].z);
+    else if (alpha) this._occB.set(alpha.x, 9, alpha.z);
     else this._occB.copy(this._occA);
     const r1 = this.rivals[1];
     const r2 = this.rivals[2];
@@ -643,7 +635,7 @@ class KaijuBattleGame {
   /** @param {number} rawDt */
   stepSimulation(rawDt) {
     const unscaledDt = Math.min(0.05, Math.max(0.001, rawDt));
-    this.input.update(unscaledDt);
+    this.input.update(unscaledDt, this.player.hitstopTimer > 0);
 
     if (this.rival && !this.rival.isAlive) {
       const aliveRival = this.rivals.find((r) => r.isAlive);
@@ -687,6 +679,9 @@ class KaijuBattleGame {
       this.fx.update(unscaledDt);
       this.powerDirector.syncBeams(this.activeRoster);
       this.soulsCam.update(this.player, this.rivals, true, 0, unscaledDt);
+      this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
+      this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
+      this._flashLightning();
       this._updateThreeWayOcclusion(unscaledDt);
       this._syncHud(unscaledDt);
       return;
@@ -705,8 +700,9 @@ class KaijuBattleGame {
 
     this._handlePlayerCommands();
     const campTeam = this.battleMode === 'campaign';
+    this.resolver.campaignMode = campTeam;
     const aiCmdA = r0
-      ? this.aiA.update(r0, campTeam ? [this.player] : [this.player, r1, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r0, vic))
+      ? this.aiA.update(r0, campTeam ? [this.player] : [this.player, r1, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r0, vic), campTeam ? [r1].filter(Boolean) : undefined)
       : null;
     if (r0 && aiCmdA) {
       r0.clinchWishX = aiCmdA.wishX;
@@ -714,7 +710,7 @@ class KaijuBattleGame {
     }
 
     const aiCmdB = r1
-      ? this.aiB.update(r1, campTeam ? [this.player] : [this.player, r0, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r1, vic))
+      ? this.aiB.update(r1, campTeam ? [this.player] : [this.player, r0, r2].filter(Boolean), this.resolver, dt, (vic) => this.tryExecution(r1, vic), campTeam ? [r0].filter(Boolean) : undefined)
       : null;
     if (r1 && aiCmdB) {
       r1.clinchWishX = aiCmdB.wishX;
@@ -787,23 +783,14 @@ class KaijuBattleGame {
             f._justBraked = false;
             this.fx.spawnScar(f.x, f.z, f.yaw, 5.2, 'skid');
             this.fx.dustPlume(f.x, f.z, 7, 8.8);
-            this.soulsCam.addShake(0.36);
-            this.soulsCam.addKick(Math.sin(f.yaw) * 0.4, Math.cos(f.yaw) * 0.4, -0.32, 0);
+            this.soulsCam.addShake(f === this.player ? 0.36 : 0.12);
+            if (f === this.player) this.soulsCam.addKick(Math.sin(f.yaw) * 0.4, Math.cos(f.yaw) * 0.4, -0.32, 0);
             this.audio.playFootstep(1.25 * TUNE.strideWeight);
           }
         }
       }
 
-      const onFoot = (fx, fz, weight) => {
-        const isSprintStep = weight > 0.92;
-        const camScale = isSprintStep ? 0.85 : 0.24;
-        this.fx.ring(fx, fz, 1.1, 5.5 * weight, 0xc8c0b2, 0.36);
-        this.fx.dustPlume(fx, fz, Math.round(3 + weight * 3), 5.8 * weight);
-        if (isSprintStep) this.fx.spawnScar(fx, fz, 0, 2.3 * weight, 'crater');
-        this.soulsCam.addShake(0.20 * weight * camScale * TUNE.strideWeight);
-        this.soulsCam.addKick(0, 0, -0.30 * weight * camScale * TUNE.strideWeight, 0);
-        this.audio.playFootstep(weight * TUNE.strideWeight);
-      };
+      const onFoot = (fx, fz, weight) => this.arenaEnv.handleFootstep(fx, fz, weight, this.soulsCam);
 
       for (const f of this.activeRoster) {
         const fFrozen = (f.hitstopTimer || 0) > 0;
@@ -834,14 +821,25 @@ class KaijuBattleGame {
     this.city.update(dt);
     this.hazards.update(dt);
     this.fx.update(dt);
-    stepEndgameAndAttribution(this);
+    stepEndgameAndAttribution(this, unscaledDt);
 
     const yawDelta = this.input.camYawDelta;
     this.input.camYawDelta = 0;
-    this.soulsCam.update(this.player, this.rivals, this.input.lockedOn, yawDelta, unscaledDt);
+    const inHitstop = this.resolver.hitstopTimer > 0 || (this.player.hitstopTimer || 0) > 0;
+    this.soulsCam.update(this.player, this.rivals, this.input.lockedOn, yawDelta, unscaledDt, inHitstop);
+    this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
+    this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
+    this._flashLightning();
 
     this._updateThreeWayOcclusion(unscaledDt);
     this._syncHud(unscaledDt);
+  }
+
+  _flashLightning() {
+    if (!(this.fx.weather?.lightningPulse > 0)) return;
+    this.pixel.triggerFlash(0.11, 0xc8e4ff);
+    this.pixel.pulseWorldLight(this.soulsCam.look.x, 26, this.soulsCam.look.z, 0xc8e4ff, 1.4);
+    this.audio.playThunderRoll?.();
   }
 
   _handlePlayerCommands() {
@@ -854,8 +852,14 @@ class KaijuBattleGame {
     const dt = Math.min(0.05, (now - this._lastRaf) / 1000);
     this._lastRaf = now;
     if (this.held) return;
+    if (this.campaign.isModalOverlayOpen()) {
+      this.campaign.update(dt);
+      this.tunePanel.tickFps(dt);
+      return;
+    }
     if (this.titleMenu.isOpen) {
       this.titleMenu.update(dt);
+      this.audio.updateScore(dt, { arenaId: this.titleMenu.selectedArenaId || 'downtown_bayfront', era: 'skirmish', intensity: 0.15, calm: true });
       this.tunePanel.tickFps(dt);
       return;
     }
@@ -877,6 +881,26 @@ class KaijuBattleGame {
       !this.powerDirector.active;
     this.stepSimulation(dt);
     if (specFf) this.stepSimulation(dt);
+    const era = this.campaign.active
+      ? this.campaign.courseNum <= 2
+        ? 'propaganda'
+        : this.campaign.courseNum <= 4
+          ? 'coldwar'
+          : this.campaign.courseNum <= 6
+            ? 'mutiny'
+            : 'terminal'
+      : 'skirmish';
+    const intensity = Math.min(1, (this.player.boil || 0) / 100 * 0.65 + (this.rivals.some((r) => r.isAlive) ? 0.35 : 0));
+    this.audio.updateScore(dt, {
+      arenaId: this.city.arenaId,
+      era,
+      intensity,
+      calm: false,
+      bossPhase2: Boolean(this.rivals.some((/** @type {any} */ r) => r.isAlive && r._campPhase2)),
+      beamClash: Boolean(this.resolver.beamClashActive),
+      collarSevered: Boolean(this.campaign.active && this.campaign.collarSevered),
+      bulkheadHold: Boolean(this.campaign.active && this.campaign.phase === 'bulkhead_hold'),
+    });
     this.pixel.render(this.scene, dt);
     this.tunePanel.tickFps(dt);
   }

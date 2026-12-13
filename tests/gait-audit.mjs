@@ -18,6 +18,40 @@ import { TitanFighter } from '../src/combat/fighter.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 
 const _ankleWorld = new THREE.Vector3();
+const _cornerW = new THREE.Vector3();
+const _shinUp = new THREE.Vector3();
+const _footFwd = new THREE.Vector3();
+const _qTmp = new THREE.Quaternion();
+
+/**
+ * Measure 3D world-space 4-corner foot sole/talon floor clearance, planted sole tilt, and shin-to-instep fold!
+ * @param {THREE.Object3D} knee
+ * @param {THREE.Object3D} ankle
+ * @param {number} footH
+ */
+function measureFoot3DIntegrity(knee, ankle, footH) {
+  const soleY = -footH + 0.04;
+  const corners = [
+    [1.35, soleY, 3.02],
+    [-1.35, soleY, 3.02],
+    [1.05, soleY, -1.42],
+    [-1.05, soleY, -1.42],
+  ];
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < corners.length; i++) {
+    const c = corners[i];
+    _cornerW.set(c[0], c[1], c[2]).applyMatrix4(ankle.matrixWorld);
+    if (_cornerW.y < minY) minY = _cornerW.y;
+    if (_cornerW.y > maxY) maxY = _cornerW.y;
+  }
+  knee.getWorldQuaternion(_qTmp);
+  _shinUp.set(0, 1, 0).applyQuaternion(_qTmp);
+  ankle.getWorldQuaternion(_qTmp);
+  _footFwd.set(0, 0, 1).applyQuaternion(_qTmp);
+  const shinFoldDot = _shinUp.dot(_footFwd);
+  return { minY, tiltSpan: maxY - minY, shinFoldDot };
+}
 
 /** @param {TitanFighter} fighter */
 function auditGaitAndSprings(fighter) {
@@ -28,6 +62,9 @@ function auditGaitAndSprings(fighter) {
   let maxPlantedSlip = 0;
   let maxSwingLiftY = 0;
   let maxStanceSoleErr = 0;
+  let minFootCornerY = Infinity;
+  let maxPlantedSoleTilt = 0;
+  let maxShinFoldDot = -1;
 
   /** @type {Array<{x:number, z:number} | null>} */
   const plantedLock = [null, null];
@@ -42,12 +79,16 @@ function auditGaitAndSprings(fighter) {
 
     const gait = fighter._gait;
     const ik = fighter.rig.ikSpec;
+    const knees = [fighter.rig.joints.kneeL, fighter.rig.joints.kneeR];
     const ankles = [fighter.rig.joints.ankleL, fighter.rig.joints.ankleR];
 
     for (let fIdx = 0; fIdx < 2; fIdx++) {
       const f = gait.feet[fIdx];
       ankles[fIdx].getWorldPosition(_ankleWorld);
       const soleWorldY = _ankleWorld.y - ik.footH * (fighter.rig.root.scale.y || 1);
+      const foot3D = measureFoot3DIntegrity(knees[fIdx], ankles[fIdx], ik.footH);
+      if (foot3D.minY < minFootCornerY) minFootCornerY = foot3D.minY;
+      if (foot3D.shinFoldDot > maxShinFoldDot) maxShinFoldDot = foot3D.shinFoldDot;
 
       if (!f.stepping) {
         const lock = plantedLock[fIdx];
@@ -60,6 +101,9 @@ function auditGaitAndSprings(fighter) {
         if (Math.abs(soleWorldY) > maxStanceSoleErr) {
           maxStanceSoleErr = Math.abs(soleWorldY);
         }
+        if (foot3D.tiltSpan > maxPlantedSoleTilt) {
+          maxPlantedSoleTilt = foot3D.tiltSpan;
+        }
       } else {
         plantedLock[fIdx] = null;
         if (f.wy > maxSwingLiftY) maxSwingLiftY = f.wy;
@@ -71,16 +115,65 @@ function auditGaitAndSprings(fighter) {
   assert.ok(footstepsFired >= 3, `[${fighter.spec.name}] Expected >= 3 footsteps during walk, got ${footstepsFired}`);
   assert.ok(maxSwingLiftY > 1.1, `[${fighter.spec.name}] Stepping foot did not lift cleanly (${maxSwingLiftY})`);
   assert.ok(maxStanceSoleErr < 0.45, `[${fighter.spec.name}] IK ankle sole drifted off street (${maxStanceSoleErr.toFixed(3)})`);
+  assert.ok(
+    maxPlantedSoleTilt < 0.02,
+    `[${fighter.spec.name}] Planted foot tilted/bent diagonally (${maxPlantedSoleTilt.toFixed(4)}u corner span)!`
+  );
+  assert.ok(
+    minFootCornerY >= -0.09,
+    `[${fighter.spec.name}] Foot toes/heel clipped underground during walk (minY=${minFootCornerY.toFixed(3)}u)!`
+  );
+  const maxAllowedShinDot = fighter.spec.id === 'sandwich_tortoise' ? 0.74 : 0.93;
+  assert.ok(
+    maxShinFoldDot < maxAllowedShinDot,
+    `[${fighter.spec.name}] Shin hyper-folded into dorsal foot instep (dot=${maxShinFoldDot.toFixed(3)})!`
+  );
 
-  // Phase B: Stationary 180° pivot turn in place -> must trigger physical pivot steps!
+  // Phase B: Stationary 180° pivot turn in place -> must trigger physical pivot steps WITH zero excessive sideways tilt!
   let pivotSteps = 0;
+  let maxPivotRoll = 0;
+  let maxPivotSoleErr = 0;
+  const J = fighter.rig.joints;
+  const ik = fighter.rig.ikSpec;
+  const ankles = [J.ankleL, J.ankleR];
   for (let i = 0; i < 130; i++) {
     fighter.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: Math.PI, charge: false });
     updateTitanAnimation(fighter, 1 / 60, () => {
       pivotSteps++;
     });
+    fighter.rig.root.updateMatrixWorld(true);
+    const totalRoll = Math.abs(J.pelvis.rotation.z + (J.lowerSpine?.rotation.z || 0) + J.torso.rotation.z);
+    if (totalRoll > maxPivotRoll) maxPivotRoll = totalRoll;
+    for (let fIdx = 0; fIdx < 2; fIdx++) {
+      const f = fighter._gait.feet[fIdx];
+      if (!f.stepping) {
+        ankles[fIdx].getWorldPosition(_ankleWorld);
+        const soleErr = Math.abs(_ankleWorld.y - ik.footH * (fighter.rig.root.scale.y || 1));
+        if (soleErr > maxPivotSoleErr) maxPivotSoleErr = soleErr;
+      }
+    }
   }
   assert.ok(pivotSteps >= 2, `[${fighter.spec.name}] Stationary 180° turn must re-plant feet (got ${pivotSteps} steps)`);
+  assert.ok(maxPivotRoll <= 0.12, `[${fighter.spec.name}] Stationary turn tilted torso excessively (${maxPivotRoll.toFixed(3)} rad)`);
+  assert.ok(maxPivotSoleErr < 0.38, `[${fighter.spec.name}] Planted ankle sole lifted off ground during pivot (${maxPivotSoleErr.toFixed(3)})`);
+
+  // Phase B2: High-speed running 90° & 180° turns -> upright Godzilla stays level (`<= 0.14 rad` / 8° roll) & no 1-frame yaw snap!
+  let maxSprintTurnRoll = 0;
+  for (let i = 0; i < 90; i++) {
+    const dirAngle = (i / 90) * Math.PI * 1.5;
+    fighter.update({ dt: 1 / 60, wishX: Math.sin(dirAngle), wishZ: Math.cos(dirAngle), targetYaw: dirAngle, charge: true });
+    updateTitanAnimation(fighter, 1 / 60, null);
+    const totalRoll = Math.abs(J.pelvis.rotation.z + (J.lowerSpine?.rotation.z || 0) + J.torso.rotation.z);
+    if (totalRoll > maxSprintTurnRoll) maxSprintTurnRoll = totalRoll;
+  }
+  assert.ok(maxSprintTurnRoll <= 0.14, `[${fighter.spec.name}] High-speed sprint turn tilted model excessively (${maxSprintTurnRoll.toFixed(3)} rad)`);
+
+  const preAttackYaw = fighter.yaw;
+  fighter.startMove('light', preAttackYaw + Math.PI);
+  const snapStep = Math.abs(Math.atan2(Math.sin(fighter.yaw - preAttackYaw), Math.cos(fighter.yaw - preAttackYaw)));
+  assert.ok(snapStep <= 0.55, `[${fighter.spec.name}] startMove snapped yaw too abruptly in 1 frame (${snapStep.toFixed(2)} rad)`);
+  fighter.phase = 'idle';
+  fighter.currentMove = null;
 
   // Phase C: Inject directional hit-flinch & verify 2nd-order secondary springs move and stay finite
   fighter.receiveHit({

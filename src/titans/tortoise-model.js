@@ -1,13 +1,5 @@
 // @ts-check
-/**
- * Isometric-Optimized High-Detail 100% Organic & Culinary 3D Rig for Titan 01: Sandwich Tortoise ("Banquet Shell").
- *  - Continuous lofted reptile pelvis, waist, ribbed plastron chest, and arched lateral tortoise carapace bridge.
- *  - Isometric-hero 3-Decker Club Sandwich: baker-scored golden sesame brioche crown with radial melting butter rivulets,
- *    draped blistered molten-cheddar corner sheets, curled smoky bacon rashers, 4-quadrant romaine ruffles,
- *    heirloom tomato medallions, and carved-pimento cocktail olive mast with twin-tailed banquet pennant.
- *  - Snapper-kaiju cranial horn bosses, nasal ridge spike, neck osteoderms, glowing boiler throat vents,
- *    articulated raking claw banks (`clawL`/`clawR`), 6-spiked brioche tail mace, and 3-stage progressive zone damage.
- */
+/** Upright Godzilla-Muscled 100% Organic & Culinary 3D Rig for Titan 01: Sandwich Tortoise ("Banquet Shell"). */
 import * as THREE from 'three';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import {
@@ -15,10 +7,16 @@ import {
   evalTorsoMuscles,
   pushAnatomicalFoot,
   pushCurvedHorn,
-  pushJawMasseter,
   pushMuscularLimb,
   pushOrganicScute,
 } from '../gfx/anatomy.js';
+import {
+  pushGodzillaDorsalSpines,
+  pushGodzillaLimbMuscleOverlays,
+  pushGodzillaNeckMusculature,
+} from '../gfx/godzilla-detail.js';
+import { pushTailJointHood, pushTortoisePlastronAndBridge, pushTortoiseRearLegScutes } from '../gfx/species-anatomy.js';
+import { pushTortoiseHeadAndSandwichDetail } from '../gfx/titan-detail.js';
 import { buildArticulatedClawHand, buildTortoiseBanquetShellExtras } from '../gfx/anatomy-parts.js';
 import {
   pushArtisanLoafDome,
@@ -93,7 +91,7 @@ export function buildSandwichTortoiseRig() {
 
   // 1. TALL ATHLETIC SNAPPER PELVIS & LOWER WAIST
   const pelvis = new THREE.Group();
-  pelvis.position.set(0, 8.08, 0);
+  pelvis.position.set(0, 8.48, 0);
   root.add(pelvis);
   {
     const b = new Builder(PAL);
@@ -104,16 +102,17 @@ export function buildSandwichTortoiseRig() {
       (u, ang, ca, sa) => {
         const y = -1.55 + u * 3.55;
         const arch = Math.sin(u * Math.PI);
-        const rx = 2.68 + arch * 0.42;
-        const rz = 2.28 + arch * 0.36;
-        const scuteBump = sa > 0.1 ? 0.12 * Math.cos(u * Math.PI * 6) * Math.cos(ang * 5) : 0;
-        const isVentral = clamp((sa - 0.18) / 0.65, 0, 1);
+        const rx = 2.86 + arch * 0.48;
+        const rz = 2.44 + arch * 0.4;
+        const scuteBump = sa > 0.1 ? 0.08 * Math.cos(u * Math.PI * 5) * Math.cos(ang * 5) : 0;
+        const centralApron = Math.max(0, 1 - Math.abs(ca) * 1.35);
+        const isVentral = clamp((sa - 0.34) / 0.55, 0, 1) * centralApron;
         const baseScale = lerpHex(PAL.scaleTop, PAL.scaleMid, clamp((u + 0.2) * 0.8, 0, 1));
         return {
           x: ca * (rx + scuteBump),
           y,
           z: sa * (rz + scuteBump),
-          color: lerpHex(baseScale, PAL.belly, isVentral),
+          color: lerpHex(baseScale, PAL.bellyDeep, isVentral * 0.85),
         };
       },
       { tile: 2, matClass: 1 }
@@ -147,47 +146,48 @@ export function buildSandwichTortoiseRig() {
     pelvis.add(hip);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.24, ry: 1.22, rz: 1.24, topHex: PAL.scaleMid, botHex: PAL.scaleTop, kind: 'hip' });
+      addJointBulb(b, { rx: 1.84, ry: 1.66, rz: 1.86, topHex: PAL.scaleMid, botHex: PAL.scaleTop, kind: 'hip' });
       pushMuscularLimb(b, {
         kind: 'thigh',
         side,
         pts: [
-          [0, 0.12, 0],
-          [side * 0.22, -L1 * 0.5, 0.2],
-          [side * 0.08, -L1 - 0.14, 0.05],
+          [0, 0.14, 0],
+          [side * 0.16, -L1 * 0.5, 0.12],
+          [side * 0.08, -L1 - 0.16, 0.05],
         ],
-        r0: 1.32,
-        r1: 1.04,
-        muscleAmp: 1.26,
-        sx: 0.96,
+        r0: 2.04,
+        r1: 1.72,
+        muscleAmp: 0.44,
+        sx: 1.04,
         sy: 1.08,
-        sulcusColor: PAL.scaleTop,
-        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleLight, clamp(sa * 0.5 + 0.52 - u * 0.18, 0, 1)),
+        sulcusColor: lerpHex(PAL.scaleTop, PAL.scaleMid, 0.6),
+        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(sa * 0.38 + 0.52 - u * 0.16, 0, 1)),
         tile: 2,
         matClass: 1,
       });
       pushOrganicScute(b, {
-        x: side * 0.06,
-        y: -L1 + 0.32,
-        z: 1.02,
-        w: 1.36,
-        h: 1.32,
-        d: 0.78,
-        rx: -0.15,
+        x: side * 0.08,
+        y: -L1 + 0.34,
+        z: 1.72,
+        w: 1.54,
+        h: 1.26,
+        d: 0.48,
+        rx: -0.14,
         baseHex: PAL.shellRim,
         ridgeHex: PAL.crust,
       });
       pushOrganicScute(b, {
-        x: side * 1.18,
+        x: side * 2.12,
         y: -L1 * 0.44,
-        z: 0.12,
-        w: 1.22,
-        h: 1.72,
-        d: 0.68,
+        z: 0.14,
+        w: 1.24,
+        h: 1.58,
+        d: 0.48,
         ry: side * 1.52,
-        baseHex: PAL.crust,
-        ridgeHex: PAL.toast,
+        baseHex: PAL.shellRim,
+        ridgeHex: PAL.crust,
       });
+      pushTortoiseRearLegScutes(b, PAL, side, 'thigh', L1);
       hip.add(buildChar(b, false));
     }
 
@@ -196,35 +196,38 @@ export function buildSandwichTortoiseRig() {
     hip.add(knee);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.12, ry: 1.08, rz: 1.14, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.06, kind: 'knee' });
+      addJointBulb(b, { rx: 1.68, ry: 1.48, rz: 1.72, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.05, kind: 'knee' });
       pushMuscularLimb(b, {
         kind: 'calf',
         side,
         pts: [
-          [0, 0.06, 0],
-          [0, -L2 * 0.5, -0.1],
-          [0, -L2 - 0.1, 0.05],
+          [0, 0.08, 0],
+          [0, -L2 * 0.5, -0.04],
+          [0, -L2 - 0.14, 0.05],
         ],
-        r0: 1.06,
-        r1: 0.88,
-        muscleAmp: 1.18,
-        sulcusColor: PAL.scaleTop,
-        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(0.65 - u * 0.4 + sa * 0.25, 0, 1)),
+        r0: 1.74,
+        r1: 1.52,
+        muscleAmp: 0.36,
+        sx: 1.04,
+        sy: 1.06,
+        sulcusColor: lerpHex(PAL.scaleTop, PAL.scaleMid, 0.6),
+        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(0.65 - u * 0.35 + sa * 0.22, 0, 1)),
         tile: 2,
         matClass: 1,
       });
       for (let k = 0; k < 4; k++) {
         pushOrganicScute(b, {
           x: 0,
-          y: -0.72 - k * 0.84,
-          z: 0.98 - k * 0.04,
-          w: 1.04 - k * 0.06,
-          h: 0.74,
-          d: 0.52,
+          y: -0.56 - k * 0.72,
+          z: 1.58 - k * 0.07,
+          w: 1.26 - k * 0.08,
+          h: 0.7 - k * 0.04,
+          d: 0.4 - k * 0.03,
           baseHex: PAL.shellRim,
           ridgeHex: PAL.crust,
         });
       }
+      pushTortoiseRearLegScutes(b, PAL, side, 'calf', L2);
       knee.add(buildChar(b, false));
     }
 
@@ -233,11 +236,11 @@ export function buildSandwichTortoiseRig() {
     knee.add(ankle);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.16, ry: 0.82, rz: 1.18, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.05, kind: 'ankle' });
+      addJointBulb(b, { rx: 1.4, ry: 0.78, rz: 1.42, topHex: PAL.scaleTop, botHex: PAL.scaleTop, ruffAmp: 0.04, kind: 'ankle' });
       pushAnatomicalFoot(b, {
         footH,
-        width: 2.75,
-        length: 3.55,
+        width: 3.36,
+        length: 3.88,
         toes: 4,
         skinTopHex: PAL.scaleMid,
         skinPadHex: PAL.bellyDeep,
@@ -255,15 +258,15 @@ export function buildSandwichTortoiseRig() {
   const legR = makeHindLeg(-1);
 
   // 3. 5-SEGMENT CONTINUOUS S-CURVE REPTILE TAIL + 6-SPIKED BRIOCHE TAIL MACE
-  const tailLengths = [2.7, 2.6, 2.4, 2.2, 2.35];
-  const tailRadii = [1.88, 1.48, 1.16, 0.88, 0.62];
+  const tailLengths = [2.85, 2.75, 2.55, 2.35, 2.45];
+  const tailRadii = [2.06, 1.66, 1.3, 1.0, 0.72];
   /** @type {THREE.Group[]} */
   const tails = [];
   let tailParent = pelvis;
 
   for (let i = 0; i < 5; i++) {
     const seg = new THREE.Group();
-    seg.position.set(0, i === 0 ? -0.25 : 0, i === 0 ? -2.35 : -tailLengths[i - 1] * 0.88);
+    seg.position.set(0, i === 0 ? -0.22 : 0, i === 0 ? -2.02 : -tailLengths[i - 1] * 0.88);
     tailParent.add(seg);
 
     const len = tailLengths[i];
@@ -274,9 +277,9 @@ export function buildSandwichTortoiseRig() {
     pushSweptTube(
       b,
       [
-        [0, 0, 0.15],
-        [0, -0.04, -len * 0.5],
-        [0, 0, -len],
+        [0, 0, 0.18],
+        [0, -0.04, -len * 0.52],
+        [0, 0, -len - 0.24],
       ],
       (u) => r0 + (r1 - r0) * u,
       {
@@ -290,13 +293,23 @@ export function buildSandwichTortoiseRig() {
         color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.1) * 0.85, 0, 1)),
         tile: 2,
         matClass: 1,
+        imbricatedEnd: i < 4,
       }
     );
-    b.cone('crust', r0 * 0.36, r0 * 0.85, 6, 0, r0 * 0.96, -len * 0.48, -0.28, 0, 0);
-    if (i < 3) {
-      b.sym((s) => {
-        b.cone('shellRim', r0 * 0.24, r0 * 0.62, 5, s * r0 * 0.95, 0.12, -len * 0.5, 0, 0, -s * 1.15);
-      });
+    pushGodzillaDorsalSpines(b, {
+      count: 1,
+      y0: r0 * 0.68,
+      y1: r0 * 0.68,
+      z0: -len * 0.45,
+      z1: -len * 0.45,
+      len: r0 * 0.92,
+      r0: r0 * 0.36,
+      baseHex: PAL.shellRim,
+      tipHex: PAL.crust,
+      paravertebralOffset: i < 3 ? r0 * 0.56 : 0,
+    });
+    if (i < 4) {
+      pushTailJointHood(b, { z: -len * 0.9, r: r1, baseHex: PAL.shellRim, ridgeHex: PAL.crust });
     }
 
     // Final segment: Sculpted Domed Toasted-Brioche Ankylosaur Tail Mace + Curved Keratin/Crust Spikes!
@@ -316,7 +329,7 @@ export function buildSandwichTortoiseRig() {
             color: sa > 0.35 ? PAL.toast : PAL.crust,
           };
         },
-        { tile: 3, matClass: 5 }
+        { tile: 3, matClass: 3 }
       );
       pushOrganicButterPat(b, {
         x: 0,
@@ -324,8 +337,8 @@ export function buildSandwichTortoiseRig() {
         z: -len - 0.72,
         r: 0.74,
         thick: 0.42,
-        butterHex: PAL.butter,
-        richHex: PAL.cheese,
+        butterHex: PAL.cheese,
+        richHex: PAL.toast,
       });
       b.sym((s) => {
         pushCurvedHorn(b, {
@@ -354,7 +367,7 @@ export function buildSandwichTortoiseRig() {
     tailParent = seg;
   }
 
-  // 4. CINCHED SNAPPER WAIST, TALL LEAN PLASTRON TORSO & SLEEK SHIELD-VAULTED 3-DECKER CARAPACE
+  // 4. SEAMLESS TANGENT-BLENDED SNAPPER WAIST (`lowerSpine` matches pelvis & torso contours with zero recessed seam!)
   const lowerSpine = new THREE.Group();
   lowerSpine.position.set(0, 1.38, 0);
   pelvis.add(lowerSpine);
@@ -362,19 +375,21 @@ export function buildSandwichTortoiseRig() {
     const b = new Builder(PAL);
     pushLoftedOrganism(
       b,
-      12,
+      14,
       20,
       (u, ang, ca, sa) => {
-        const y = -0.65 + u * 2.95;
-        const pinch = Math.sin(u * Math.PI) * 0.34;
-        const ridge = 0.07 * Math.cos(ang * 6);
-        const rx = 2.38 - pinch + u * 0.38 + ridge;
-        const rz = 2.02 - pinch * 0.7 + u * 0.28 + ridge;
+        const y = -0.95 + u * 3.5;
+        const barrel = Math.sin(clamp(u, 0.04, 0.96) * Math.PI);
+        const pinch = Math.sin(u * Math.PI) * 0.14;
+        const ridge = 0.05 * Math.cos(ang * 6) * barrel;
+        const rx = 2.66 - pinch * 0.42 + u * 0.48 + ridge;
+        const rz = 2.28 - pinch * 0.32 + u * 0.3 + ridge;
         const ventral = clamp((sa - 0.15) / 0.7, 0, 1);
         return { x: ca * rx, y, z: sa * rz, color: lerpHex(PAL.scaleTop, PAL.belly, ventral) };
       },
       { tile: 2, matClass: 1 }
     );
+    pushTortoisePlastronAndBridge(b, PAL, 'waist');
     lowerSpine.add(buildChar(b, false));
   }
 
@@ -391,44 +406,44 @@ export function buildSandwichTortoiseRig() {
       26,
       32,
       (u, ang, ca, sa) => {
-        const y = -0.55 + u * 7.62;
+        const y = -0.72 + u * 7.8;
         const arch = Math.sin(clamp(u, 0.05, 0.95) * Math.PI);
-        // Lean, high-vaulted Alligator-Snapper carapace bridge overarching sculpted ribs & nuchal hood!
-        const bridgeFlare = sa < 0.18 ? Math.pow(clamp((0.18 - sa) / 1.18, 0, 1), 1.3) * 1.14 * arch : 0;
+        // Smooth chelonian shell-cavity trunk (zero human 8-pack abs — framed by front Plastron & wraparound Shell Bridge!)
+        const bridgeFlare = sa < 0.18 ? Math.pow(clamp((0.18 - sa) / 1.18, 0, 1), 1.3) * 1.24 * arch : 0;
         const nuchalHood = u > 0.74 && sa < 0.1 ? Math.pow((u - 0.74) / 0.26, 1.2) * 1.05 * (1 - Math.abs(ca) * 0.4) : 0;
         const scuteScallop = sa < -0.1 ? 0.18 * Math.cos(ang * 8) * arch : 0;
-        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 1.35, abAmp: 1.4, serratusAmp: 1.5, latAmp: 1.15 });
+        const mus = evalTorsoMuscles(u, ang, ca, sa, { pecAmp: 0.24, abAmp: 0.12, serratusAmp: 0.18, latAmp: 0.48 });
 
-        const rx = 2.86 + arch * 0.76 + bridgeFlare + scuteScallop + mus.dr * 0.66;
-        const rz = 2.32 + arch * 0.48 + mus.dr * 0.72;
+        const rx = 3.1 + arch * 0.88 + bridgeFlare + scuteScallop + mus.dr * 0.36;
+        const rz = 2.48 + arch * 0.54 + mus.dr * 0.38;
         let color = lerpHex(PAL.scaleTop, PAL.scaleMid, arch);
-        if (sa > 0.26) {
-          const seam = Math.abs(Math.sin(u * Math.PI * 5)) < 0.11 || Math.abs(ca) < 0.045;
-          color = seam ? PAL.bellyDeep : lerpHex(PAL.belly, PAL.bellyDeep, mus.groove * 1.45);
+        if (sa > 0.3) {
+          color = lerpHex(PAL.bellyDeep, PAL.belly, clamp((sa - 0.3) * 1.4, 0, 1));
         } else if (sa < -0.15) {
           color = lerpHex(PAL.scaleTop, PAL.shellRim, clamp((-sa - 0.15) / 0.65, 0, 1));
-        } else if (mus.groove > 0.03) {
-          color = lerpHex(color, PAL.scaleTop, clamp(mus.groove * 1.85, 0, 0.78));
         }
         return {
           x: ca * rx,
           y,
-          z: sa * rz + (sa < 0 ? -bridgeFlare * 0.48 + nuchalHood : 0.36 * arch),
+          z: sa * rz + (sa < 0 ? -bridgeFlare * 0.48 + nuchalHood : 0.26 * arch),
           color,
-          flex: mus.flex,
+          flex: mus.flex * 0.5,
         };
       },
       { tile: 2, matClass: 1 }
     );
 
+    // Authentic Segmented Chelonian Plastron Breastplate + Wraparound Marginal Brioche-Crust Shell Bridges!
+    pushTortoisePlastronAndBridge(b, PAL);
+
     // Overarching Nuchal Brioche-Scute Carapace Hood framing the snapping-turtle neck from above!
     for (let h = -1; h <= 1; h++) {
       pushOrganicScute(b, {
-        x: h * 1.42,
+        x: h * 1.48,
         y: 7.28 - Math.abs(h) * 0.24,
         z: -0.48 - Math.abs(h) * 0.22,
-        w: 1.82,
-        h: 1.42,
+        w: 1.92,
+        h: 1.46,
         d: 1.65,
         rx: 0.42,
         ry: h * 0.35,
@@ -438,17 +453,17 @@ export function buildSandwichTortoiseRig() {
       });
     }
 
-    // Double-curved, keeled marginal tortoise-shell scutes framing the sleek shield carapace perimeter
+    // Double-curved, keeled marginal tortoise-shell scutes framing the broad shield carapace perimeter
     b.sym((s) => {
       for (let k = 0; k < 5; k++) {
-        const ky = 0.75 + k * 1.42;
+        const ky = 0.55 + k * 1.52;
         pushOrganicScute(b, {
-          x: s * 3.58,
+          x: s * 3.85,
           y: ky,
           z: -1.48 - k * 0.12,
-          w: 1.46,
-          h: 1.45,
-          d: 1.36,
+          w: 1.56,
+          h: 1.52,
+          d: 1.42,
           rx: -0.14,
           ry: s * 0.68,
           rz: -s * 0.18,
@@ -457,30 +472,18 @@ export function buildSandwichTortoiseRig() {
           ridgeHex: PAL.crust,
         });
       }
-      pushVascularVein(b, {
-        pts: [
-          [s * 3.18, 2.55, -1.35],
-          [s * 2.72, 4.35, 1.12],
-          [s * 1.56, 6.05, 1.95],
-        ],
-        r0: 0.24,
-        r1: 0.13,
-        baseHex: PAL.shellRim,
-        pulseHex: PAL.butter,
-        glow: 1.15,
-      });
     });
 
-    // DECK 1: Sleek Shield-Proportioned Inner Artisan Brioche Shell Tier (`w = 6.95, h = 8.45`)
+    // DECK 1: Broad Full-Back Inner Artisan Brioche Shell Tier (`w = 8.15, h = 9.65`)
     pushArtisanLoafDome(b, {
       x: 0,
-      y: 3.75,
+      y: 3.58,
       z: -2.18,
-      w: 6.95,
-      h: 8.45,
-      d: 1.18,
+      w: 8.15,
+      h: 9.65,
+      d: 1.24,
       rx: Math.PI - 0.14,
-      dome: 0.44,
+      dome: 0.48,
       crustHex: PAL.crust,
       toastHex: PAL.toast,
       crumbHex: PAL.crumb,
@@ -550,42 +553,42 @@ export function buildSandwichTortoiseRig() {
       drapeDrop: 0.62,
       cheeseHex: PAL.cheese,
       hotHex: PAL.boilSeam,
-      flex: 2.68,
+      flex: 2.16,
     });
 
-    // DECK 2: Sleek Vaulted Middle Brioche Shield + Heirloom Tomato Medallions + Molten Seam 2
+    // DECK 2: Broad Vaulted Middle Brioche Shield + Heirloom Tomato Medallions + Molten Seam 2
     pushArtisanLoafDome(b, {
       x: 0,
-      y: 3.92,
+      y: 3.74,
       z: -3.82,
-      w: 6.75,
-      h: 8.15,
-      d: 1.12,
+      w: 7.88,
+      h: 9.35,
+      d: 1.18,
       rx: Math.PI - 0.14,
-      dome: 0.5,
+      dome: 0.52,
       crustHex: PAL.crust,
       toastHex: PAL.toast,
       crumbHex: PAL.crumb,
     });
     b.sym((s) => {
-      for (const ty of [2.05, 5.45]) {
-        b.cyl('tomato', 1.72, 1.72, 0.72, 14, s * 1.98, ty, -4.55 - (ty - 2.05) * 0.11, Math.PI / 2 - 0.14, 0, 0);
-        b.cyl('tomatoGel', 1.25, 1.25, 0.76, 12, s * 1.98, ty, -4.56 - (ty - 2.05) * 0.11, Math.PI / 2 - 0.14, 0, 0);
+      for (const ty of [1.85, 5.45]) {
+        b.cyl('tomato', 1.82, 1.82, 0.72, 14, s * 2.25, ty, -4.55 - (ty - 1.85) * 0.11, Math.PI / 2 - 0.14, 0, 0);
+        b.cyl('tomatoGel', 1.32, 1.32, 0.76, 12, s * 2.25, ty, -4.56 - (ty - 1.85) * 0.11, Math.PI / 2 - 0.14, 0, 0);
       }
-      b.cyl('tomato', 1.55, 1.55, 0.68, 14, s * 1.28, 7.15, -4.68, Math.PI / 2 - 0.14, 0, 0);
+      b.cyl('tomato', 1.65, 1.65, 0.68, 14, s * 1.45, 7.25, -4.68, Math.PI / 2 - 0.14, 0, 0);
     });
     pushDrapedMeltedCheese(b, {
       x: 0,
-      y: 4.02,
+      y: 3.85,
       z: -4.82,
-      w: 6.38,
-      h: 7.65,
+      w: 7.45,
+      h: 8.85,
       d: 0.52,
       rx: -0.14,
       drapeDrop: 0.68,
       cheeseHex: PAL.cheese,
       hotHex: PAL.boilSeam,
-      flex: 2.72,
+      flex: 2.18,
     });
 
     torso.add(buildChar(b, true));
@@ -614,110 +617,109 @@ export function buildSandwichTortoiseRig() {
 
   const { deckGlows, carapace, spire } = buildTortoiseBanquetShellExtras(torso, buildChar, PAL, regSpring);
 
-  // 5. LONG, SINEWY RAPTORIAL SNAPPER FORELIMBS
-  const shoulderAnchorL = measureSurfaceSocket(torso, [0, 5.15, 0.58], [1, 0.08, 0.22], 0.72, 0.72);
+  // 5. STURDY SMOOTH CHELONIAN SNAPPER FORELIMBS (harmonized with thick tortoise legs + deeply seated shoulder sockets!)
+  const shoulderAnchorL = measureSurfaceSocket(torso, [0, 5.15, 0.58], [1, 0.08, 0.22], 0.72, 0.92);
 
   /** @param {1 | -1} side */
   const makeForelimb = (side) => {
     const clavicle = new THREE.Group();
-    clavicle.position.set(side * Math.max(2.68, Math.abs(shoulderAnchorL[0])), 5.22, 0.88);
+    clavicle.position.set(side * Math.max(2.42, Math.abs(shoulderAnchorL[0]) - 0.2), 5.16, 0.72);
     torso.add(clavicle);
 
     const shoulder = new THREE.Group();
     clavicle.add(shoulder);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.16, ry: 1.14, rz: 1.16, topHex: PAL.shellRim, botHex: PAL.scaleMid, kind: 'shoulder' });
+      addJointBulb(b, { rx: 1.56, ry: 1.44, rz: 1.56, topHex: PAL.shellRim, botHex: PAL.scaleMid, kind: 'shoulder' });
       pushMuscularLimb(b, {
         kind: 'upperArm',
         side,
         pts: [
-          [0, 0, 0],
-          [side * 0.44, -1.88, 0.22],
-          [side * 0.54, -3.76, 0.3],
+          [0, 0.08, 0],
+          [side * 0.36, -1.88, 0.18],
+          [side * 0.48, -3.76, 0.26],
         ],
-        r0: 1.2,
-        r1: 0.96,
-        muscleAmp: 1.32,
-        sulcusColor: PAL.scaleTop,
-        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.scaleLight, clamp(sa * 0.5 + 0.52, 0, 1)),
+        r0: 1.66,
+        r1: 1.38,
+        muscleAmp: 0.48,
+        sulcusColor: lerpHex(PAL.scaleTop, PAL.scaleMid, 0.58),
+        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(sa * 0.4 + 0.52, 0, 1)),
         tile: 2,
         matClass: 1,
       });
       pushOrganicScute(b, {
-        x: side * 0.98,
+        x: side * 1.42,
         y: -0.95,
         z: 0.14,
-        w: 1.46,
-        h: 1.95,
-        d: 0.98,
+        w: 1.38,
+        h: 1.78,
+        d: 0.68,
         ry: side * 1.42,
         rz: -side * 0.22,
-        keel: 0.38,
+        keel: 0.34,
         baseHex: PAL.crust,
         ridgeHex: PAL.toast,
       });
       pushOrganicScute(b, {
-        x: side * 1.12,
-        y: -2.35,
+        x: side * 1.36,
+        y: -2.42,
         z: 0.18,
-        w: 1.18,
-        h: 1.42,
-        d: 0.84,
+        w: 1.14,
+        h: 1.36,
+        d: 0.56,
         ry: side * 1.42,
         rz: -side * 0.16,
-        keel: 0.36,
+        keel: 0.32,
         baseHex: PAL.shellRim,
         ridgeHex: PAL.crust,
       });
-      pushVascularVein(b, {
-        pts: [
-          [side * 0.86, -0.45, 0.38],
-          [side * 0.92, -1.85, 0.46],
-          [side * 0.72, -3.25, 0.44],
-        ],
-        r0: 0.18,
-        r1: 0.1,
-        baseHex: PAL.toast,
-        pulseHex: PAL.butter,
-        glow: 0.85,
-      });
+      pushTortoiseRearLegScutes(b, PAL, side, 'arm', 3.76);
       shoulder.add(buildChar(b, false));
     }
 
     const forearm = new THREE.Group();
-    forearm.position.set(side * 0.52, -3.68, 0.28);
+    forearm.position.set(side * 0.46, -3.68, 0.26);
     shoulder.add(forearm);
     {
       const b = new Builder(PAL);
-      addJointBulb(b, { rx: 1.02, ry: 0.98, rz: 1.02, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.06, kind: 'elbow' });
+      addJointBulb(b, { rx: 1.38, ry: 1.24, rz: 1.38, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.05, kind: 'elbow' });
       pushMuscularLimb(b, {
         kind: 'forearm',
         side,
         pts: [
-          [0, 0.05, 0],
-          [side * 0.08, -1.72, 0.36],
-          [0, -3.36, 0.68],
+          [0, 0.06, 0],
+          [side * 0.08, -1.72, 0.34],
+          [0, -3.36, 0.64],
         ],
-        r0: 1.0,
-        r1: 0.78,
-        muscleAmp: 1.24,
-        sulcusColor: PAL.scaleTop,
-        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(0.55 + sa * 0.35 - u * 0.2, 0, 1)),
+        r0: 1.42,
+        r1: 1.16,
+        muscleAmp: 0.42,
+        sulcusColor: lerpHex(PAL.scaleTop, PAL.scaleMid, 0.58),
+        color: (u, sa) => lerpHex(PAL.scaleTop, PAL.scaleMid, clamp(0.58 + sa * 0.3 - u * 0.18, 0, 1)),
         tile: 2,
         matClass: 1,
       });
+      pushGodzillaLimbMuscleOverlays(b, {
+        kind: 'forearm',
+        side,
+        len: 3.36,
+        r: 1.36,
+        muscleHex: PAL.scaleMid,
+        highlightHex: PAL.scaleLight,
+        scuteHex: PAL.shellRim,
+      });
       for (let k = 0; k < 4; k++) {
         pushOrganicScute(b, {
-          x: side * 0.74,
-          y: -0.68 - k * 0.74,
-          z: 0.28 + k * 0.12,
-          w: 0.88,
-          h: 0.74,
-          d: 0.58,
-          ry: side * 1.35,
+          x: side * 1.08,
+          y: -0.62 - k * 0.74,
+          z: 0.26 + k * 0.14,
+          w: 1.18 - k * 0.06,
+          h: 0.84,
+          d: 0.44,
+          ry: side * 1.28,
+          keel: 0.3,
           baseHex: PAL.shellRim,
-          ridgeHex: PAL.crust,
+          ridgeHex: PAL.toast,
         });
       }
       forearm.add(buildChar(b, false));
@@ -725,10 +727,10 @@ export function buildSandwichTortoiseRig() {
 
     const { hand, clawBank } = buildArticulatedClawHand(buildChar, PAL, {
       side,
-      pos: [0, -3.3, 0.68],
-      palmRx: 1.04,
-      palmRy: 0.82,
-      palmRz: 1.08,
+      pos: [0, -3.3, 0.64],
+      palmRx: 1.24,
+      palmRy: 0.94,
+      palmRz: 1.26,
       topHex: PAL.scaleTop,
       botHex: PAL.belly,
       thumbBaseHex: PAL.clawBase,
@@ -758,57 +760,60 @@ export function buildSandwichTortoiseRig() {
   torso.add(neck1);
   {
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: 1.78, ry: 1.42, rz: 1.72, topHex: PAL.scaleTop, botHex: PAL.belly, ruffAmp: 0.07, kind: 'neck' });
+    addJointBulb(b, { rx: 1.94, ry: 1.52, rz: 1.88, topHex: PAL.scaleMid, botHex: PAL.scaleTop, ruffAmp: 0.05, kind: 'neck' });
     pushSweptTube(
       b,
       [
         [0, -0.1, 0],
-        [0, 1.24, 0.42],
-        [0, 2.38, 0.78],
+        [0, 1.26, 0.24],
+        [0, 2.42, 0.44],
       ],
-      (u) => 1.68 - u * 0.24,
+      (u) => 1.82 - u * 0.22,
       {
         tubularSegs: 12,
         radialSegs: 16,
         ribFreq: 7,
-        ribAmp: 0.08,
-        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((sa - 0.15) * 0.9, 0, 1)),
+        ribAmp: 0.065,
+        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.36) * 1.45, 0, 1)),
         tile: 2,
         matClass: 1,
         flex: (u) => 3.05 + u * 0.42,
       }
     );
-    pushCurvedHorn(b, {
-      pts: [[0, 0.85, -1.05], [0, 1.32, -1.62], [0, 1.78, -2.02]],
-      r0: 0.42,
-      baseHex: PAL.shellRim,
-      tipHex: PAL.crust,
+    pushGodzillaNeckMusculature(b, {
+      len: 2.42,
+      r: 1.54,
+      muscleHex: PAL.scaleMid,
+      highlightHex: PAL.scaleLight,
+      sulcusHex: PAL.scaleTop,
+      spineHex: PAL.shellRim,
+      spineTipHex: PAL.crust,
     });
     neck1.add(buildChar(b, false));
 
-    // Articulated Flaring Boiler Gill-Spiracle Organs (`gillL` / `gillR`)!
+    // Articulated Flaring Boiler Gill-Spiracle Organs (`gillL` / `gillR` — tucked sleekly into lateral snapper neck!)
     for (const [s, gNode] of /** @type {const} */ ([[1, gillL], [-1, gillR]])) {
-      gNode.position.set(s * 1.42, 1.15, 0.38);
+      gNode.position.set(s * 1.36, 1.18, 0.26);
       const gb = new Builder(PAL);
       pushOrganicScute(gb, {
-        x: s * 0.2,
+        x: s * 0.14,
         y: 0,
-        z: -0.12,
-        w: 0.52,
-        h: 1.35,
-        d: 0.88,
+        z: -0.08,
+        w: 0.44,
+        h: 1.16,
+        d: 0.72,
         ry: s * 1.25,
-        baseHex: PAL.scaleMid,
-        ridgeHex: PAL.shellRim,
+        baseHex: PAL.scaleTop,
+        ridgeHex: PAL.scaleMid,
       });
-      gb.gball('boilSeam', 1.85, 0.32, 1, s * 0.08, 0, 0.12, 0.62, 1.35, 0.82);
+      gb.gball('boilSeam', 1.15, 0.24, 1, s * 0.06, 0, 0.1, 0.56, 1.12, 0.72);
       gNode.add(buildChar(gb, false));
       neck1.add(gNode);
     }
   }
 
   const neck2 = new THREE.Group();
-  neck2.position.set(0, 2.15, 0.72);
+  neck2.position.set(0, 2.18, 0.42);
   neck1.add(neck2);
   {
     const b = new Builder(PAL);
@@ -816,16 +821,16 @@ export function buildSandwichTortoiseRig() {
       b,
       [
         [0, -0.15, -0.05],
-        [0, 0.85, 0.38],
-        [0, 1.65, 0.72],
+        [0, 0.86, 0.22],
+        [0, 1.66, 0.44],
       ],
-      (u) => 1.48 - u * 0.16,
+      (u) => 1.6 - u * 0.16,
       {
         tubularSegs: 10,
         radialSegs: 16,
         ribFreq: 5,
         ribAmp: 0.07,
-        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((sa - 0.15) * 0.9, 0, 1)),
+        color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.36) * 1.45, 0, 1)),
         tile: 2,
         matClass: 1,
         flex: (u) => 3.48 + u * 0.42,
@@ -839,8 +844,8 @@ export function buildSandwichTortoiseRig() {
     });
     neck2.add(buildChar(b, false));
 
-    // Inflating Molten-Butter Gular Throat-Pouch Organ (`throatSac`)!
-    throatSac.position.set(0, 0.52, 1.22);
+    // Sleek Ribbed Snapping-Turtle Gular Throat-Fold (`throatSac` — seamlessly tapered chin pleat, zero hanging green balloon!)
+    throatSac.position.set(0, 0.46, 0.92);
     const tb = new Builder(PAL);
     pushLoftedOrganism(
       tb,
@@ -848,24 +853,26 @@ export function buildSandwichTortoiseRig() {
       14,
       (u, _ang, ca, sa) => {
         const dome = Math.sin(clamp(u, 0.04, 0.96) * Math.PI);
-        const rib = 1 + 0.08 * Math.cos(ca * Math.PI * 5);
+        const rib = 1 + 0.07 * Math.cos(ca * Math.PI * 5);
+        const skinMix = clamp(Math.abs(ca) * 1.15 + Math.max(0, -sa), 0, 1);
+        const throatCol = sa > 0.05 ? lerpHex(PAL.bellyDeep, PAL.belly, clamp(sa * 1.1, 0, 1)) : PAL.scaleTop;
         return {
-          x: ca * 1.28 * dome * rib,
-          y: -0.78 + u * 1.45,
-          z: sa * 0.98 * dome * (sa > 0 ? 1.25 : 0.65),
-          color: sa > 0.15 ? lerpHex(PAL.belly, PAL.butter, 0.48) : PAL.bellyDeep,
-          flex: 2.88,
+          x: ca * 0.92 * dome * rib,
+          y: -0.56 + u * 1.08,
+          z: sa * 0.56 * dome * (sa > 0 ? 1.12 : 0.55),
+          color: lerpHex(throatCol, PAL.scaleTop, skinMix * 0.58),
+          flex: 2.86,
         };
       },
-      { tile: 6, matClass: 2 }
+      { tile: 2, matClass: 1 }
     );
-    tb.gball('boilSeam', 1.55, 0.68, 1, 0, -0.05, 0.25, 1.1, 0.85, 0.95);
+    tb.gball('boilSeam', 0.92, 0.26, 1, 0, -0.04, 0.08, 0.88, 0.66, 0.68);
     throatSac.add(buildChar(tb, false));
     neck2.add(throatSac);
   }
 
   const head = new THREE.Group();
-  head.position.set(0, 1.25, 0.58);
+  head.position.set(0, 1.28, 0.38);
   neck2.add(head);
   {
     const b = new Builder(PAL);
@@ -874,12 +881,12 @@ export function buildSandwichTortoiseRig() {
       14,
       18,
       (u, _ang, ca, sa) => {
-        const z = -1.15 + u * 4.7;
-        const prof = Math.sin(clamp(u * 1.08, 0.04, 0.98) * Math.PI);
-        const snoutTaper = u > 0.55 ? 1 - (u - 0.55) * 0.68 : 1;
-        const browFlare = u > 0.32 && u < 0.74 && sa > 0.22 ? 0.44 : 0;
-        const rx = 2.18 * prof * snoutTaper + browFlare;
-        const ry = 1.58 * prof * (u > 0.6 ? 0.84 : 1);
+        const z = -1.25 + u * 4.8;
+        // Wedge-plated Alligator-Snapper cranium: broad angular temporal shield tapering into hooked beak (no bulbous rear cheek balls!)
+        const wedge = u < 0.38 ? Math.sin((u / 0.38) * Math.PI * 0.5) * 1.08 : 1.08 - (u - 0.38) * 0.86;
+        const browFlare = u > 0.3 && u < 0.72 && sa > 0.22 ? 0.38 : 0;
+        const rx = 2.28 * Math.max(0.22, wedge) + browFlare;
+        const ry = 1.56 * Math.sin(clamp(u * 1.04, 0.06, 0.98) * Math.PI) * (u > 0.6 ? 0.84 : 1);
         return {
           x: ca * rx,
           y: 0.95 + sa * ry,
@@ -912,13 +919,15 @@ export function buildSandwichTortoiseRig() {
 
     b.sym((s) => {
       pushCurvedHorn(b, {
-        pts: [[s * 0.72, 2.1, 2.3], [s * 1.85, 2.26, 1.35], [s * 2.52, 2.68, -0.62]],
-        r0: 0.5,
-        r1: 0.16,
+        pts: [[s * 0.64, 1.9, 2.08], [s * 1.66, 2.06, 1.18], [s * 2.28, 2.44, -0.56]],
+        r0: 0.48,
+        r1: 0.15,
         baseHex: PAL.shellRim,
         tipHex: PAL.crust,
       });
-      b.ball(PAL.pupil, 0.16, 1, s * 0.44, 1.2, 3.35);
+      // Sculpted armored tortoise nostril ridge & recessed dark nares (no floating black dots!)
+      b.ball('scaleTop', 0.24, 1, s * 0.44, 1.22, 3.24, 1.15, 0.92, 1.1);
+      b.ball(PAL.pupil, 0.12, 1, s * 0.44, 1.2, 3.38, 0.85, 1.05, 0.65);
     });
 
     pushSweptTube(
@@ -946,29 +955,35 @@ export function buildSandwichTortoiseRig() {
       });
     });
 
-    // Bulging Alligator-Snapper Jaw Masseter Jowls (`flex = 1.86` swells on bite/roar!)
-    pushJawMasseter(b, {
-      x: 1.78,
-      y: 0.72,
-      z: 0.22,
-      rx: 0.72,
-      ry: 0.85,
-      rz: 0.96,
-      topHex: PAL.scaleMid,
-      sulcusHex: PAL.scaleTop,
+    // Angular Alligator-Snapper Temporal Armor Plates (replaces bulbous rear cheek spheres!)
+    b.sym((s) => {
+      pushOrganicScute(b, {
+        x: s * 1.92,
+        y: 1.02,
+        z: 0.05,
+        w: 0.72,
+        h: 1.38,
+        d: 1.86,
+        ry: s * 1.32,
+        rz: -s * 0.24,
+        keel: 0.36,
+        baseHex: PAL.shellRim,
+        ridgeHex: PAL.crust,
+      });
     });
+    pushTortoiseHeadAndSandwichDetail(b, PAL, 'head');
     head.add(buildChar(b, true));
   }
   const { eyeL, eyeR } = buildTrackingEyes(mat, PAL, {
-    x: 1.66,
-    y: 1.4,
-    z: 1.64,
-    r: 0.48,
+    x: 1.64,
+    y: 1.48,
+    z: 2.02,
+    r: 0.6,
     socketHex: PAL.scaleTop,
     irisKey: 'eye',
     pupilHex: PAL.pupil,
     slitPupil: true,
-    yawOut: 0.52,
+    yawOut: 0.24,
   });
   head.add(eyeL, eyeR);
 
@@ -976,9 +991,9 @@ export function buildSandwichTortoiseRig() {
   const eyelidL = new THREE.Group();
   const eyelidR = new THREE.Group();
   for (const [s, lid] of /** @type {const} */ ([[1, eyelidL], [-1, eyelidR]])) {
-    lid.position.set(s * 1.68, 1.56, 1.64);
+    lid.position.set(s * 1.66, 1.68, 2.02);
     const lb = new Builder(PAL);
-    lb.ball('scaleTop', 0.54, 1, 0, 0.08, 0, 0.96, 0.52, 0.98);
+    lb.ball('scaleTop', 0.64, 1, 0, 0.08, 0, 0.96, 0.52, 0.98);
     lid.add(buildChar(lb, false));
     head.add(lid);
   }
@@ -1016,7 +1031,8 @@ export function buildSandwichTortoiseRig() {
         tipHex: PAL.claw,
       });
     });
-    b.gball('butter', 2.15, 0.88, 1, 0, 0.22, 0.88, 1.08, 0.66, 1.12);
+    b.gball('butter', 0.88, 0.28, 1, 0, -0.02, 0.22, 0.85, 0.42, 0.62);
+    pushTortoiseHeadAndSandwichDetail(b, PAL, 'jaw');
     jaw.add(buildChar(b, false));
 
     // Articulated Fleshy Snapper Tongue + Alligator-Snapper Vermiform Worm-Lure Organ (`wormLure`)!
@@ -1085,17 +1101,17 @@ export function buildSandwichTortoiseRig() {
     springs,
     anchors,
     ikSpec: {
-      hipY: 8.08,
+      hipY: 8.48,
       hipOffsetL: [2.36, -0.35, 0.15],
       hipOffsetR: [-2.36, -0.35, 0.15],
-      homeL: [2.76, 0, 0.35],
-      homeR: [-2.76, 0, 0.35],
+      homeL: [2.88, 0, 0.28],
+      homeR: [-2.88, 0, 0.28],
       L1,
       L2,
       footH,
-      strideLen: 6.85,
-      stepHeight: 2.38,
-      swayAmp: 0.68,
+      strideLen: 5.85,
+      stepHeight: 1.42,
+      swayAmp: 0.62,
     },
     joints: {
       pelvis,

@@ -294,7 +294,7 @@ export const HUD_MARKUP = `
         <div class="phase-seg" data-ph="tell"><span>TELL</span><i id="ph-fill-0"></i></div>
         <div class="phase-seg" data-ph="commit"><span>COMMIT</span><i id="ph-fill-1"></i></div>
         <div class="phase-seg" data-ph="active">
-          <span>ACTIVE</span><i id="ph-fill-2"></i><b class="cancel-zone cz-active" title="Chain Window (55%+)"></b>
+          <span>ACTIVE</span><i id="ph-fill-2"></i><b class="cancel-zone cz-active" title="Chain Window (40%+)"></b>
         </div>
         <div class="phase-seg" data-ph="recovery">
           <span>RECOV</span><i id="ph-fill-3"></i><b class="cancel-zone cz-recov" title="Early Recovery Chain/Dash Cancel"></b>
@@ -342,7 +342,7 @@ export const HUD_MARKUP = `
         <div class="meter-track">
           <div class="bar-fill mom-fill-player" id="player-mom"></div>
           <div class="meter-notch" style="left:35%" title="35% Fast Grapple Tackle"></div>
-          <div class="meter-notch notch-gold" style="left:42%" title="42% Momentum Stampede"></div>
+          <div class="meter-notch notch-gold" style="left:55%" title="55% Momentum Stampede"></div>
         </div>
         <span class="meter-val" id="player-mom-val">0%</span>
       </div>
@@ -369,6 +369,10 @@ export const HUD_MARKUP = `
         <i class="ability-fill fill-apex" id="fill-power"></i>
         <span class="ability-content"><kbd id="kbd-power">R</kbd><span id="lbl-power">Apex</span></span>
       </button>
+      <button class="ability-btn" data-act="assist" id="btn-herd" title="Companion Sync-Pounce / [T] Herd Shield Rally">
+        <i class="ability-fill" id="fill-herd"></i>
+        <span class="ability-content"><kbd>T</kbd><span id="lbl-herd">Herd</span></span>
+      </button>
     </div>
   </div>
 
@@ -380,11 +384,13 @@ export const HUD_MARKUP = `
   <div class="pause-overlay" id="pause-overlay">
     <div class="pause-box">
       <div class="pause-title">CONTAINMENT PAUSED</div>
-      <div class="pause-sub">Downtown Four-Way Kaiju Brawl Suspended</div>
+      <div class="pause-sub" id="pause-sub">Off the Menu &bull; Combat Suspended</div>
       <div class="pause-moveset" id="pause-moveset"></div>
       <div class="ko-actions">
         <button class="ui-btn active" data-act="pause">[P] Resume Fight</button>
         <button class="ui-btn" data-act="rematch">Restart Brawl</button>
+        <button class="ui-btn" data-act="dossier" id="btn-pause-dossier">Comic Archive / Chapters</button>
+        <button class="ui-btn" data-act="full-reset" id="btn-pause-reset">Reset Progress &amp; Restart Game</button>
         <button class="ui-btn" data-act="mute">Toggle Audio</button>
         <button class="ui-btn" data-act="tune">[\`] Feel &amp; HUD Scale</button>
         <button class="ui-btn" data-act="title">Title Screen</button>
@@ -597,8 +603,10 @@ export function queryHudElements(root) {
     btnBreath: byId('btn-breath'),
     btnGrapple: byId('btn-grapple'),
     btnPower: byId('btn-power-move'),
+    btnHerd: byId('btn-herd'),
     fillBreath: byId('fill-breath'),
     fillPower: byId('fill-power'),
+    fillHerd: byId('fill-herd'),
     kbdDash: byId('kbd-dash'),
     kbdBrace: byId('kbd-brace'),
     kbdBreath: byId('kbd-breath'),
@@ -606,6 +614,7 @@ export function queryHudElements(root) {
     kbdPower: byId('kbd-power'),
     lblGrapple: byId('lbl-grapple'),
     lblPower: byId('lbl-power'),
+    lblHerd: byId('lbl-herd'),
     controls: byId('controls-card'),
     btnManualPill: byId('btn-manual-pill'),
     pauseOverlay: byId('pause-overlay'),

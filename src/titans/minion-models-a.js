@@ -19,14 +19,18 @@ import * as THREE from 'three';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import { pushCurvedHorn, pushHexCrystal, pushMuscularLimb, pushOrganicScute } from '../gfx/anatomy.js';
 import {
+  pushGodzillaDorsalSpines,
+} from '../gfx/godzilla-detail.js';
+import {
   pushArtisanLoafDome,
   pushDrapedMeltedCheese,
   pushGlandBlister,
   pushOrganicButterPat,
   pushVascularVein,
 } from '../gfx/culinary-sculpt.js';
+import { pushBaconRibbon } from '../gfx/titan-detail.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
-import { addJointBulb } from './sockets.js';
+import { addJointBulb, getContactShadowAlphaTex } from './sockets.js';
 import { clamp } from '../core/util.js';
 
 /**
@@ -35,13 +39,14 @@ import { clamp } from '../core/util.js';
  * @param {number} rz
  */
 export function createMinionShadowMesh(rx, rz) {
-  const geo = new THREE.CircleGeometry(1.0, 16);
+  const geo = new THREE.CircleGeometry(1.12, 16);
   geo.rotateX(-Math.PI / 2);
   geo.scale(rx, 1, rz);
   const mat = new THREE.MeshBasicMaterial({
-    color: 0x070910,
+    color: 0x0d1226,
+    alphaMap: getContactShadowAlphaTex(),
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.48,
     depthWrite: false,
     toneMapped: false,
   });
@@ -61,8 +66,8 @@ const BUTTERBACK_PAL = {
   toast: 0xdc913b,
   crust: 0x8c4a1c,
   crumb: 0xf7e3b2,
-  butter: 0xffe978,
-  butterRich: 0xffc938,
+  butter: 0xdca82e,
+  butterRich: 0xb8781a,
   boilSeam: 0xff9824,
   tomato: 0xdc3628,
   lettuce: 0x70cc42,
@@ -100,9 +105,9 @@ export function buildButterbackMinionRig() {
       (u, ang, ca, sa) => {
         const z = -2.65 + u * 5.35;
         const swell = Math.sin(u * Math.PI);
-        const flankMuscle = 0.08 * Math.cos(ang * 4) * swell;
-        const rx = 1.92 * (0.56 + 0.48 * swell) + flankMuscle;
-        const ry = 1.24 * (0.55 + 0.52 * swell);
+        const flankMuscle = 0.14 * Math.cos(ang * 4) * swell;
+        const rx = 2.08 * (0.58 + 0.5 * swell) + flankMuscle;
+        const ry = 1.34 * (0.58 + 0.52 * swell);
         const y = sa * ry - 0.1;
         const spot = Math.sin(u * 15) * Math.cos(ang * 5) > 0.45;
         const col =
@@ -115,6 +120,23 @@ export function buildButterbackMinionRig() {
       },
       { tile: 2, matClass: 1 }
     );
+
+    b.sym((s) => {
+      for (let k = 0; k < 4; k++) {
+        pushOrganicScute(b, {
+          x: s * (1.88 + Math.sin((k / 3) * Math.PI) * 0.32),
+          y: 0.12,
+          z: -1.6 + k * 1.05,
+          w: 0.68,
+          h: 0.64,
+          d: 0.48,
+          ry: s * 1.48,
+          keel: 0.4,
+          baseHex: BUTTERBACK_PAL.crust,
+          ridgeHex: lerpHex(BUTTERBACK_PAL.crust, BUTTERBACK_PAL.scaleTop, 0.28),
+        });
+      }
+    });
 
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
@@ -174,25 +196,24 @@ export function buildButterbackMinionRig() {
       h: 5.28,
       d: 0.44,
       rx: -Math.PI * 0.5,
-      drapeDrop: 0.62,
+      drapeDrop: 0.14,
       cheeseHex: BUTTERBACK_PAL.butterRich,
-      hotHex: BUTTERBACK_PAL.boilSeam,
-      flex: 2.74,
+      hotHex: BUTTERBACK_PAL.toast,
+      flex: 2.42,
     });
 
     b.sym((s) => {
-      pushVascularVein(b, {
-        pts: [
-          [s * 1.18, 2.75, 1.05],
-          [s * 1.72, 1.35, 1.58],
-          [s * 1.32, 0.32, 2.12],
+      pushBaconRibbon(
+        b,
+        [
+          [s * 1.35, 2.74, 1.85],
+          [s * 2.15, 2.68, 0.15],
+          [s * 1.48, 2.72, -1.95],
         ],
-        r0: 0.2,
-        r1: 0.1,
-        baseHex: BUTTERBACK_PAL.boilSeam,
-        pulseHex: BUTTERBACK_PAL.butter,
-        glow: 1.15,
-      });
+        0.38,
+        0x7c2618,
+        0xf4d5a6
+      );
     });
 
     pushArtisanLoafDome(b, {
@@ -209,42 +230,52 @@ export function buildButterbackMinionRig() {
       crustHex: BUTTERBACK_PAL.crust,
       toastHex: BUTTERBACK_PAL.toast,
       crumbHex: BUTTERBACK_PAL.crumb,
-      crownHex: BUTTERBACK_PAL.butterRich,
+      crownHex: BUTTERBACK_PAL.toast,
     });
+    for (const [sx, sz] of [
+      [-0.85, 1.2],
+      [0.92, 1.1],
+      [-1.25, -0.3],
+      [1.22, -0.4],
+      [-0.72, -1.55],
+      [0.82, -1.45],
+    ]) {
+      b.ball(0xfff0c4, 0.14, 0, sx, 4.46, sz, 1.3, 0.55, 0.85);
+    }
 
     const drips = [
-      [1.98, 4.35, 0.78, 1.45],
-      [1.32, 4.18, 2.38, 1.62],
-      [-2.02, 4.32, -0.42, 1.38],
+      [1.78, 4.02, 0.72, 1.15],
+      [1.12, 3.92, 1.98, 1.18],
+      [-1.82, 4.02, -0.42, 1.12],
     ];
     for (const [dx, dy, dz, dh] of drips) {
       pushSweptTube(
         b,
         [
-          [dx * 0.86, dy + 0.35, dz * 0.88],
-          [dx * 1.02, dy - dh * 0.45, dz * 1.02],
-          [dx * 0.98, dy - dh * 0.95, dz * 0.98],
+          [dx * 0.88, dy + 0.28, dz * 0.9],
+          [dx * 1.0, dy - dh * 0.42, dz * 1.0],
+          [dx * 0.96, dy - dh * 0.88, dz * 0.96],
         ],
-        (u) => (u < 0.7 ? 0.25 - u * 0.09 : 0.2 + (u - 0.7) * 0.42),
-        { tubularSegs: 7, radialSegs: 8, color: BUTTERBACK_PAL.butterRich, tile: 6, matClass: 2, flex: 2.74 }
+        (u) => (u < 0.72 ? 0.19 - u * 0.06 : 0.15 + (u - 0.72) * 0.24),
+        { tubularSegs: 7, radialSegs: 8, color: BUTTERBACK_PAL.butterRich, tile: 6, matClass: 2, flex: 2.38 }
       );
     }
 
     body.add(buildChar(b, true));
 
-    butterOrgan.position.set(0, 5.28, -0.12);
+    butterOrgan.position.set(0, 4.88, -0.12);
     const bb = new Builder(BUTTERBACK_PAL);
     pushOrganicButterPat(bb, {
       x: 0,
       y: 0,
       z: 0,
-      r: 1.42,
-      thick: 1.18,
-      ry: 0.22,
-      butterHex: BUTTERBACK_PAL.butter,
-      richHex: BUTTERBACK_PAL.butterRich,
+      r: 1.48,
+      thick: 0.98,
+      ry: 0.24,
+      butterHex: BUTTERBACK_PAL.butterRich,
+      richHex: BUTTERBACK_PAL.toast,
+      matClass: 5,
     });
-    bb.flex(2.78).ball('butter', 0.84, 2, 0, 1.18, 0, 1.18, 0.76, 1.18).flex(0);
     butterOrgan.add(buildChar(bb, false));
     body.add(butterOrgan);
   }
@@ -276,10 +307,25 @@ export function buildButterbackMinionRig() {
       },
       { tile: 2, matClass: 1 }
     );
-    // Warm amber eyes + nostrils + curved hooked upper tortoise beak + pulsing gular throat pouch
+    // Expressive snapping-turtle brow scutes, recessed amber slit-pupil eyes, nostrils & hooked beak
     b.sym((s) => {
-      b.gball('eye', 1.4, 0.34, 1, s * 0.92, 0.58, 1.18, 0.82, 1.02, 0.95);
-      b.ball('pupil', 0.19, 1, s * 1.06, 0.58, 1.28, 0.55, 0.95, 0.8);
+      b.ball('scaleTop', 0.38, 1, s * 0.88, 0.58, 1.16, 0.84, 1.0, 0.96);
+      b.gball('eye', 1.22, 0.31, 1, s * 0.94, 0.58, 1.2, 0.82, 0.98, 0.92);
+      b.ball('pupil', 0.16, 1, s * 1.08, 0.58, 1.3, 0.36, 1.12, 0.65);
+      b.gball(0xffffff, 1.2, 0.075, 0, s * 1.1, 0.68, 1.38);
+      pushOrganicScute(b, {
+        x: s * 0.86,
+        y: 0.94,
+        z: 1.18,
+        w: 0.54,
+        h: 0.24,
+        d: 0.72,
+        ry: s * 0.34,
+        rz: -s * 0.28,
+        keel: 0.32,
+        baseHex: BUTTERBACK_PAL.crust,
+        ridgeHex: BUTTERBACK_PAL.toast,
+      });
       b.ball('scaleSpot', 0.1, 0, s * 0.26, 0.44, 2.22);
     });
     pushCurvedHorn(b, {
@@ -290,10 +336,10 @@ export function buildButterbackMinionRig() {
     });
     head.add(buildChar(b, false));
 
-    // Articulated Inflating Gular Butter Throat-Pouch (`throatSac`)!
-    throatSac.position.set(0, -0.42, 0.56);
+    // Soft warm-cream gular throat pouch nestled neatly beneath lower jaw (zero neon-yellow chin blob!)
+    throatSac.position.set(0, -0.44, 0.48);
     const tb = new Builder(BUTTERBACK_PAL);
-    tb.flex(2.86).ball('butter', 0.64, 2, 0, 0, 0, 1.18, 0.82, 1.24).flex(0);
+    tb.flex(2.35).ball('belly', 0.48, 2, 0, 0, 0, 1.05, 0.64, 1.08).flex(0);
     throatSac.add(buildChar(tb, false));
     head.add(throatSac);
   }
@@ -322,63 +368,105 @@ export function buildButterbackMinionRig() {
   muzzleAnchor.position.set(0, 0.1, 2.35);
   head.add(muzzleAnchor);
 
-  // 3. FOUR TALL, SINEWY SPOTTED QUADRUPEDAL TORTOISE LEGS (`legFL`, `legFR`, `legBL`, `legBR`)
+  // 3. FOUR 2-JOINTED CHUNKY SPOTTED QUADRUPEDAL TORTOISE LEGS (`leg -> shin` for natural knee flexion!)
   /** @param {1 | -1} side @param {boolean} isFront */
   const makeQuadLeg = (side, isFront) => {
     const leg = new THREE.Group();
-    leg.position.set(side * (isFront ? 1.78 : 1.68), -0.45, isFront ? 1.55 : -1.65);
+    leg.position.set(side * (isFront ? 1.72 : 1.64), -0.45, isFront ? 1.55 : -1.65);
     body.add(leg);
-    const b = new Builder(BUTTERBACK_PAL);
-    addJointBulb(b, { rx: 0.76, ry: 0.76, rz: 0.76, topHex: BUTTERBACK_PAL.scaleMid, botHex: BUTTERBACK_PAL.scaleTop, tile: 2, matClass: 1 });
-    pushMuscularLimb(b, {
-      kind: isFront ? 'upperArm' : 'thigh',
-      side,
-      pts: [
-        [0, 0.05, 0],
-        [side * 0.36, -1.55, isFront ? 0.26 : -0.18],
-        [side * 0.4, -3.08, isFront ? 0.38 : -0.05],
-      ],
-      r0: 0.72,
-      r1: 0.56,
-      muscleAmp: 1.22,
-      sulcusColor: BUTTERBACK_PAL.scaleSpot,
-      color: (u, sa) =>
-        Math.sin(u * 10 + sa * 4) > 0.52
-          ? BUTTERBACK_PAL.scaleSpot
-          : lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleLight, clamp(0.65 - u * 0.3, 0, 1)),
-      tile: 2,
-      matClass: 1,
-    });
-    pushOrganicScute(b, {
-      x: side * 0.68,
-      y: -1.15,
-      z: isFront ? 0.28 : -0.12,
-      w: 0.76,
-      h: 1.15,
-      d: 0.52,
-      ry: side * 1.35,
-      baseHex: BUTTERBACK_PAL.crust,
-      ridgeHex: BUTTERBACK_PAL.toast,
-    });
-    const fz = isFront ? 0.52 : 0.12;
-    b.ball('scaleMid', 0.68, 2, side * 0.4, -3.12, fz, 1.0, 0.4, 1.15);
-    for (let c = -1; c <= 1; c++) {
-      const cx = side * 0.4 + c * 0.36;
-      const cz = (isFront ? 1.02 : 0.62) + (c === 0 ? 0.12 : 0);
-      b.ball('scaleLight', 0.2, 1, cx, -3.14, cz);
-      pushCurvedHorn(b, {
+    {
+      const b = new Builder(BUTTERBACK_PAL);
+      addJointBulb(b, { rx: 0.84, ry: 0.8, rz: 0.84, topHex: BUTTERBACK_PAL.scaleMid, botHex: BUTTERBACK_PAL.scaleTop, tile: 2, matClass: 1 });
+      pushMuscularLimb(b, {
+        kind: isFront ? 'upperArm' : 'thigh',
+        side,
         pts: [
-          [cx, -3.12, cz + 0.05],
-          [cx + c * 0.07, -3.24, cz + 0.38],
-          [cx + c * 0.12, -3.38, cz + 0.68],
+          [0, 0.08, 0],
+          [side * 0.24, -0.85, isFront ? 0.14 : -0.1],
+          [side * 0.34, -1.72, isFront ? 0.22 : -0.04],
         ],
-        r0: 0.2,
-        r1: 0.05,
-        baseHex: BUTTERBACK_PAL.bellyDeep,
-        tipHex: BUTTERBACK_PAL.claw,
+        r0: 0.84,
+        r1: 0.72,
+        muscleAmp: 0.32,
+        sulcusColor: lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleMid, 0.55),
+        color: (u, sa) =>
+          Math.sin(u * 11 + sa * 5) > 0.72
+            ? lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleSpot, 0.65)
+            : lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleMid, clamp(0.65 - u * 0.25 + sa * 0.2, 0, 1)),
+        tile: 2,
+        matClass: 1,
       });
+      pushOrganicScute(b, {
+        x: side * 0.82,
+        y: -0.95,
+        z: isFront ? 0.18 : -0.08,
+        w: 0.74,
+        h: 1.05,
+        d: 0.46,
+        ry: side * 1.35,
+        baseHex: BUTTERBACK_PAL.crust,
+        ridgeHex: lerpHex(BUTTERBACK_PAL.crust, BUTTERBACK_PAL.scaleTop, 0.28),
+      });
+      leg.add(buildChar(b, false));
     }
-    leg.add(buildChar(b, false));
+
+    const shin = new THREE.Group();
+    shin.position.set(side * 0.34, -1.66, isFront ? 0.22 : -0.04);
+    leg.add(shin);
+    leg.userData.shin = shin;
+    {
+      const sb = new Builder(BUTTERBACK_PAL);
+      addJointBulb(sb, { rx: 0.72, ry: 0.68, rz: 0.72, topHex: BUTTERBACK_PAL.scaleMid, botHex: BUTTERBACK_PAL.scaleTop, tile: 2, matClass: 1 });
+      pushOrganicScute(sb, {
+        x: side * 0.14,
+        y: -0.08,
+        z: isFront ? 0.56 : 0.52,
+        w: 0.72,
+        h: 0.64,
+        d: 0.34,
+        rx: -0.14,
+        ry: side * 0.32,
+        keel: 0.38,
+        baseHex: BUTTERBACK_PAL.crust,
+        ridgeHex: BUTTERBACK_PAL.toast,
+        rimHex: BUTTERBACK_PAL.scaleTop,
+      });
+      pushMuscularLimb(sb, {
+        kind: isFront ? 'forearm' : 'calf',
+        side,
+        pts: [
+          [0, 0.06, 0],
+          [side * 0.04, -0.75, isFront ? 0.1 : 0.04],
+          [side * 0.06, -1.52, isFront ? 0.16 : 0.08],
+        ],
+        r0: 0.72,
+        r1: 0.62,
+        muscleAmp: 0.28,
+        sulcusColor: lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleMid, 0.55),
+        color: (u) => lerpHex(BUTTERBACK_PAL.scaleMid, BUTTERBACK_PAL.scaleTop, u * 0.32),
+        tile: 2,
+        matClass: 1,
+      });
+      const fz = isFront ? 0.3 : 0.16;
+      sb.ball('scaleMid', 0.74, 2, side * 0.06, -1.48, fz, 1.04, 0.42, 1.18);
+      for (let c = -1; c <= 1; c++) {
+        const cx = side * 0.06 + c * 0.36;
+        const cz = (isFront ? 0.78 : 0.64) + (c === 0 ? 0.12 : 0);
+        sb.ball('scaleLight', 0.2, 1, cx, -1.5, cz);
+        pushCurvedHorn(sb, {
+          pts: [
+            [cx, -1.48, cz + 0.05],
+            [cx + c * 0.07, -1.6, cz + 0.36],
+            [cx + c * 0.11, -1.72, cz + 0.64],
+          ],
+          r0: 0.2,
+          r1: 0.05,
+          baseHex: BUTTERBACK_PAL.bellyDeep,
+          tipHex: BUTTERBACK_PAL.claw,
+        });
+      }
+      shin.add(buildChar(sb, false));
+    }
     return leg;
   };
 
@@ -409,6 +497,17 @@ export function buildButterbackMinionRig() {
         matClass: 1,
       }
     );
+    pushGodzillaDorsalSpines(b, {
+      count: 2,
+      y0: 0.35,
+      y1: 0.18,
+      z0: -0.45,
+      z1: -1.45,
+      len: 0.58,
+      r0: 0.24,
+      baseHex: BUTTERBACK_PAL.crust,
+      tipHex: BUTTERBACK_PAL.toast,
+    });
     tail.add(buildChar(b, false));
   }
 
@@ -434,11 +533,11 @@ export function buildButterbackMinionRig() {
 }
 
 const PARFAIT_CUB_PAL = {
-  furBright: 0xf9fbff,
-  furCream: 0xedf2fa,
-  furShadow: 0xc2d7ee,
-  furDeep: 0x91aecb,
-  skinBlue: 0x42668f,
+  furBright: 0xdbe4f0,
+  furCream: 0xc8d6e8,
+  furShadow: 0x94b0d4,
+  furDeep: 0x6b89b0,
+  skinBlue: 0x3b5c85,
   ice: 0x4ec8ff,
   iceDark: 0x2685be,
   iceCore: 0xb2f6ff,
@@ -488,14 +587,17 @@ export function buildParfaitYetiMinionRig() {
         const z = -0.3 + u * 0.68;
         const flare = Math.pow(u, 0.85) * Math.sin(clamp(u * 0.92 + 0.06, 0, 1) * Math.PI);
         const waistPinch = Math.sin(clamp(u * 1.4, 0, 1) * Math.PI) * 0.24 * (1 - u);
-        const pecBulge = sa > 0.25 && u > 0.45 ? 0.18 * (1 - Math.exp(-ca * ca * 18)) * flare : 0;
-        const tuft = 0.1 * Math.cos(ang * 7) * flare;
-        const rx = 1.48 - waistPinch + flare * 0.68 + tuft + pecBulge * 0.5;
-        const rz = 1.36 - waistPinch * 0.7 + flare * 0.48 + tuft + pecBulge;
-        const col = lerpHex(PARFAIT_CUB_PAL.furDeep, PARFAIT_CUB_PAL.furBright, clamp(u * 0.62 + sa * 0.22 + 0.25, 0, 1));
+        const pecBulge = sa > 0.22 && u > 0.42 ? 0.32 * (1 - Math.exp(-ca * ca * 16)) * flare : 0;
+        const tuft = 0.12 * Math.cos(ang * 7) * flare;
+        const rx = 1.62 - waistPinch * 0.8 + flare * 0.78 + tuft + pecBulge * 0.6;
+        const rz = 1.5 - waistPinch * 0.6 + flare * 0.56 + tuft + pecBulge;
+        const chestOv = Math.pow((u - 0.62) / 0.2, 2) + Math.pow(ca / (0.58 + (u - 0.44) * 0.32), 2);
+        const feather = sa > 0.44 && chestOv < 1.1 ? clamp((1.1 - chestOv) * 2.1, 0, 1) * clamp((sa - 0.44) * 2.5, 0, 1) : 0;
+        const baseFur = lerpHex(PARFAIT_CUB_PAL.furDeep, PARFAIT_CUB_PAL.furBright, clamp(u * 0.62 + sa * 0.22 + 0.25, 0, 1));
+        const col = feather > 0 ? lerpHex(baseFur, PARFAIT_CUB_PAL.skinBlue, feather * 0.78) : baseFur;
         return { x: ca * rx, y, z: z + sa * rz, color: col, flex: 1.4 };
       },
-      { tile: 7, matClass: 6 }
+      { tile: 10, matClass: 6 }
     );
 
     b.sym((s) => {
@@ -552,8 +654,7 @@ export function buildParfaitYetiMinionRig() {
         coreHex: PARFAIT_CUB_PAL.berry,
       });
     });
-    b.cyl('strapDark', 0.56, 0.56, 0.24, 12, 0, 1.18, 1.74, Math.PI * 0.5, 0, 0);
-    b.flex(2.85).gball('iceCore', 1.45, 0.42, 1, 0, 1.18, 1.82, 0.96, 1.04, 0.6).flex(0);
+    b.torus('granola', 0.54, 0.12, 0, 1.18, 1.72, 0, 0, 0, 12);
 
     const jz = -1.42;
     const jy = 1.35;
@@ -599,7 +700,26 @@ export function buildParfaitYetiMinionRig() {
 
     heartOrgan.position.set(0, 1.18, 1.84);
     const hb = new Builder(PARFAIT_CUB_PAL);
-    hb.flex(2.9).ball('ice', 0.48, 2, 0, 0, 0, 1.04, 1.14, 0.66).flex(0);
+    hb.flex(2.4);
+    hb.ball('strawberry', 0.52, 2, 0, 0, 0, 0.96, 1.14, 0.68);
+    // Reset flex(0) before seeds, calyx & catchlight so GPU organPulse never bloats tiny berry seeds!
+    hb.flex(0);
+    hb.ball('granola', 0.055, 0, -0.18, 0.1, 0.35);
+    hb.ball('granola', 0.055, 0, 0.18, -0.06, 0.35);
+    hb.ball('granola', 0.055, 0, 0.02, -0.22, 0.34);
+    hb.ball(0x4eb044, 0.16, 1, 0, 0.52, 0.08, 1.55, 0.55, 1.0);
+    hb.sym((s) =>
+      pushCurvedHorn(hb, {
+        pts: [[0, 0.48, 0.08], [s * 0.22, 0.62, 0.14], [s * 0.4, 0.5, 0.12]],
+        r0: 0.1,
+        r1: 0.025,
+        baseHex: 0x267e36,
+        tipHex: 0x6ae05c,
+        tile: 5,
+        matClass: 4,
+      })
+    );
+    hb.ball(0xffdce2, 0.055, 0, -0.16, 0.22, 0.36);
     heartOrgan.add(buildChar(hb, false));
     body.add(heartOrgan);
   }
@@ -630,23 +750,24 @@ export function buildParfaitYetiMinionRig() {
       { tile: 10, matClass: 6 }
     );
 
-    // Sculpted simian frost-blue face mask + cute round dark eyes + curved fur brow ridges (no flat rbox blocks!)
+    // Sculpted simian frost-blue face mask + bright expressive cryo-cyan eyes + curved fur brow ridges
     b.ball('skinBlue', 1.05, 2, 0, 0.62, 1.18, 0.95, 0.52, 0.44);
     b.sym((s) => {
-      b.ball('eye', 0.28, 1, s * 0.58, 0.68, 1.54, 0.85, 1.05, 0.65);
-      b.ball('eyeShine', 0.11, 0, s * 0.62, 0.76, 1.68);
+      b.gball('ice', 1.18, 0.26, 1, s * 0.56, 0.68, 1.54, 0.92, 1.06, 0.68);
+      b.ball('eye', 0.14, 1, s * 0.58, 0.68, 1.66, 0.85, 1.05, 0.55);
+      b.gball('eyeShine', 1.22, 0.08, 0, s * 0.63, 0.76, 1.72);
       b.ball('furDeep', 0.1, 0, s * 0.18, 0.46, 1.62);
       pushOrganicScute(b, {
         x: s * 0.58,
-        y: 1.04,
-        z: 1.46,
-        w: 0.78,
+        y: 0.98,
+        z: 1.54,
+        w: 0.82,
         h: 0.28,
-        d: 0.44,
-        rz: -s * 0.18,
+        d: 0.48,
+        rz: s * 0.24,
         baseHex: PARFAIT_CUB_PAL.furShadow,
         ridgeHex: PARFAIT_CUB_PAL.furBright,
-        tile: 7,
+        tile: 10,
         matClass: 6,
       });
     });
@@ -665,7 +786,7 @@ export function buildParfaitYetiMinionRig() {
         tubularSegs: 10,
         radialSegs: 10,
         color: (u) => lerpHex(PARFAIT_CUB_PAL.furBright, PARFAIT_CUB_PAL.compote, clamp((u - 0.55) * 1.8, 0, 0.75)),
-        tile: 7,
+        tile: 10,
         matClass: 6,
         flex: 2.62,
       }
@@ -673,25 +794,12 @@ export function buildParfaitYetiMinionRig() {
 
     head.add(buildChar(b, false));
 
-    // Articulated Fluffy Frosted Yeti-Cub Tuft Ears (`earSpoonL`, `earSpoonR` — replaces plastic tasting spoons with real animal ears!)
+    // Articulated Plush Rounded Frost-Tipped Yeti-Cub Ears (`earSpoonL`, `earSpoonR` — soft rounded bear-cub silhouettes!)
     for (const [s, eNode] of /** @type {const} */ ([[1, earSpoonL], [-1, earSpoonR]])) {
-      eNode.position.set(s * 1.18, 1.08, 0.08);
+      eNode.position.set(s * 1.14, 1.16, 0.08);
       const eb = new Builder(PARFAIT_CUB_PAL);
-      pushCurvedHorn(eb, {
-        pts: [
-          [0, 0, 0],
-          [s * 0.68, 0.42, -0.08],
-          [s * 1.28, 0.86, -0.22],
-        ],
-        r0: 0.58,
-        r1: 0.14,
-        baseHex: PARFAIT_CUB_PAL.furBright,
-        tipHex: PARFAIT_CUB_PAL.ice,
-        keel: 0.28,
-        tile: 10,
-        matClass: 6,
-      });
-      eb.ball('compote', 0.34, 1, s * 0.56, 0.34, 0.12, 1.1, 0.75, 0.35, 0.15, -s * 0.15, s * 0.42);
+      eb.ball('furBright', 0.58, 2, s * 0.38, 0.34, -0.06, 1.08, 1.14, 0.62, 0, -s * 0.18, -s * 0.28);
+      eb.ball('ice', 0.34, 1, s * 0.44, 0.38, 0.14, 0.92, 0.96, 0.36, 0, -s * 0.18, -s * 0.28);
       eNode.add(buildChar(eb, false));
       head.add(eNode);
     }
@@ -707,12 +815,12 @@ export function buildParfaitYetiMinionRig() {
       b,
       [[-0.58, -0.08, 0.15], [0, -0.1, 0.68], [0.58, -0.08, 0.15]],
       () => 0.36,
-      { tubularSegs: 8, radialSegs: 8, sx: 1.15, sy: 0.78, color: PARFAIT_CUB_PAL.furCream, tile: 7, matClass: 6 }
+      { tubularSegs: 8, radialSegs: 8, sx: 1.15, sy: 0.78, color: PARFAIT_CUB_PAL.furCream, tile: 10, matClass: 6 }
     );
     b.sym((s) => {
       pushCurvedHorn(b, {
-        pts: [[s * 0.5, 0.08, 0.68], [s * 0.53, 0.34, 0.78], [s * 0.48, 0.6, 0.75]],
-        r0: 0.18,
+        pts: [[s * 0.56, 0.04, 0.68], [s * 0.64, 0.24, 0.78], [s * 0.66, 0.44, 0.74]],
+        r0: 0.15,
         baseHex: PARFAIT_CUB_PAL.ice,
         tipHex: PARFAIT_CUB_PAL.iceCore,
       });
@@ -731,34 +839,73 @@ export function buildParfaitYetiMinionRig() {
     arm.position.set(side * 1.92, 1.85, 0.42);
     body.add(arm);
     const b = new Builder(PARFAIT_CUB_PAL);
-    addJointBulb(b, { rx: 0.84, ry: 0.84, rz: 0.84, topHex: PARFAIT_CUB_PAL.furBright, botHex: PARFAIT_CUB_PAL.furShadow, tile: 7, matClass: 6 });
+    addJointBulb(b, { rx: 0.9, ry: 0.9, rz: 0.9, topHex: PARFAIT_CUB_PAL.furBright, botHex: PARFAIT_CUB_PAL.furShadow, ruffAmp: 0.06, tile: 10, matClass: 6 });
+    // Muscular elbow-bent silverback cub brawler arms with tapered wrist ruff & sapphire-ice shards!
     pushMuscularLimb(b, {
       kind: 'upperArm',
       side,
       pts: [
         [0, 0.05, 0],
-        [side * 0.42, -2.55, 0.52],
-        [side * 0.32, -5.75, 0.88],
+        [side * 0.68, -2.15, -0.45],
+        [side * 0.34, -4.35, 0.58],
       ],
-      r0: 0.78,
-      r1: 0.68,
-      muscleAmp: 1.28,
-      sulcusColor: PARFAIT_CUB_PAL.furDeep,
-      color: (u) => lerpHex(PARFAIT_CUB_PAL.furBright, PARFAIT_CUB_PAL.furShadow, u * 0.55),
-      tile: 7,
+      r0: 1.02,
+      r1: 0.76,
+      muscleAmp: 0.44,
+      sulcusColor: lerpHex(PARFAIT_CUB_PAL.furShadow, PARFAIT_CUB_PAL.furDeep, 0.42),
+      color: (u, sa) => lerpHex(PARFAIT_CUB_PAL.furShadow, PARFAIT_CUB_PAL.furBright, clamp(0.72 - u * 0.32 + sa * 0.2, 0, 1)),
+      tile: 10,
       matClass: 6,
     });
-    b.ball('ice', 0.74, 2, side * 0.32, -6.12, 1.02, 0.96, 0.45, 1.08);
-    for (let c = -1; c <= 1; c++) {
-      const cx = side * 0.32 + c * 0.38;
-      b.ball('ice', 0.24, 1, cx, -6.16, 1.56);
+    for (let k = 0; k < 2; k++) {
       pushCurvedHorn(b, {
         pts: [
-          [cx, -6.12, 1.62],
-          [cx + c * 0.07, -6.32, 1.95],
-          [cx + c * 0.1, -6.54, 2.24],
+          [side * (0.98 - k * 0.14), -1.75 - k * 1.15, -0.25 + k * 0.35],
+          [side * (1.28 - k * 0.14), -2.12 - k * 1.15, -0.56 + k * 0.28],
+          [side * (1.12 - k * 0.14), -2.56 - k * 1.15, -0.72 + k * 0.22],
         ],
-        r0: 0.22,
+        r0: 0.26,
+        r1: 0.07,
+        baseHex: PARFAIT_CUB_PAL.furBright,
+        tipHex: PARFAIT_CUB_PAL.furShadow,
+        tile: 10,
+        matClass: 6,
+      });
+    }
+    pushHexCrystal(b, {
+      x: side * 0.72,
+      y: -3.15,
+      z: 0.18,
+      r: 0.26,
+      len: 1.06,
+      rx: 0.42,
+      rz: -side * 0.34,
+      baseHex: PARFAIT_CUB_PAL.iceDark,
+      tipHex: PARFAIT_CUB_PAL.iceCore,
+    });
+    pushHexCrystal(b, {
+      x: side * 0.56,
+      y: -3.85,
+      z: 0.46,
+      r: 0.22,
+      len: 0.84,
+      rx: 0.56,
+      rz: -side * 0.24,
+      baseHex: PARFAIT_CUB_PAL.ice,
+      tipHex: PARFAIT_CUB_PAL.iceCore,
+    });
+    b.ball('furCream', 0.76, 2, side * 0.34, -4.25, 0.58, 1.04, 0.58, 1.04);
+    b.ball('skinBlue', 0.72, 2, side * 0.34, -4.64, 0.74, 0.96, 0.48, 1.08);
+    for (let c = -1; c <= 1; c++) {
+      const cx = side * 0.34 + c * 0.36;
+      b.ball('iceDark', 0.22, 1, cx, -4.72, 1.24);
+      pushCurvedHorn(b, {
+        pts: [
+          [cx, -4.68, 1.28],
+          [cx + c * 0.06, -4.86, 1.58],
+          [cx + c * 0.09, -5.04, 1.86],
+        ],
+        r0: 0.2,
         r1: 0.05,
         baseHex: PARFAIT_CUB_PAL.ice,
         tipHex: PARFAIT_CUB_PAL.iceCore,
@@ -770,47 +917,75 @@ export function buildParfaitYetiMinionRig() {
   const armL = makeArm(1);
   const armR = makeArm(-1);
 
-  // 4. TALL, SINEWY HIND LEGS WITH ARCHED FROST-BLUE 3-TOED PAWS (`world y = 0`)
+  // 4. 2-JOINTED FURRY HIND LEGS WITH ARCHED FROST-BLUE 3-TOED PAWS (`leg -> shin`, `world y = 0`)
   /** @param {1 | -1} side */
   const makeLeg = (side) => {
     const leg = new THREE.Group();
     leg.position.set(side * 1.24, -1.15, -0.18);
     body.add(leg);
-    const b = new Builder(PARFAIT_CUB_PAL);
-    addJointBulb(b, { rx: 0.78, ry: 0.78, rz: 0.78, topHex: PARFAIT_CUB_PAL.furCream, botHex: PARFAIT_CUB_PAL.furDeep, tile: 7, matClass: 6 });
-    pushMuscularLimb(b, {
-      kind: 'thigh',
-      side,
-      pts: [
-        [0, 0, 0],
-        [side * 0.14, -1.68, -0.12],
-        [side * 0.12, -3.25, 0.18],
-      ],
-      r0: 0.78,
-      r1: 0.62,
-      muscleAmp: 1.24,
-      sulcusColor: PARFAIT_CUB_PAL.furDeep,
-      color: (u) => lerpHex(PARFAIT_CUB_PAL.furCream, PARFAIT_CUB_PAL.furDeep, u * 0.5),
-      tile: 7,
-      matClass: 6,
-    });
-    b.ball('iceDark', 0.72, 2, side * 0.12, -3.28, 0.42, 0.94, 0.4, 1.2);
-    for (let c = -1; c <= 1; c++) {
-      const cx = side * 0.12 + c * 0.36;
-      b.ball('ice', 0.22, 1, cx, -3.32, 1.08);
-      pushCurvedHorn(b, {
+    {
+      const b = new Builder(PARFAIT_CUB_PAL);
+      addJointBulb(b, { rx: 0.98, ry: 0.94, rz: 0.98, topHex: PARFAIT_CUB_PAL.furCream, botHex: PARFAIT_CUB_PAL.furDeep, tile: 10, matClass: 6 });
+      pushMuscularLimb(b, {
+        kind: 'thigh',
+        side,
         pts: [
-          [cx, -3.28, 1.12],
-          [cx + c * 0.07, -3.42, 1.42],
-          [cx + c * 0.1, -3.56, 1.68],
+          [0, 0.06, 0],
+          [side * 0.14, -0.88, -0.08],
+          [side * 0.12, -1.72, 0.04],
         ],
-        r0: 0.2,
-        r1: 0.05,
-        baseHex: PARFAIT_CUB_PAL.ice,
-        tipHex: PARFAIT_CUB_PAL.iceCore,
+        r0: 1.04,
+        r1: 0.88,
+        muscleAmp: 0.46,
+        sulcusColor: lerpHex(PARFAIT_CUB_PAL.furShadow, PARFAIT_CUB_PAL.furDeep, 0.45),
+        color: (u) => lerpHex(PARFAIT_CUB_PAL.furCream, PARFAIT_CUB_PAL.furShadow, u * 0.5),
+        tile: 10,
+        matClass: 6,
       });
+      leg.add(buildChar(b, false));
     }
-    leg.add(buildChar(b, false));
+
+    const shin = new THREE.Group();
+    shin.position.set(side * 0.12, -1.68, 0.04);
+    leg.add(shin);
+    leg.userData.shin = shin;
+    {
+      const sb = new Builder(PARFAIT_CUB_PAL);
+      addJointBulb(sb, { rx: 0.86, ry: 0.8, rz: 0.86, topHex: PARFAIT_CUB_PAL.furCream, botHex: PARFAIT_CUB_PAL.furDeep, tile: 10, matClass: 6 });
+      pushMuscularLimb(sb, {
+        kind: 'calf',
+        side,
+        pts: [
+          [0, 0.05, 0],
+          [0, -0.8, 0.05],
+          [0, -1.62, 0.14],
+        ],
+        r0: 0.84,
+        r1: 0.68,
+        muscleAmp: 0.36,
+        sulcusColor: lerpHex(PARFAIT_CUB_PAL.furShadow, PARFAIT_CUB_PAL.furDeep, 0.4),
+        color: (u) => lerpHex(PARFAIT_CUB_PAL.furCream, PARFAIT_CUB_PAL.furShadow, 0.32 + u * 0.5),
+        tile: 10,
+        matClass: 6,
+      });
+      sb.ball('iceDark', 0.74, 2, 0, -1.6, 0.38, 0.96, 0.4, 1.2);
+      for (let c = -1; c <= 1; c++) {
+        const cx = c * 0.36;
+        sb.ball('ice', 0.22, 1, cx, -1.64, 1.04);
+        pushCurvedHorn(sb, {
+          pts: [
+            [cx, -1.6, 1.08],
+            [cx + c * 0.07, -1.74, 1.38],
+            [cx + c * 0.1, -1.88, 1.64],
+          ],
+          r0: 0.2,
+          r1: 0.05,
+          baseHex: PARFAIT_CUB_PAL.ice,
+          tipHex: PARFAIT_CUB_PAL.iceCore,
+        });
+      }
+      shin.add(buildChar(sb, false));
+    }
     return leg;
   };
   const legL = makeLeg(1);

@@ -6,6 +6,7 @@
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyMantisDefeatWings } from './defeat.js';
+import { getMantisVictoryWings } from './victory.js';
 
 /** @param {number} a @param {number} b @param {number} t */
 function lerpAngle(a, b, t) {
@@ -43,12 +44,13 @@ export function updateMantisActuation(fighter, dt, inHitstop = false) {
     (fighter.parryFlashTimer || 0) > 0 ||
     (mv && (mv.id === 'charge_heavy' || mv.id === 'heavy' || mv.id === 'apex_starter' || mv.id === 'riposte') && fighter.phase !== 'recovery');
 
-  const buzzFreq = isWingBurst ? 44 : 3.2 + sprint * 18;
-  const buzzAmp = isWingBurst ? 0.42 : 0.06 + sprint * 0.22;
+  const walkDrive = clamp((speed - 1.4) / 10.0, 0, 1);
+  const buzzFreq = isWingBurst ? 44 : 3.2 + walkDrive * 7.5 + sprint * 14;
+  const buzzAmp = isWingBurst ? 0.42 : 0.05 + walkDrive * 0.08 + sprint * 0.18;
   const buzz = Math.sin(t * buzzFreq) * buzzAmp;
 
-  let flare = 0.08 + sprint * 0.34 + airborne * 0.62;
-  let liftPitch = 0.04 + sprint * 0.18 + airborne * 0.42;
+  let flare = 0.08 + walkDrive * 0.08 + sprint * 0.3 + airborne * 0.62;
+  let liftPitch = 0.04 + walkDrive * 0.05 + sprint * 0.16 + airborne * 0.42;
 
   if (fighter.cinePose) {
     const wf = fighter.cinePose.wingFlare ?? (fighter.phase === 'power_victim' ? 0.15 : 0.72);
@@ -65,28 +67,23 @@ export function updateMantisActuation(fighter, dt, inHitstop = false) {
   } else if (isWingBurst) {
     flare = Math.max(flare, 0.66);
     liftPitch = Math.max(liftPitch, 0.38);
+  } else if (fighter.victoryActive && fighter.phase === 'idle') {
+    const vw = getMantisVictoryWings(fighter, speed);
+    if (vw) {
+      flare = lerp(flare, vw.flare, vw.w);
+      liftPitch = lerp(liftPitch, vw.liftPitch, vw.w);
+    }
   }
 
-  J.wingL.rotation.x = damp(J.wingL.rotation.x, liftPitch + buzz * 0.55, k, dt);
-  J.wingR.rotation.x = damp(J.wingR.rotation.x, liftPitch + buzz * 0.55, k, dt);
-  J.wingL.rotation.y = damp(J.wingL.rotation.y, -flare - buzz * 0.45, k, dt);
-  J.wingR.rotation.y = damp(J.wingR.rotation.y, flare + buzz * 0.45, k, dt);
-  J.wingL.rotation.z = damp(J.wingL.rotation.z, -(flare * 0.68 + buzz * 0.75), k, dt);
-  J.wingR.rotation.z = damp(J.wingR.rotation.z, flare * 0.68 + buzz * 0.75, k, dt);
+  const vicWings = !fighter.cinePose && fighter.victoryActive && fighter.phase === 'idle' ? getMantisVictoryWings(fighter, speed) : null;
+  const effBuzz = vicWings ? lerp(buzz, vicWings.buzz, vicWings.w) : buzz;
 
-  // Folded Praying-Mantis Neutral Scythe Poise & Honeydew Gaster Counter-Arch (outside active Arm-IK / moves)
-  if (!fighter.cinePose && fighter.phase === 'idle' && (fighter._strikePinTimer || 0) <= 0 && (fighter.contactWeldTimer || 0) <= 0) {
-    const idleK = clamp(1 - speed * 0.06, 0.2, 1.0);
-    const foldArm = -0.78 * idleK;
-    const foldFore = -1.28 * idleK;
-    J.armL.rotation.x = damp(J.armL.rotation.x, J.armL.rotation.x + foldArm * 0.45, 16, dt);
-    J.armR.rotation.x = damp(J.armR.rotation.x, J.armR.rotation.x + foldArm * 0.45, 16, dt);
-    J.forearmL.rotation.x = damp(J.forearmL.rotation.x, lerp(J.forearmL.rotation.x, foldFore, 0.58 * idleK), 18, dt);
-    J.forearmR.rotation.x = damp(J.forearmR.rotation.x, lerp(J.forearmR.rotation.x, foldFore, 0.58 * idleK), 18, dt);
-    // Slight upward mantis abdomen curl on `tail1..tail3`
-    if (J.tail1) J.tail1.rotation.x = damp(J.tail1.rotation.x, 0.22 + sprint * 0.14, 14, dt);
-    if (J.tail2) J.tail2.rotation.x = damp(J.tail2.rotation.x, 0.12, 14, dt);
-  }
+  J.wingL.rotation.x = damp(J.wingL.rotation.x, liftPitch + effBuzz * 0.55, k, dt);
+  J.wingR.rotation.x = damp(J.wingR.rotation.x, liftPitch + effBuzz * 0.55, k, dt);
+  J.wingL.rotation.y = damp(J.wingL.rotation.y, -flare - effBuzz * 0.45, k, dt);
+  J.wingR.rotation.y = damp(J.wingR.rotation.y, flare + effBuzz * 0.45, k, dt);
+  J.wingL.rotation.z = damp(J.wingL.rotation.z, -(flare * 0.68 + effBuzz * 0.75), k, dt);
+  J.wingR.rotation.z = damp(J.wingR.rotation.z, flare * 0.68 + effBuzz * 0.75, k, dt);
 }
 
 /**

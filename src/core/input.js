@@ -175,10 +175,9 @@ export class InputManager {
         this.quadrantTurn += 1;
         break;
       case 'Tab':
-        this.lockedOn = !this.lockedOn;
-        if (this.onSpecialKey) {
-          this.onSpecialKey('Tab');
-          this.onSpecialKey('AimModeChanged');
+        if (this.onSpecialKey) this.onSpecialKey('Tab');
+        else {
+          this.lockedOn = !this.lockedOn;
         }
         break;
       case 'KeyL':
@@ -232,9 +231,9 @@ export class InputManager {
     return q;
   }
 
-  /** @param {number} dt */
-  update(dt) {
-    this.time += dt;
+  /** @param {number} dt @param {boolean} [inHitstop=false] */
+  update(dt, inHitstop = false) {
+    if (!inHitstop) this.time += dt;
     let mx = 0;
     let mz = 0;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;

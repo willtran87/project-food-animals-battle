@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Cohesive Multi-Plane 1-Point Perspective Living HD Pixel-Art Diorama (`src/ui/title-scene.js`).
- * Orchestrates the bespoke `WILD HARVEST` pixel-art emblem, high-altitude twilight cloud canopy,
+ * Orchestrates the bespoke `OFF THE MENU` pixel-art emblem, high-altitude twilight cloud canopy,
  * distant harbor skyline, 145m Kaiju-scale 1-point perspective downtown boulevard, real wet-pavement
  * Titan reflections, 4-Battleground reactive moods, 4 articulated Peppermint-Leaf wings, and 4
  * rotational-hinge Food-Animal `PixelPuppet` rigs.
@@ -72,11 +72,15 @@ export class LivingPixelSplashScene {
     };
 
     this.puppets = {
-      hydra: new PixelPuppet(els.hydraCanvas, './splash/layer-hydra.png', 'hydra'),
-      mantis: new PixelPuppet(els.mantisCanvas, './splash/layer-mantis.png', 'mantis'),
-      tortoise: new PixelPuppet(els.tortoiseCanvas, './splash/layer-tortoise.png', 'tortoise', { onStomp }),
-      yeti: new PixelPuppet(els.yetiCanvas, './splash/layer-yeti.png', 'yeti'),
+      hydra: new PixelPuppet(els.hydraCanvas, './splash/sheet-hydra.png?v=flow4', 'hydra'),
+      mantis: new PixelPuppet(els.mantisCanvas, './splash/sheet-mantis.png?v=flow4', 'mantis'),
+      tortoise: new PixelPuppet(els.tortoiseCanvas, './splash/sheet-tortoise.png?v=flow4', 'tortoise', { onStomp }),
+      yeti: new PixelPuppet(els.yetiCanvas, './splash/sheet-yeti.png?v=flow4', 'yeti', { onStomp }),
     };
+
+    this.shadowHydra = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-hydra'));
+    this.shadowLeft = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-left'));
+    this.shadowRight = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-right'));
 
     this.puppets.tortoise.bindPortrait(els.portraits.sandwich_tortoise);
     this.puppets.yeti.bindPortrait(els.portraits.yogurt_yeti);
@@ -104,6 +108,7 @@ export class LivingPixelSplashScene {
   setFocusedTitan(id, emote = false) {
     const changed = this.focusedTitan !== id;
     this.focusedTitan = id;
+    this.envFx.setFocusedTitan(id);
     this.els.tortoiseCanvas.classList.toggle('is-focused', id === 'sandwich_tortoise');
     this.els.yetiCanvas.classList.toggle('is-focused', id === 'yogurt_yeti');
     this.els.hydraCanvas.classList.toggle('is-focused', id === 'boba_basilisk');
@@ -123,8 +128,7 @@ export class LivingPixelSplashScene {
       if (id === 'sandwich_tortoise') this.puppets.tortoise.triggerEmote();
       else if (id === 'yogurt_yeti') {
         this.puppets.yeti.triggerEmote();
-        this.stompShake = 0.65;
-        this.envFx.triggerStompShock();
+        this.stompShake = 0.22;
       } else if (id === 'boba_basilisk') this.puppets.hydra.triggerEmote();
       else if (id === 'melon_mint_mantis') this.puppets.mantis.triggerEmote();
     }
@@ -139,8 +143,6 @@ export class LivingPixelSplashScene {
     if (this.stompShake > 0) {
       this.stompShake = Math.max(0, this.stompShake - step * 2.1);
     }
-
-    this.logo.render(t);
 
     const idleX = Math.sin(t * 0.36) * 0.34;
     const idleY = Math.cos(t * 0.27) * 0.22;
@@ -171,49 +173,58 @@ export class LivingPixelSplashScene {
     this.els.canyonMist.style.transform = `translate3d(${(-px * 18 + Math.sin(t * 0.45) * 12).toFixed(1)}px, ${(-py * 8.5).toFixed(1)}px, 0)`;
 
     // 5. Kaiju-scale 1-point perspective downtown boulevard & plaza (`0.66x` parallax)
-    this.els.street.style.transform = `translate3d(${(-px * 24).toFixed(1)}px, ${(-py * 11 + quakeY * 0.86).toFixed(1)}px, 0) scale(1.06)`;
+    const groundX = -px * 24;
+    const groundY = -py * 11 + quakeY * 0.86;
+    const groundXf = `translate3d(${groundX.toFixed(1)}px, ${groundY.toFixed(1)}px, 0)`;
+    this.els.street.style.transform = `${groundXf} scale(1.06)`;
+    this.els.streetCanvas.style.transform = groundXf;
+    if (this.shadowHydra) this.shadowHydra.style.transform = groundXf;
+    if (this.shadowLeft) this.shadowLeft.style.transform = groundXf;
+    if (this.shadowRight) this.shadowRight.style.transform = groundXf;
 
-    // 6. Taro Hydra (Boba Basilisk) — left-center plaza
+    // 6. Taro Hydra (Boba Basilisk) — grounded 1:1 on the mid-left wet crosswalk + 60 FPS sole-anchored breath sync
     const hydraFocus = this.focusedTitan === 'boba_basilisk';
     const hf = hydraFocus ? 1 : 0;
-    this.puppets.hydra.render(t, step, 1.0 + hf * 0.28, hydraFocus);
-    const hydraX = -px * 27 + Math.sin(t * 1.15) * 3.5;
-    const hydraY = -py * 12.5 - Math.sin(t * 2.0) * 3.8 - hf * 6 + quakeY * 0.75;
-    this.els.hydraCanvas.style.transform = `translate3d(${hydraX.toFixed(1)}px, ${hydraY.toFixed(1)}px, 0) scale(${(1 + hf * 0.045).toFixed(3)})`;
+    this.puppets.hydra.render(t, step, 1, hydraFocus);
+    const hb = this.puppets.hydra.breathValue;
+    const hBase = 1 + hf * 0.038;
+    this.els.hydraCanvas.style.transform = `${groundXf} scale3d(${(hBase * (1 - hb * 0.004)).toFixed(4)}, ${(hBase * (1 + hb * 0.008)).toFixed(4)}, 1)`;
 
-    // 7. Melon-Grove Reaper (Melon Mint Mantis) + 4 Articulated Peppermint-Leaf Wings
+    // 7. Melon-Grove Reaper (Melon Mint Mantis) + 4 Articulated Peppermint-Leaf Wings (Airborne!)
     const mantisFocus = this.focusedTitan === 'melon_mint_mantis';
     const mf = mantisFocus ? 1 : 0;
-    this.puppets.mantis.render(t, step, 1.0 + mf * 0.28, mantisFocus);
+    this.puppets.mantis.render(t, step, 1, mantisFocus);
     const emBoost = this.puppets.mantis.emoteEnvelope;
-    const hoverX = -px * 30 + Math.cos(t * 1.55) * 8.5;
-    const hoverY = -py * 14 + Math.sin(t * 2.45) * 10.5 - mf * 5 - emBoost * 10;
+    const mb = this.puppets.mantis.breathValue;
+    const hoverX = -px * 30 + Math.cos(t * 0.55) * 6.0;
+    const hoverY = -py * 14 + Math.sin(t * 0.85) * 5.5 - mb * 1.8 - mf * 5 - emBoost * 4;
     const mScale = 1 + mf * 0.045;
-    this.els.mantisCanvas.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${hoverY.toFixed(1)}px, 0) scale(${mScale.toFixed(3)})`;
+    const mBank = Math.sin(t * 0.55) * 0.9;
+    this.els.mantisCanvas.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${hoverY.toFixed(1)}px, 0) rotate(${mBank.toFixed(2)}deg) scale(${mScale.toFixed(3)})`;
 
-    const beatA = Math.sin(t * (28 + emBoost * 16));
-    const beatB = Math.cos(t * (28 + emBoost * 16));
-    const glide = Math.sin(t * 2.45) * 4;
+    const beatA = Math.sin(t * (12 + emBoost * 4));
+    const beatB = Math.cos(t * (12 + emBoost * 4));
+    const glide = Math.sin(t * 0.85) * 2.5;
     this.els.wingHL.style.transform = `translate3d(${(hoverX - 6).toFixed(1)}px, ${(hoverY - 2).toFixed(1)}px, 0) scaleX(-1) rotate(${(18 + beatB * 14 + glide).toFixed(1)}deg) scale(${(0.76 * mScale).toFixed(3)})`;
     this.els.wingFL.style.transform = `translate3d(${(hoverX - 2).toFixed(1)}px, ${(hoverY - 6).toFixed(1)}px, 0) scaleX(-1) rotate(${(-6 - beatA * 16 + glide).toFixed(1)}deg) scale(${(0.86 * mScale).toFixed(3)})`;
     this.els.wingHR.style.transform = `translate3d(${(hoverX + 10).toFixed(1)}px, ${(hoverY + 4).toFixed(1)}px, 0) rotate(${(22 - beatB * 14 + glide).toFixed(1)}deg) scale(${(0.84 * mScale).toFixed(3)})`;
     this.els.wingFR.style.transform = `translate3d(${(hoverX + 6).toFixed(1)}px, ${(hoverY - 4).toFixed(1)}px, 0) rotate(${(-8 + beatA * 17 + glide).toFixed(1)}deg) scale(${(0.98 * mScale).toFixed(3)})`;
 
-    // 8. Banquet Shell (3-Decker Club Sandwich Tortoise) — foreground-left plaza
+    // 8. Banquet Shell (3-Decker Club Sandwich Tortoise) — grounded 1:1 on foreground-left molten-butter plaza
     const tortFocus = this.focusedTitan === 'sandwich_tortoise';
     const tf = tortFocus ? 1 : 0;
-    this.puppets.tortoise.render(t, step, 1.0 + tf * 0.25, tortFocus);
-    const tortX = -px * 35 + tf * 6;
-    const tortY = -py * 15 - tf * 5 + quakeY;
-    this.els.tortoiseCanvas.style.transform = `translate3d(${tortX.toFixed(1)}px, ${tortY.toFixed(1)}px, 0) scale(${(1 + tf * 0.042).toFixed(3)})`;
+    this.puppets.tortoise.render(t, step, 1, tortFocus);
+    const tb = this.puppets.tortoise.breathValue;
+    const tBase = 1 + tf * 0.038;
+    this.els.tortoiseCanvas.style.transform = `${groundXf} scale3d(${(tBase * (1 - tb * 0.004)).toFixed(4)}, ${(tBase * (1 + tb * 0.008)).toFixed(4)}, 1)`;
 
-    // 9. Glacier Parfait (Yogurt Parfait Yeti) — foreground-right plaza
+    // 9. Glacier Parfait (Yogurt Parfait Yeti) — grounded 1:1 on foreground-right frosted plaza
     const yetiFocus = this.focusedTitan === 'yogurt_yeti';
     const yf = yetiFocus ? 1 : 0;
-    this.puppets.yeti.render(t, step, 1.0 + yf * 0.25, yetiFocus);
-    const yetiX = -px * 36 - yf * 6;
-    const yetiY = -py * 15 - yf * 5 + quakeY;
-    this.els.yetiCanvas.style.transform = `translate3d(${yetiX.toFixed(1)}px, ${yetiY.toFixed(1)}px, 0) scale(${(1 + yf * 0.042).toFixed(3)})`;
+    this.puppets.yeti.render(t, step, 1, yetiFocus);
+    const yb = this.puppets.yeti.breathValue;
+    const yBase = 1 + yf * 0.038;
+    this.els.yetiCanvas.style.transform = `${groundXf} scale3d(${(yBase * (1 - yb * 0.005)).toFixed(4)}, ${(yBase * (1 + yb * 0.011)).toFixed(4)}, 1)`;
 
     // 10. Close Foreground Culinary Battle Debris Corners
     this.els.fgLeft.style.transform = `translate3d(${(-px * 50).toFixed(1)}px, ${(-py * 21 + quakeY * 1.15).toFixed(1)}px, 0) scale(1.06)`;

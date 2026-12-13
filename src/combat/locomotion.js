@@ -12,7 +12,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  */
 import { TUNE } from '../core/tune.js';
-import { angleDiff, clamp, damp, rotateToward, wrapAngle } from '../core/util.js';
+import { angleDiff, clamp, damp, rotateToward, smooth, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 
 /**
@@ -57,11 +57,13 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
     f.momentum = Math.max(0, f.momentum - dt * 2.1);
   }
 
-  // #12 Low-Obstacle Sprint Vault decay (`sprintVaultTimer` triggered when sprinting into a Tier-1 block or monorail!)
-  if ((fa.sprintVaultTimer || 0) > 0) {
-    fa.sprintVaultTimer = Math.max(0, fa.sprintVaultTimer - dt);
-    const vp = 1 - fa.sprintVaultTimer / 0.44;
-    f.y = Math.sin(clamp(vp, 0, 1) * Math.PI) * (6.6 * TITAN_SCALE);
+  // Preserve Lily-Pad spring arcs while keeping neutral walk, auto-cruise & sprint grounded (`f.y = 0`)
+  fa.sprintVaultTimer = 0;
+  if ((fa.padLaunchTimer || 0) > 0) {
+    fa.padLaunchTimer = Math.max(0, fa.padLaunchTimer - dt);
+    const dur = Math.max(0.1, fa.padLaunchDur || 0.52);
+    const frac = clamp(1 - fa.padLaunchTimer / dur, 0, 1);
+    f.y = Math.sin(frac * Math.PI) * (fa.padLaunchH || 5.8);
   } else {
     f.y = 0;
   }
@@ -92,14 +94,30 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
     desiredYaw = targetYaw;
   }
 
-  // #8 Speed-Adaptive Spot-Pivot Agility: fast 2.85x spot-pivot turn rate when pivoting from rest or facing >90° off wishYaw,
-  // tapering smoothly into weighty Kaiju banking inertia at top stampede speed!
+  // #8 Grounded Godzilla Pivot & Smooth Damped Turn Rate:
+  // Weighty, planted spot-pivots when standing idle with mouse-gaze (`wishMag <= 0.15`), and responsive continuous
+  // WASD directional turning with zero step-cliff jerk or single-frame yaw pops!
   const speedRatio = clamp(curSpd / Math.max(1, f.spec.chargeSpeed), 0, 1.15);
-  const headingErr = Math.abs(angleDiff(f.yaw, desiredYaw));
-  const reversalBoost = (wishMag > 0.2 && dotDir < 0.15) || headingErr > 1.35 ? 1.55 : 1.0;
-  const pivotAgility = (2.85 - speedRatio * 1.45) * reversalBoost;
-  const baseTurn = (isCharging ? f.spec.chargeTurnSpeed * 1.25 : f.spec.turnSpeed) * pivotAgility * TUNE.turnInertia * frostMul;
-  f.yaw = rotateToward(f.yaw, desiredYaw, baseTurn * dt);
+  const signedDiff = angleDiff(f.yaw, desiredYaw);
+  const headingErr = Math.abs(signedDiff);
+  const smoothErr = smooth(clamp((headingErr - 0.3) / 1.35, 0, 1));
+  let pivotAgility;
+  if (wishMag <= 0.15) {
+    pivotAgility = 1.36 + smoothErr * 0.28;
+  } else {
+    const revBoost = 1 + smooth(clamp((0.25 - dotDir) / 0.85, 0, 1)) * 0.24;
+    pivotAgility = (2.65 - speedRatio * 1.12) * (1 + smoothErr * 0.64) * revBoost;
+  }
+  const maxTurnRate = (isCharging ? f.spec.chargeTurnSpeed * 1.18 : f.spec.turnSpeed) * pivotAgility * TUNE.turnInertia * frostMul;
+  const wantTurnVel = clamp(signedDiff * 12.5, -maxTurnRate, maxTurnRate);
+  fa._turnVel = damp(fa._turnVel || 0, wantTurnVel, 24, dt);
+  const stepYaw = fa._turnVel * dt;
+  if (Math.abs(stepYaw) >= headingErr) {
+    f.yaw = desiredYaw;
+    fa._turnVel = 0;
+  } else {
+    f.yaw = wrapAngle(f.yaw + stepYaw);
+  }
 
   // #7 Keep visual/audio asphalt skid on high-speed stop/reversal WITHOUT penalizing acceleration — apply 1.55x Pivot-Plant Grip!
   const isReversing = wishMag > 0.18 && curSpd > 6.5 && dotDir < -0.15;
@@ -150,9 +168,9 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
       const steeredYaw = rotateToward(curDashYaw, Math.atan2(wishX, wishZ), (isSidestep ? 2.4 : 1.95) * dt);
       f.heaveDirX = Math.sin(steeredYaw);
       f.heaveDirZ = Math.cos(steeredYaw);
-      if (!isSidestep) {
-        f.yaw = rotateToward(f.yaw, steeredYaw, 4.2 * dt);
-      }
+    }
+    if (!isSidestep && !fa._isBackHop) {
+      f.yaw = rotateToward(f.yaw, Math.atan2(f.heaveDirX, f.heaveDirZ), 8.6 * dt);
     }
     if (isSidestep && f._hasRivalTarget) {
       // Keep eyes & weapon turned toward the rival while slipping onto their flank!
@@ -242,11 +260,13 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null, isSi
     dz /= len;
   }
 
+  /** @type {any} */ (f)._isBackHop = isBackHop;
+  /** @type {any} */ (f)._turnVel = 0;
   if (!isBackHop && !isSidestep) {
-    f.yaw = rotateToward(f.yaw, Math.atan2(dx, dz), 2.2);
+    f.yaw = rotateToward(f.yaw, Math.atan2(dx, dz), 0.42);
   }
 
-  // #12 Check for low obstacle (Tier-1 storefront or monorail viaduct) within 16u along dash path -> Vault cleanly over it!
+  // Only explicit [Space] Surge Dash across an intact elevated monorail viaduct span vaults; buildings NEVER cause vertical hops!
   let vaultHeight = 0;
   const checkCity = city || /** @type {any} */ (f)._cityRef;
   if (checkCity?.buildings) {
@@ -254,8 +274,8 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null, isSi
     const probeZ = f.z + dz * (10.5 * TITAN_SCALE);
     for (const bld of checkCity.buildings) {
       if (bld.destroyed) continue;
-      const isLowBlock = bld.tier === 1 || bld.kind === 'monorail_span' || bld.kind === 'monorail_long' || bld.h <= 9.5;
-      if (!isLowBlock) continue;
+      const isMonorailSpan = bld.kind === 'monorail_span' || bld.kind === 'monorail_long' || bld.kind === 'skyrail_span';
+      if (!isMonorailSpan) continue;
       if (Math.abs(probeX - bld.x) <= bld.w * 0.5 + 4.5 && Math.abs(probeZ - bld.z) <= bld.d * 0.5 + 4.5) {
         vaultHeight = 7.4 * TITAN_SCALE;
         break;
@@ -284,21 +304,19 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
     f.y = 0;
     f.momentum = Math.max(0, f.momentum - dt * 1.5);
     const tellProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
-    if (targetYaw !== null) {
-      const turnK = 1.08 - tellProg * 0.48;
-      f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * turnK * frostMul * dt);
+    const aimYaw = targetYaw ?? /** @type {any} */ (f)._moveAimYaw ?? null;
+    if (aimYaw !== null) {
+      const turnK = 4.35 - tellProg * 1.55;
+      f.yaw = rotateToward(f.yaw, aimYaw, f.spec.turnSpeed * turnK * frostMul * dt);
     }
     if (mv && mv.id === 'charge_smash' && mv.runUpSpeed && mv.runUpSpeed > 0) {
       const runSpd = mv.runUpSpeed * 0.7 * (TUNE.moveSpeedMul || 1.0);
       f.vx = damp(f.vx, Math.sin(f.yaw) * runSpd, 10, dt);
       f.vz = damp(f.vz, Math.cos(f.yaw) * runSpd, 10, dt);
-    } else if (mv && mv.kind !== 'breath') {
-      const coilBack = -0.75 * (1 - tellProg * 0.45) * (TUNE.moveSpeedMul || 1.0);
-      f.vx = damp(f.vx, Math.sin(f.yaw) * coilBack, 11, dt);
-      f.vz = damp(f.vz, Math.cos(f.yaw) * coilBack, 11, dt);
     } else {
-      f.vx = damp(f.vx, 0, 10, dt);
-      f.vz = damp(f.vz, 0, 10, dt);
+      // Planted Godzilla anchor stance during windup — zero backward `coilBack` drift out of melee/grapple reach!
+      f.vx = damp(f.vx, 0, 14, dt);
+      f.vz = damp(f.vz, 0, 14, dt);
     }
     if (f.phaseTime >= f.phaseDur && mv) {
       f.phase = 'commit';
@@ -306,8 +324,9 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
       f.phaseDur = mv.commit * TUNE.windupMul;
     }
   } else if (f.phase === 'commit') {
-    f.y = 0;
     const cProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
+    const isTortShellJet = f.spec.id === 'sandwich_tortoise' && mv?.kind === 'apex_starter';
+    f.y = isTortShellJet ? cProg * cProg * (2.35 * TITAN_SCALE) : 0;
     const remCommit = f.phaseDur - f.phaseTime;
     if (targetYaw !== null && remCommit > 0.36) {
       f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * 0.26 * dt);
@@ -351,7 +370,8 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
         f.vx = Math.sin(f.yaw) * airSpd;
         f.vz = Math.cos(f.yaw) * airSpd;
       } else {
-        f.y = 0;
+        const isTortShellJet = f.spec.id === 'sandwich_tortoise' && mv.kind === 'apex_starter';
+        f.y = isTortShellJet ? (2.35 + Math.sin(aProg * Math.PI) * 1.15) * TITAN_SCALE : 0;
         let stopMul = 1;
         if (f._hasRivalTarget && mv.kind !== 'breath') {
           const rDist = Math.hypot(f.rivalX - f.x, f.rivalZ - f.z);
@@ -381,7 +401,9 @@ export function stepActionPhaseKinematics(f, dt, targetYaw, frostMul, wishMag = 
       f.phaseDur = (mv ? mv.recovery : 0.7) * TUNE.recoveryMul * whiffMul;
     }
   } else if (f.phase === 'recovery') {
-    f.y = 0;
+    const rProg = clamp(f.phaseTime / Math.max(0.05, f.phaseDur), 0, 1);
+    const isTortShellJet = f.spec.id === 'sandwich_tortoise' && mv?.kind === 'apex_starter';
+    f.y = isTortShellJet && rProg < 0.28 ? (1 - rProg / 0.28) * (1.8 * TITAN_SCALE) : 0;
     if (f.spec.id === 'sandwich_tortoise' && mv?.id === 'heavy' && targetYaw !== null) {
       f.yaw = rotateToward(f.yaw, targetYaw, f.spec.turnSpeed * 1.45 * dt);
     }

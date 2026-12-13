@@ -11,8 +11,9 @@
  *  - Clinch Wrestling, Beam Clashes, Perfect-Brace Counter-Ripostes, Momentum Stampedes & Overboil Apex Power Moves.
  */
 import { TUNE } from '../core/tune.js';
-import { angleDiff } from '../core/util.js';
+import { angleDiff, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
+import { stepFighterVictoryChoreography } from '../titans/victory.js';
 import { ARENA_SPECS } from '../world/arenas.js';
 import { resolveSmartComboYaw, shouldTriggerBackstepStrike } from './tactics.js';
 
@@ -22,14 +23,22 @@ import { resolveSmartComboYaw, shouldTriggerBackstepStrike } from './tactics.js'
  */
 export function processPlayerCombatCommands(game) {
   const p = game.player;
-  if (!p.isAlive || (!game.rivals.some((/** @type {any} */ rv) => rv.isAlive) && !game.campaign?.allowSoloCombat)) return;
+  const anyRivalAlive = game.rivals.some((/** @type {any} */ rv) => rv.isAlive);
+  const canPostVictoryFreeplay = Boolean(p.victoryActive && (p.victoryTime || 0) >= 1.5 && !game.campaign?.active);
+  if (!p.isAlive || (!anyRivalAlive && !game.campaign?.allowSoloCombat && !canPostVictoryFreeplay)) return;
 
-  // Companion Minion Assist / Emergency Culinary Feast (`[T]` — or Herd Shield & Pack Sync-Pounce in Courses 5–7!)
+  // Companion Minion Assist / Emergency Culinary Feast (`[T]` — Pip is NEVER devoured in Campaign; evolves into Herd Shield in C5–C7!)
   if (game.input.consume('assist')) {
     if (game.campaign?.active && game.campaign.collarSevered) {
       game.campaign.triggerHerdShieldRally();
+    } else if (game.campaign?.active && game.campaign.courseNum === 4) {
+      game.audio?.playPipVocal?.('whimper');
+      game.audio?.playTeslaArc?.(0.35);
+      game.fx?.ring?.(p.x, p.z, 1.2, 7.2, 0xff9444, 0.3);
+      game.hud?.spawnWorldBark?.(p, '⚡ VANCE: PEN 04 STAYS LOCKED UNTIL REAPER FALLS!', 'alert', 2.4);
+      game.hud?.showCallout?.('PIP (07) HELD IN PEN 04!', 'Defeat Melon-Grove Reaper to Free Butterback-07!', '#ff9c64');
     } else {
-      game.minions.commandCompanion(p, game.rival, game.resolver, false);
+      game.minions.commandCompanion(p, game.rival, game.resolver, false, Boolean(game.campaign?.active));
     }
   }
 
@@ -42,19 +51,19 @@ export function processPlayerCombatCommands(game) {
 
   if (game.resolver.clinchActive && p.phase === 'clinch') {
     const { wishX: cWishX, wishZ: cWishZ } = game._getPlayerWishXZ();
-    if (game.input.consume('breath')) {
-      game.resolver.resolveClinchAction(p, 'breath');
-    } else if (game.input.consume('heave')) {
-      game.resolver.surgeClinch(p, cWishX, cWishZ);
-    } else if (game.input.consume('light')) {
-      game.resolver.pummelClinch(p);
-    } else if (game.input.consume('heavy')) {
-      game.resolver.resolveClinchAction(p, 'throw');
-    } else if (game.input.consume('clinch')) {
+    if (game.input.consume('breath', false) && game.resolver.resolveClinchAction(p, 'breath')) {
+      game.input.consume('breath', true);
+    } else if (game.input.consume('heave', false) && game.resolver.surgeClinch(p, cWishX, cWishZ)) {
+      game.input.consume('heave', true);
+    } else if (game.input.consume('light', false) && game.resolver.pummelClinch(p)) {
+      game.input.consume('light', true);
+    } else if (game.input.consume('heavy', false) && game.resolver.resolveClinchAction(p, 'throw')) {
+      game.input.consume('heavy', true);
+    } else if (game.input.consume('clinch', false) && game.resolver.resolveClinchAction(p, 'slam')) {
+      game.input.consume('clinch', true);
       game.input.consume('power_exec', true);
-      game.resolver.resolveClinchAction(p, 'slam');
-    } else if (game.input.consume('brace_press')) {
-      game.resolver.braceClinch(p);
+    } else if (game.input.consume('brace_press', false) && game.resolver.braceClinch(p)) {
+      game.input.consume('brace_press', true);
     }
     return;
   }
@@ -124,8 +133,13 @@ export function processPlayerCombatCommands(game) {
 
   // 2. Plant & Brace stance (supports reactive `[Shift]` Guard-Cancel with heavy planted foot-stomp!)
   const prevPhase = p.phase;
-  const freshBrace = game.input.consume('brace_press');
-  p.updateBraceInput(game.input.braceHeld, freshBrace, game.resolver.clockTime);
+  const freshBrace = game.input.consume('brace_press', false);
+  if (freshBrace && (p.phase === 'idle' || p.phase === 'heave' || (p.phase === 'tell' && !p.currentMove?.isPowerStarter) || (p.phase === 'recovery' && (p.moveHitConfirmed || p.phaseTime >= p.phaseDur * 0.68)))) {
+    game.input.consume('brace_press', true);
+  }
+  const holdingBulkhead =
+    game.campaign?.phase === 'bulkhead_hold' && Math.hypot(p.x - 38.0, p.z - -61.0) <= 18.0;
+  if (!holdingBulkhead) p.updateBraceInput(game.input.braceHeld || freshBrace, freshBrace, game.resolver.clockTime);
   if (freshBrace && p.phase === 'brace' && prevPhase !== 'brace') {
     game.fx.dustPlume(p.x, p.z, 5, 6.8);
     game.soulsCam.addShake(0.22);
@@ -224,7 +238,7 @@ export function processPlayerCombatCommands(game) {
           if (game.campaign?.active && game.campaign.collarSevered) {
             game.campaign.triggerPackSyncPounce();
           } else {
-            game.minions.commandCompanion(p, game.rival, null, false);
+            game.minions.commandCompanion(p, game.rival, null, false, Boolean(game.campaign?.active));
           }
         }
         return;
@@ -272,18 +286,56 @@ export function processPlayerCombatCommands(game) {
     }
   }
 
-  // 8. #5 Kaiju Clinch Grapple ([F] prioritized whenever a rival is within grab pocket!), Weaponized Prop Grab/Hurl, OR Setpiece Trigger
+  // 8. #5 Contextual Setpiece Trigger, Bulkhead Anchor, Kaiju Clinch Grapple ([F]), & Weaponized Prop Grab/Hurl
   if (game.input.consume('clinch')) {
     game.input.consume('power_exec', true);
+    if (
+      game.campaign?.active &&
+      game.campaign.phase === 'bulkhead_hold' &&
+      Math.hypot(p.x - 38.0, p.z - -61.0) <= 18.0
+    ) {
+      game.campaign._bulkheadHoldTime = (game.campaign._bulkheadHoldTime || 0) + 0.85;
+      p.yaw = Math.atan2(38.0 - p.x, -61.0 - p.z);
+      p.updateBraceInput(true, false, game.resolver.clockTime);
+      game.fx.ring(38.0, -61.0, 2.2, 16.5, 0x6effb0, 0.48);
+      game.pixel?.pulseWorldLight?.(38.0, 9.0, -61.0, 0x6effb0, 1.5);
+      game.soulsCam.addShake(0.65);
+      game.audio.playRoar('sandwich_tortoise', 0.95);
+      game.hud.showCallout('SHELL WEDGED UNDER BULKHEAD!', 'Holding the Nursery Bay Open — Herd Scrambling Clear!', '#7cffb2');
+      return;
+    }
     const holdingProp = game.resolver.weapons.hasHeldWeapon(p);
     if (holdingProp && game.resolver.weapons.hurlHeldProp(game.resolver, p, aimYaw)) {
+      return;
+    }
+    const rivalPointBlank = game.rivals.some((/** @type {any} */ rv) => {
+      if (!rv.isAlive) return false;
+      const d = Math.hypot(rv.x - p.x, rv.z - p.z);
+      return d <= 11.5 && (rv.phase === 'brace' || Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.05);
+    });
+    if (!rivalPointBlank && game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
+      return;
+    }
+    const rivalClinchReady = game.rivals.some((/** @type {any} */ rv) => {
+      if (!rv.isAlive) return false;
+      const d = Math.hypot(rv.x - p.x, rv.z - p.z);
+      return d <= 12.2 * TITAN_SCALE && (rv.phase === 'brace' || Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.05);
+    });
+    if (rivalClinchReady) {
+      const hadMomentum = p.momentum >= 0.35;
+      if (p.startMove('clinch_attempt', aimYaw)) {
+        /** @type {any} */ (p)._momentumGrabBoost = hadMomentum ? 1.15 : 1.0;
+        return;
+      }
+    }
+    if (game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
       return;
     }
     const rivalInGrab = game.rivals.some((/** @type {any} */ rv) => {
       if (!rv.isAlive) return false;
       const d = Math.hypot(rv.x - p.x, rv.z - p.z);
-      if (d <= 14.0 * TITAN_SCALE) return true;
-      return d <= 20.5 * TITAN_SCALE && Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.25;
+      if (d <= 14.5 * TITAN_SCALE && d <= 19.6) return true;
+      return d <= 19.6 && Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.25;
     });
     if (rivalInGrab) {
       const hadMomentum = p.momentum >= 0.35;
@@ -292,7 +344,7 @@ export function processPlayerCombatCommands(game) {
         return;
       }
     }
-    if (game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
+    if (game.minions?.tryGrappleCrushMinion?.(p, game.resolver, aimYaw)) {
       return;
     }
     if (game.resolver.weapons.tryGrabOrHurlProp(game.resolver, p, game.rivals, aimYaw)) {
@@ -310,7 +362,11 @@ export function processPlayerCombatCommands(game) {
     if (game.resolver.weapons.hasHeldWeapon(p) && game.resolver.weapons.hurlHeldProp(game.resolver, p, aimYaw)) {
       return;
     }
-    if (shouldTriggerBackstepStrike(p, wishX, wishZ, aimYaw) && p.startMove('backstep', aimYaw)) {
+    const mouseStale = !game.input.hasMouse || (game.input.mouseMoveAge ?? 99) > 0.45;
+    const bsRefYaw = !game.input.lockedOn && mouseStale
+      ? (game.rival?.isAlive ? Math.atan2(game.rival.x - p.x, game.rival.z - p.z) : p.yaw)
+      : aimYaw;
+    if (shouldTriggerBackstepStrike(p, wishX, wishZ, bsRefYaw) && p.startMove('backstep', bsRefYaw)) {
       return;
     }
     if (p.startMove('heavy', aimYaw)) return;
@@ -322,8 +378,16 @@ export function processPlayerCombatCommands(game) {
   }
 }
 
-/** @param {any} game */
-export function stepEndgameAndAttribution(game) {
+/** @param {any} game @param {any} fighter */
+export function resolveHeroCameraYaw(game, fighter) {
+  const camYaw = game?.soulsCam?.yaw ?? Math.PI * 0.25;
+  const optA = wrapAngle(camYaw - 0.36);
+  const optB = wrapAngle(camYaw + 0.36);
+  return Math.abs(angleDiff(fighter.yaw, optA)) <= Math.abs(angleDiff(fighter.yaw, optB)) ? optA : optB;
+}
+
+/** @param {any} game @param {number} [dt=0.0167] */
+export function stepEndgameAndAttribution(game, dt = 1 / 60) {
   for (let i = 0; i < game.activeRoster.length; i++) {
     const f = game.activeRoster[i];
     if (game._prevAlive[i] && !f.isAlive && !f.felledBy) {
@@ -349,9 +413,18 @@ export function stepEndgameAndAttribution(game) {
   const livingNow = game.activeRoster.filter((/** @type {any} */ f) => f.isAlive);
   if (!game.campaign?.active && livingNow.length <= 1 && !game.powerDirector.active && !game._endgameCuePlayed) {
     game._endgameCuePlayed = true;
-    if (livingNow[0]) game.audio.playRoar(livingNow[0].spec.id, 0.92);
+    if (livingNow[0]) {
+      livingNow[0].beginVictory(resolveHeroCameraYaw(game, livingNow[0]));
+      game.audio.playRoar(livingNow[0].spec.id, 0.92);
+    }
     if (game.player.isAlive && livingNow.length === 1) game.audio.playVictoryFanfare();
     else game.audio.playDefeatSting();
+  }
+
+  for (const f of game.activeRoster) {
+    if (f.isAlive && f.victoryActive) {
+      stepFighterVictoryChoreography(f, game, dt);
+    }
   }
 }
 
@@ -423,22 +496,33 @@ export function resolvePlayerAimYaw(game, forAttack = false) {
   const p = game.player;
   const r = game.rival;
   if (!game.input.lockedOn || !r) {
-    let rawYaw = p.yaw;
+    const enemyMinions = game.minions?.pool
+      ? game.minions.pool.filter((/** @type {any} */ m) => m.isAlive && m.owner !== p)
+      : [];
+    const { wishX, wishZ } = game._getPlayerWishXZ();
+    const hasWish = Math.hypot(wishX, wishZ) > 0.15;
+    const wishYaw = hasWish ? Math.atan2(wishX, wishZ) : p.yaw;
+    const mouseStale = !game.input.hasMouse || (game.input.mouseMoveAge ?? 99) > 0.45;
+
+    let rawYaw = wishYaw;
     let snappedRival = null;
+    let snappedMinion = null;
     if (game.input.hasMouse) {
-      const pick = game.pixel.screenToRivalOrGround(game.input.mouseNdcX, game.input.mouseNdcY, game.rivals, game._cursorWorld);
+      const pick = game.pixel.screenToRivalOrGround(
+        game.input.mouseNdcX,
+        game.input.mouseNdcY,
+        game.rivals,
+        game._cursorWorld,
+        enemyMinions
+      );
       snappedRival = pick.hitRival;
-      if (pick.ok) {
+      snappedMinion = pick.hitMinion || null;
+      if (!mouseStale && pick.ok) {
         const dx = game._cursorWorld.x - p.x;
         const dz = game._cursorWorld.z - p.z;
         if (dx * dx + dz * dz > 1.0) {
           rawYaw = Math.atan2(dx, dz);
         }
-      }
-    } else {
-      const { wishX, wishZ } = game._getPlayerWishXZ();
-      if (Math.hypot(wishX, wishZ) > 0.15) {
-        rawYaw = Math.atan2(wishX, wishZ);
       }
     }
     if (snappedRival) {
@@ -446,8 +530,13 @@ export function resolvePlayerAimYaw(game, forAttack = false) {
       p._preferredTarget = snappedRival;
       return Math.atan2(snappedRival.x - p.x, snappedRival.z - p.z);
     }
+    if (forAttack && snappedMinion) {
+      return Math.atan2(snappedMinion.x - p.x, snappedMinion.z - p.z);
+    }
     if (forAttack) {
-      let bestErr = 0.46;
+      // Stale-Mouse / Keyboard-WASD Smart Pocket Targeting + Generous Close-Quarters Melee Magnetism!
+      const coneRad = mouseStale ? 1.42 : 0.64;
+      let bestScore = Infinity;
       let bestYaw = rawYaw;
       for (const rv of game.rivals) {
         if (!rv || !rv.isAlive) continue;
@@ -455,9 +544,31 @@ export function resolvePlayerAimYaw(game, forAttack = false) {
         if (d > 29.5) continue;
         const ry = Math.atan2(rv.x - p.x, rv.z - p.z);
         const err = Math.abs(angleDiff(rawYaw, ry));
-        if (err < bestErr) {
-          bestErr = err;
-          bestYaw = ry;
+        const effCone = d <= 12.8 ? Math.max(coneRad, mouseStale && !hasWish ? Math.PI : 1.15) : coneRad;
+        if (err <= effCone) {
+          const score = err * 12 + d * 0.35;
+          if (score < bestScore) {
+            bestScore = score;
+            bestYaw = ry;
+            game.rival = rv;
+            p._preferredTarget = rv;
+          }
+        }
+      }
+      if (bestScore < Infinity) return bestYaw;
+
+      for (const m of enemyMinions) {
+        const d = Math.hypot(m.x - p.x, m.z - p.z);
+        if (d > 20.5) continue;
+        const my = Math.atan2(m.x - p.x, m.z - p.z);
+        const err = Math.abs(angleDiff(rawYaw, my));
+        const effCone = d <= 9.5 ? Math.max(coneRad, mouseStale && !hasWish ? Math.PI : 1.15) : coneRad;
+        if (err <= effCone) {
+          const score = err * 12 + d * 0.4;
+          if (score < bestScore) {
+            bestScore = score;
+            bestYaw = my;
+          }
         }
       }
       return bestYaw;
@@ -535,4 +646,53 @@ export function installDebugBattleHook(game) {
       game.powerDirector.start(game.player, game.rival, key, game.city.findNearestIntactBuilding(game.rival.x, game.rival.z, 44));
     },
   };
+}
+
+/**
+ * Unified keyboard shortcut dispatcher (`src/combat/commands.js`) respecting Campaign Mode guards & solo-phase pause.
+ * @param {any} game
+ * @param {string} code
+ */
+export function handleGameSpecialKey(game, code) {
+  if (game.titleMenu?.isOpen || game.campaign?.handleSpecialKey?.(code)) return;
+  const livingTotal = (game.player.isAlive ? 1 : 0) + game.rivals.filter((/** @type {any} */ r) => r.isAlive).length;
+  const concluded = livingTotal <= 1 && !game.powerDirector.active && !(game.campaign?.active && game.player.isAlive);
+  if (code === 'Backquote') game.tunePanel.toggle();
+  else if (code === 'Tab') {
+    if (concluded) game.hud.toggleKoInspect();
+    else {
+      game.input.lockedOn = !game.input.lockedOn;
+      game._announceAimMode();
+    }
+  } else if (code === 'KeyF') {
+    if (!game.player.isAlive && !concluded) game.spectatorFastForward = !game.spectatorFastForward;
+  } else if (code === 'Digit1') game.selectPlayerTitan('sandwich_tortoise');
+  else if (code === 'Digit2') game.selectPlayerTitan('yogurt_yeti');
+  else if (code === 'Digit3') game.selectPlayerTitan('boba_basilisk');
+  else if (code === 'Digit4') game.selectPlayerTitan('melon_mint_mantis');
+  else if (code === 'KeyB') game.toggleBattleMode();
+  else if (code === 'KeyN') game.cycleArena();
+  else if (code === 'KeyV') game.cycleRivalTitan();
+  else if (code === 'AimModeChanged') game._announceAimMode();
+  else if (code === 'KeyH') game.hud.toggleHelp();
+  else if (code === 'KeyM') {
+    const muted = game.audio.toggleMute();
+    game.hud.showCallout(
+      muted ? 'AUDIO MUTED' : 'AUDIO ACTIVE',
+      muted ? 'Press [M] to unmute' : 'Procedural Kaiju WebAudio online',
+      '#c8dcff'
+    );
+  } else if (code === 'KeyG') {
+    game.fpsVisible = !game.fpsVisible;
+  } else if (code === 'F10') {
+    game.hud.cycleHudMode();
+  } else if (code === 'KeyP' || code === 'Escape') {
+    if (game.tunePanel.isOpen && code === 'Escape') game.tunePanel.toggle();
+    else if (concluded && code === 'Escape') game.openTitleMenu();
+    else game.toggleUserPause();
+  } else if (code === 'Enter') {
+    if (game.campaign?.active && !game.player.isAlive) game.campaign.retryCheckpointOrCourse();
+    else if (!game.player.isAlive || (!game.campaign?.active && livingTotal <= 1)) game.resetMatch();
+    else if (game.userPaused) game.toggleUserPause();
+  }
 }
