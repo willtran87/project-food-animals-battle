@@ -63,6 +63,23 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const snap = async (/** @type {string} */ name) => {
+    if (!shotDir) return;
+    const wasHeld = await page.evaluate(() => {
+      const g = /** @type {any} */ (window).__battle?.game;
+      const prev = Boolean(g?.held);
+      if (g) g.held = true;
+      return prev;
+    });
+    try {
+      await page.screenshot({ path: join(shotDir, name), animations: 'disabled', timeout: 60000 });
+    } finally {
+      await page.evaluate((prev) => {
+        const g = /** @type {any} */ (window).__battle?.game;
+        if (g) g.held = prev;
+      }, wasHeld);
+    }
+  };
   /** @type {string[]} */
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.message));
@@ -76,9 +93,7 @@ try {
   // 1. Verify Title Menu defaults to Story Campaign (`Issue #1: Yield Calibration`) when opened with `?title=1`
   const campSelected = await page.$eval('#title-mode-campaign', (el) => el.classList.contains('selected'));
   assert.equal(campSelected, true, 'Title Menu should pre-select Story Campaign mode');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '00-title-story-campaign.png') });
-  }
+  await snap('00-title-story-campaign.png');
 
   // Launch Issue #1 from Title Menu & wait for all layered HD pixel-art comic plates to decode
   await page.click('#title-btn-start');
@@ -137,6 +152,14 @@ try {
   });
   assert.equal(livingMotionCheck.focalMoved, true, 'Active focal comic panel must actively animate 3D characters & camera');
   assert.equal(livingMotionCheck.siblingMoved, true, 'Previously revealed sibling panel must continue subtle ambient living loop');
+  const replyText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-reply-balloon', (el) => el.textContent || '');
+  assert.ok(replyText.includes('Handler Sato'), `Panel 2 must render Sato reply balloon, got: ${replyText}`);
+  const dlgRowText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-dialogue-row', (el) => el.textContent || '');
+  assert.ok(dlgRowText.includes('Handler Sato') && dlgRowText.includes('Vance') || dlgRowText.includes('Butterback'), `Panel 2 must wrap both speech balloons in .comic-dialogue-row, got: ${dlgRowText}`);
+  await page.click('#comic-btn-auto');
+  const autoActive = await page.$eval('#comic-btn-auto', (el) => el.classList.contains('active'));
+  assert.equal(autoActive, true, 'Auto-Read [A] toggle button must activate .active state');
+  await page.click('#comic-btn-auto');
 
   await page.click('#comic-btn-next');
   await page.click('#comic-btn-next');
@@ -147,10 +170,7 @@ try {
   await page.waitForTimeout(220);
   state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(state.campaign?.comicPanelIdx, 3, 'Comic spread must advance to Panel 4 of 4');
-
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '01-issue1-opening-comic.png') });
-  }
+  await snap('01-issue1-opening-comic.png');
 
   // Click final CTA ("RELEASE CRADLE LOCKS") -> wait for 200ms live un-crop transition -> drop into Phase 1!
   await page.click('#comic-btn-next');
@@ -165,10 +185,7 @@ try {
   assert.equal(state.campaign?.comicOpen, false);
   assert.equal(state.campaign?.phase, 'facilities');
   assert.equal(state.campaign?.cutInActive, true, 'Handler Sato live comic cut-in must slide in at Phase 1 start');
-
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '02-course1-atoll-proving-ground.png') });
-  }
+  await snap('02-course1-atoll-proving-ground.png');
 
   // 2. Verify solo player combat works in Phase 1 (zero living rival Titans!) & demolish 6 target structures
   const afterFacilities = JSON.parse(
@@ -204,10 +221,7 @@ try {
   assert.equal(afterFirstCull.campaign?.cutInActive, true, 'Culling first juvenile prototype must trigger Empathy Anomaly cut-in');
   const leashText = await page.$eval('#camp-obj-leash', (el) => el.textContent || '');
   assert.ok(leashText.includes('98.1%'), `Expected neural leash anomaly warning, got: ${leashText}`);
-
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '03-course1-empathy-cutin.png') });
-  }
+  await snap('03-course1-empathy-cutin.png');
 
   // Cull remaining 2 prototypes -> verify Phase 3 Captive Boreal Specimen (`yogurt_yeti`) slams down for 1v1!
   const afterAllCulled = JSON.parse(
@@ -223,10 +237,7 @@ try {
   assert.equal(afterAllCulled.campaign?.phase, 'specimen_boss', 'Culling prototype brood must launch Phase 3 Captive Specimen 1v1');
   assert.equal(afterAllCulled.rival.id, 'yogurt_yeti');
   assert.ok(afterAllCulled.rival.hp > 1000 && afterAllCulled.rival.hp < afterAllCulled.rival.maxHp, 'Captive calibration specimen should spawn at 65% HP');
-
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '04-course1-phase3-specimen-1v1.png') });
-  }
+  await snap('04-course1-phase3-specimen-1v1.png');
 
   // 4. Defeat Captive Boreal Specimen -> verify Closing 3-Panel Escalation Comic Spread (`issue_1_outro`) & Strategic Dossier!
   const afterBossKo = JSON.parse(
@@ -264,18 +275,36 @@ try {
     for (let k = 0; k < 36; k++) B.game.campaign.update(1 / 30);
   });
   await page.waitForTimeout(220);
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '05-issue1-closing-triptych.png') });
-  }
+  await snap('05-issue1-closing-triptych.png');
 
   // Advance to 7-Course Ministry Strategic Escalation Dossier
   await page.click('#comic-btn-next');
   const dossierState = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(dossierState.campaign?.dossierOpen, true, 'Closing comic CTA must open the 7-Course Strategic Escalation Dossier');
   assert.equal(dossierState.campaign?.unlockedCourse, 2, 'Clearing Course 1 must unlock Course 2');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '06-strategic-escalation-dossier.png') });
-  }
+  const certText = await page.$eval('#campaign-yield-cert', (el) => (el.textContent || '').trim());
+  assert.ok(certText.includes('RAZED'), `Expected Yield Cert card to show RAZED metric chip, got: ${certText}`);
+  const castBadges = await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length);
+  const castIntel = await page.$eval('#campaign-cast-strip .dcs-intel', (el) => (el.textContent || '').trim());
+  const castTextC1 = await page.$eval('#campaign-cast-strip', (el) => (el.textContent || '').trim());
+  assert.equal(castBadges, 5, 'Dossier Cast Status Strip must render all 5 cast status badges');
+  assert.ok(castIntel.includes('★ INTEL:'), `Expected Dossier Cast Strip to show ★ INTEL counter, got: ${castIntel}`);
+  assert.ok(castTextC1.includes('BY YOUR SIDE'), `Expected Pip to show BY YOUR SIDE after Course 1, got: ${castTextC1}`);
+  const lockedCard5 = await page.$eval('.campaign-issue-item[data-pick-course="5"]', (el) => el.textContent || '');
+  assert.ok(!lockedCard5.includes('Refusal of Harvest Routing'), 'Locked Issue #5 must redact future spoiler title');
+  assert.ok(lockedCard5.includes('CLASSIFIED DIRECTIVE'), `Locked Issue #5 must show classified placeholder, got: ${lockedCard5}`);
+  const tapeBtns = await page.$$('[data-play-tape]');
+  assert.ok(tapeBtns.length >= 1, 'Cleared Course 1 in Dossier must render [▶ PLAY LOG] button');
+  const yccTapeBtn = await page.$('#campaign-yield-cert .ycc-log [data-play-tape="c1"]');
+  assert.ok(yccTapeBtn, 'Yield Cert card .ycc-log must include [▶ PLAY LOG] tape button for Course 1');
+  await page.click('#campaign-cast-strip .dcs-badge[data-cast-key="sato"]');
+  const satoC1Bio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
+  assert.ok(!satoC1Bio.includes('snow is free') && !satoC1Bio.includes('Sealed Vault 01'), `Course 1 Sato bio must stay spoiler-free, got: ${satoC1Bio}`);
+  await page.click('#campaign-cast-strip .dcs-badge[data-cast-key="pip"]');
+  const pipBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
+  assert.ok(pipBio.includes('BUTTERBACK-07') || pipBio.includes('Pip'), `Clicking Pip badge must open Dossier bio card, got: ${pipBio}`);
+  assert.equal(await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length), 5, '5 cast badges must remain intact with bio open');
+  await snap('06-strategic-escalation-dossier.png');
 
   // 5. Click "Deploy Course 2" from the Strategic Dossier & verify Course 2 linear siege (`coastal_agro_port`)
   await page.click('#campaign-btn-next-course');
@@ -361,9 +390,10 @@ try {
   });
   const shattered5 = await page.$eval('.comic-panel[data-panel-idx="2"]', (el) => el.classList.contains('shattered'));
   assert.equal(shattered5, true, 'Pressing [T] on Issue #5 Panel 3 must shatter the comic panel border');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '07-issue5-collar-shatter.png') });
-  }
+  const ledgerText5 = await page.$eval('.comic-ledger-bar', (el) => el.textContent || '');
+  assert.ok(ledgerText5.includes('SEVERED (FREE)'), `Issue #5 Panel 4 reveal must flip ledger chip, got: ${ledgerText5}`);
+  await page.waitForTimeout(220);
+  await snap('07-issue5-collar-shatter.png');
   await page.click('#comic-btn-next');
   await page.waitForTimeout(240);
 
@@ -402,9 +432,7 @@ try {
   assert.equal(c6Check.arena, 'wasteland_ark_railyard');
   assert.equal(c6Check.initialRivals, 1);
   assert.deepEqual(c6Check.staggeredRivals, ['melon_mint_mantis', 'yogurt_yeti'], 'Course 6 must escalate to a staggered 1v2');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '08-course6-staggered-1v2.png') });
-  }
+  await snap('08-course6-staggered-1v2.png');
 
   // 9. Course 7 (`green_ark_blastgates`): Geothermal Umbilicals, Taro Hydra, Interactive `[F]` Bulkhead Hold & Post-Human Dawn!
   await page.evaluate(() => {
@@ -422,9 +450,7 @@ try {
   assert.equal(c7BattleCheck.arena, 'green_ark_blastgates');
   assert.equal(c7BattleCheck.umbCount, 2);
   assert.equal(c7BattleCheck.hydraToppled, true, 'Severing both Geothermal Ark Umbilicals must stagger and topple Taro Hydra');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '09-course7-green-ark-gates.png') });
-  }
+  await snap('09-course7-green-ark-gates.png');
 
   const bulkheadEntered = await page.evaluate(() => {
     const B = /** @type {any} */ (window).__battle;
@@ -449,7 +475,7 @@ try {
     g.player.x = 38.0;
     g.player.z = -56.0;
     B.advance(3800);
-    B.advance(2300);
+    B.advance(4200);
   });
   await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
   state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
@@ -469,7 +495,7 @@ try {
   const borderlessDawn = await page.$eval('.comic-panel[data-panel-idx="3"]', (el) => el.classList.contains('borderless-dawn'));
   assert.equal(borderlessDawn, true, 'Final Post-Human Dawn panel must render with borderless-dawn full-bleed framing');
   if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '10-issue7-epilogue-dawn.png') });
+    await snap('10-issue7-epilogue-dawn.png');
   }
 
   // 7. Complete Epilogue -> Post-Human Chronicle Dossier -> Verify Partial & Full Comic Archive + Progress Reset!
@@ -495,7 +521,8 @@ try {
   const titleBadge7 = await page.$eval('#title-camp-badge', (el) => (el.textContent || '').trim());
   assert.ok(titleBadge7.includes('7/7'), `Expected 7/7 CLEARED badge on Title Menu, got: ${titleBadge7}`);
   if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '11-title-campaign-complete.png') });
+    await page.evaluate(() => /** @type {any} */ (window).__battle?.game?.titleMenu?.scene?.update?.(1 / 60));
+    await snap('11-title-campaign-complete.png');
   }
 
   // Open Comic Archive from Title Menu and verify all 14 spreads & cleared Issue #4 Outro Reader (`Reveal All` + `Comic Archive [Esc]`)
@@ -503,9 +530,11 @@ try {
   await page.waitForSelector('#campaign-road-modal:not(.hidden)');
   const fullReadAllText = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
   assert.ok(fullReadAllText.includes('(14)'), `Expected all 14 spreads unlocked after 7/7 clear, got: ${fullReadAllText}`);
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '12-comic-archive-dossier.png') });
-  }
+  const archiveBadge7 = await page.$('.dcs-badge.is-archive');
+  assert.ok(archiveBadge7, 'SATO / T.A.B.S. cast badge must use .is-archive memorial styling at 7/7 clear');
+  const finaleTxt = await page.$eval('#campaign-finale-banner', (el) => el.textContent || '');
+  assert.ok(finaleTxt.includes('HYDRA-00'), `7/7 Finale Banner must summarize Hydra-00 fate, got: ${finaleTxt}`);
+  await snap('12-comic-archive-dossier.png');
 
   await page.click('[data-read-comic="4:outro"]');
   state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
@@ -515,9 +544,7 @@ try {
   await page.waitForTimeout(240);
   const allRevealedCount = await page.$$eval('#comic-overlay .comic-panel.revealed', (els) => els.length);
   assert.equal(allRevealedCount, 3, 'Reveal All in Archive Reader must reveal every panel on the spread');
-  if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '13-archive-reader-reveal-all.png') });
-  }
+  await snap('13-archive-reader-reveal-all.png');
   await page.click('#comic-btn-exit-archive');
   await page.waitForSelector('#campaign-road-modal:not(.hidden)');
 
@@ -537,6 +564,53 @@ try {
   await page.click('#comic-btn-exit-archive');
   await page.waitForSelector('#campaign-road-modal:not(.hidden)');
 
+  // Verify C4 (`HELD IN PEN 04`), C5 (`UNMUZZLED`), and legacy save compatibility render Dossier cleanly
+  await page.evaluate(() => {
+    localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify({ unlockedCourse: 5, clearedCourses: [1, 2, 3, 4] }));
+  });
+  await page.click('#campaign-btn-close-archive');
+  await page.click('#title-btn-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  const c4CastText = await page.$eval('#campaign-cast-strip', (el) => el.textContent || '');
+  assert.ok(c4CastText.includes('HELD IN PEN 04'), `Expected PIP HELD IN PEN 04 at C4 clear, got: ${c4CastText}`);
+
+  await page.evaluate(() => {
+    localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify({ unlockedCourse: 6, clearedCourses: [1, 2, 3, 4, 5] }));
+  });
+  await page.click('#campaign-btn-close-archive');
+  await page.click('#title-btn-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  const c5CastText = await page.$eval('#campaign-cast-strip', (el) => el.textContent || '');
+  assert.ok(c5CastText.includes('UNMUZZLED'), `Expected GLACIER-04 UNMUZZLED at C5 clear, got: ${c5CastText}`);
+  await page.click('#campaign-cast-strip .dcs-badge[data-cast-key="glacier"]');
+  const c5GlacierBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
+  assert.equal(c5GlacierBio.includes('alongside Reaper'), false, 'C5 Glacier bio must not spoil Reaper reunion');
+  await page.click('#campaign-cast-strip .dcs-badge[data-cast-key="pip"]');
+  const c5PipBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
+  assert.equal(c5PipBio.includes('Green Ark spring'), false, 'C5 Pip bio must not spoil Green Ark spring');
+
+  await page.evaluate(() => {
+    localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify({ unlockedCourse: 7, clearedCourses: [1, 2, 3, 4, 5, 6] }));
+  });
+  await page.click('#campaign-btn-close-archive');
+  await page.click('#title-btn-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  await page.click('#campaign-cast-strip .dcs-badge[data-cast-key="sato"]');
+  const c6SatoBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
+  assert.ok(c6SatoBio.includes('Nursery Deck'), 'C6 Sato bio must describe Nursery Deck quarantine');
+  assert.equal(c6SatoBio.includes('claimed Dr. Sato') || c6SatoBio.includes('0 BPM'), false, 'C6 Sato bio must not spoil Course 7 0 BPM reveal');
+
+  await page.evaluate(() => {
+    localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify({ unlockedCourse: 4, clearedCourses: [1, 2, 3] }));
+  });
+  await page.click('#campaign-btn-close-archive');
+  await page.click('#title-btn-archive');
+  await page.waitForSelector('#campaign-road-modal:not(.hidden)');
+  const legacyText = await page.$eval('#campaign-road-modal', (el) => el.textContent || '');
+  assert.ok(!legacyText.includes('undefined') && !legacyText.includes('NaN'), 'Legacy save Dossier must never render undefined/NaN');
+  const legacyBadges = await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length);
+  assert.equal(legacyBadges, 5, 'Legacy save Dossier must render 5 cast badges safely');
+
   // Test two-step `Clear Progress / New Run` -> `Clear Save Only` & verify Title Screen resets to `0/7 CLEARED` / `BEGIN ISSUE #1`
   await page.click('#campaign-btn-reset-progress');
   await page.click('#campaign-btn-confirm-clear');
@@ -548,7 +622,8 @@ try {
   assert.equal(titleBadge0, '0/7 CLEARED');
   assert.equal(startLabel0, 'BEGIN ISSUE #1');
   if (shotDir) {
-    await page.screenshot({ path: join(shotDir, '14-title-after-reset.png') });
+    await page.evaluate(() => /** @type {any} */ (window).__battle?.game?.titleMenu?.scene?.update?.(1 / 60));
+    await snap('14-title-after-reset.png');
   }
 
   // Test `Restart Game (Issue #1)` full restart action from Archive Dossier

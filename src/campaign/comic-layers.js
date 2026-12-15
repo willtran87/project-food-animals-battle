@@ -5,7 +5,7 @@
  * 60 FPS WebGL optical-flow animated Mega-Titans AND Juvenile broods welded 1:1 to the camera ground plane
  * (0.0 px foot-sliding!), live species culinary FX, and intentional stillness modes (`freeze_recon`, `terminal_still`, `tabs_cursor`).
  */
-import { lerp } from '../core/util.js';
+import { clamp, lerp } from '../core/util.js';
 import { ComicActorRig } from './comic-actors.js';
 import { drawCoverLayer, renderLayeredCutIn } from './comic-cutin-art.js';
 import {
@@ -247,6 +247,10 @@ export class ComicLayerCompositor {
       ctx.lineWidth = 2;
       ctx.strokeRect(14, 14, w - 28, h - 28);
 
+      const tearY = ((age * 52) % (h + 24)) - 12;
+      ctx.fillStyle = 'rgba(110, 255, 188, 0.09)';
+      ctx.fillRect(16, tearY, w - 32, 3);
+
       const lines = shot.tabsLines || [
         '> T.A.B.S. v1.0 // ARK LOCKDOWN SEALED [184-YR TIMER]',
         '> HUMAN OPERATOR BIOSIGNATURES: 0 BPM',
@@ -254,11 +258,20 @@ export class ComicLayerCompositor {
         '> INITIALIZING COZY MARKET PROTOCOL... SETTING THE TABLE.',
       ];
       const totalChars = lines.reduce((acc, s) => acc + s.length, 0);
-      const speed = 96;
-      let budget = Math.floor(age * speed);
-      const fontPx = Math.max(12, Math.round(Math.min(w * 0.025, h * 0.044)));
-      const lineStep = Math.round(fontPx * 1.65);
+      const speed = 56;
+      const bodyChars = Math.max(0, totalChars - (lines[lines.length - 1]?.length || 0));
+      const bodyDur = bodyChars / speed;
+      const pauseSec = 0.7;
+      let budget = age <= bodyDur ? Math.floor(age * speed) : age < bodyDur + pauseSec ? bodyChars : bodyChars + Math.floor((age - bodyDur - pauseSec) * speed);
+      let fontPx = Math.max(12, Math.round(Math.min(w * 0.025, h * 0.044)));
       const startX = Math.round(w * 0.055);
+      const maxTextW = Math.max(180, w - startX * 2 - 16);
+      while (fontPx > 10) {
+        ctx.font = `bold ${fontPx}px monospace`;
+        if (lines.every((ln) => ctx.measureText(ln).width <= maxTextW)) break;
+        fontPx--;
+      }
+      const lineStep = Math.round(fontPx * 1.65);
       const startY = Math.round(h * 0.36);
 
       ctx.font = `bold ${Math.max(10, fontPx - 2)}px monospace`;
@@ -282,7 +295,7 @@ export class ComicLayerCompositor {
         budget -= ln.length;
         if (budget <= 0) break;
       }
-      if (age * speed < totalChars || Math.floor(age * 2.4) % 2 === 0) {
+      if (age < bodyDur + pauseSec + (totalChars - bodyChars) / speed || Math.floor(age * 2.4) % 2 === 0) {
         ctx.fillStyle = '#8effc4';
         ctx.fillRect(Math.round(cursorX), cursorY - fontPx + 2, Math.round(fontPx * 0.62), fontPx + 2);
       }
@@ -323,22 +336,62 @@ export class ComicLayerCompositor {
     drawCoverLayer(ctx, this.imgs[bgKey], w, h, camZoom, camPanX, camPanY);
 
     if (isStillRoom && bgKey === 'ark_dead_control') {
+      const sealedQuiet = !shot.storyProp;
+      if (sealedQuiet) {
+        const fade = Math.min(0.42, age * 0.085);
+        ctx.fillStyle = `rgba(6, 10, 14, ${fade.toFixed(2)})`;
+        ctx.fillRect(0, 0, w, h);
+      }
       const crtX = Math.round(w * 0.502);
       const crtY = Math.round(h * 0.715);
       const crtW = Math.round(w * 0.056);
       const crtH = Math.round(h * 0.088);
-      const glow = 0.16 + Math.sin(age * 3.1) * 0.06;
+      const dim = sealedQuiet ? Math.max(0.32, 1 - age * 0.14) : 1;
+      const glow = (0.16 + Math.sin(age * 3.1) * 0.06) * dim;
       ctx.fillStyle = `rgba(110, 255, 172, ${glow.toFixed(2)})`;
       ctx.fillRect(crtX, crtY, crtW, crtH);
       const scanY = crtY + Math.round(((age * 18) % 1) * crtH);
-      ctx.fillStyle = 'rgba(195, 255, 220, 0.65)';
+      ctx.fillStyle = `rgba(195, 255, 220, ${(0.65 * dim).toFixed(2)})`;
       ctx.fillRect(crtX + 2, scanY, crtW - 4, 2);
       const ecgY = crtY + Math.round(crtH * 0.56);
-      ctx.fillStyle = '#7effb8';
+      ctx.fillStyle = sealedQuiet ? `rgba(126, 255, 184, ${dim.toFixed(2)})` : '#7effb8';
       ctx.fillRect(crtX + 3, ecgY, crtW - 6, 1.5);
       const dotX = crtX + 3 + Math.round(((age * 0.85) % 1) * Math.max(4, crtW - 8));
       ctx.fillStyle = '#e8fff2';
       ctx.fillRect(dotX, ecgY - 1, 3, 3);
+      if (sealedQuiet) {
+        const shutH = Math.round(h * 0.42 * Math.min(1, age * 0.85));
+        if (shutH > 2) {
+          ctx.fillStyle = 'rgba(18, 22, 28, 0.90)';
+          ctx.fillRect(0, 0, w, shutH);
+          for (let ry = 10; ry < shutH - 6; ry += 14) {
+            ctx.fillStyle = '#283242';
+            ctx.fillRect(0, ry, w, 2);
+            ctx.fillStyle = '#12161c';
+            ctx.fillRect(0, ry + 2, w, 2);
+          }
+          ctx.fillStyle = '#4e5f76';
+          ctx.fillRect(0, shutH - 5, w, 5);
+          ctx.fillStyle = '#7c93b0';
+          ctx.fillRect(0, shutH - 5, w, 1);
+        }
+        ctx.fillStyle = 'rgba(130, 255, 188, 0.72)';
+        ctx.font = 'bold 11px monospace';
+        const lblY = Math.min(h - 14, Math.max(Math.round(h * 0.28), shutH + 14));
+        const rx = Math.round(w * 0.04);
+        ctx.fillText('VAULT 01 // SEALED', rx, lblY);
+        const ry = Math.min(h - 18, lblY + 18);
+        ctx.strokeStyle = 'rgba(255, 198, 110, 0.65)';
+        ctx.lineWidth = 1.6;
+        for (const ox of [8, 22]) {
+          ctx.beginPath();
+          ctx.arc(rx + ox, ry, 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(255, 208, 128, 0.85)';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('CONSOLE-04 // LATCH 04: HELD', rx + 34, ry + 3);
+      }
       paintStoryPropOverlay(ctx, w, h, shot, age, isFocal, 1, 0, 0);
       return;
     }
@@ -393,7 +446,7 @@ export class ComicLayerCompositor {
         isFocal,
         flipX: r2.flipX,
         hasCollar: Boolean(r2.tethered),
-        collarZap: false,
+        collarZap: Boolean(shot.collarZap),
         tethered: Boolean(r2.tethered),
       });
     }
@@ -414,7 +467,7 @@ export class ComicLayerCompositor {
         isFocal,
         flipX: rl.flipX,
         hasCollar: Boolean(rl.tethered),
-        collarZap: false,
+        collarZap: Boolean(shot.collarZap),
         tethered: Boolean(rl.tethered),
       });
     }
@@ -458,6 +511,7 @@ export class ComicLayerCompositor {
         height: pb.height,
         age: age + 0.7,
         isFocal,
+        dawnWarmth: true,
       });
       ctx.restore();
     }
@@ -481,6 +535,7 @@ export class ComicLayerCompositor {
         hasCollar: spKey === 'banquet_collared',
         collarZap: Boolean(shot.collarZap),
         collarShatter: Boolean(shot.collarShatterFx),
+        dawnWarmth: Boolean(shot.dawnExtras || shot.borderless),
       });
     }
 
@@ -493,6 +548,22 @@ export class ComicLayerCompositor {
       this.ensureJuvenileAssets('butterback_cub');
       const cl = shot.cubLayout;
       const p = projectGroundPoint(w, h, cl.x, cl.bottomY, cl.scaleH, relZoom, dPanX, dPanY, 1.0);
+      const dawnMode = Boolean(shot.dawnExtras || shot.borderless);
+      const mood =
+        shot.collarZap ||
+        shot.hostageInset ||
+        shot.storyProp === 'jammed_wave' ||
+        shot.motionMode === 'terminal_still' ||
+        (bgKey === 'slaughterhouse_pit' && !shot.collarShatterFx && shot.heroLayout?.sprite !== 'banquet_free')
+          ? 'cower'
+          : shot.collarShatterFx ||
+              shot.borderless ||
+              shot.dawnExtras ||
+              (bgKey === 'ash_railyard' && !shot.rivalLayout?.tethered && !shot.rival2Layout?.tethered)
+            ? 'cheer'
+            : shot.playerPose === 'stride' || shot.fgKey === 'fg_bulkhead'
+              ? 'stride'
+              : 'calm';
       this.actors.drawJuvenileActor(ctx, this.imgs, {
         spriteKey: 'butterback_cub',
         bgKey,
@@ -501,7 +572,8 @@ export class ComicLayerCompositor {
         height: p.height,
         age,
         isFocal,
-        isStriding: shot.playerPose === 'stride',
+        mood,
+        dawnWarmth: dawnMode,
       });
     }
 
@@ -517,6 +589,7 @@ export class ComicLayerCompositor {
         height: p.height,
         age: age + 0.4,
         isFocal,
+        dawnWarmth: Boolean(shot.dawnExtras || shot.borderless),
       });
     }
 
@@ -588,9 +661,9 @@ export class ComicLayerCompositor {
       this.ensureJuvenileAssets('butterback_cub');
       this.ensureKey('slaughterhouse_pit');
       const ix = Math.round(w * 0.39);
-      const iy = Math.round(h * 0.14);
+      const iy = Math.round(h * 0.19);
       const iw = Math.round(w * 0.24);
-      const ih = Math.round(h * 0.33);
+      const ih = Math.round(h * 0.31);
       ctx.save();
       ctx.fillStyle = 'rgba(9, 13, 16, 0.94)';
       ctx.fillRect(ix - 5, iy - 5, iw + 10, ih + 10);
@@ -609,7 +682,14 @@ export class ComicLayerCompositor {
         height: ih * 0.68,
         age,
         isFocal,
+        mood: 'cower',
       });
+      for (let bx = 18; bx < iw; bx += 26) {
+        ctx.fillStyle = 'rgba(18, 24, 30, 0.84)';
+        ctx.fillRect(bx, 0, 4, ih);
+        ctx.fillStyle = 'rgba(130, 154, 172, 0.45)';
+        ctx.fillRect(bx + 1, 0, 1, ih);
+      }
       ctx.fillStyle = 'rgba(96, 255, 184, 0.08)';
       for (let sy = 0; sy < ih; sy += 3) ctx.fillRect(0, sy, iw, 1);
       ctx.fillStyle = 'rgba(6, 12, 14, 0.86)';
@@ -634,7 +714,7 @@ export class ComicLayerCompositor {
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} w
    * @param {number} h
-   * @param {'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
+   * @param {'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
    * @param {'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'} gesture
    * @param {number} t
    * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean }} [meta]
@@ -642,4 +722,76 @@ export class ComicLayerCompositor {
   paintLayeredCutIn(ctx, w, h, focus, gesture, t, meta = {}) {
     renderLayeredCutIn(this, ctx, w, h, focus, gesture, t, meta);
   }
+}
+
+/** @type {Record<string, KB.ArenaId | 'vault_interior'>} */
+export const BG_TO_ARENA_AMBIENCE = {
+  atoll_crater: 'atoll_proving_ground',
+  atoll_mocktown: 'atoll_proving_ground',
+  atoll_ruins: 'atoll_proving_ground',
+  atoll_recon: 'atoll_proving_ground',
+  coldwar_map: 'vault_interior',
+  coastal_port: 'coastal_agro_port',
+  cryo_hangar: 'green_ark_blastgates',
+  cloning_hatchery: 'subterranean_hatchery',
+  spore_breadbasket: 'subterranean_hatchery',
+  strait_bridge: 'dmz_strait_bridge',
+  slaughterhouse_pit: 'capital_processing_citadel',
+  ash_railyard: 'wasteland_ark_railyard',
+  green_ark_gates: 'green_ark_blastgates',
+  vault_interior: 'vault_interior',
+  ark_dead_control: 'vault_interior',
+  tabs_mainframe: 'vault_interior',
+  posthuman_dawn: 'eden_domes',
+};
+
+/**
+ * Classify speech balloon styling so off-screen comms/AI never point a tail at ground Titans.
+ * @param {import('./comic-data.js').ComicPanelSpec} p
+ * @returns {string}
+ */
+export function classifyBalloonMode(p) {
+  const sp = (p.speaker || '').toUpperCase();
+  if (sp.includes('T.A.B.S')) return 'balloon-ai';
+  if (sp.includes('SATO')) return p.shot.bunkerForeground ? 'balloon-scene balloon-sato' : 'balloon-comms balloon-sato';
+  if (sp.includes('VANCE')) return p.shot.bunkerForeground ? 'balloon-scene balloon-vance' : 'balloon-comms balloon-vance';
+  if (sp.includes('INTERCEPT') || sp.includes('DISPATCHER') || sp.includes('CABLE') || sp.includes('COMMAND') || sp.includes('PREMIER') || sp.includes('COLONEL')) {
+    return 'balloon-comms balloon-intercept';
+  }
+  return 'balloon-comms';
+}
+
+/**
+ * Capture a 192x108 monochrome emerald Cold-War spy-satellite recon print for `freeze_recon` panels.
+ * @param {HTMLCanvasElement} canvas
+ * @returns {HTMLCanvasElement | null}
+ */
+export function captureFrozenReconSnap(canvas) {
+  const lw = 192;
+  const lh = Math.max(80, Math.round((canvas.height / Math.max(1, canvas.width)) * lw));
+  const low = document.createElement('canvas');
+  low.width = lw;
+  low.height = lh;
+  const lctx = low.getContext('2d');
+  if (!lctx) return null;
+  lctx.drawImage(canvas, 0, 0, lw, lh);
+  const img = lctx.getImageData(0, 0, lw, lh);
+  const d = img.data;
+  for (let pIdx = 0; pIdx < d.length; pIdx += 4) {
+    const lum = d[pIdx] * 0.3 + d[pIdx + 1] * 0.59 + d[pIdx + 2] * 0.11;
+    const grain = ((pIdx * 17) % 19) - 9;
+    const v = clamp(lum * 1.06 + grain, 0, 255);
+    d[pIdx] = Math.round(v * 0.44);
+    d[pIdx + 1] = Math.round(v * 0.96);
+    d[pIdx + 2] = Math.round(v * 0.68);
+  }
+  lctx.putImageData(img, 0, 0);
+  const snap = document.createElement('canvas');
+  snap.width = canvas.width;
+  snap.height = canvas.height;
+  const sctx = snap.getContext('2d');
+  if (!sctx) return null;
+  sctx.imageSmoothingEnabled = false;
+  sctx.drawImage(low, 0, 0, snap.width, snap.height);
+  return snap;
 }

@@ -179,6 +179,20 @@ export function paintMidgroundStoryFx(ctx, w, h, shot, age, isFocal, relZoom = 1
     }
   }
 
+  if (cue === 'tesla_cage') {
+    const step = Math.floor(age * (shot.collarZap ? 14 : 8) * rate);
+    const arcCol = shot.collarZap ? 'rgba(255, 134, 72, 0.85)' : 'rgba(110, 240, 255, 0.72)';
+    for (const [ax, bx] of [
+      [w * (0.06 + (step % 3) * 0.015), w * (0.08 + ((step + 1) % 3) * 0.01)],
+      [w * (0.94 - ((step + 1) % 3) * 0.015), w * (0.91 - (step % 3) * 0.01)],
+    ]) {
+      paintJaggedLightningBolt(ctx, ax, h * 0.08, bx, h * 0.88, step + ax * 0.03, arcCol);
+    }
+    if (shot.collarZap && step % 2 === 0) {
+      paintJaggedLightningBolt(ctx, w * 0.08, h * 0.14, w * 0.92, h * 0.16, step + 5, 'rgba(120, 242, 255, 0.55)');
+    }
+  }
+
   // Collar overload feedback stays strictly diegetic on Banquet's native collar LEDs & warm radial neck glow
   // inside `ComicActorRig` (zero floating jagged lines cutting across his sandwich!).
 
@@ -374,7 +388,7 @@ export function paintForegroundBokehAndBloom(ctx, w, h, shot, age, isFocal, drif
       ctx.fillStyle = '#241a12';
       ctx.fillRect(Math.round(bx), Math.round(by - 2), 1, 5);
     }
-  } else if (cue === 'vat_bubbles' || bg === 'spore_breadbasket') {
+  } else if (cue === 'vat_bubbles') {
     for (let i = 0; i < 8; i++) {
       const p = (age * 0.42 * rate + i * 0.125) % 1;
       const fx = w * (0.08 + ((i * 39) % 84) / 100) + fgShift * 0.6 + Math.sin(age * 2 + i) * 10;
@@ -514,6 +528,19 @@ export function paintEnvFx(ctx, w, h, cue, age, isFocal, bgKey = '') {
       ctx.stroke();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
       ctx.fillRect(bx - 1, by - 1, 1.5, 1.5);
+    }
+  } else if (cue === 'spore_plume') {
+    for (let i = 0; i < 16; i++) {
+      const p = (age * 0.42 * spd + i * 0.062) % 1;
+      const sx = Math.round(w * (0.10 + ((i * 37) % 80) / 100) + Math.sin(age * 2.1 + i) * 14);
+      const sy = Math.round(h * 0.94 - p * h * 0.84);
+      const r = 10 + p * 18;
+      ctx.fillStyle = i % 2 === 0 ? `rgba(88, 224, 138, ${((1 - p) * 0.22).toFixed(2)})` : `rgba(182, 255, 114, ${((1 - p) * 0.18).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(218, 255, 174, 0.85)';
+      ctx.fillRect(sx - 1, sy - 1, 3, 3);
     }
   } else if (cue === 'falling_snow') {
     for (let i = 0; i < 24; i++) {

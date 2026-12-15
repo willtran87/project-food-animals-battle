@@ -387,7 +387,11 @@ export function updateSecondarySprings(fighter, act, dt) {
       ud.hitFlash.value = 1.0;
     } else if (pft > 0) {
       ud.hitFlashColor?.value?.setHex(0x78f4ff);
-      ud.hitFlash.value = clamp(pft / 0.22, 0.28, 0.88);
+      ud.hitFlash.value = clamp(pft / 0.22, 0.20, 0.62);
+    } else if ((fighter._collarShockT || 0) > 0) {
+      ud.hitFlashColor?.value?.setHex(0x64f4ff);
+      const pulse = Math.pow(Math.abs(Math.sin(fighter._collarShockT * 26)), 2.2);
+      ud.hitFlash.value = 0.14 + 0.42 * pulse;
     } else if (hft > 0) {
       const isCrit = fighter.lastHitPopup?.outcome === 'soft_spot' || fighter.lastHitPopup?.outcome === 'whiff_punish';
       ud.hitFlashColor?.value?.setHex(isCrit ? 0xffe066 : 0xfff4c8);

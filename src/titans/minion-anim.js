@@ -147,10 +147,26 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   const herdShieldActive = (m._herdShieldTimer || 0) > 0;
   const inHerdShield = herdShieldActive && m.phase === 'idle';
   if (ud) {
-    const wantBoil =
-      m.phase === 'tell' || m.phase === 'active' || herdShieldActive ? 0.78 : 0.08 + speedNorm * 0.12;
+    const isKo = m.phase === 'ko';
+    const isTell = m.phase === 'tell';
+    const wantBoil = isKo ? 0 : isTell || m.phase === 'active' || herdShieldActive ? 0.78 : 0.08 + speedNorm * 0.12;
     ud.boil.value = damp(ud.boil.value, wantBoil, 14, safeDt);
-    ud.wound.value = clamp(1 - m.hp / m.spec.maxHp, 0, 1) * 0.72 + (m.flashTimer > 0 ? 0.38 : 0);
+    const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
+    ud.wound.value = clamp(1 - m.hp / mMax, 0, 1) * 0.72;
+    const hitFlash = !isKo && (m.flashTimer || 0) > 0;
+    if (ud.hitFlash) {
+      ud.hitFlashColor?.value?.setHex(0xfff4c2);
+      ud.hitFlash.value = hitFlash ? clamp(m.flashTimer / 0.12, 0.3, 1.0) : 0;
+    }
+    if (ud.rim) {
+      ud.rim.value = isKo ? 0 : hitFlash ? 0.78 : herdShieldActive ? 0.72 : isTell ? 0.64 : 0.38;
+      if (ud.rimColor) {
+        if (hitFlash) ud.rimColor.value.setHex(0xfff4c2);
+        else if (herdShieldActive) ud.rimColor.value.setHex(0xffe066);
+        else if (isTell) ud.rimColor.value.setHex(0xffcb52);
+        else ud.rimColor.value.setRGB(1.0, 0.94, 0.84);
+      }
+    }
   }
 
   const rawP = m.phaseDur > 0 ? clamp(m.phaseTime / m.phaseDur, 0, 1) : 0;
@@ -411,7 +427,7 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   }
 
   if (rig.shadowMesh) {
-    rig.shadowMesh.position.y = Math.max(0.04, 0.05 - m.y);
+    rig.shadowMesh.position.y = 0.05 - m.y;
     const sScale = clamp(1 - m.y * 0.14, 0.45, 1);
     rig.shadowMesh.scale.set(sScale, 1, sScale);
   }

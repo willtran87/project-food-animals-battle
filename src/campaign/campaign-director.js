@@ -10,6 +10,7 @@
  */
 import { clamp } from '../core/util.js';
 import { resolveHeroCameraYaw } from '../combat/commands.js';
+import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
 import { renderCampaignRoadModal } from './campaign-dossier.js';
@@ -49,7 +50,7 @@ export class CampaignDirector {
     this.courseElapsed = 0;
     /** @type {string | null} */
     this.checkpointPhase = null;
-    /** @type {{ grade: string, hpPct: number, timeSec: number } | null} */
+    /** @type {{ grade: string, hpPct: number, timeSec: number, destroyed?: number, parries?: number, pensFreed?: number } | null} */
     this.lastGrade = null;
     this.allowSoloCombat = false;
     this.holdKoModal = false;
@@ -59,17 +60,23 @@ export class CampaignDirector {
     this.targetFacilities = 6;
     this.destroyedFacilities = 0;
     this._halfCutinShown = false;
+    this._leashBonusNote = '';
     this._startCutinShown = false;
     this._hesitationShown = false;
     this._umbilicalsSevered = 0;
     this._envPulseStep = 0;
     this._bulkheadHoldTime = 0;
+    this._bulkheadHolding = false;
+    this._c7SiphonBark = false;
     this._herdEscaped = 0;
     this._herdTotal = 0;
     this._outroDelay = 0;
     /** @type {'campaign' | 'title' | 'pause'} */
     this._archiveOrigin = 'campaign';
     this._resetArmed = false;
+    /** @type {string | null} */
+    this._selectedCastKey = null;
+    this._leashBonusNote = '';
     /** @type {import('../combat/minions.js').MinionFighter[]} */
     this._waveMinions = [];
 
@@ -149,7 +156,17 @@ export class CampaignDirector {
     this.roadModal.classList.remove('hidden');
   }
 
+  _stopDossierTape() {
+    clearTimeout(this._tapeTimer);
+    cancelNarrativeAudioTimers();
+    this.roadModal?.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
+      el.classList.remove('playing');
+      el.textContent = '\u25B6 PLAY LOG';
+    });
+  }
+
   closeArchiveModal() {
+    this._stopDossierTape();
     this._resetArmed = false;
     this.roadModal.classList.add('hidden');
     if (this._archiveOrigin === 'title' && this.game.titleMenu?.isOpen) {
@@ -167,6 +184,7 @@ export class CampaignDirector {
     this.progress = loadCampaignProgress();
     const playlist = buildClearedComicPlaylist(this.progress, mode, courseNum);
     if (!playlist.length) return;
+    this._stopDossierTape();
     this._archiveOrigin = origin;
     this._resetArmed = false;
     this.roadModal.classList.add('hidden');
@@ -253,6 +271,15 @@ export class CampaignDirector {
           e.preventDefault();
           e.stopImmediatePropagation();
           this.closeArchiveModal();
+        } else if (e.code === 'Enter' && !this._resetArmed && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) {
+          const cta = /** @type {HTMLButtonElement | null} */ (
+            this.roadModal.querySelector('#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title')
+          );
+          if (cta) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            cta.click();
+          }
         }
       },
       true
@@ -260,6 +287,40 @@ export class CampaignDirector {
 
     this.roadModal.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
+
+      const castBtn = /** @type {HTMLElement | null} */ (target.closest('[data-cast-key]'));
+      if (castBtn && castBtn.dataset.castKey) {
+        this._stopDossierTape();
+        const ck = castBtn.dataset.castKey;
+        this._selectedCastKey = this._selectedCastKey === ck ? null : ck;
+        this._renderRoadModal();
+        this.game.audio?.playUiBlip?.(440, 620, 0.05);
+        return;
+      }
+
+      const tapeBtn = /** @type {HTMLElement | null} */ (target.closest('[data-play-tape]'));
+      if (tapeBtn && tapeBtn.dataset.playTape) {
+        const wasPlaying = tapeBtn.classList.contains('playing');
+        this.roadModal.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
+          el.classList.remove('playing');
+          el.textContent = '\u25B6 PLAY LOG';
+        });
+        clearTimeout(this._tapeTimer);
+        cancelNarrativeAudioTimers();
+        if (wasPlaying) return;
+        const tKind = tapeBtn.dataset.playTape;
+        const durMap = { c1: 1800, c2: 1900, c3: 2100, c4: 2200, c5: 2600, c6: 2200, c7: 2500, blackbox: 3200 };
+        const durMs = durMap[/** @type {keyof typeof durMap} */ (tKind)] || 2200;
+        if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = durMs / 1000;
+        this.game.audio?.playTapePlayback?.(tKind);
+        tapeBtn.classList.add('playing');
+        tapeBtn.textContent = '\u25A0 PLAYING';
+        this._tapeTimer = setTimeout(() => {
+          tapeBtn.classList.remove('playing');
+          tapeBtn.textContent = '\u25B6 PLAY LOG';
+        }, durMs);
+        return;
+      }
 
       const readBtn = /** @type {HTMLElement | null} */ (target.closest('[data-read-comic]'));
       if (readBtn && readBtn.dataset.readComic) {
@@ -347,7 +408,12 @@ export class CampaignDirector {
   }
 
   _renderRoadModal() {
+    const prevModalScroll = this.roadModal.scrollTop || 0;
+    const prevCardScroll = this.roadModal.querySelector('.campaign-road-card')?.scrollTop || 0;
     renderCampaignRoadModal(this);
+    this.roadModal.scrollTop = prevModalScroll;
+    const newCard = this.roadModal.querySelector('.campaign-road-card');
+    if (newCard) newCard.scrollTop = prevCardScroll;
   }
 
   /** Exit Campaign Mode cleanly when switching back to Skirmish (`duel_1v1` or `four_way_ffa`). */
@@ -368,9 +434,13 @@ export class CampaignDirector {
     for (const f of this.game.roster || []) {
       f._restraintMode = null;
       f._collarOverload = false;
+      f._campaignLiberateKo = false;
+      f._campaignSurviveKo = false;
     }
     this.cutIn.clear();
+    this.game.fx?.setBeam?.(2, false);
     this.game.fx?.setBeam?.(3, false);
+    this.game.fx?.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
   }
 
   /**
@@ -381,6 +451,10 @@ export class CampaignDirector {
   handleSpecialKey(code) {
     if (!this.active || this.game.userPaused || this.game.powerDirector?.active) return false;
     if (this.phase === 'failed') {
+      if (code === 'Enter') {
+        this.retryCheckpointOrCourse();
+        return true;
+      }
       if (code === 'KeyR') {
         this.retryCurrentCourse();
         return true;
@@ -426,6 +500,18 @@ export class CampaignDirector {
     if (this.checkpointPhase && restoreCourseCheckpoint(this)) {
       this.bonusDone = keptBonus;
       this.objEl.classList.remove('hidden');
+      this._tagObjectiveBuildings();
+      if (this.courseNum === 4 && this.elLeash) {
+        this.elLeash.textContent = 'NEURAL LEASH: 61.5% INSULATION CRACKING';
+        this.elLeash.classList.add('warn');
+      }
+      const g = this.game;
+      g.hud.world?.spawnWorldBark?.(
+        g.player,
+        this.collarSevered ? '★ BACK ON YOUR FEET — HOLD THE LINE!' : '⚡ REDEPLOYED — BACK TO THE FIGHT!',
+        this.collarSevered ? 'free' : 'alert',
+        2.6
+      );
       return;
     }
     this.retryCurrentCourse();
@@ -434,10 +520,34 @@ export class CampaignDirector {
   _showFailModal() {
     const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
     const hasCp = Boolean(this.checkpointPhase);
+    /** @type {Record<number, string>} */
+    const FAIL_DISPATCHES = {
+      1: 'VANCE PA: “Range telemetry spiked too high—re-run the calibration block and keep Asset 01 upright.”',
+      2: 'MINISTRY LOG: “Port Novaya brine-batteries still standing. Amphibian extraction halted off the seawall.”',
+      3: 'VANCE PA: “Hatchery contagion spreading! Seal the lower cavern deck and flush another obedience pulse!”',
+      4: 'VANCE PA: “Reaper’s taking the strait! Remember Butterback-07’s cell lock—get back on that bridge!”',
+      5: 'SATO (STATIC): “Pip dragged under the conveyor! Hold the grate—you’re not back on their menu tonight!”',
+      6: 'SATO (WEAK): “Railhead snow’s piling over your tracks... Break through the Coalition hounds and follow north!”',
+      7: 'VAULT 01 ARCHIVE: “Hydraulic door settling over Nursery East. Surface heartbeat faint—rise once more, Banquet.”',
+    };
+    const hints = {
+      1: 'TIP: Smash Mock Blocks for +Boil, then release [E] Broiler Beam.',
+      2: 'TIP: Breach 4 gates first, then knock Glacier into Desalination Mortars.',
+      3: 'TIP: Vent [F] Central Bio-Sump to clear acid floor & drop leash gain.',
+      4: 'TIP: Snap [F] Bridge Cables for electric whip & dodge on Reaper gale dash.',
+      5: 'TIP: Use [T] Herd Shield (+110 HP) and trigger [F] Broiler Pit Surge.',
+      6: 'TIP: Lure bosses onto center rails or derail [F] Ark Shuttle for +145 DMG.',
+      7: 'TIP: Sever both Ark Umbilicals to shatter Hydra’s -55% shield.',
+    };
+    const dispatch = FAIL_DISPATCHES[this.courseNum] || FAIL_DISPATCHES[1];
+    const hint = hints[/** @type {keyof typeof hints} */ (this.courseNum)] || hints[1];
+    this.failModal.classList.toggle('era-free', this.courseNum >= 5);
     this.failModal.innerHTML = `
       <div class="cfm-card">
         <div class="cfm-stamp">${this.collarSevered ? 'HERD ALPHA DOWN' : 'SIGNAL TERMINATED'}</div>
         <h2 class="cfm-title">${meta.bannerTitle}</h2>
+        <p class="cfm-dispatch">${dispatch}</p>
+        <p class="cfm-hint">${hint}</p>
         <p class="cfm-sub">${hasCp ? 'Mid-course checkpoint secured. Deploy directly to the final phase or restart from the beginning.' : 'Banquet Shell has fallen. Regroup and redeploy into the engagement.'}</p>
         <div class="cfm-actions">
           <button type="button" class="comic-btn primary" data-fail-act="checkpoint" id="camp-fail-retry">${hasCp ? 'Retry from Checkpoint' : `Retry Course ${this.courseNum}`} <kbd>Enter</kbd></button>
@@ -456,6 +566,7 @@ export class CampaignDirector {
    * @param {boolean} [skipIntro=false]
    */
   startCourse(courseNum = 1, skipIntro = false) {
+    this._stopDossierTape();
     this._archiveOrigin = 'campaign';
     this._resetArmed = false;
     const resolved = courseNum >= 1 && courseNum <= 7 ? Math.floor(courseNum) : this.getContinueCourse();
@@ -469,11 +580,14 @@ export class CampaignDirector {
     this.lastGrade = null;
     this.destroyedFacilities = 0;
     this._halfCutinShown = false;
+    this._leashBonusNote = '';
     this._startCutinShown = false;
     this._hesitationShown = false;
     this._umbilicalsSevered = 0;
     this._envPulseStep = 0;
     this._bulkheadHoldTime = 0;
+    this._bulkheadHolding = false;
+    this._c7SiphonBark = false;
     this._herdEscaped = 0;
     this._herdTotal = 0;
     this._outroDelay = 0;
@@ -494,8 +608,12 @@ export class CampaignDirector {
     }
 
     stageCourseArenaAndActors(this, resolved);
+    this._tagObjectiveBuildings();
 
     const bundle = COURSE_COMIC_BUNDLES[/** @type {1|2|3|4|5|6|7} */ (resolved)];
+    this._introSkipped = Boolean(skipIntro);
+    this._satoFarewellDelay = 0;
+    this._satoFarewellPending = false;
     if (skipIntro) {
       this._beginLiveEncounter();
     } else {
@@ -505,6 +623,28 @@ export class CampaignDirector {
       this.comic.open(bundle.intro, g, () => {
         this._beginLiveEncounter();
       });
+    }
+  }
+
+  _tagObjectiveBuildings() {
+    const kinds = [
+      'mock_block',
+      'test_bunker',
+      'power_substation',
+      'radar_mast',
+      'seawall_gate',
+      'desalination_tower',
+      'cryo_warehouse',
+      'cloning_vat',
+      'suspension_pylon',
+      'broiler_gantry',
+      'nursery_pen',
+      'ark_train_loader',
+      'proto_warframe_turret',
+      'ark_umbilical_pylon',
+    ];
+    for (const b of this.game.city?.buildings || []) {
+      b.isObjective = kinds.includes(b.kind);
     }
   }
 
@@ -536,11 +676,20 @@ export class CampaignDirector {
   beginCourseVictory(calloutTitle, calloutSub) {
     if (this.phase === 'outro_wait' || this.phase === 'outro_comic' || this.phase === 'dossier') return;
     this.phase = 'outro_wait';
-    this._outroDelay = this.courseNum === 5 ? 3.6 : this.courseNum === 6 ? 3.2 : 2.15;
-    this.lastGrade = computeCourseYieldGrade(this);
+    this._outroDelay = this.courseNum === 5 ? 6.6 : this.courseNum === 7 ? 4.0 : this.courseNum === 6 ? 3.2 : 2.15;
+    if (this.courseNum === 5 && !this._satoFarewellDone) {
+      this._satoFarewellPending = true;
+      this._satoFarewellDelay = 0.85;
+    }
+    const baseGrade = computeCourseYieldGrade(this);
+    const destroyed = countDemolishedBuildings(this.game.city, null);
+    const parries = this.game.player?.parryCount || 0;
+    const pensFreed = this.courseNum === 5 ? this.game.arenaEnv?.setpieces?.campSet?.freedPens?.size || 0 : 0;
+    this.lastGrade = { ...baseGrade, destroyed, parries, pensFreed };
     const rec = recordCourseCleared(this.courseNum, this.lastGrade.grade, Boolean(this.bonusDone), {
-      destroyed: countDemolishedBuildings(this.game.city, null),
+      destroyed,
       timeSec: this.lastGrade.timeSec,
+      parries,
     });
     this.progress = rec;
     this.game.titleMenu?.refreshCampaignUi?.();
@@ -552,7 +701,7 @@ export class CampaignDirector {
     if (this.game.player?.isAlive) {
       this.game.player.beginVictory(resolveHeroCameraYaw(this.game, this.game.player));
     }
-    this.game.audio.playVictoryFanfare();
+    this.game.audio.playCampaignVictorySting?.(this.courseNum);
     this.game.hud.showCallout(calloutTitle, `${calloutSub}${extraSub}`, '#ffd35c');
   }
 
@@ -561,19 +710,52 @@ export class CampaignDirector {
    * @param {number} dt
    * @returns {boolean} `true` if a full-screen comic page or dossier modal is pausing live simulation.
    */
+  /**
+   * Poll gamepad A/B/Start rising edges for campaign overlay modals.
+   * @param {HTMLElement} modalEl
+   * @param {string} primarySel
+   * @param {() => void} onBack
+   */
+  _pollModalGamepad(modalEl, primarySel, onBack) {
+    const gp = navigator.getGamepads?.()[0];
+    if (!gp) {
+      this._modalGpPrev = null;
+      return;
+    }
+    const cur = {
+      a: Boolean(gp.buttons?.[0]?.pressed),
+      b: Boolean(gp.buttons?.[1]?.pressed),
+      st: Boolean(gp.buttons?.[9]?.pressed),
+    };
+    const prev = this._modalGpPrev || cur;
+    this._modalGpPrev = cur;
+    if (cur.a && !prev.a) {
+      /** @type {HTMLButtonElement | null} */ (modalEl.querySelector(primarySel))?.click();
+    } else if ((cur.b && !prev.b) || (cur.st && !prev.st)) {
+      onBack();
+    }
+  }
+
   update(dt) {
     if (this.comic.isOpen) {
+      this._modalGpPrev = null;
       this.comic.update(dt, this.game);
       return true;
     }
     if (!this.roadModal.classList.contains('hidden')) {
+      this._pollModalGamepad(this.roadModal, '#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title', () => {
+        if (this._archiveOrigin !== 'campaign') this.closeArchiveModal();
+      });
+      const dossierCourse = this._archiveOrigin === 'campaign' ? this.courseNum : (this.progress?.unlockedCourse || 1);
       const allCleared = (this.progress?.clearedCourses?.length || 0) >= 7;
-      const dossierEra = allCleared ? 'dawn' : this.courseNum >= 5 ? 'mutiny' : this.courseNum >= 3 ? 'coldwar' : 'propaganda';
+      const dossierEra = allCleared ? 'dawn' : dossierCourse >= 6 ? 'terminal' : dossierCourse >= 5 ? 'mutiny' : dossierCourse >= 3 ? 'coldwar' : 'propaganda';
+      const dossierArena = allCleared ? 'eden_domes' : this.game.city?.arenaId || 'downtown_bayfront';
       this.game.audio?.updateScore?.(dt, {
-        arenaId: this.game.city?.arenaId || 'downtown_bayfront',
+        arenaId: dossierArena,
         era: dossierEra,
         intensity: 0.16,
         calm: true,
+        collarSevered: allCleared || dossierCourse >= 5,
       });
       return true;
     }
@@ -591,12 +773,37 @@ export class CampaignDirector {
       this.elMain.textContent = `COURSE ${this.courseNum} FAILED`;
       this.elLeash.textContent = this.collarSevered ? 'ALPHA DOWN' : 'SIGNAL LOST';
       this.elLeash.classList.add('warn');
+      g.audio?.playDefeatSting?.();
+      g.audio?.playPipVocal?.('whimper');
+      if (this.courseNum >= 7) {
+        g.audio?.playTabsVoice?.(true);
+        g.audio?.playFlatline?.(0.35);
+      } else if (this.courseNum >= 5) g.audio?.playSatoComms?.(true);
+      else g.audio?.playVanceChime?.(this.courseNum >= 4);
       this._showFailModal();
       return false;
     }
-    if (this.phase === 'failed') return false;
+    if (this.phase === 'failed') {
+      if (!this.failModal.classList.contains('hidden')) {
+        this._pollModalGamepad(this.failModal, '#camp-fail-retry', () => {
+          /** @type {HTMLButtonElement | null} */ (this.failModal.querySelector('[data-fail-act="title"]'))?.click();
+        });
+      }
+      return false;
+    }
+    this._modalGpPrev = null;
 
     if (this.phase === 'outro_wait') {
+      if (this._satoFarewellPending) {
+        this._satoFarewellDelay = (this._satoFarewellDelay || 0) - dt;
+        if (this._satoFarewellDelay <= 0) {
+          this._satoFarewellPending = false;
+          this._satoFarewellDone = true;
+          const satoCut = COURSE_COMIC_BUNDLES[5]?.cutIns?.sato_farewell;
+          if (satoCut) this.cutIn?.trigger?.(satoCut);
+          g.hud.world?.spawnWorldBark?.(g.player, '★ SATO (STATIC): “...I’LL WEDGE THE ARK HATCH... RUN...”', 'comms', 3.6);
+        }
+      }
       this._outroDelay -= dt;
       if (this._outroDelay <= 0 && !g.powerDirector.active) {
         this.phase = 'outro_comic';
@@ -618,7 +825,8 @@ export class CampaignDirector {
 
     stepLiveCourseEncounter(this, dt);
     if (this.elPips) {
-      const tot = this.targetFacilities > 0 ? Math.min(8, this.targetFacilities) : 0;
+      const hidePips = this.phase === 'specimen_boss' || this.phase === 'minions' || this.phase === 'bulkhead_hold';
+      const tot = !hidePips && this.targetFacilities > 0 ? Math.min(8, this.targetFacilities) : 0;
       const done = tot > 0 ? clamp(this.destroyedFacilities, 0, tot) : 0;
       const sig = `${done}/${tot}`;
       if (sig !== this._pipSig) {

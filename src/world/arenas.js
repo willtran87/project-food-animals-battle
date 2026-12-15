@@ -15,6 +15,7 @@ import { clamp } from '../core/util.js';
 import { ARENA_BUILDING_LAYOUT } from './city-arch.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { ArenaSetpieceManager } from './arena-setpieces.js';
+import { emitVolatileDetonationPayoff, getBiomeFootstepFx, getBuildingIntegrity } from './destruction-fx.js';
 import { ATOLL_ARENA_SPEC } from './proving-ground.js';
 import { COASTAL_PORT_SPEC, HATCHERY_SPEC, STRAIT_BRIDGE_SPEC } from './campaign-arenas-a.js';
 import { ASH_RAILYARD_SPEC, GREEN_ARK_GATES_SPEC, SLAUGHTERHOUSE_SPEC } from './campaign-arenas-b.js';
@@ -95,6 +96,8 @@ const HARBOR_BUILDINGS = [
   { x: 7.5, z: 22.0, w: 8.4, d: 8.0, h: 7.8, tier: 1, kind: 'transit_shed' },
   { x: -54.0, z: 43.0, w: 11.5, d: 9.6, h: 8.6, tier: 1, kind: 'transit_shed' },
   { x: 56.5, z: 9.5, w: 9.6, d: 7.6, h: 8.0, tier: 1, kind: 'transit_shed' },
+  { x: 56.5, z: -9.5, w: 9.2, d: 7.6, h: 9.8, tier: 1, kind: 'container_stack' },
+  { x: 24.0, z: 10.0, w: 8.4, d: 7.6, h: 10.6, tier: 2, kind: 'container_stack' },
   // Western Rail-Yard & Southern Pier Rim Warehouses / Stacks (`X = -76`, `Z = 75` — 100% Destructible Map Edge!)
   { x: -76.0, z: -18.0, w: 16.5, d: 16.5, h: 13.4, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
   { x: -76.0, z: 6.0, w: 16.5, d: 16.5, h: 12.6, tier: 2, kind: 'container_stack' },
@@ -364,7 +367,8 @@ export const ARENA_SPECS = {
 export function isArenaWaterZone(arenaId, x, z) {
   if (arenaId === 'harbor_pier') {
     const onCauseway = x >= -33.5 && x <= -18.5 && Math.abs(z + 34.5) < 4.5;
-    return !onCauseway && ((x > 22.4 && Math.abs(z) > 14.5) || (z < -25.4 && Math.abs(x) > 19.0));
+    const onLighthouse = Math.hypot(x + 28.5, z + 34.5) < 11.2;
+    return !onCauseway && !onLighthouse && ((x > 22.4 && Math.abs(z) > 14.5) || (z < -25.4 && Math.abs(x) > 19.0));
   }
   if (arenaId === 'eden_domes') {
     const r = Math.hypot(x, z);
@@ -378,10 +382,13 @@ export function isArenaWaterZone(arenaId, x, z) {
     if (Math.hypot(x, z) < 13.8) return false;
     if (ax < 5.8 || az < 5.8) return false;
     if (Math.abs(ax - 27.5) < 11.2 && Math.abs(az - 27.5) < 11.2) return false;
+    for (const [px, pz] of [[9.2, 15.2], [-9.2, -15.2], [15.2, -9.2], [-15.2, 9.2], [9.2, 34.5], [-9.2, -34.5]]) {
+      if (Math.hypot(x - px, z - pz) < 3.6) return false;
+    }
     return true;
   }
   if (arenaId === 'coastal_agro_port') {
-    return z > 37.5;
+    return z > 37.5 && !(x > 51 && x < 77 && z < 59);
   }
   if (arenaId === 'dmz_strait_bridge') {
     return Math.abs(x) > 24.5;
@@ -390,7 +397,7 @@ export function isArenaWaterZone(arenaId, x, z) {
     const r = Math.hypot(x, z);
     const onCatwalk = Math.abs(x) < 4.5 || Math.abs(z) < 4.5;
     if (r > 57.2 && r < 63.8 && !onCatwalk) return true;
-    return r > 22.5 && r < 38.5 && Math.abs(Math.abs(x) - Math.abs(z)) < 2.8;
+    return r > 27.6 && r < 33.4 && Math.abs(Math.abs(x) - Math.abs(z)) < 11.4;
   }
   if (arenaId === 'green_ark_blastgates') {
     return (Math.abs(x + 24.9) < 1.5 || Math.abs(x - 24.9) < 1.5) && z >= -60.5 && z <= -3.5;
@@ -424,7 +431,7 @@ export function getArenaSkirmishSpawns(arenaId, battleMode) {
   if (arenaId === 'dmz_strait_bridge') {
     return isDuel
       ? [[0, 34.0, Math.PI], [0, -34.0, 0]]
-      : [[0, 38.0, Math.PI], [0, -38.0, 0], [6.5, 10.5, -Math.PI * 0.75], [-6.5, -10.5, Math.PI * 0.25]];
+      : [[0, 56.0, Math.PI], [0, -56.0, 0], [1.5, 18.0, -2.0], [-1.5, -18.0, 1.1]];
   }
   if (arenaId === 'capital_processing_citadel') {
     return isDuel
@@ -433,8 +440,8 @@ export function getArenaSkirmishSpawns(arenaId, battleMode) {
   }
   if (arenaId === 'wasteland_ark_railyard') {
     return isDuel
-      ? [[11.0, 38.0, Math.PI], [-11.0, -26.0, 0]]
-      : [[11.0, 38.0, Math.PI], [-11.0, -26.0, 0], [38.0, -4.0, -Math.PI * 0.5], [-38.0, 4.0, Math.PI * 0.5]];
+      ? [[11.0, 38.0, Math.PI], [-11.0, -34.0, 0]]
+      : [[11.0, 38.0, Math.PI], [-11.0, -34.0, 0], [38.0, -4.0, -Math.PI * 0.5], [-38.0, 4.0, Math.PI * 0.5]];
   }
   if (arenaId === 'green_ark_blastgates') {
     return isDuel
@@ -456,6 +463,7 @@ export class ArenaEnvironmentController {
    *   pixel?: import('../core/pixel.js').PixelRenderer,
    *   camera?: any,
    *   audio: import('../core/audio.js').KaijuAudio,
+   *   hud?: any,
    *   onCallout?: (main: string, sub: string, color: string) => void
    * }} deps
    */
@@ -466,10 +474,12 @@ export class ArenaEnvironmentController {
     this.pixel = deps.pixel || null;
     this.camera = deps.camera || null;
     this.audio = deps.audio;
+    this.hud = deps.hud || null;
     this.onCallout = deps.onCallout;
 
     this.setpieces = new ArenaSetpieceManager(deps);
     /** @type {any} */ (this.city).arenaEnv = this;
+    this.isWaterAt = (/** @type {number} */ x, /** @type {number} */ z) => isArenaWaterZone(this.city.arenaId, x, z);
     this.waterSplashAcc = 0;
     this.detonationsCount = 0;
   }
@@ -510,20 +520,24 @@ export class ArenaEnvironmentController {
    */
   update(dt, roster, minions, clockTime) {
     const arena = ARENA_SPECS[this.city.arenaId] || ARENA_SPECS.downtown_bayfront;
+    const ca = /** @type {any} */ (this.city);
+    ca._roster = roster;
+    ca._minions = minions;
+    this._clock = clockTime;
 
     // 1. Step 3D Hero Centerpieces & Bespoke Physical Setpieces!
     this.setpieces.update(dt, roster, minions, clockTime);
 
     // 2. Check Volatile Structure Ruptures (`frost`, `mint_acid`, `butter`, `tapioca`, `shock`)
     for (const bld of this.city.buildings) {
-      if (!bld.volatileKind || bld.volatileTriggered) continue;
+      if (!bld.volatileKind || bld.volatileTriggered || /** @type {any} */ (bld)._objDone) continue;
       let stage2Count = 0;
       const cells = bld.cells || [];
       for (let i = 0; i < cells.length; i++) {
         if (cells[i].stage >= 2) stage2Count++;
       }
-      const breachedCell = cells.length > 0 && (cells.length <= 2 ? stage2Count >= 1 : stage2Count >= Math.ceil(cells.length * 0.5));
-      if (breachedCell || bld.destroyed || bld.hp <= bld.maxHp * 0.55) {
+      const breachedCell = cells.length > 0 && (cells.length <= 2 ? stage2Count >= 1 : stage2Count >= Math.ceil(cells.length * 0.55));
+      if (breachedCell || bld.destroyed || getBuildingIntegrity(bld) <= 0.35) {
         bld.volatileTriggered = true;
         this.detonationsCount++;
         this._detonateVolatileBuilding(bld, roster, minions, clockTime);
@@ -536,7 +550,7 @@ export class ArenaEnvironmentController {
     if (emitSplash) this.waterSplashAcc = 0;
 
     for (const f of roster) {
-      if (!f.isAlive) continue;
+      if (!f.isAlive || (f.y || 0) >= 1.2) continue;
       if (isArenaWaterZone(arena.id, f.x, f.z)) {
         f.vx *= 1 - Math.min(0.22, 2.0 * dt);
         f.vz *= 1 - Math.min(0.22, 2.0 * dt);
@@ -549,7 +563,7 @@ export class ArenaEnvironmentController {
             size: 0.42,
             life: 0.36,
           });
-          if (f.slot === 0) this.audio.playWaterSplash?.(0.24);
+          if (f.slot === 0) this.audio.playWaterSplash?.(0.24, f.x, f.z);
         }
       }
     }
@@ -560,8 +574,7 @@ export class ArenaEnvironmentController {
     }
   }
 
-  /**
-   * Hydrodynamic footstep dispatcher: spawns double foam rings, frothy spray & water splash SFX in water zones instead of asphalt craters!
+  /** Hydrodynamic footstep dispatcher: water splashes in water zones, biome-tinted craters elsewhere.
    * @param {number} fx @param {number} fz @param {number} weight @param {any} cam
    */
   handleFootstep(fx, fz, weight, cam) {
@@ -578,12 +591,15 @@ export class ArenaEnvironmentController {
         life: 0.48,
         upBias: 1.2,
       });
-      this.audio.playWaterSplash?.(Math.min(0.85, 0.34 * weight));
+      this.audio.playWaterSplash?.(Math.min(0.85, 0.34 * weight), fx, fz);
     } else {
-      this.fx.ring(fx, fz, 1.2, 6.4 * weight, 0xc8c0b2, 0.42);
+      const bf = getBiomeFootstepFx(this.city.arenaId);
+      this.fx.ring(fx, fz, 1.2, 6.4 * weight, bf.markHex, 0.42);
       this.fx.dustPlume(fx, fz, Math.round(4 + weight * 3), 6.5 * weight);
       if (weight >= 0.72) {
+        this.fx.burst(fx, 0.4, fz, { count: 4, colors: [bf.dustHex, bf.sparkHex], speed: 8 * weight, size: 0.42, life: 0.32, upBias: 0.65 });
         this.fx.spawnScar(fx, fz, 0, (isSprintStep ? 2.45 : 1.48) * weight, 'crater');
+        if (isSprintStep) this.city.debris?.scatterAt?.(fx, fz, 0, 0, 8.5 * weight, 0.85);
       }
       this.audio.playFootstep((0.2 + weight * 0.9) * TUNE.strideWeight);
     }
@@ -600,7 +616,7 @@ export class ArenaEnvironmentController {
   _detonateVolatileBuilding(bld, roster, minions, clockTime) {
     const kind = bld.volatileKind;
     if (!kind) return;
-    this.camera?.addShake?.(0.95);
+    this.camera?.addDestructionPulse?.(bld.x, bld.z, 1.05, 0.95, 1.5, 0.011);
     this.camera?.addKick?.(0, 0, -0.7, 3.0);
 
     // Identify the Titan who crushed this volatile structure so EVERY volatile type rewards its breaker & NEVER self-damages!
@@ -624,17 +640,19 @@ export class ArenaEnvironmentController {
     }
 
     if (kind === 'shock') {
-      this.fx.ring(bld.x, bld.z, 1.8, 13.5, 0x56f0ff, 0.48);
-      this.fx.burst(bld.x, 4.2, bld.z, { count: 20, colors: [0x68f4ff, 0xffffff, 0xffd24c], speed: 22, size: 0.68, life: 0.52 });
-      this.pixel?.pulseWorldLight(bld.x, 5.5, bld.z, 0x56f0ff, 1.35);
-      this.audio.playTeslaArc(0.88);
+      this.audio.playTeslaArc(0.88, bld.x, bld.z);
       const shockTitle =
         bld.kind === 'proto_warframe_turret'
           ? 'WAR-FRAME TURRET SILENCED!'
           : bld.kind === 'ark_umbilical_pylon'
             ? 'UMBILICAL PYLON OVERLOAD!'
             : 'SUBSTATION ARC BLAST!';
-      this.onCallout?.(shockTitle, 'High-voltage shockwave energizes crusher & chains into nearby structures!', '#6ef4ff');
+      emitVolatileDetonationPayoff(this, bld, {
+        title: shockTitle,
+        sub: 'High-voltage shockwave energizes crusher & chains into nearby structures!',
+        hex: 0x56f0ff,
+        css: '#6ef4ff',
+      }, kind, breaker, 13.5);
       for (const f of roster) {
         if (!f.isAlive || f.phase === 'power_victim') continue;
         const dx = f.x - bld.x;
@@ -664,10 +682,6 @@ export class ArenaEnvironmentController {
         if (m.isAlive && m.owner !== breaker && Math.hypot(m.x - bld.x, m.z - bld.z) <= 14.0) {
           m.receiveHit({ damage: 55, knockX: 0, knockZ: 0 });
         }
-      }
-      if (!/** @type {any} */ (bld)._chain) {
-        /** @type {any} */ (bld)._chain = true;
-        this.city.damageArea(bld.x, bld.z, 13.5, 2, 72);
       }
       return;
     }
@@ -718,17 +732,6 @@ export class ArenaEnvironmentController {
         m.receiveHit({ damage: 50, knockX: 0, knockZ: 0 });
       }
     }
-    if (!/** @type {any} */ (bld)._chain) {
-      /** @type {any} */ (bld)._chain = true;
-      this.city.damageArea(bld.x, bld.z, 13.5, 2, 72);
-    }
-
-    this.fx.spawnScar?.(bld.x, bld.z, 0, 8.2, kind === 'frost' ? 'frost_crater' : kind === 'mint_acid' ? 'acid_burn' : 'scorch');
-    /** @type {any} */ (this.fx).triggerShockwave?.(bld.x, 3.0, bld.z, 26.0, meta.hex, 0.42);
-    this.fx.ring(bld.x, bld.z, 1.6, 11.2, meta.hex, 0.46);
-    this.fx.burst(bld.x, 4.5, bld.z, { count: 18, colors: [meta.hex, 0xffffff, 0xffd268], speed: 19, size: 0.68, life: 0.54 });
-    this.pixel?.pulseWorldLight(bld.x, 5.5, bld.z, meta.hex, 1.25);
-    this.audio.playMaterialDestruction?.(bld.kind, bld.x, bld.z, 0.82) ?? this.audio.playCollapse(0.72);
-    this.onCallout?.(meta.title, meta.sub, meta.css);
+    emitVolatileDetonationPayoff(this, bld, meta, kind, breaker, 13.5);
   }
 }

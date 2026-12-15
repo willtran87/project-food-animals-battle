@@ -227,6 +227,14 @@
   height: 5.5vh;
   will-change: transform;
 }
+.shadow-mantis {
+  left: 48.5%;
+  bottom: 18.2%;
+  width: 17.5vw;
+  height: 3.4vh;
+  opacity: 0.62;
+  will-change: transform;
+}
 
 .stage-titan {
   position: absolute;
@@ -679,13 +687,18 @@
 }
 
 .title-arena-chips {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
 }
 
 .title-arena-chip {
+  flex: 0 0 auto;
   --arena-accent: #7ec8ff;
   display: inline-flex;
   align-items: center;
@@ -1218,6 +1231,7 @@
 
 .dos-minion-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
@@ -1227,6 +1241,7 @@
   font-size: 14px;
   font-weight: 800;
   color: #fff2be;
+  white-space: nowrap;
 }
 
 .dos-minion-stat {
@@ -1347,7 +1362,6 @@
 }
 @media (max-width: 920px) {
   .title-roster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .title-arena-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tcd-grid { grid-template-columns: 1fr; }
   .title-launch-bar { flex-direction: column; align-items: stretch; }
 }

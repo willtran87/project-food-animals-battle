@@ -8,77 +8,11 @@
  */
 import './comic-panel.css';
 import { clamp } from '../core/util.js';
-import { ComicLayerCompositor, RECON_SHUTTER_TIME } from './comic-layers.js';
+import { BG_TO_ARENA_AMBIENCE, ComicLayerCompositor, RECON_SHUTTER_TIME, captureFrozenReconSnap, classifyBalloonMode } from './comic-layers.js';
 import { ComicCutInHud, paintPanelMotif } from './comic-motifs.js';
+import { cancelNarrativeAudioTimers, classifySfxTheme, playComicPanelRevealAudio } from '../core/narrative-audio.js';
 
 export { ComicCutInHud, ComicLayerCompositor };
-
-/** @type {Record<string, KB.ArenaId>} */
-const BG_TO_ARENA_AMBIENCE = {
-  atoll_crater: 'atoll_proving_ground',
-  atoll_mocktown: 'atoll_proving_ground',
-  atoll_ruins: 'atoll_proving_ground',
-  atoll_recon: 'atoll_proving_ground',
-  coldwar_map: 'atoll_proving_ground',
-  coastal_port: 'coastal_agro_port',
-  cryo_hangar: 'coastal_agro_port',
-  cloning_hatchery: 'subterranean_hatchery',
-  spore_breadbasket: 'subterranean_hatchery',
-  strait_bridge: 'dmz_strait_bridge',
-  slaughterhouse_pit: 'capital_processing_citadel',
-  ash_railyard: 'wasteland_ark_railyard',
-  green_ark_gates: 'green_ark_blastgates',
-  ark_dead_control: 'green_ark_blastgates',
-  tabs_mainframe: 'green_ark_blastgates',
-  posthuman_dawn: 'eden_domes',
-};
-
-/**
- * Classify a comic panel's speech balloon style so off-screen radio/PA humans & T.A.B.S. AI never point
- * a false physical monster speech tail at Banquet Shell or rival Titans!
- * @param {import('./comic-data.js').ComicPanelSpec} p
- * @returns {string}
- */
-function classifyBalloonMode(p) {
-  const sp = (p.speaker || '').toUpperCase();
-  if (sp.includes('T.A.B.S')) return 'balloon-ai';
-  if (sp.includes('SATO')) return p.shot.bunkerForeground ? 'balloon-scene balloon-sato' : 'balloon-comms balloon-sato';
-  if (p.shot.bunkerForeground && sp.includes('VANCE')) return 'balloon-scene';
-  if (sp.includes('INTERCEPT') || sp.includes('DISPATCHER') || sp.includes('CABLE') || sp.includes('COMMAND') || sp.includes('PREMIER') || sp.includes('COLONEL')) {
-    return 'balloon-comms balloon-intercept';
-  }
-  return 'balloon-comms';
-}
-
-/**
- * Classify an inked manga SFX action stamp into a visual color/burst theme.
- * @param {string} sfx
- * @returns {string}
- */
-function classifySfxTheme(sfx) {
-  const u = sfx.toUpperCase();
-  if (u.includes('BZZT') || u.includes('KZZZ') || u.includes('ZAP') || u.includes('BEEP')) return 'sfx-electric';
-  if (u.includes('CHIRP')) return 'sfx-bio';
-  if (u.includes('SHING') || u.includes('SLICE') || u.includes('SHATTER') || u.includes('CRACK')) return 'sfx-slash';
-  if (u.includes('VROOO') || u.includes('SPLOO') || u.includes('WEE-O')) return 'sfx-ice';
-  if (
-    u.includes('THOOM') ||
-    u.includes('RUMMM') ||
-    u.includes('GRIII') ||
-    u.includes('KLANG') ||
-    u.includes('CLANG') ||
-    u.includes('CLANK') ||
-    u.includes('STRAIN') ||
-    u.includes('GLUB') ||
-    u.includes('GRIND') ||
-    u.includes('CHUG') ||
-    u.includes('HISS') ||
-    u.includes('BUZZ')
-  ) {
-    return 'sfx-heavy';
-  }
-  return 'sfx-fire';
-}
 
 export class ComicBookOverlay {
   /**
@@ -102,6 +36,8 @@ export class ComicBookOverlay {
     this.isOpen = false;
     this._closing = false;
     this.focusZoom = false;
+    this.autoRead = false;
+    this._autoTimer = 0;
     this.maxRevealedIdx = 0;
     /** @type {{ ctaLabel?: string, badgeLabel?: string, onPrevSpread?: (() => void) | null, onExitArchive?: (() => void) | null } | null} */
     this.archiveOpts = null;
@@ -165,6 +101,7 @@ export class ComicBookOverlay {
         if (act === 'skip') this.finish(true);
         else if (act === 'next') this.advance();
         else if (act === 'zoom') this.toggleFocusZoom();
+        else if (act === 'auto') this.toggleAutoRead();
         else if (act === 'reveal-all') this.revealAllPanels();
         else if (act === 'prev-spread' && this.archiveOpts?.onPrevSpread) this.archiveOpts.onPrevSpread();
         else if (act === 'exit-archive' && this.archiveOpts?.onExitArchive) this.exitArchive();
@@ -178,11 +115,18 @@ export class ComicBookOverlay {
       const panelEl = /** @type {HTMLElement | null} */ (target.closest('.comic-panel'));
       if (panelEl) {
         const pIdx = Number(panelEl.dataset.panelIdx);
-        const curPanel = this.spread?.panels[this.revealedIdx];
-        if (pIdx >= 0 && pIdx < this.maxRevealedIdx && pIdx !== this.revealedIdx) {
+        if (pIdx >= 0 && pIdx <= this.maxRevealedIdx && pIdx !== this.revealedIdx) {
           this.jumpToPanel(pIdx);
-        } else if (!curPanel?.interactivePrompt) {
+        } else if (!this._isPromptPending()) {
           this.advance();
+        } else {
+          const pEl = panelEl.querySelector('.comic-interactive-prompt');
+          if (pEl) {
+            pEl.classList.remove('pulse-hint');
+            void /** @type {HTMLElement} */ (pEl).offsetWidth;
+            pEl.classList.add('pulse-hint');
+          }
+          this._playStampSound(180, 140, 0.045);
         }
       }
     });
@@ -192,7 +136,7 @@ export class ComicBookOverlay {
       (e) => {
         if (!this.isOpen || this._closing || e.repeat || !this.spread) return;
         const activePanel = this.spread.panels[this.revealedIdx];
-        const promptKey = activePanel?.interactivePrompt?.keyCode;
+        const promptKey = this._isPromptPending() ? activePanel?.interactivePrompt?.keyCode : undefined;
         if (promptKey && e.code === promptKey) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -237,6 +181,10 @@ export class ComicBookOverlay {
           e.preventDefault();
           e.stopImmediatePropagation();
           this.toggleFocusZoom();
+        } else if (e.code === 'KeyA') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.toggleAutoRead();
         } else if (e.code === 'Escape') {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -268,6 +216,7 @@ export class ComicBookOverlay {
     this._siblingCursor = 0;
     this._closing = false;
     this.focusZoom = false;
+    this._autoTimer = 0;
     this._panelTimers = spread.panels.map(() => 0);
     this._frozenWorldFrames = spread.panels.map(() => null);
     this.isOpen = true;
@@ -335,9 +284,23 @@ export class ComicBookOverlay {
             ? `<span class="ai-led" aria-hidden="true"></span>`
             : '';
         const speechHtml = p.speech
-          ? `<div class="comic-balloon ${bMode}${p.speechAlign === 'right' ? ' pos-right' : ''}${p.speaker ? ' has-speaker' : ''}">
+          ? `<div class="comic-balloon ${bMode}${p.speechAlign === 'right' && !p.reply ? ' pos-right' : ''}${p.speaker ? ' has-speaker' : ''}">
                ${p.speaker ? `<span class="comic-balloon-speaker">${speakerBadgeIcon}${p.speaker}</span>` : ''}
                <span class="comic-balloon-copy">&ldquo;${p.speech}&rdquo;</span>
+             </div>`
+          : '';
+        const rSpk = p.reply?.speaker || '';
+        const rAlign = p.reply?.align === 'right' || p.reply ? ' pos-right' : '';
+        const rMode = classifyBalloonMode(/** @type {any} */ ({ speaker: rSpk, shot: p.shot }));
+        const rIcon = rMode.includes('balloon-comms')
+          ? `<span class="comms-eq" aria-hidden="true"><i></i><i></i><i></i></span>`
+          : rMode === 'balloon-ai'
+            ? `<span class="ai-led" aria-hidden="true"></span>`
+            : '';
+        const replyHtml = p.reply
+          ? `<div class="comic-balloon comic-reply-balloon ${rMode}${rAlign} has-speaker">
+               <span class="comic-balloon-speaker">${rIcon}${rSpk}</span>
+               <span class="comic-balloon-copy">&ldquo;${p.reply.speech}&rdquo;</span>
              </div>`
           : '';
         const telHtml = p.telemetry
@@ -366,7 +329,7 @@ export class ComicBookOverlay {
             ${sfxHtml}
             ${promptHtml}
             <div class="comic-panel-bottom">
-              ${speechHtml}
+              ${speechHtml && replyHtml ? `<div class="comic-dialogue-row${p.speechAlign === 'right' && p.reply?.align === 'left' ? ' dir-reverse' : ''}">${speechHtml}${replyHtml}</div>` : `${speechHtml}${replyHtml}`}
               ${telHtml}
             </div>
           </div>
@@ -409,6 +372,7 @@ export class ComicBookOverlay {
             <span id="comic-step-label">PANEL 1 OF ${spread.panels.length}</span>
           </div>
           <div class="comic-actions">
+            <button class="comic-btn" data-comic-act="auto" id="comic-btn-auto">Auto-Read <kbd>A</kbd></button>
             <button class="comic-btn" data-comic-act="zoom" id="comic-btn-zoom">Focus Panel <kbd>V</kbd></button>
             ${archiveBtnsHtml}
             <button class="comic-btn primary" data-comic-act="next" id="comic-btn-next">
@@ -462,42 +426,21 @@ export class ComicBookOverlay {
 
     this.layers.renderLayeredPanel(ctx, canvas.width, canvas.height, shot, panelAge, isFocal);
 
-    // Freeze into grainy emerald-monochrome Cold-War spy-satellite recon print at chunky 192x108 (15x faster, zero hitch!)
     if (shot.motionMode === 'freeze_recon' && panelAge >= RECON_SHUTTER_TIME && this.layers.imgs.atoll_recon?.complete) {
-      const lw = 192;
-      const lh = Math.max(80, Math.round((canvas.height / Math.max(1, canvas.width)) * lw));
-      const low = document.createElement('canvas');
-      low.width = lw;
-      low.height = lh;
-      const lctx = low.getContext('2d');
-      if (lctx) {
-        lctx.drawImage(canvas, 0, 0, lw, lh);
-        const img = lctx.getImageData(0, 0, lw, lh);
-        const d = img.data;
-        for (let pIdx = 0; pIdx < d.length; pIdx += 4) {
-          const lum = d[pIdx] * 0.3 + d[pIdx + 1] * 0.59 + d[pIdx + 2] * 0.11;
-          const grain = ((pIdx * 17) % 19) - 9;
-          const v = clamp(lum * 1.06 + grain, 0, 255);
-          d[pIdx] = Math.round(v * 0.44);
-          d[pIdx + 1] = Math.round(v * 0.96);
-          d[pIdx + 2] = Math.round(v * 0.68);
-        }
-        lctx.putImageData(img, 0, 0);
-        const snap = document.createElement('canvas');
-        snap.width = canvas.width;
-        snap.height = canvas.height;
-        const sctx = snap.getContext('2d');
-        if (sctx) {
-          sctx.imageSmoothingEnabled = false;
-          sctx.drawImage(low, 0, 0, snap.width, snap.height);
-          this._frozenWorldFrames[idx] = snap;
-          ctx.drawImage(snap, 0, 0);
-          this._game?.audio?.playComicShutter?.();
-        }
+      const snap = captureFrozenReconSnap(canvas);
+      if (snap) {
+        this._frozenWorldFrames[idx] = snap;
+        ctx.drawImage(snap, 0, 0);
+        this._game?.audio?.playComicShutter?.();
       }
     }
 
     paintPanelMotif(ctx, canvas.width, canvas.height, shot, panelAge, isFocal);
+  }
+
+  /** @param {number} [idx=this.revealedIdx] */
+  _isPromptPending(idx = this.revealedIdx) {
+    return Boolean(this.spread?.panels[idx]?.interactivePrompt && !this.panelEls[idx]?.classList.contains('shattered'));
   }
 
   _syncRevealUi() {
@@ -507,6 +450,7 @@ export class ComicBookOverlay {
       const el = this.panelEls[i];
       el.classList.toggle('revealed', i <= this.maxRevealedIdx);
       el.classList.toggle('active-panel', i === this.revealedIdx);
+      el.classList.toggle('awaiting-prompt', i === this.revealedIdx && this._isPromptPending(i));
     }
     const dots = this.el.querySelectorAll('[data-comic-dot]');
     dots.forEach((d, idx) => {
@@ -518,6 +462,32 @@ export class ComicBookOverlay {
     const sheet = this.el.querySelector('.comic-sheet');
     if (sheet) sheet.classList.toggle('focus-zoom', Boolean(this.focusZoom));
     this.el.classList.toggle('dawn-active', Boolean(this.spread.panels[this.revealedIdx]?.borderlessDawn));
+    const chips = this.el.querySelectorAll('.comic-ledger-chip');
+    const merged = this.spread.ledger.map((it) => ({ ...it }));
+    for (let i = 0; i <= this.revealedIdx; i++) {
+      for (const ov of this.spread.panels[i]?.ledgerOverrides || []) {
+        const slot = merged.find((m) => m.label === ov.label);
+        if (slot) {
+          slot.value = ov.value;
+          if (ov.warn !== undefined) slot.warn = ov.warn;
+        }
+      }
+    }
+    chips.forEach((chip, ci) => {
+      const m = merged[ci];
+      if (!m) return;
+      const bEl = chip.querySelector('b');
+      const changed = bEl && bEl.textContent !== m.value;
+      if (bEl && changed) bEl.textContent = m.value;
+      chip.classList.toggle('warn', Boolean(m.warn));
+      if (changed) {
+        chip.classList.remove('ledger-flip');
+        void /** @type {HTMLElement} */ (chip).offsetWidth;
+        chip.classList.add('ledger-flip');
+      }
+    });
+    const autoBtn = this.el.querySelector('#comic-btn-auto');
+    if (autoBtn) autoBtn.classList.toggle('active', Boolean(this.autoRead));
     const zoomBtn = this.el.querySelector('#comic-btn-zoom');
     if (zoomBtn) {
       zoomBtn.innerHTML = this.focusZoom
@@ -527,7 +497,7 @@ export class ComicBookOverlay {
     const nextBtn = this.el.querySelector('#comic-btn-next');
     if (nextBtn) {
       const atEnd = this.revealedIdx >= total - 1;
-      const prompt = this.spread.panels[this.revealedIdx]?.interactivePrompt;
+      const prompt = this._isPromptPending() ? this.spread.panels[this.revealedIdx]?.interactivePrompt : null;
       nextBtn.classList.toggle('interactive-cta', Boolean(prompt));
       if (prompt) {
         nextBtn.innerHTML = `${prompt.label} <kbd>${prompt.keyLabel}</kbd>`;
@@ -543,6 +513,8 @@ export class ComicBookOverlay {
   /** @param {number} idx */
   jumpToPanel(idx) {
     if (!this.isOpen || !this.spread) return;
+    cancelNarrativeAudioTimers();
+    this._autoTimer = 0;
     const clamped = clamp(idx, 0, this.spread.panels.length - 1);
     this.revealedIdx = clamped;
     if (clamped > this.maxRevealedIdx) {
@@ -560,9 +532,21 @@ export class ComicBookOverlay {
 
   revealAllPanels() {
     if (!this.isOpen || !this.spread) return;
+    cancelNarrativeAudioTimers();
     const lastIdx = this.spread.panels.length - 1;
     this.maxRevealedIdx = lastIdx;
     this.revealedIdx = lastIdx;
+    for (let i = 0; i < this.spread.panels.length; i++) {
+      if (this.spread.panels[i]?.shot?.motionMode === 'tabs_cursor') {
+        this._panelTimers[i] = Math.max(this._panelTimers[i] || 0, 9.0);
+      }
+      const prompt = this.spread.panels[i]?.interactivePrompt;
+      const el = this.panelEls[i];
+      if (prompt && el) {
+        el.classList.add('shattered');
+        if (prompt.keyCode === 'KeyF') el.classList.add('shattered-bulkhead');
+      }
+    }
     this._playStampSound(240, 420, 0.065);
     this._syncRevealUi();
     if (this._game) this._renderAllVisible(this._game);
@@ -570,6 +554,7 @@ export class ComicBookOverlay {
 
   exitArchive() {
     if (!this.isOpen || this._closing) return;
+    cancelNarrativeAudioTimers();
     const exitCb = this.archiveOpts?.onExitArchive || null;
     this._playStampSound(360, 240, 0.065);
     this.isOpen = false;
@@ -591,62 +576,46 @@ export class ComicBookOverlay {
     if (this._game) this._renderAllVisible(this._game);
   }
 
-  /** @param {number} idx */
-  _playPanelRevealAudio(idx) {
+  toggleAutoRead() {
+    if (!this.isOpen) return;
+    this.autoRead = !this.autoRead;
+    this._autoTimer = 0;
+    this._playStampSound(this.autoRead ? 440 : 280, this.autoRead ? 660 : 200, 0.05);
+    this._syncRevealUi();
+  }
+
+  /** @param {number} idx @param {boolean} [fromInteractive=false] */
+  _playPanelRevealAudio(idx, fromInteractive = false) {
     if (!this._game || !this.spread) return;
-    const p = this.spread.panels[idx];
-    if (!p) return;
-    const a = this._game.audio;
-    if (!a) return;
-    if (p.shot.collarZap) a.playTeslaArc?.(0.75);
-    if (p.shot.beamClashFx) a.playBeamIgnition?.('sandwich_tortoise');
-    if (p.shot.playerPose === 'roar') a.playRoar?.('sandwich_tortoise', 0.85);
-    if (p.shot.rivalLayout?.pose === 'roar') {
-      const sp = p.shot.rivalLayout.sprite;
-      const rid = sp === 'yeti' ? 'yogurt_yeti' : sp === 'mantis' ? 'melon_mint_mantis' : sp === 'hydra' ? 'boba_basilisk' : '';
-      if (rid) a.playRoar?.(rid, 0.82);
-    }
-    if (p.shot.rival2Layout?.pose === 'roar') {
-      const sp2 = p.shot.rival2Layout.sprite;
-      const rid2 = sp2 === 'yeti' ? 'yogurt_yeti' : sp2 === 'mantis' ? 'melon_mint_mantis' : sp2 === 'hydra' ? 'boba_basilisk' : '';
-      if (rid2) a.playRoar?.(rid2, 0.72);
-    }
-    if (p.shot.motionMode === 'tabs_cursor' || /t\.a\.b\.s/i.test(p.speaker || '')) {
-      a.playTabsVoice?.(Boolean(p.telemetryAlert));
-    } else if (/sato/i.test(p.speaker || '')) {
-      a.playSatoComms?.(/cough|spore-fever/i.test(p.speech || ''));
-    } else if (/vance/i.test(p.speaker || '')) {
-      a.playVanceChime?.(this.spread.era !== 'propaganda');
-    }
-    if (p.shot.fgKey === 'fg_train' || /CHUG-HISS/i.test(p.sfx || '')) {
-      a.playRailHorn?.();
-    }
-    if (p.shot.storyProp === 'distress_wave' || p.shot.storyProp === 'jammed_wave') {
-      a.playDistressSirenSnap?.(p.shot.storyProp === 'jammed_wave');
-    }
-    if (p.shot.motionMode === 'terminal_still' && p.shot.bgKey === 'ark_dead_control') {
-      a.playFlatline?.();
-    }
-    if (p.borderlessDawn) {
-      a.playDawnSwell?.();
-      a.playPipVocal?.('cheer');
-    } else if (p.shot.collarShatterFx) a.playPipVocal?.('cheer');
-    else if (p.shot.collarZap || p.shot.hostageInset || (this.spread.id === 'issue_4_outro' && p.shot.cubLayout)) {
-      a.playPipVocal?.('whimper');
-    } else if (/chirp/i.test(p.sfx || '')) a.playPipVocal?.('chirp');
-    else if (p.shot.cubLayout) a.playPipVocal?.('yip');
-    if (p.sfx) a.playComicSfxStinger?.(classifySfxTheme(p.sfx));
+    playComicPanelRevealAudio(this._game.audio, this.spread, this.spread.panels[idx], fromInteractive);
   }
 
   /** @param {boolean} [fromInteractive=false] */
   advance(fromInteractive = false) {
     if (!this.isOpen || this._closing || !this.spread) return;
+    cancelNarrativeAudioTimers();
+    this._autoTimer = 0;
     const prevPanel = this.spread.panels[this.revealedIdx];
-    if ((fromInteractive || prevPanel?.interactivePrompt) && this.panelEls[this.revealedIdx]) {
-      this.panelEls[this.revealedIdx].classList.add('shattered');
+    if (prevPanel?.shot?.motionMode === 'tabs_cursor') {
+      this._panelTimers[this.revealedIdx] = Math.max(this._panelTimers[this.revealedIdx] || 0, 9.0);
+      if (this._game) this._renderPanelFrame(this._game, this.revealedIdx, false);
+    }
+    const isInteractive = this._isPromptPending() && Boolean(fromInteractive || prevPanel?.interactivePrompt);
+    if (isInteractive && this.panelEls[this.revealedIdx]) {
+      const pEl = this.panelEls[this.revealedIdx];
+      pEl.classList.add('shattered');
+      if (prevPanel?.interactivePrompt?.keyCode === 'KeyF') pEl.classList.add('shattered-bulkhead');
+      const sheetEl = this.el.querySelector('.comic-sheet');
+      if (sheetEl) {
+        sheetEl.classList.remove('sheet-shatter-shake');
+        void /** @type {HTMLElement} */ (sheetEl).offsetWidth;
+        sheetEl.classList.add('sheet-shatter-shake');
+      }
       if (this._game) {
         if (prevPanel?.interactivePrompt?.keyCode === 'KeyT' && this._game.audio?.playCollarShatter) {
           this._game.audio.playCollarShatter();
+        } else if (prevPanel?.interactivePrompt?.keyCode === 'KeyF') {
+          this._game.audio.playStructuralGroan?.(3, null, null, 'steel');
         } else {
           this._game.audio.playCollapse(0.95);
         }
@@ -664,10 +633,16 @@ export class ComicBookOverlay {
       }
       this._syncRevealUi();
       this._triggerPanelTremor(this.revealedIdx);
-      this._game?.audio?.playComicPageTurn?.();
+      if (isInteractive && this.panelEls[this.revealedIdx]) {
+        const revEl = this.panelEls[this.revealedIdx];
+        revEl.classList.remove('shatter-reveal-bloom');
+        void revEl.offsetWidth;
+        revEl.classList.add('shatter-reveal-bloom');
+      }
+      if (!isInteractive) this._game?.audio?.playComicPageTurn?.();
       if (this._game) {
         this._renderPanelFrame(this._game, this.revealedIdx, true);
-        this._playPanelRevealAudio(this.revealedIdx);
+        this._playPanelRevealAudio(this.revealedIdx, isInteractive);
       }
     } else {
       this.finish(false);
@@ -677,6 +652,7 @@ export class ComicBookOverlay {
   /** @param {boolean} [immediate=false] */
   finish(immediate = false) {
     if (!this.isOpen || this._closing) return;
+    cancelNarrativeAudioTimers();
     this._playStampSound(360, 520, 0.08);
     const finalize = () => {
       this.isOpen = false;
@@ -709,15 +685,93 @@ export class ComicBookOverlay {
     const stepDt = Math.min(0.05, Math.max(0.001, dt));
     const curPanel = this.spread.panels[this.revealedIdx];
     const isSilentStill = curPanel?.shot?.motionMode === 'terminal_still' || curPanel?.shot?.motionMode === 'tabs_cursor';
-    const era = curPanel?.borderlessDawn ? 'dawn' : this.spread.era;
+    const era = curPanel?.borderlessDawn
+      ? 'dawn'
+      : this.spread.id === 'issue_5_intro' && this.revealedIdx < 3
+        ? 'coldwar'
+        : this.spread.era;
     const panelArena = (curPanel?.shot?.bgKey && BG_TO_ARENA_AMBIENCE[curPanel.shot.bgKey]) || game.city?.arenaId || 'downtown_bayfront';
+    const panelIntensity =
+      curPanel?.shot?.shakeOnReveal || curPanel?.telemetryAlert || curPanel?.interactivePrompt
+        ? 0.55
+        : curPanel?.borderlessDawn
+          ? 0.28
+          : 0.2;
+    const heroSp = curPanel?.shot?.heroLayout?.sprite;
+    const collarFree =
+      this.spread.id === 'issue_5_intro'
+        ? this.revealedIdx >= 3
+        : heroSp === 'banquet_collared'
+          ? false
+          : Boolean(
+              heroSp === 'banquet_free' ||
+                curPanel?.shot?.collarShatterFx ||
+                era === 'mutiny' ||
+                era === 'dawn' ||
+                era === 'terminal'
+            );
+    const comicClimax = Boolean(
+      curPanel?.shot?.collarShatterFx ||
+        (curPanel?.interactivePrompt && !this.panelEls[this.revealedIdx]?.classList?.contains('shattered'))
+    );
     game?.audio?.updateScore?.(stepDt, {
       arenaId: panelArena,
       era,
-      intensity: 0.2,
+      intensity: panelIntensity,
       calm: true,
+      collarSevered: collarFree,
+      comicClimax,
       silent: isSilentStill,
     });
+    const gp = navigator.getGamepads?.()[0];
+    if (gp) {
+      const btn = (/** @type {number} */ idx) => Boolean(gp.buttons?.[idx]?.pressed);
+      const prevGp = /** @type {any} */ (this)._gpPrev || { a: btn(0), b: btn(1), y: btn(3), lb: btn(4), rb: btn(5), l: btn(14), r: btn(15), st: btn(9) };
+      const curGp = { a: btn(0), b: btn(1), y: btn(3), lb: btn(4), rb: btn(5), l: btn(14), r: btn(15), st: btn(9) };
+      /** @type {any} */ (this)._gpPrev = curGp;
+      const blocked = this._isPromptPending();
+      if ((curGp.a && !prevGp.a) || (curGp.rb && !prevGp.rb) || (curGp.r && !prevGp.r)) {
+        if (blocked && curGp.a && !prevGp.a) this.advance(true);
+        else if (!blocked) this.advance(false);
+      } else if ((curGp.lb && !prevGp.lb) || (curGp.l && !prevGp.l)) {
+        if (this.revealedIdx > 0) this.jumpToPanel(this.revealedIdx - 1);
+        else if (this.archiveOpts?.onPrevSpread) this.archiveOpts.onPrevSpread();
+      } else if (curGp.y && !prevGp.y) {
+        this.toggleFocusZoom();
+      } else if ((curGp.b && !prevGp.b) || (curGp.st && !prevGp.st)) {
+        if (this.archiveOpts?.onExitArchive) this.exitArchive();
+        else this.finish(true);
+      }
+    }
+    const blockedPrompt = this._isPromptPending();
+    let autoFrac = 0;
+    const canArchiveChain = Boolean(this.archiveOpts?.ctaLabel?.startsWith('Next:'));
+    if (this.autoRead && !blockedPrompt && (this.revealedIdx < this.spread.panels.length - 1 || canArchiveChain)) {
+      this._autoTimer += stepDt;
+      const totalChars =
+        (curPanel?.speech?.length || 0) +
+        (curPanel?.reply?.speech?.length || 0) +
+        (curPanel?.telemetry?.length || 0) +
+        (curPanel?.caption?.length || 0);
+      let waitSec = clamp(3.0 + totalChars * 0.032, 4.4, 9.5) + (this.revealedIdx >= this.spread.panels.length - 1 ? 1.5 : 0);
+      if (curPanel?.shot?.motionMode === 'tabs_cursor') {
+        const tLines = curPanel.shot.tabsLines || [
+          '> T.A.B.S. v1.0 // ARK LOCKDOWN SEALED [184-YR TIMER]',
+          '> HUMAN OPERATOR BIOSIGNATURES: 0 BPM',
+          '> SURFACE BIOSPHERE: CULINARY FLORA STABILIZING',
+          '> INITIALIZING COZY MARKET PROTOCOL... SETTING THE TABLE.',
+        ];
+        const tChars = tLines.reduce((acc, s) => acc + s.length, 0);
+        waitSec = Math.max(waitSec, tChars / 56 + 2.5);
+      }
+      autoFrac = clamp(this._autoTimer / waitSec, 0, 1);
+      if (this._autoTimer >= waitSec) {
+        this._autoTimer = 0;
+        autoFrac = 0;
+        this.advance(false);
+      }
+    }
+    (/** @type {HTMLElement | null} */ (this.el.querySelector('#comic-btn-auto')))?.style.setProperty('--auto-frac', autoFrac.toFixed(3));
     const prevT = this._panelTimers[this.revealedIdx] || 0;
     this.animT += stepDt;
 
@@ -726,8 +780,23 @@ export class ComicBookOverlay {
     }
     if (curPanel?.shot?.motionMode === 'tabs_cursor') {
       const curT = this._panelTimers[this.revealedIdx] || 0;
-      if (curT < 3.4 && Math.floor(curT * 11) > Math.floor(prevT * 11)) {
+      const lines = curPanel.shot.tabsLines || [
+        '> T.A.B.S. v1.0 // ARK LOCKDOWN SEALED [184-YR TIMER]',
+        '> HUMAN OPERATOR BIOSIGNATURES: 0 BPM',
+        '> SURFACE BIOSPHERE: CULINARY FLORA STABILIZING',
+        '> INITIALIZING COZY MARKET PROTOCOL... SETTING THE TABLE.',
+      ];
+      const totalChars = lines.reduce((acc, s) => acc + s.length, 0);
+      const lastLen = lines[lines.length - 1]?.length || 0;
+      const bodyDur = Math.max(0, totalChars - lastLen) / 56;
+      const endDur = lastLen / 56;
+      const totalDur = bodyDur + 0.7 + endDur;
+      if (curT <= bodyDur && Math.floor(curT * 11) > Math.floor(prevT * 11)) {
         game?.audio?.playCrtKey?.();
+      } else if (curT >= bodyDur + 0.7 && curT < totalDur && Math.floor(curT * 6.5) > Math.floor(prevT * 6.5)) {
+        game?.audio?.playCrtKey?.();
+      } else if (prevT < totalDur && curT >= totalDur) {
+        game?.audio?.playTabsVoice?.(false);
       }
     }
 

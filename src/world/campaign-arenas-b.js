@@ -140,6 +140,13 @@ export const SLAUGHTERHOUSE_SPEC = {
     { x: 0.0, z: -42.0, w: 14.5, d: 10.8, h: 24.5, tier: 3, kind: 'test_bunker', shadow: true },
     { x: -18.0, z: -42.0, w: 10.5, d: 9.5, h: 11.5, tier: 2, kind: 'container_stack' },
     { x: 18.0, z: -42.0, w: 10.5, d: 9.5, h: 11.5, tier: 2, kind: 'container_stack' },
+    // 6 Perimeter Chutes & Broilers filling outer Citadel ring
+    { x: -48.0, z: -14.0, w: 11.8, d: 10.2, h: 14.5, tier: 2, kind: 'broiler_gantry', volatileKind: 'butter' },
+    { x: 48.0, z: -14.0, w: 11.8, d: 10.2, h: 14.5, tier: 2, kind: 'broiler_gantry', volatileKind: 'butter' },
+    { x: -48.0, z: 18.0, w: 11.4, d: 10.2, h: 12.2, tier: 2, kind: 'container_stack' },
+    { x: 48.0, z: 18.0, w: 11.4, d: 10.2, h: 12.2, tier: 2, kind: 'container_stack' },
+    { x: -32.0, z: 46.0, w: 12.0, d: 10.0, h: 15.0, tier: 2, kind: 'broiler_gantry', volatileKind: 'butter' },
+    { x: 32.0, z: 46.0, w: 12.0, d: 10.0, h: 15.0, tier: 2, kind: 'broiler_gantry', volatileKind: 'butter' },
   ],
 };
 
@@ -158,7 +165,7 @@ export const ASH_RAILYARD_SPEC = {
     hemiSky: 0x6e6878,
     hemiGround: 0x262220,
     hemiIntensity: 1.04,
-    fogRgb: [0.18, 0.17, 0.18],
+    fogRgb: [0.22, 0.16, 0.14],
     skyTopRgb: [0.08, 0.08, 0.1],
     coolRgb: [0.76, 0.82, 0.9],
     warmRgb: [1.14, 0.96, 0.8],
@@ -184,6 +191,18 @@ export const ASH_RAILYARD_SPEC = {
     { x: 16.0, z: -42.0, w: 6.4, d: 6.4, h: 16.0, tier: 1, kind: 'radar_mast' },
     { x: -24.0, z: 40.0, w: 10.4, d: 9.2, h: 9.5, tier: 1, kind: 'container_stack' },
     { x: 24.0, z: 40.0, w: 10.4, d: 9.2, h: 9.5, tier: 1, kind: 'container_stack' },
+    // Towering 26u Rail-Signal Gantry Cranes & Outer Railyard Cryo Silos
+    { x: -45.0, z: -16.0, w: 9.8, d: 9.8, h: 26.0, tier: 3, kind: 'gantry_crane', shadow: true },
+    { x: 45.0, z: -16.0, w: 9.8, d: 9.8, h: 26.0, tier: 3, kind: 'gantry_crane', shadow: true },
+    { x: -54.0, z: 14.0, w: 11.2, d: 10.2, h: 12.4, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: 54.0, z: 14.0, w: 11.2, d: 10.2, h: 12.4, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    // 6 Destructible Outer Railyard Bunkers & Wrecked Freight Loaders
+    { x: -56.0, z: -42.0, w: 11.6, d: 10.2, h: 12.6, tier: 2, kind: 'ark_train_loader', volatileKind: 'frost' },
+    { x: 56.0, z: -42.0, w: 11.6, d: 10.2, h: 12.6, tier: 2, kind: 'ark_train_loader', volatileKind: 'frost' },
+    { x: -56.0, z: 38.0, w: 11.8, d: 10.2, h: 11.4, tier: 2, kind: 'container_stack' },
+    { x: 56.0, z: 38.0, w: 11.8, d: 10.2, h: 11.4, tier: 2, kind: 'container_stack' },
+    { x: -34.0, z: -50.0, w: 12.0, d: 10.0, h: 13.0, tier: 2, kind: 'test_bunker' },
+    { x: 34.0, z: -50.0, w: 12.0, d: 10.0, h: 13.0, tier: 2, kind: 'test_bunker' },
   ],
 };
 
@@ -229,6 +248,13 @@ export const GREEN_ARK_GATES_SPEC = {
     { x: 16.5, z: -42.0, w: 11.5, d: 9.5, h: 11.5, tier: 2, kind: 'test_bunker', shadow: true },
     { x: -26.0, z: 44.0, w: 10.8, d: 9.2, h: 10.8, tier: 2, kind: 'test_bunker' },
     { x: 26.0, z: 44.0, w: 10.8, d: 9.2, h: 10.8, tier: 2, kind: 'test_bunker' },
+    // 6 Destructible Outer Ridge Outposts & Staging Bunkers
+    { x: -46.0, z: 12.0, w: 11.6, d: 10.2, h: 11.8, tier: 2, kind: 'container_stack' },
+    { x: 48.0, z: 10.0, w: 11.6, d: 10.2, h: 11.8, tier: 2, kind: 'container_stack' },
+    { x: -50.0, z: -16.0, w: 12.0, d: 10.4, h: 13.2, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: 52.0, z: -14.0, w: 12.0, d: 10.4, h: 13.2, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: -46.0, z: 42.0, w: 11.2, d: 9.6, h: 11.4, tier: 2, kind: 'test_bunker' },
+    { x: 46.0, z: 42.0, w: 11.2, d: 9.6, h: 11.4, tier: 2, kind: 'test_bunker' },
   ],
 };
 
@@ -303,6 +329,7 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
     for (const sz of [-26, 26]) {
       b.box('steel', 1.4, 18.5, 1.4, -12.5, 9.25, sz);
       b.box('steel', 1.4, 18.5, 1.4, 12.5, 9.25, sz);
+      staticColliders?.push({ x: -12.5, z: sz, hw: 1.1, hd: 1.1 }, { x: 12.5, z: sz, hw: 1.1, hd: 1.1 });
       b.box('hullDark', 26.8, 1.4, 1.8, 0, 18.2, sz);
       b.box('craneYellow', 26.4, 0.35, 1.9, 0, 17.4, sz);
       b.flex(5.0);
@@ -320,9 +347,10 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
       }
     }
     // Ash-Drift Mounds, Wrecked Freight Cars with Flickering Fireboxes & Collapsed Tilted Highway Overpass Stubs
-    for (const [ax, az, rot] of [[-52, 8, 0.4], [54, -12, -0.35], [-56, -46, 0.22], [56, 42, -0.28]]) {
+    for (const [ax, az, rot] of [[-62, -6, 0.35], [62, -6, -0.35], [-42, 56, 0.22], [42, 56, -0.22]]) {
       b.tbox('concreteDark', 16, 3.2, 12, 0.4, 0.5, ax, 1.4, az);
       b.rbox('rustRed', 5.4, 3.6, 11.2, ax, 2.2, az, 0.2, 0, rot, 0.18);
+      staticColliders?.push({ x: ax, z: az, hw: 6.2, hd: 5.6 });
       if (Math.abs(az) < 20) {
         b.flex(6.0);
         b.gbox('lanternRed', 1.95, 2.2, 1.4, 3.4, ax, 3.6, az, 0, rot, 0);
@@ -330,8 +358,9 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
         b.flex(0);
       }
     }
-    for (const [ox, oz, tilt] of [[-62, -18, 0.24], [62, 22, -0.24]]) {
+    for (const [ox, oz, tilt] of [[-64, -28, -0.22], [64, 26, 0.22]]) {
       b.box('concreteDark', 3.4, 15.0, 3.8, ox + Math.sign(ox) * 9, 7.5, oz);
+      staticColliders?.push({ x: ox + Math.sign(ox) * 9, z: oz, hw: 2.0, hd: 2.2 });
       b.box('dockDeck', 26.0, 2.2, 11.0, ox, 12.2, oz, 0, 0, tilt);
       b.box('dockEdge', 26.0, 1.1, 1.0, ox, 13.4, oz - 5.0, 0, 0, tilt);
       b.box('dockEdge', 26.0, 1.1, 1.0, ox, 13.4, oz + 5.0, 0, 0, tilt);
@@ -358,6 +387,7 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
     for (const gx of [-68, 68]) {
       b.box('steel', 3.2, 32, 3.2, gx, 16, -24);
       b.box('steel', 3.2, 32, 3.2, gx, 16, 24);
+      staticColliders?.push({ x: gx, z: -24, hw: 2.0, hd: 2.0 }, { x: gx, z: 24, hw: 2.0, hd: 2.0 });
       b.box('hullDark', 4.4, 2.8, 54, gx, 31, 0);
       b.gball('neonAmber', 1.8, 1.0, 0, gx, 33, -24);
     }
@@ -395,17 +425,19 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
         }
       }
     }
-    // Crisp White Snowdrifts & Frost-Capped Alpine Basalt Outcrops + Evacuation Convoy Wrecks (+0 DC)
-    for (const [bx, bz, bw] of [[-46, 12, 13], [48, 10, 14], [-50, -16, 15], [52, -14, 13], [-44, 42, 12], [44, 42, 12]]) {
+    // Crisp White Snowdrifts & Outer Basalt Outcrops (+0 DC)
+    for (const [bx, bz, bw] of [[-68, 12, 13], [68, 10, 14], [-68, -16, 15], [68, -14, 13], [-64, 42, 12], [64, 42, 12]]) {
       b.tbox('cryoWhite', bw * 1.6, 0.9, bw * 1.2, 0.5, 0.5, bx + 4, 0.35, bz + 3);
       b.tbox('dockDeck', bw, 4.4, bw * 0.8, 0.35, 0.45, bx, 1.9, bz);
       b.tbox('cryoWhite', bw * 0.72, 1.5, bw * 0.56, 0.3, 0.4, bx, 4.2, bz);
+      staticColliders?.push({ x: bx, z: bz, hw: bw * 0.45, hd: bw * 0.38 });
     }
     for (const [vx, vz, vyaw] of [[-12.5, 42.0, 0.35], [14.0, 48.0, -0.45], [-9.0, 56.0, 0.15]]) {
       b.at(vx, 0, vz, vyaw);
       b.rbox('hullDark', 3.4, 1.8, 7.2, 0, 0.9, 0, 0.25);
       b.box('cryoWhite', 3.0, 0.45, 6.2, 0, 1.9, 0);
       b.gball('neonAmber', 1.85, 0.35, 0, 0, 1.3, -3.5);
+      staticColliders?.push({ x: vx, z: vz, hw: 2.2, hd: 3.6 });
     }
     b.at(0, 0, 0, 0);
     // Towering Granite Mountain Face & Colossal Ribbed Double Vault Blast-Doors with Hazard Chevrons!

@@ -355,11 +355,14 @@ export function updateTelegraphBuffers(tg, slot, x, z, yaw, radius, kind, progre
       const xOff = -halfW + u * halfW * 2;
       pos[vFill0 * 3] = xOff; pos[vFill0 * 3 + 1] = 0; pos[vFill0 * 3 + 2] = 1.5;
       pos[vFill1 * 3] = xOff; pos[vFill1 * 3 + 1] = 0; pos[vFill1 * 3 + 2] = Math.max(2.0, zFill);
-      const railX = i <= segs * 0.5 ? -halfW : halfW;
-      const railU = i <= segs * 0.5 ? i / (segs * 0.5) : (i - segs * 0.5) / (segs * 0.5);
+      const isLeft = i <= 9;
+      const isRight = i >= 12;
+      const railX = i <= 10 ? -halfW : halfW;
+      const railU = isLeft ? i / 9 : isRight ? (i - 12) / 10 : i === 10 ? 1 : 0;
       const railZ = 1.5 + railU * (zLen - 1.5);
-      pos[vRim0 * 3] = railX - 0.35; pos[vRim0 * 3 + 1] = 0.01; pos[vRim0 * 3 + 2] = railZ;
-      pos[vRim1 * 3] = railX + 0.35; pos[vRim1 * 3 + 1] = 0.01; pos[vRim1 * 3 + 2] = railZ;
+      const halfRim = i === 10 || i === 11 ? 0 : 0.35;
+      pos[vRim0 * 3] = railX - halfRim; pos[vRim0 * 3 + 1] = 0.01; pos[vRim0 * 3 + 2] = railZ;
+      pos[vRim1 * 3] = railX + halfRim; pos[vRim1 * 3 + 1] = 0.01; pos[vRim1 * 3 + 2] = railZ;
     } else {
       const ang = -halfArc + u * halfArc * 2;
       const sa = Math.sin(ang);
@@ -820,6 +823,7 @@ export function getDebrisPalette(kind) {
   if (kind === 'corner_retail') return [0xb86a52, 0xcab698, 0xc84640, 0x448860, 0x9ad8f6];
   if (kind === 'test_bunker' || kind === 'mock_block' || kind === 'radar_mast') return [0xc8b896, 0x828894, 0xd63e30, 0xedb432];
   if (kind === 'seawall_gate' || kind === 'desalination_tower') return [0xe2ecf6, 0x58daff, 0x627080, 0xedb432];
+  if (kind === 'hatchery_manifold') return [0x48c8a8, 0xa8fff0, 0x3a5256];
   if (kind === 'cloning_vat') return [0x3ce882, 0x72ffd4, 0x262c34, 0xedb432];
   if (kind === 'suspension_pylon') return [0xd63e30, 0x626c7c, 0x8a92a0, 0xffa43c];
   if (kind === 'broiler_gantry' || kind === 'nursery_pen') return [0x8c342c, 0xffb43c, 0x3a3e48, 0xedb432];

@@ -131,7 +131,7 @@ export const ATOLL_ARENA_SPEC = {
     hemiSky: 0x9ee2ff,
     hemiGround: 0x6b563c,
     hemiIntensity: 1.22,
-    fogRgb: [0.32, 0.34, 0.36],
+    fogRgb: [0.29, 0.43, 0.47],
     skyTopRgb: [0.15, 0.28, 0.42],
     coolRgb: [0.76, 0.86, 1.02],
     warmRgb: [1.15, 1.04, 0.86],
@@ -147,8 +147,9 @@ export const ATOLL_ARENA_SPEC = {
  * Build the sun-bleached coral/concrete Atoll Proving Ground floor, painted blast-yield rings,
  * South Release Cradle Pad, North Specimen Drop-Pad, and outer reef blast-berm seawalls.
  * @param {import('three').Group} root
+ * @param {Array<{x:number, z:number, hw:number, hd:number}>} [staticColliders]
  */
-export function buildProvingGroundTerrainAndSkyline(root) {
+export function buildProvingGroundTerrainAndSkyline(root, staticColliders) {
   const b = new Builder(ARENA_PAL);
   b.inlineGlow = true;
 
@@ -189,6 +190,7 @@ export function buildProvingGroundTerrainAndSkyline(root) {
     b.box('steel', 1.6, 4.2, 5.4, side * 10.6, 2.0, 36.0, 0, 0, -side * 0.26);
     b.box('craneYellow', 1.7, 0.45, 5.5, side * 10.2, 3.8, 36.0, 0, 0, -side * 0.26);
     b.gball('neonCyan', 1.8, 0.38, 0, side * 10.0, 4.3, 36.0);
+    staticColliders?.push({ x: side * 10.6, z: 36.0, hw: 1.2, hd: 2.8 });
   }
 
   // North Foreign Specimen Drop-Pad & Prototype Holding Apron (`(0, -36.5)`)
@@ -262,8 +264,8 @@ export function buildProvingGroundTerrainAndSkyline(root) {
  * @param {number[]} carHexes
  */
 export function populateProvingGroundProps(buckets, carHexes) {
-  for (let i = 0; i < 10; i++) {
-    const orbitR = i < 5 ? 22.5 : 39.5;
+  for (let i = 0; i < 5; i++) {
+    const orbitR = 72.5;
     const a = (i / 5) * Math.PI * 2;
     buckets[0].push({
       x: Math.cos(a) * orbitR,
@@ -271,11 +273,19 @@ export function populateProvingGroundProps(buckets, carHexes) {
       yaw: a + 1.57,
       hex: carHexes[i % 4],
       motion: 'orbit',
-      spd: i < 5 ? 0.24 : -0.18,
+      spd: -0.14,
       orbitR,
       phase: a,
     });
   }
+  const laneConvoys = [
+    { x: 0, z: 22.5, yaw: 1.57, hex: carHexes[0], motion: 'lineX', spd: 5.2, span: 14, phase: 0.4 },
+    { x: 0, z: -26.5, yaw: 1.57, hex: carHexes[1], motion: 'lineX', spd: -5.4, span: 20, phase: 1.1 },
+    { x: -23.0, z: 0, yaw: 0, hex: carHexes[2], motion: 'lineZ', spd: 5.0, span: 13, phase: 1.9 },
+    { x: 23.0, z: 0, yaw: 0, hex: carHexes[3], motion: 'lineZ', spd: -4.8, span: 13, phase: 2.6 },
+    { x: 0, z: 52.0, yaw: 1.57, hex: carHexes[0], motion: 'lineX', spd: 5.5, span: 13, phase: 3.3 },
+  ];
+  for (const cv of laneConvoys) buckets[0].push(cv);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + 0.12;
     buckets[1].push({ x: Math.cos(a) * 45.5, z: Math.sin(a) * 45.5, yaw: -a, hex: carHexes[i % 4], scale: 0.9 });

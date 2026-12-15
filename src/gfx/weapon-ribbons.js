@@ -10,6 +10,74 @@ import { clamp, lerp } from '../core/util.js';
 const RIBBON_POOL_SIZE = 8;
 const RIBBON_SAMPLES = 18;
 
+/** @type {THREE.Texture | null} */
+let RIBBON_ALPHA_TEX = null;
+let RIM_ALPHA_TEX = null;
+const ADD_RGB_BLEND = {
+  blending: THREE.CustomBlending,
+  blendEquation: THREE.AddEquation,
+  blendSrc: THREE.SrcAlphaFactor,
+  blendDst: THREE.OneFactor,
+  blendSrcAlpha: THREE.ZeroFactor,
+  blendDstAlpha: THREE.OneFactor,
+};
+
+function makeRibbonAlphaMap() {
+  if (RIBBON_ALPHA_TEX) return RIBBON_ALPHA_TEX;
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 16;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    for (let x = 0; x < 64; x++) {
+      const u = x / 63;
+      const tail = u < 0.72 ? 1.0 : Math.max(0, 1 - (u - 0.72) / 0.28);
+      for (let y = 0; y < 16; y++) {
+        const v = y / 15;
+        const streak = v > 0.78 ? 1.0 : ((y * 7 + x) % 5 === 0 ? 0.45 : 0.78) * (0.28 + 0.72 * v);
+        const a = Math.round(255 * Math.min(1, tail * streak));
+        ctx.fillStyle = `rgb(${a},${a},${a})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  RIBBON_ALPHA_TEX = tex;
+  return tex;
+}
+
+function makeRimAlphaMap() {
+  if (RIM_ALPHA_TEX) return RIM_ALPHA_TEX;
+  if (typeof document === 'undefined') return null;
+  const cv = document.createElement('canvas');
+  cv.width = 64;
+  cv.height = 16;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    for (let x = 0; x < 64; x++) {
+      const s = 0.55 + 0.45 * Math.sin((x / 63) * Math.PI * 16);
+      for (let y = 0; y < 16; y++) {
+        const v = y / 15;
+        const a = Math.round(255 * Math.min(1, s * (0.35 + 0.65 * Math.sin(v * Math.PI))));
+        ctx.fillStyle = `rgb(${a},${a},${a})`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  RIM_ALPHA_TEX = tex;
+  return tex;
+}
+
 const _tipW = new THREE.Vector3();
 const _baseW = new THREE.Vector3();
 const _midTip = new THREE.Vector3();
@@ -24,6 +92,7 @@ const _colTheme = new THREE.Color();
  *   mat: THREE.MeshBasicMaterial,
  *   posAttr: THREE.BufferAttribute,
  *   colAttr: THREE.BufferAttribute,
+ *   uvAttr: THREE.BufferAttribute,
  *   tips: Float32Array,
  *   bases: Float32Array,
  *   count: number,
@@ -71,17 +140,21 @@ export function createWeaponRibbonPool(scene) {
     posAttr.setUsage(THREE.DynamicDrawUsage);
     const colAttr = new THREE.BufferAttribute(colArr, 3);
     colAttr.setUsage(THREE.DynamicDrawUsage);
+    const uvAttr = new THREE.BufferAttribute(new Float32Array(vertCount * 2), 2);
+    uvAttr.setUsage(THREE.DynamicDrawUsage);
 
     geo.setAttribute('position', posAttr);
     geo.setAttribute('color', colAttr);
+    geo.setAttribute('uv', uvAttr);
     geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
     geo.setIndex(indices);
 
     const mat = new THREE.MeshBasicMaterial({
       vertexColors: true,
+      alphaMap: makeRibbonAlphaMap(),
       transparent: true,
       opacity: 0.92,
-      blending: THREE.AdditiveBlending,
+      ...ADD_RGB_BLEND,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -99,6 +172,7 @@ export function createWeaponRibbonPool(scene) {
       mat,
       posAttr,
       colAttr,
+      uvAttr,
       tips: new Float32Array(RIBBON_SAMPLES * 3),
       bases: new Float32Array(RIBBON_SAMPLES * 3),
       count: 0,
@@ -161,6 +235,7 @@ function syncRibbonGeometry(rb) {
 
   const pos = /** @type {Float32Array} */ (rb.posAttr.array);
   const col = /** @type {Float32Array} */ (rb.colAttr.array);
+  const uvArr = /** @type {Float32Array} */ (rb.uvAttr.array);
 
   for (let i = 0; i < RIBBON_SAMPLES; i++) {
     const sIdx = Math.min(i, rb.count - 1) * 3;
@@ -173,7 +248,7 @@ function syncRibbonGeometry(rb) {
 
     const u = rb.count > 1 ? Math.min(1, i / (rb.count - 1)) : 0;
     // Taper ribbon width crisply toward the trailing tail (`widthFrac: 1.0 -> 0.12`)
-    const widthFrac = 1 - Math.pow(u, 1.35) * 0.88;
+    const widthFrac = 0.12 + 0.88 * Math.pow(1 - u, 1.35);
     bx = lerp(tx, bx, widthFrac);
     by = lerp(ty, by, widthFrac);
     bz = lerp(tz, bz, widthFrac);
@@ -186,6 +261,11 @@ function syncRibbonGeometry(rb) {
     pos[vIn] = bx;
     pos[vIn + 1] = by;
     pos[vIn + 2] = bz;
+    const uvOut = i * 4;
+    uvArr[uvOut] = u;
+    uvArr[uvOut + 1] = 1;
+    uvArr[uvOut + 2] = u;
+    uvArr[uvOut + 3] = 0;
 
     // 2-tone HDR anime sakuga intensity bands along the arc (`head = incandescent razor -> tail = vivid saturated wake`)
     const fade = Math.max(0, 1 - u * 0.94);
@@ -202,6 +282,7 @@ function syncRibbonGeometry(rb) {
 
   rb.posAttr.needsUpdate = true;
   rb.colAttr.needsUpdate = true;
+  rb.uvAttr.needsUpdate = true;
   rb.mesh.visible = true;
 }
 
@@ -275,7 +356,7 @@ function sampleWeaponChannelWorld(fighter, channel, outTip, outBase) {
  */
 function getMoveRibbonChannels(fighter, mv) {
   const id = fighter.spec?.id;
-  if (mv.kind === 'heavy' && (id === 'sandwich_tortoise' || id === 'boba_basilisk')) {
+  if (mv.id === 'heavy' && (id === 'sandwich_tortoise' || id === 'boba_basilisk')) {
     return ['TAIL'];
   }
   if (id === 'boba_basilisk') {
@@ -313,10 +394,16 @@ export function stepWeaponRibbonPool(pool, fighters) {
   }
 
   for (const f of fighters) {
-    if (!f?.isAlive || !f.rig || (f.hitstopTimer || 0) > 0) continue;
+    if (!f?.isAlive || !f.rig) continue;
+    if ((f.hitstopTimer || 0) > 0) {
+      for (const rb of pool) {
+        if (rb.ownerSlot === f.slot && rb.fadeLife > 0) rb.tracking = true;
+      }
+      continue;
+    }
     const mv = f.currentMove;
     const pNorm = f.phaseDur > 0.001 ? f.phaseTime / f.phaseDur : 0;
-    const isTortoiseSaucer = f.spec?.id === 'sandwich_tortoise' && (mv?.kind === 'apex_starter' || mv?.kind === 'charge_heavy');
+    const isTortoiseSaucer = f.spec?.id === 'sandwich_tortoise' && mv?.kind === 'charge_heavy';
     const inLateCommit = f.phase === 'commit' && pNorm > 0.72;
     const inActiveArc = f.phase === 'active' && pNorm <= 0.80;
     if (
@@ -434,7 +521,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     color: new THREE.Color(0xff7818).multiplyScalar(1.35),
     transparent: true,
     opacity: 0.88,
-    blending: THREE.AdditiveBlending,
+    ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
     depthWrite: false,
     toneMapped: false,
@@ -443,7 +530,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     color: new THREE.Color(0xfff4b8).multiplyScalar(1.55),
     transparent: true,
     opacity: 0.95,
-    blending: THREE.AdditiveBlending,
+    ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
     depthWrite: false,
     toneMapped: false,
@@ -519,9 +606,10 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
 
   const rimMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(0xffc838).multiplyScalar(1.35),
+    alphaMap: makeRimAlphaMap(),
     transparent: true,
     opacity: 0.72,
-    blending: THREE.AdditiveBlending,
+    ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
     depthWrite: false,
     toneMapped: false,
@@ -595,7 +683,7 @@ export function updateTortoiseShellJetMeshes(fighter, J, tuck, dt) {
   if (firing) {
     const qClock = Math.floor(jet.spinClock * 30) / 30;
     const pulse = 0.92 + 0.26 * Math.sin(qClock * 58);
-    const radial = thrustW * (0.86 + thrustW * 0.34) * pulse;
+    const radial = Math.min(1.22, thrustW * (0.86 + thrustW * 0.34) * pulse);
     jet.outerMesh.scale.set(radial, radial, 0.85 + 0.15 * pulse);
     jet.coreMesh.scale.set(radial * 0.96, radial * 0.96, 0.85 + 0.15 * pulse);
   }

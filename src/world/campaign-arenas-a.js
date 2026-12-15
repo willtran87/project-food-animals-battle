@@ -129,8 +129,8 @@ export const COASTAL_PORT_SPEC = {
     { x: 26.0, z: 3.5, w: 12.2, d: 10.4, h: 12.2, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
     { x: -44.0, z: 26.0, w: 9.8, d: 8.8, h: 9.4, tier: 1, kind: 'container_stack' },
     { x: 44.0, z: 26.0, w: 9.8, d: 8.8, h: 9.4, tier: 1, kind: 'container_stack' },
-    { x: -12.5, z: -2.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
-    { x: 12.5, z: -2.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
+    { x: -12.5, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
+    { x: 12.5, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
     { x: -38.5, z: -8.5, w: 10.6, d: 10.6, h: 22.0, tier: 2, kind: 'gantry_crane', shadow: true },
     { x: 38.5, z: -8.5, w: 10.6, d: 10.6, h: 22.0, tier: 2, kind: 'gantry_crane', shadow: true },
     { x: -22.0, z: -15.5, w: 9.6, d: 8.8, h: 8.6, tier: 1, kind: 'transit_shed' },
@@ -142,6 +142,14 @@ export const COASTAL_PORT_SPEC = {
     { x: 0.0, z: -42.0, w: 13.0, d: 10.0, h: 12.0, tier: 2, kind: 'test_bunker', shadow: true },
     { x: -36.5, z: -32.0, w: 11.5, d: 10.0, h: 11.5, tier: 2, kind: 'test_bunker' },
     { x: 36.5, z: -32.0, w: 11.5, d: 10.0, h: 11.5, tier: 2, kind: 'test_bunker' },
+    // Flanking East/West rail-spur container yards & 3 outer destructible gantry cranes eliminating dead concrete flanks
+    { x: -54.5, z: -10.0, w: 11.2, d: 9.8, h: 11.4, tier: 2, kind: 'container_stack' },
+    { x: 54.5, z: -10.0, w: 11.2, d: 9.8, h: 11.4, tier: 2, kind: 'container_stack' },
+    { x: -56.0, z: 6.5, w: 10.8, d: 9.4, h: 11.2, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: 56.0, z: 6.5, w: 10.8, d: 9.4, h: 11.2, tier: 2, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: -56.0, z: -30.0, w: 10.6, d: 10.6, h: 23.0, tier: 3, kind: 'gantry_crane', shadow: true },
+    { x: 56.0, z: -30.0, w: 10.6, d: 10.6, h: 23.0, tier: 3, kind: 'gantry_crane', shadow: true },
+    { x: 0.0, z: -54.0, w: 11.0, d: 10.6, h: 24.0, tier: 3, kind: 'gantry_crane', shadow: true },
   ],
 };
 
@@ -203,6 +211,15 @@ export const HATCHERY_SPEC = {
     ]) {
       list.push({ x: sx, z: sz, w: 8.4, d: 8.4, h: 8.0, tier: 1, kind: 'power_substation', volatileKind: 'shock' });
     }
+    // 4 Tier-3 Cavern Bio-Reactors on `r = 65.5` diagonals
+    for (const [bx, bz] of [
+      [-46.3, -46.3],
+      [46.3, -46.3],
+      [-46.3, 46.3],
+      [46.3, 46.3],
+    ]) {
+      list.push({ x: bx, z: bz, w: 12.8, d: 11.8, h: 24.0, tier: 3, kind: 'hatchery_manifold', shadow: true });
+    }
     return list;
   })(),
 };
@@ -248,6 +265,13 @@ export const STRAIT_BRIDGE_SPEC = {
     { x: 13.5, z: -14.5, w: 8.8, d: 7.6, h: 8.2, tier: 1, kind: 'container_stack' },
     { x: -18.5, z: -12.0, w: 6.2, d: 6.2, h: 15.0, tier: 1, kind: 'radar_mast' },
     { x: 18.5, z: 12.0, w: 6.2, d: 6.2, h: 15.0, tier: 1, kind: 'radar_mast' },
+    // Northern & Southern Strait Approaches (`|Z|=50..66`): Fuel & Cryo Convoys + Checkpoint Bunkers
+    { x: -14.0, z: 54.0, w: 8.6, d: 8.4, h: 8.2, tier: 1, kind: 'neon_diner', volatileKind: 'butter' },
+    { x: 14.0, z: 54.0, w: 8.8, d: 8.4, h: 9.4, tier: 1, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: -14.0, z: -54.0, w: 8.8, d: 8.4, h: 9.4, tier: 1, kind: 'cryo_warehouse', volatileKind: 'frost' },
+    { x: 14.0, z: -54.0, w: 8.6, d: 8.4, h: 8.2, tier: 1, kind: 'neon_diner', volatileKind: 'butter' },
+    { x: -15.5, z: 68.0, w: 9.2, d: 8.2, h: 10.5, tier: 2, kind: 'container_stack' },
+    { x: 15.5, z: -68.0, w: 9.2, d: 8.2, h: 10.5, tier: 2, kind: 'container_stack' },
   ],
 };
 
@@ -297,7 +321,7 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
       b.flex(0);
     }
     // East Breakwater Mole & 34u Red/White Striped Coastal Lighthouse with Strobing Beacon (0 extra draw calls!)
-    b.box('dockDeck', 24, 3.0, 22, 64, 0.2, 47);
+    b.box('dockDeck', 24, 3.0, 22, 64, -1.5, 47);
     b.box('oceanFoam', 28, 0.14, 26, 64, -0.84, 47);
     for (let lt = 0; lt < 5; lt++) {
       const rBot = 4.4 - lt * 0.38;
@@ -320,7 +344,9 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
       b.flex(5.0);
       b.gball('lanternRed', 2.0, 0.85, 0, gx, 27.2, gz);
       b.flex(0);
+      staticColliders?.push({ x: gx, z: gz, hw: 2.0, hd: 7.2 });
     }
+    staticColliders?.push({ x: 64, z: 54, hw: 4.5, hd: 4.5 });
     // Sloped-Bow Moored Icebreaker Tankers with Twin Funnels & Glowing Portholes
     /** @type {Array<[number, number, string]>} */
     const tankers = [[-96, 68, 'craneRed'], [96, 72, 'cryoWhite']];
@@ -342,10 +368,12 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
     b.gtorus('domeGlow', 1.55, 37.5, 0.34, 0, 0.18, 0, Math.PI * 0.5, 0, 0, 40);
     b.gtorus('neonAmber', 1.5, 10.5, 0.26, 0, 0.2, 0, Math.PI * 0.5, 0, 0, 24);
     // 4 Animated Class-10 Bioluminescent Coolant Trenches between the Vat Rings (0 extra draw calls!)
+    b.flex(8.0);
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI * 0.5 + Math.PI * 0.25;
       b.box('jadeWater', 16.0, 0.12, 5.2, Math.cos(a) * 30.5, 0.15, Math.sin(a) * 30.5, 0, -a + Math.PI * 0.5, 0);
     }
+    b.flex(0);
     // 8 Radial Nutrient Drainage Grates linking every Cloning Vat -> Central Bio-Sump + Pulsing Egg-Pod Clusters!
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + Math.PI * 0.125;
@@ -361,10 +389,12 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
       b.flex(0);
     }
     // Outer Class-10 Bioluminescent Coolant Moat Ring (`r = 58..63u`) spanned by 4 Grated Catwalk Bridges + Basalt Stalagmites!
+    b.flex(8.0);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
       b.box('jadeWater', 34.0, 0.14, 6.2, Math.cos(a) * 60.5, 0.14, Math.sin(a) * 60.5, 0, -a + Math.PI * 0.5, 0);
     }
+    b.flex(0);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
       b.box('steel', 8.5, 0.28, 9.0, Math.cos(a) * 60.5, 0.24, Math.sin(a) * 60.5, 0, -a + Math.PI * 0.5, 0);
@@ -374,7 +404,7 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
       const px = Math.cos(a) * 84;
       const pz = Math.sin(a) * 84;
       b.cyl('concreteDark', 4.5, 6.8, 34.0, 7, px, 16.0, pz);
-      b.cone('ironBlack', 4.8, 18.0 + (i % 3) * 7.0, 5, Math.cos(a + 0.19) * 76, 9.0, Math.sin(a + 0.19) * 76);
+      b.cone('ironBlack', 4.8, 18.0 + (i % 3) * 7.0, 5, Math.cos(a + 0.19) * 80, 9.0, Math.sin(a + 0.19) * 80);
       if (i % 2 === 0) {
         // Sloped subterranean cavern rib buttress framing the vault perimeter + strobing quarantine beacon
         b.box('hullDark', 4.0, 4.2, 22.0, Math.cos(a) * 74, 24.0, Math.sin(a) * 74, 0.35, -a + Math.PI * 0.5, 0);

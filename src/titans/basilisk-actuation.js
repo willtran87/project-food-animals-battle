@@ -84,24 +84,24 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
         )
       : 0;
 
-  let nL1P = 0.26 - sprint * 0.18 + wL * 0.08 + squabble * 0.08 + strideWeave * 0.45;
-  let nL1Y = 0.86 + sprint * 0.12 + gazeYaw * 0.34 + fig8L * 0.11 - squabble * 0.24 + strideWeave * 0.85;
+  let nL1P = 0.24 - sprint * 0.18 + wL * 0.08 + squabble * 0.08 + strideWeave * 0.45;
+  let nL1Y = 0.92 + sprint * 0.12 + gazeYaw * 0.34 + fig8L * 0.11 - squabble * 0.24 + strideWeave * 0.85;
   let nL2P = -0.18 + gazePitch * 0.4 - sprint * 0.08 - wL * 0.065;
   let nL2Y = -0.22 + gazeYaw * 0.36 - fig8L * 0.08 - squabble * 0.18 - strideWeave * 0.52;
   let hLP = -0.05 + gazePitch * 0.45 + Math.cos(t * 4.1 + 0.7) * 0.06 - snapPulseL * 0.12;
   let hLY = -0.36 + gazeYaw * 0.24 + Math.sin(t * 4.8) * 0.055 - squabble * 0.34;
   let hLR = -0.08 + fig8L * 0.09 + squabble * 0.18 + strideWeave * 0.36;
-  let jawL = 0.38 + Math.max(0, wL) * 0.18 + snapPulseL * 0.52 + squabble * 0.56 + sprint * 0.24;
+  let jawL = 0.56 + Math.max(0, wL) * 0.16 + snapPulseL * 0.48 + squabble * 0.44 + sprint * 0.2;
   let browL = 0.24 + snapPulseL * 0.25 + squabble * 0.24 + sprint * 0.22;
 
-  let nR1P = 0.18 - sprint * 0.18 + wR * 0.065 - squabble * 0.1 - strideWeave * 0.45;
-  let nR1Y = -0.86 - sprint * 0.12 + gazeYaw * 0.34 + fig8R * 0.12 + curiousGlanceR * 0.14 - squabble * 0.18 + strideWeave * 0.85;
+  let nR1P = 0.16 - sprint * 0.18 + wR * 0.065 - squabble * 0.1 - strideWeave * 0.45;
+  let nR1Y = -0.92 - sprint * 0.12 + gazeYaw * 0.34 + fig8R * 0.12 + curiousGlanceR * 0.14 - squabble * 0.18 + strideWeave * 0.85;
   let nR2P = -0.14 + gazePitch * 0.4 - sprint * 0.1 - wR * 0.05;
   let nR2Y = 0.22 + gazeYaw * 0.38 - fig8R * 0.09 + curiousGlanceR * 0.18 - strideWeave * 0.52;
   let hRP = -0.04 + gazePitch * 0.45 + Math.cos(t * 2.35 + 2.2) * 0.055;
   let hRY = 0.36 + gazeYaw * 0.22 + curiousGlanceR * 0.24 - squabble * 0.22;
   let hRR = Math.sin(t * 1.95 + 1.1) * 0.22 * (1 - sprint * 0.6) + squabble * 0.28 + strideWeave * 0.36;
-  let jawR = 0.32 + Math.max(0, wR) * 0.14 + squabble * 0.28 + sprint * 0.24;
+  let jawR = 0.52 + Math.max(0, wR) * 0.14 + squabble * 0.28 + sprint * 0.2;
   let browR = 0.06 + squabble * 0.16 + sprint * 0.22;
 
   if (fighter.cinePose) {
@@ -257,8 +257,8 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
         nR1P = 0.24;
         nL2P = 0.16;
         nR2P = 0.16;
-        nL1Y = 0.06;
-        nR1Y = -0.06;
+        nL1Y = 0.04;
+        nR1Y = -0.04;
         hLP = -0.24;
         hRP = -0.24;
         const vib = Math.sin(t * 36) * 0.06;
@@ -396,8 +396,8 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
   const inClinchBreath = (fighter.phase === 'clinch' || fighter.phase === 'grapple') && fighter.clinchPose?.mode === 'breath_atk';
   const turnSlither = clamp(-(fighter.angVel || 0) * 0.048, -0.18, 0.18);
   const inBreathActive = mv?.kind === 'breath' && fighter.phase === 'active';
-  const splayL = inClinchBreath ? 0.06 : inBreathActive ? 0.12 : clamp(0.48 + Math.max(0, nL1Y) * 0.18, 0.22, 0.62);
-  const splayR = inClinchBreath ? 0.06 : inBreathActive ? 0.12 : clamp(0.48 + Math.max(0, -nR1Y) * 0.18, 0.22, 0.62);
+  const splayL = inClinchBreath ? 0.06 : inBreathActive ? 0.06 : clamp(0.52 + Math.max(0, nL1Y) * 0.2, 0.24, 0.66);
+  const splayR = inClinchBreath ? 0.06 : inBreathActive ? 0.06 : clamp(0.52 + Math.max(0, -nR1Y) * 0.2, 0.24, 0.66);
 
   J.neckL1.rotation.x = damp(J.neckL1.rotation.x, nL1P, k, dt);
   J.neckL1.rotation.y = damp(J.neckL1.rotation.y, nL1Y + turnSlither * 0.65, k, dt);

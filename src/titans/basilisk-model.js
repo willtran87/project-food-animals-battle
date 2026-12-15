@@ -133,11 +133,11 @@ export function buildBobaBasiliskRig() {
         tile: 2,
         matClass: 1,
       });
-      pushGlossyBobaPearl(b, side * 1.56, -1.24, 0.34, 0.36);
-      pushGlossyBobaPearl(b, side * 1.48, -1.94, -0.14, 0.3);
-      pushGlossyBobaPearl(b, side * 1.38, -2.56, 0.24, 0.25);
-      pushGlossyBobaPearl(b, side * 1.34, -1.68, -0.58, 0.23);
-      pushGlossyBobaPearl(b, side * 1.24, -2.92, -0.22, 0.2);
+      pushGlossyBobaPearl(b, side * 1.74, -1.24, 0.34, 0.4);
+      pushGlossyBobaPearl(b, side * 1.66, -1.94, -0.14, 0.34);
+      pushGlossyBobaPearl(b, side * 1.54, -2.56, 0.24, 0.28);
+      pushGlossyBobaPearl(b, side * 1.52, -1.68, -0.58, 0.26);
+      pushGlossyBobaPearl(b, side * 1.4, -2.92, -0.22, 0.22);
       hip.add(buildChar(b, false));
     }
 
@@ -185,8 +185,8 @@ export function buildBobaBasiliskRig() {
       addJointBulb(b, { rx: 1.28, ry: 0.86, rz: 1.3, topHex: PAL.taroMid, botHex: PAL.taroDeep, ruffAmp: 0.05, kind: 'ankle', tile: 2, matClass: 1 });
       pushAnatomicalFoot(b, {
         footH,
-        width: 2.98,
-        length: 3.64,
+        width: 3.12,
+        length: 3.74,
         toes: 4,
         skinTopHex: PAL.taroMid,
         skinPadHex: PAL.creamShade,
@@ -289,9 +289,9 @@ export function buildBobaBasiliskRig() {
         const bellyT = clamp((sa - 0.34) / 0.42, 0, 1) * Math.max(0, 1 - Math.abs(ca) * 1.15);
         const hideCol = lerpHex(PAL.taroDeep, PAL.taroBright, clamp(0.42 + u * 0.14 + (sa < 0 ? 0.18 : 0.06), 0, 1));
         return {
-          x: ca * (2.4 + swell * 0.28 + u * 0.28 + ridge),
+          x: ca * (2.24 + swell * 0.28 + u * 0.28 + ridge),
           y,
-          z: sa * (2.12 + swell * 0.22 + u * 0.26 + dorsalBridge + ridge),
+          z: sa * (2.06 + swell * 0.22 + u * 0.26 + dorsalBridge + ridge),
           color: lerpHex(hideCol, PAL.cream, bellyT),
           flex: bellyT > 0.28 ? 2.15 : 1.3,
         };
@@ -322,7 +322,7 @@ export function buildBobaBasiliskRig() {
         const rx = 2.6 + flare * 1.06 + mus.dr * 0.32;
         const rz = 2.28 + flare * 0.56 + dorsalSaddle + bellyRib + mus.dr * 0.34;
         let color = lerpHex(PAL.taroDeep, PAL.taroBright, clamp(0.42 + u * 0.48 + (sa < 0 ? 0.18 : 0.08), 0, 1));
-        if (u < 0.73 && sa > 0.34 && Math.abs(ca) < 0.82) {
+        if (u < 0.76 && sa > 0.34 && Math.abs(ca) < 0.84) {
           const gastroSeam = Math.abs(Math.sin(u * Math.PI * 11)) < 0.12;
           color = gastroSeam ? PAL.creamShade : lerpHex(PAL.creamShade, PAL.cream, clamp((sa - 0.34) * 1.65, 0, 1));
         }
@@ -364,11 +364,11 @@ export function buildBobaBasiliskRig() {
   // BREAKABLE ZONE 2 (`pearls`): Gold-Bezeled Boba Pearl Collar Necklace & Flush Shoulder Pearl Clusters
   const pearlCollar = buildBasiliskPearlCollar(torso, buildChar, PAL);
 
-  // 5. BREAKABLE ZONE 1 (`cauldron`): MASSIVE TILTED TRANSLUCENT BOBA TEA CUP + SNOW-WHITE FOAM + STRIPED STRAW
+  // 5. BREAKABLE ZONE 1 (`cauldron`): TILTED BOBA TEA CUP + SNOW-WHITE FOAM + STRIPED STRAW
   const cauldronPivot = new THREE.Group();
-  cauldronPivot.position.set(0, 2.35, -1.45);
+  cauldronPivot.position.set(0, 2.25, -1.42);
   cauldronPivot.rotation.x = -0.58;
-  cauldronPivot.scale.set(1.3, 1.38, 1.3);
+  cauldronPivot.scale.set(1.3, 1.36, 1.3);
   torso.add(cauldronPivot);
   const { cauldron, cauldronFoam, strawOrgan, cauldronPearls } = buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL);
 
@@ -402,6 +402,11 @@ export function buildBobaBasiliskRig() {
         tile: 2,
         matClass: 1,
       });
+      pushGlossyBobaPearl(b, side * 1.16, 0.08, 0.16, 0.42);
+      pushGlossyBobaPearl(b, side * 1.24, -0.56, -0.18, 0.34);
+      pushGlossyBobaPearl(b, side * 1.18, -1.12, 0.32, 0.28);
+      pushGlossyBobaPearl(b, side * 1.14, -0.44, -0.62, 0.24);
+      pushGlossyBobaPearl(b, side * 1.08, -1.48, -0.18, 0.2);
       pushCurvedHorn(b, {
         pts: [
           [side * 0.86, -1.32, -0.14],
@@ -437,9 +442,9 @@ export function buildBobaBasiliskRig() {
         tile: 2,
         matClass: 1,
       });
-      pushGlossyBobaPearl(b, side * 0.76, -1.26, 0.24, 0.24);
-      pushGlossyBobaPearl(b, side * 0.72, -1.84, 0.14, 0.2);
-      pushGlossyBobaPearl(b, side * 0.66, -2.36, 0.28, 0.17);
+      pushGlossyBobaPearl(b, side * 0.96, -1.26, 0.24, 0.26);
+      pushGlossyBobaPearl(b, side * 0.92, -1.84, 0.14, 0.22);
+      pushGlossyBobaPearl(b, side * 0.84, -2.36, 0.28, 0.18);
       // Dual pale sharp elbow spurs matching title-screen illustration
       pushCurvedHorn(b, {
         pts: [
@@ -506,15 +511,15 @@ export function buildBobaBasiliskRig() {
    * @param {boolean} isCenter @param {0 | 1 | -1} sideSign
    */
   const makeHydraHeadChain = (ox, oy, oz, baseYaw, basePitch, scale, isCenter, sideSign) => {
-    const n1Len = (isCenter ? 3.74 : 3.08) * scale;
-    const n2Len = (isCenter ? 3.2 : 2.72) * scale;
-    const x1End = (isCenter ? 0 : sideSign * 0.44) * scale;
-    const z1End = (isCenter ? -0.82 : -0.22) * scale;
-    const x2End = (isCenter ? 0 : sideSign * 0.24) * scale;
-    const z2End = (isCenter ? 1.32 : 0.98) * scale;
-    const n1R0 = (isCenter ? 0.96 : 0.92) * scale;
-    const n1R1 = (isCenter ? 0.78 : 0.76) * scale;
-    const n2R1 = (isCenter ? 0.64 : 0.62) * scale;
+    const n1Len = (isCenter ? 3.95 : 3.15) * scale;
+    const n2Len = (isCenter ? 3.35 : 2.75) * scale;
+    const x1End = (isCenter ? 0 : sideSign * 0.72) * scale;
+    const z1End = (isCenter ? -0.96 : -0.34) * scale;
+    const x2End = (isCenter ? 0 : sideSign * 0.42) * scale;
+    const z2End = (isCenter ? 1.44 : 1.08) * scale;
+    const n1R0 = (isCenter ? 0.94 : 0.88) * scale;
+    const n1R1 = (isCenter ? 0.76 : 0.72) * scale;
+    const n2R1 = (isCenter ? 0.62 : 0.58) * scale;
 
     const n1 = new THREE.Group();
     n1.position.set(ox, oy, oz);
@@ -526,9 +531,9 @@ export function buildBobaBasiliskRig() {
       pushSweptTube(
         b,
         [
-          [0, -0.14, 0],
-          [x1End * 0.5, n1Len * 0.5, (isCenter ? -0.48 : -0.18) * scale],
-          [x1End, n1Len + 0.14, z1End],
+          [0, -0.18, 0],
+          [x1End * 0.48, n1Len * 0.48, (isCenter ? -0.54 : -0.22) * scale],
+          [x1End, n1Len + 0.36, z1End],
         ],
         (u) => lerp(n1R0, n1R1, u),
         {
@@ -556,27 +561,13 @@ export function buildBobaBasiliskRig() {
     n1.add(n2);
     {
       const b = new Builder(PAL);
-      // Seamless countershaded mid-neck bridge sphere matching n1R1/n2R0 (ZERO mid-neck purple stripe!)
-      pushLoftedOrganism(
-        b,
-        8,
-        16,
-        (u, _ang, ca, sa) => {
-          const y = (u - 0.5) * n1R1 * 1.65;
-          const profile = Math.sin(clamp(u, 0.04, 0.96) * Math.PI);
-          const rx = n1R1 * profile;
-          const rz = n1R1 * profile;
-          const col = sa > 0.2 ? PAL.cream : lerpHex(PAL.taroMid, PAL.taroLight, clamp(0.5 + sa * 0.28, 0, 1));
-          return { x: ca * rx, y, z: sa * rz, color: col, flex: 3.3 };
-        },
-        { tile: 2, matClass: 1 }
-      );
+      // Seamless deep overlap from y = -0.30 (`n1` imbricated end tucks cleanly inside) — ZERO pinched polar sphere!
       pushSweptTube(
         b,
         [
-          [0, -0.14, 0],
-          [x2End * 0.52, n2Len * 0.52, z2End * 0.48],
-          [x2End, n2Len + 0.12, z2End],
+          [0, -0.3, 0],
+          [x2End * 0.5, n2Len * 0.5, z2End * 0.48],
+          [x2End, n2Len + 0.18, z2End],
         ],
         (u) => lerp(n1R1, n2R1, u),
         {
@@ -584,6 +575,7 @@ export function buildBobaBasiliskRig() {
           radialSegs: 18,
           ribFreq: 11,
           ribAmp: 0.048,
+          imbricatedEnd: true,
           color: (u, sa) => {
             if (-sa > 0.2) return Math.abs(Math.sin(u * Math.PI * 10)) < 0.14 ? PAL.creamShade : PAL.cream;
             return lerpHex(PAL.taroMid, PAL.taroLight, clamp(0.52 + sa * 0.28, 0, 1));
@@ -607,14 +599,14 @@ export function buildBobaBasiliskRig() {
     {
       const b = new Builder(PAL);
       addJointBulb(b, { rx: 1.16 * scale, ry: 1.08 * scale, rz: 1.14 * scale, topHex: PAL.taroBright, botHex: PAL.taroMid, ruffAmp: 0.04 });
-      // Fierce short chiseled angular dragon skull (`z = -0.82..+2.92 * scale`)
+      // Fierce short chiseled angular dragon skull (`z = -0.78..+2.72 * scale`)
       pushLoftedOrganism(
         b,
         14,
         18,
         (u, _ang, ca, sa) => {
-          const z = -0.82 * scale + u * 3.74 * scale;
-          const cheekFlare = u > 0.16 && u < 0.44 ? 1.18 : 1.0;
+          const z = -0.78 * scale + u * 3.5 * scale;
+          const cheekFlare = u > 0.16 && u < 0.44 ? 1.24 : 1.0;
           const taper = (u < 0.3 ? Math.sin((u / 0.3) * Math.PI * 0.5) * 1.1 : 1.1 - (u - 0.3) * 0.96) * cheekFlare;
           const rx = 1.18 * scale * Math.max(0.28, taper);
           const snoutUp = u > 0.78 ? (u - 0.78) * 0.85 * scale : 0;
@@ -632,19 +624,19 @@ export function buildBobaBasiliskRig() {
       pushHydraHeadDetails(b, PAL, scale);
       hd.add(buildChar(b, isCenter));
 
-      // Deeply-Scalloped Swept Golden Wing-Ear Fins (`hoodL` / `hoodR`)
+      // Sweeping Crescent Scalloped Golden Wing-Ear Fins (`hoodL` / `hoodR`) rising gracefully behind each head
       for (const s of /** @type {const} */ ([1, -1])) {
         const hood = new THREE.Group();
-        hood.position.set(s * 1.06 * scale, 0.78 * scale, -0.05 * scale);
+        hood.position.set(s * 1.04 * scale, 0.82 * scale, -0.05 * scale);
         const hb = new Builder(PAL);
         pushDragonWebbedFin(hb, PAL, {
-          r0: 0.15 * scale,
+          r0: 0.16 * scale,
           r1: 0.03 * scale,
           thickness: 0.05 * scale,
           rays: [
-            [[s * 0.04 * scale, 0.38 * scale, -0.04 * scale], [s * 0.58 * scale, 0.94 * scale, -1.16 * scale], [s * 1.08 * scale, 1.38 * scale, -2.28 * scale]],
-            [[s * 0.08 * scale, 0.04 * scale, -0.12 * scale], [s * 0.68 * scale, 0.24 * scale, -1.24 * scale], [s * 1.18 * scale, 0.38 * scale, -2.28 * scale]],
-            [[s * 0.06 * scale, -0.24 * scale, -0.16 * scale], [s * 0.58 * scale, -0.28 * scale, -1.1 * scale], [s * 0.98 * scale, -0.34 * scale, -1.94 * scale]],
+            [[s * 0.04 * scale, 0.4 * scale, -0.04 * scale], [s * 0.64 * scale, 1.32 * scale, -1.24 * scale], [s * 1.18 * scale, 2.35 * scale, -2.42 * scale]],
+            [[s * 0.08 * scale, 0.04 * scale, -0.12 * scale], [s * 0.72 * scale, 0.88 * scale, -1.32 * scale], [s * 1.26 * scale, 1.88 * scale, -2.48 * scale]],
+            [[s * 0.06 * scale, -0.24 * scale, -0.16 * scale], [s * 0.58 * scale, 0.42 * scale, -1.16 * scale], [s * 1.02 * scale, 1.32 * scale, -2.06 * scale]],
           ],
         });
         hood.add(buildChar(hb, false));
@@ -680,17 +672,17 @@ export function buildBobaBasiliskRig() {
       regSpring(strawPivot, 78, 6.8, 0.03, 0.36);
     }
 
-    // Blazing bright fiery golden-orange slit eyes cleanly visible under the raised angry brow!
+    // Blazing large fiery golden-orange slit eyes cleanly visible under the raised angry brow!
     const eyes = buildTrackingEyes(mat, PAL, {
-      x: 1.0 * scale,
+      x: 0.96 * scale,
       y: 1.02 * scale,
-      z: 1.04 * scale,
-      r: 0.35 * scale,
+      z: 0.98 * scale,
+      r: 0.36 * scale,
       socketHex: PAL.taroDeep,
       irisKey: 'eye',
       pupilHex: PAL.pupil,
       slitPupil: true,
-      yawOut: 0.34,
+      yawOut: 0.36,
     });
     hd.add(eyes.eyeL, eyes.eyeR);
 
@@ -756,9 +748,9 @@ export function buildBobaBasiliskRig() {
     return { n1, n2, hd, brw, jw, muz, eyeL: eyes.eyeL, eyeR: eyes.eyeR };
   };
 
-  const centerHead = makeHydraHeadChain(0, 7.05, 1.02, 0, -0.06, 1.0, true, 0);
-  const leftHead = makeHydraHeadChain(2.48, 6.26, 0.84, 0.64, 0.14, 0.86, false, 1);
-  const rightHead = makeHydraHeadChain(-2.48, 6.26, 0.84, -0.64, 0.14, 0.86, false, -1);
+  const centerHead = makeHydraHeadChain(0, 6.45, 0.92, 0, -0.1, 1.0, true, 0);
+  const leftHead = makeHydraHeadChain(2.18, 6.02, 0.78, 0.72, 0.16, 0.86, false, 1);
+  const rightHead = makeHydraHeadChain(-2.18, 6.02, 0.78, -0.72, 0.16, 0.86, false, -1);
 
   /** @param {THREE.Group[]} arr @param {boolean} def */
   const makeGroupProxy = (arr, def) => ({
@@ -781,8 +773,8 @@ export function buildBobaBasiliskRig() {
   const anchors = {
     torsoCore: mkAnchor(torso, 0, 3.85, 0.05),
     chest: mkAnchor(torso, 0, 3.8, 2.68),
-    collarL: mkAnchor(torso, 2.28, 6.55, 2.02),
-    collarR: mkAnchor(torso, -2.28, 6.55, 2.02),
+    collarL: mkAnchor(torso, 2.18, 6.22, 1.98),
+    collarR: mkAnchor(torso, -2.18, 6.22, 1.98),
     shoulderL: mkAnchor(torso, 2.75, 5.75, 1.82),
     shoulderR: mkAnchor(torso, -2.75, 5.75, 1.82),
     ribL: mkAnchor(torso, 2.68, 2.95, 1.92),
@@ -791,12 +783,12 @@ export function buildBobaBasiliskRig() {
     backRimR: mkAnchor(torso, -3.12, 4.05, 0.18),
     wristL: mkAnchor(armL.hand, 0, 0.15, 0.22),
     wristR: mkAnchor(armR.hand, 0, 0.15, 0.22),
-    chin: mkAnchor(centerHead.hd, 0, 0.45, 2.25),
+    chin: mkAnchor(centerHead.hd, 0, 0.45, 2.15),
     clawTipL: mkAnchor(armL.hand, 0, -1.08, 0.78),
     clawTipR: mkAnchor(armR.hand, 0, -1.08, 0.78),
-    jawTip: mkAnchor(centerHead.hd, 0, 0.35, 2.48),
-    jawTipL: mkAnchor(leftHead.hd, 0, 0.3, 2.18),
-    jawTipR: mkAnchor(rightHead.hd, 0, 0.3, 2.18),
+    jawTip: mkAnchor(centerHead.hd, 0, 0.35, 2.32),
+    jawTipL: mkAnchor(leftHead.hd, 0, 0.3, 2.04),
+    jawTipR: mkAnchor(rightHead.hd, 0, 0.3, 2.04),
     tailTip: mkAnchor(tails[4], 0, 0.18, -2.5),
   };
 
@@ -811,8 +803,8 @@ export function buildBobaBasiliskRig() {
       hipY: 8.76,
       hipOffsetL: [1.98, -0.35, 0.06],
       hipOffsetR: [-1.98, -0.35, 0.06],
-      homeL: [2.52, 0, 0.34],
-      homeR: [-2.52, 0, 0.34],
+      homeL: [2.78, 0, 0.34],
+      homeR: [-2.78, 0, 0.34],
       L1,
       L2,
       footH,

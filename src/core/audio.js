@@ -23,14 +23,21 @@ import {
   playGradeStampSfx,
   playCollapseSubSfx,
   playFireworkLaunchSfx,
+  playCampaignVictoryStingSfx,
+  playTapePlaybackSfx,
 } from './narrative-audio.js';
 import {
+  computeSpatialMix,
+  makeSpatialBus,
   playCulinaryReactionSfx,
+  playDebrisClatterSfx,
+  playDemolitionChainSfx,
   playMaterialDestructionSfx,
   playObjectiveDemolishedSfx,
   playSlabSlamSfx,
   playStreetPropCrunchSfx,
   playStructuralGroanSfx,
+  playWaterSplashSfx,
 } from './destruction-audio.js';
 
 export class KaijuAudio {
@@ -325,11 +332,13 @@ export class KaijuAudio {
     }
   }
 
-  /** Multi-stage concrete & glass skyscraper collapse rumble. @param {number} [scale=1.0] */
-  playCollapse(scale = 1.0) {
+  /** Multi-stage concrete & glass skyscraper collapse rumble. @param {number} [scale=1.0] @param {number|null} [wx=null] @param {number|null} [wz=null] */
+  playCollapse(scale = 1.0, wx = null, wz = null) {
     const ctx = this._ensure();
     if (!ctx || !this.masterGain || !this._noiseBuf) return;
     const t = ctx.currentTime;
+    const sp = computeSpatialMix(this, wx, wz);
+    const { input: out } = makeSpatialBus(ctx, this.masterGain, sp);
     const noise = ctx.createBufferSource();
     noise.buffer = this._noiseBuf;
     const filt = ctx.createBiquadFilter();
@@ -341,7 +350,7 @@ export class KaijuAudio {
     g.gain.exponentialRampToValueAtTime(0.001, t + 1.48);
     noise.connect(filt);
     filt.connect(g);
-    g.connect(this.masterGain);
+    g.connect(out);
     noise.start(t);
     noise.stop(t + 1.5);
     playCollapseSubSfx(this, scale);
@@ -807,11 +816,14 @@ export class KaijuAudio {
     this.playUiBlip(alert ? 880 : 620, alert ? 440 : 880, 0.09);
   }
 
-  /** High-voltage sizzling electric arc whip for neural collars, Tesla Obelisks, substations & bridge cables. @param {number} [intensity=0.9] */
-  playTeslaArc(intensity = 0.9) {
+  /** High-voltage sizzling electric arc whip for neural collars, Tesla Obelisks, substations & bridge cables.
+   * @param {number} [intensity=0.9] @param {number|null} [wx=null] @param {number|null} [wz=null] */
+  playTeslaArc(intensity = 0.9, wx = null, wz = null) {
     const ctx = this._ensure();
     if (!ctx || !this.masterGain || !this._noiseBuf) return;
     const t = ctx.currentTime;
+    const sp = computeSpatialMix(this, wx, wz);
+    const { input: out } = makeSpatialBus(ctx, this.masterGain, sp);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
     osc.type = 'sawtooth';
@@ -820,7 +832,7 @@ export class KaijuAudio {
     g.gain.setValueAtTime(0.28 * intensity, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(out);
     osc.start(t);
     osc.stop(t + 0.28);
 
@@ -834,7 +846,7 @@ export class KaijuAudio {
     ng.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
     n.connect(f);
     f.connect(ng);
-    ng.connect(this.masterGain);
+    ng.connect(out);
     n.start(t);
     n.stop(t + 0.24);
   }
@@ -860,27 +872,9 @@ export class KaijuAudio {
     });
   }
 
-  /** Frothy ocean splashdown spray for Harbor Pier & DMZ Strait Bridge. @param {number} [intensity=0.85] */
-  playWaterSplash(intensity = 0.85) {
-    const ctx = this._ensure();
-    if (!ctx || !this.masterGain || !this._noiseBuf) return;
-    const t = ctx.currentTime;
-    const n = ctx.createBufferSource();
-    n.buffer = this._noiseBuf;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.setValueAtTime(1400, t);
-    f.frequency.exponentialRampToValueAtTime(320, t + 0.42);
-    f.Q.value = 1.2;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.26 * intensity, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
-    n.connect(f);
-    f.connect(g);
-    g.connect(this.masterGain);
-    n.start(t);
-    n.stop(t + 0.48);
-  }
+  /** Frothy ocean splashdown spray for Harbor Pier & DMZ Strait Bridge.
+   * @param {number} [intensity=0.85] @param {number | null} [wx=null] @param {number | null} [wz=null] */
+  playWaterSplash(intensity = 0.85, wx = null, wz = null) { playWaterSplashSfx(this, intensity, wx, wz); }
 
   playFireworkLaunch() { playFireworkLaunchSfx(this); }
 
@@ -892,7 +886,8 @@ export class KaijuAudio {
   playTabsVoice(a = false) { playTabsVoiceSfx(this, a); }
   /** @param {string} th */
   playComicSfxStinger(th) { playComicSfxStingerSfx(this, th); }
-  playFlatline() { playFlatlineSfx(this); }
+  /** @param {number} [delaySec=0] */
+  playFlatline(delaySec = 0) { playFlatlineSfx(this, delaySec); }
   playCrtKey() { playCrtKeySfx(this); }
   playRailHorn() { playRailHornSfx(this); }
   /** @param {boolean} [s=false] */
@@ -904,18 +899,26 @@ export class KaijuAudio {
   playDawnSwell() { playDawnSwellSfx(this); }
   /** @param {boolean} [s=false] */
   playGradeStamp(s = false) { playGradeStampSfx(this, s); }
+  /** @param {number} [c=1] */
+  playCampaignVictorySting(c = 1) { playCampaignVictoryStingSfx(this, c); }
+  /** @param {string} [k='sato'] */
+  playTapePlayback(k = 'sato') { playTapePlaybackSfx(this, k); }
   playThunderRoll() { this.score?.playThunderRoll?.(); }
   playFoghorn() { this.score?.playFoghorn?.(); }
   /** @param {string} k @param {number} [v=0.85] @param {number|null} [x=null] @param {number|null} [z=null] */
   playMaterialDestruction(k, v = 0.85, x = null, z = null) { playMaterialDestructionSfx(this, k, v, x, z); }
-  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] */
-  playStructuralGroan(t = 2, x = null, z = null) { playStructuralGroanSfx(this, t, x, z); }
-  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] */
-  playSlabSlam(t = 2, x = null, z = null) { playSlabSlamSfx(this, t, x, z); }
+  /** @param {boolean | 'glass' | 'steel' | 'concrete'} [s=false] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playDebrisClatter(s = false, x = null, z = null) { playDebrisClatterSfx(this, s, x, z); }
+  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] @param {string} [k='concrete'] */
+  playStructuralGroan(t = 2, x = null, z = null, k = 'concrete') { playStructuralGroanSfx(this, t, x, z, k); }
+  /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] @param {string} [k='concrete'] */
+  playSlabSlam(t = 2, x = null, z = null, k = 'concrete') { playSlabSlamSfx(this, t, x, z, k); }
   /** @param {string} a @param {number} [t=0] @param {number|null} [x=null] @param {number|null} [z=null] */
   playStreetPropCrunch(a, t = 0, x = null, z = null) { playStreetPropCrunchSfx(this, a, t, x, z); }
   /** @param {string} k @param {number|null} [x=null] @param {number|null} [z=null] */
   playObjectiveDemolished(k, x = null, z = null) { playObjectiveDemolishedSfx(this, k, x, z); }
-  /** @param {string} rk */
-  playCulinaryReaction(rk) { playCulinaryReactionSfx(this, rk); }
+  /** @param {string} rk @param {number|null} [x=null] @param {number|null} [z=null] */
+  playCulinaryReaction(rk, x = null, z = null) { playCulinaryReactionSfx(this, rk, x, z); }
+  /** @param {number} [c=2] */
+  playDemolitionChain(c = 2) { playDemolitionChainSfx(this, c); }
 }

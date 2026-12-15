@@ -353,6 +353,7 @@ export function getAnatomyBreakMods(f) {
 export function stepFighterTacticalState(f, resolver, dt) {
   const fa = /** @type {any} */ (f);
   if (fa.cryoSlowTimer > 0) fa.cryoSlowTimer = Math.max(0, fa.cryoSlowTimer - dt);
+  if (fa._brineShredTimer > 0) fa._brineShredTimer = Math.max(0, fa._brineShredTimer - dt);
   if (fa.wakeupArmorTimer > 0) fa.wakeupArmorTimer = Math.max(0, fa.wakeupArmorTimer - dt);
   if (fa.rootGlazeTimer > 0) fa.rootGlazeTimer = Math.max(0, fa.rootGlazeTimer - dt);
 
@@ -551,7 +552,7 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
 /**
  * Apply cross-culinary elemental hazard reaction effects across fighters (#7).
  * @param {CombatResolver} resolver
- * @param {{ reaction: 'thermal_shatter'|'brulee_glaze'|'cryo_brine'|'grease_blaze'|'caustic_pop', x: number, z: number, radius: number, ownerId: number }} rx
+ * @param {{ reaction: 'thermal_shatter'|'brulee_glaze'|'cryo_brine'|'grease_blaze'|'caustic_pop'|'cryo_pearl_hail', x: number, z: number, radius: number, ownerId: number }} rx
  * @param {TitanFighter[]} fighters
  */
 export function applyCulinaryHazardReaction(resolver, rx, fighters) {
@@ -594,6 +595,30 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
         f.triggerTopple(5.0);
         popupOut = 'topple';
       }
+    } else if (rx.reaction === 'cryo_pearl_hail') {
+      dmg = 56;
+      f.hp = Math.max(1, f.hp - dmg);
+      f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.6);
+      f.balance = clamp(f.balance + 32 * TUNE.staggerMul, 0, f.spec.maxBalance);
+      if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
+        f.triggerTopple(4.6);
+        popupOut = 'topple';
+      }
+    } else if (rx.reaction === 'cryo_brine') {
+      dmg = 46;
+      f.hp = Math.max(1, f.hp - dmg);
+      f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.0);
+      /** @type {any} */ (f)._brineShredTimer = 4.0;
+      for (const z of f.armorZones || []) {
+        if (!z.broken) {
+          z.hp = Math.max(0, z.hp - 44);
+          if (z.hp <= 0) {
+            z.broken = true;
+            popupOut = 'part_break';
+          }
+          f._syncArmorMesh?.(z);
+        }
+      }
     }
     if (dmg > 0) {
       f.damageTaken = (f.damageTaken || 0) + dmg;
@@ -606,7 +631,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
   }
   resolver.camera?.addShake(0.95);
   resolver.camera?.addKick?.(0, 0, -0.75, 3.6);
-  resolver.audio?.playCulinaryReaction?.(rx.reaction);
+  resolver.audio?.playCulinaryReaction?.(rx.reaction, rx.x, rx.z);
   resolver.fx?.spawnScar?.(rx.x, rx.z, 0, Math.min(8.5, rx.radius * 0.72), rx.reaction === 'thermal_shatter' ? 'frost_crater' : rx.reaction === 'caustic_pop' ? 'taro_scorch' : 'scorch');
   resolver.pixel?.triggerShockwave?.({ x: rx.x, y: 2.5, z: rx.z }, 0.026);
   const lightHex =
@@ -621,7 +646,9 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
           ? 'FLAMBÉ GREASE BLAZE!'
           : rx.reaction === 'caustic_pop'
             ? 'CAUSTIC BOBA DETONATION!'
-            : 'CRYO-MINT CORROSIVE BRINE!';
+            : rx.reaction === 'cryo_pearl_hail'
+              ? 'CRYO-PEARL HAIL!'
+              : 'CRYO-MINT CORROSIVE BRINE!';
   const sub =
     rx.reaction === 'thermal_shatter'
       ? 'Butter + Frost Steam Explosion (+38 Posture)!'
@@ -631,7 +658,9 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
           ? 'Butter + Mint-Acid Flash Fire (Armor Shred)!'
           : rx.reaction === 'caustic_pop'
             ? 'Tapioca + Acid Chain-Pop (+42 Posture Surge)!'
-            : 'Armor Mitigation Reduced by 35%!';
+            : rx.reaction === 'cryo_pearl_hail'
+              ? 'Frost + Boba Detonation (+32 Posture & Deep Freeze)!'
+              : 'Armor Mitigation Reduced by 35%!';
   resolver.onCombatCallout?.(title, sub, '#ffe484');
 }
 
@@ -696,7 +725,15 @@ export function checkMutualStrikeClash(resolver, f0, f1) {
 
   const mx = (f0.x + f1.x) * 0.5;
   const mz = (f0.z + f1.z) * 0.5;
-  resolver.city?.damageArea(mx, mz, 9.2, 2, 115);
+  const bSlot = f0.slot === 0 || f1.slot === 0 ? 0 : f0.slot;
+  const hitCity = resolver.city?.damageArea(mx, mz, 9.2, 2, 115, bSlot) || 0;
+  if (hitCity > 0) {
+    resolver.audio?.playMaterialDestruction?.('concrete', 0.9, mx, mz);
+    if (bSlot === 0) {
+      resolver.hud?.world?.spawnStructPopup?.(mx, 9.0, mz, 'CLASH SHATTER!!', 0xffe888);
+      resolver.hud?.world?.recordDemolitionEvent?.(1);
+    }
+  }
   resolver.fx?.spawnScar?.(mx, mz, yaw0to1, 8.8, 'crater');
   resolver.fx?.clashHalo?.(mx, 10.6, mz, yaw0to1, 13.5, 0xffe89c);
   resolver.fx?.dustPlume?.(mx, mz, 14, 15.0);

@@ -91,8 +91,8 @@ export function sample3DBodySpheres(fighter, out = []) {
     setJointSphere(out, 9, J.tail5 || J.pelvis, 0, 0.12, -2.55, 1.58, 'tailMace');
   } else if (isBas) {
     // Boba Basilisk: Massive Tilted Boba Tea Cup + ALL THREE Fierce Hydra Heads (`headL`, `head`, `headR`) + Pearl Tail!
-    setJointSphere(out, 4, J.torso, 0, 2.85, -2.85, 2.75, 'dorsalLower');
-    setJointSphere(out, 5, J.torso, 0, 7.25, -5.25, 2.72, 'dorsalUpper');
+    setJointSphere(out, 4, J.torso, 0, 2.75, -2.8, 2.72, 'dorsalLower');
+    setJointSphere(out, 5, J.torso, 0, 7.05, -5.05, 2.66, 'dorsalUpper');
     setJointSphere(out, 6, J.headL || J.head, 0, 0.9, 0.92, 1.42, 'headLeft');
     setJointSphere(out, 7, J.head, 0, 1.05, 1.05, 1.56, 'headSnout');
     setJointSphere(out, 8, J.tail3 || J.pelvis, 0, 0.05, -1.1, 1.18, 'tailMid');
@@ -373,6 +373,7 @@ export function clipBeamRayAgainstTitans(origin, rawEnd, caster, fighters, outEn
  *   dirX?: number,
  *   dirZ?: number,
  *   partner?: any,
+ *   breakerSlot?: number,
  *   onShift?: ((dx: number, dz: number) => void) | null,
  * }} [opts]
  */
@@ -383,6 +384,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   const isFalling = !!opts.isFalling;
   const forceTier = opts.forceTier ?? 0;
   const structDamage = opts.structDamage ?? 0;
+  const breakerSlot = opts.breakerSlot ?? fighter.slot ?? -1;
   const dirX = opts.dirX ?? Math.sin(fighter.yaw || 0);
   const dirZ = opts.dirZ ?? Math.cos(fighter.yaw || 0);
 
@@ -405,7 +407,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   const fy = fighter.y || 0;
 
   if (fy < 3.2) {
-    city.crushStreetPropsAt?.(fighter.x, fighter.z, baseR * 1.15);
+    city.crushStreetPropsAt?.(fighter.x, fighter.z, baseR * 1.15, fighter, dirX, dirZ);
     if (crushAll || forceTier >= 2 || structDamage > 0) {
       city.debris?.scatterAt?.(fighter.x, fighter.z, dirX, dirZ, baseR * 1.25, crushAll || forceTier >= 3 ? 1.2 : 0.78);
     } else if (Math.random() < 0.2) {
@@ -527,6 +529,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
         const effY = isNavMode || (!crushAll && !isFalling && structDamage >= 110) ? 0 : yBot;
         const res = city.crushCompartmentAtY(bld, cell, effY, ox / olen, oz / olen);
         if (res.newlyBroken || res.stage3Breached) {
+          bld._lastBreakerSlot = breakerSlot;
           crushed++;
           hitBuilding = bld;
           if (res.stage3Breached) breached++;
@@ -727,6 +730,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
             (cell.z - fighter.z) / olen
           );
           if (res.newlyBroken || res.stage3Breached) {
+            bld._lastBreakerSlot = breakerSlot;
             crushed++;
             hitBuilding = bld;
           }
@@ -763,7 +767,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     nx = Math.max(-22.8, Math.min(22.8, nx));
     nz = Math.max(-86.0, Math.min(86.0, nz));
   } else if (aid === 'coastal_agro_port') {
-    nx = Math.max(-84.0, Math.min(84.0, nx));
+    nx = Math.max(-72.0, Math.min(72.0, nx));
     nz = Math.max(-60.0, Math.min(50.0, nz));
   } else if (aid === 'green_ark_blastgates') {
     nx = Math.max(-72.0, Math.min(72.0, nx));
@@ -785,7 +789,9 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
           ? 75.5
           : aid === 'eden_domes'
             ? 86.0
-            : city.arenaRadius || 84;
+            : aid === 'capital_processing_citadel'
+              ? 63.5
+              : city.arenaRadius || 84;
     const dCenter = Math.hypot(nx, nz);
     if (dCenter > arenaR) {
       const k = arenaR / dCenter;

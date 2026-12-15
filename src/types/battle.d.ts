@@ -179,6 +179,7 @@ declare namespace KB {
     _fracture?: {
       origPos: Float32Array;
       origCol: Float32Array;
+      origFxW?: Float32Array | null;
       triCell: Uint8Array;
       triStory: Uint8Array;
       triEmissive: Uint8Array;

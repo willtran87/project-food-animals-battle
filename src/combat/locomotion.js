@@ -14,6 +14,7 @@
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, rotateToward, smooth, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
+import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
 
 /**
  * Step responsive neutral & brace locomotion (`phase === 'idle' || phase === 'brace'`).
@@ -59,14 +60,7 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
 
   // Preserve Lily-Pad spring arcs while keeping neutral walk, auto-cruise & sprint grounded (`f.y = 0`)
   fa.sprintVaultTimer = 0;
-  if ((fa.padLaunchTimer || 0) > 0) {
-    fa.padLaunchTimer = Math.max(0, fa.padLaunchTimer - dt);
-    const dur = Math.max(0.1, fa.padLaunchDur || 0.52);
-    const frac = clamp(1 - fa.padLaunchTimer / dur, 0, 1);
-    f.y = Math.sin(frac * Math.PI) * (fa.padLaunchH || 5.8);
-  } else {
-    f.y = 0;
-  }
+  if ((fa.padLaunchTimer || 0) <= 0) f.y = 0;
 
   // #6 Decouple Locomotion Facing from Combat Lock-On with Smooth Hysteresis (`enter <= 49°`, `exit >= 73°`):
   // Prevents binary strafe/turn jitter when walking diagonally near the strafe cone boundary!
@@ -225,11 +219,23 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
   }
 }
 
+/** Step active Eden Lily-Pad ballistic bounce arcs regardless of grounded recovery/topple/stun phase.
+ * @param {TitanFighter} f @param {number} dt */
+export function stepPadLaunchArc(f, dt) {
+  const fa = /** @type {any} */ (f);
+  if ((fa.padLaunchTimer || 0) <= 0) return;
+  if (f.phase === 'active' && f.currentMove?.leapHeight) return;
+  fa.padLaunchTimer = Math.max(0, fa.padLaunchTimer - dt);
+  const dur = Math.max(0.1, fa.padLaunchDur || 0.52);
+  const frac = clamp(1 - fa.padLaunchTimer / dur, 0, 1);
+  f.y = Math.sin(frac * Math.PI) * (fa.padLaunchH || 5.8);
+}
+
 /**
  * #9 Resolve smart neutral Surge Dash direction when `[Space]` is pressed with no `WASD` direction held:
  *  - Point-blank (`<= 14.2 * TITAN_SCALE`): crisp Combat Back-Hop away from the rival to create breathing room!
  *  - Mid/far range: forward Surge Dash along current facing/aim direction.
- * Also checks if a low Tier-1 storefront or elevated monorail span lies directly ahead (`#12`) to trigger a Hurdle Vault!
+ * Also checks if a low Tier-1 storefront, elevated monorail span, C5 Broiler Beam, Eden moat, or whipping crane cable lies directly ahead to trigger a Hurdle Vault!
  * @param {TitanFighter} f
  * @param {number} worldDirX
  * @param {number} worldDirZ
@@ -266,7 +272,7 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null, isSi
     f.yaw = rotateToward(f.yaw, Math.atan2(dx, dz), 0.42);
   }
 
-  // Only explicit [Space] Surge Dash across an intact elevated monorail viaduct span vaults; buildings NEVER cause vertical hops!
+  // Explicit [Space] Surge Dash vaults over elevated monorail spans, C5 Broiler Beam, Eden moat, or Harbor whipping crane; buildings NEVER cause vertical hops!
   let vaultHeight = 0;
   const checkCity = city || /** @type {any} */ (f)._cityRef;
   if (checkCity?.buildings) {
@@ -280,6 +286,38 @@ export function prepareSmartSurgeDash(f, worldDirX, worldDirZ, city = null, isSi
         vaultHeight = 7.4 * TITAN_SCALE;
         break;
       }
+    }
+    const env = checkCity.arenaEnv;
+    const sp = env?.setpieces;
+    if (!vaultHeight && checkCity.arenaId === 'capital_processing_citadel' && sp?.campSet) {
+      const cs = sp.campSet;
+      const pylons = checkCity.buildings.some((/** @type {any} */ b) => b.kind === 'power_substation' && !isCampBldDown(b));
+      if (pylons || cs.broilerSurgeTimer > 0) {
+        const bx = Math.cos(cs.gantryAngle || 0);
+        const bz = -Math.sin(cs.gantryAngle || 0);
+        const px = (f.x + probeX) * 0.5;
+        const pz = (f.z + probeZ) * 0.5;
+        if (Math.abs(px * bx + pz * bz) < 33 && Math.abs(-px * bz + pz * bx) < 8.5) {
+          vaultHeight = 6.2 * TITAN_SCALE;
+          f.stamina = Math.min(f.spec.maxStamina, f.stamina + 8);
+          env.fx?.ring?.(f.x, f.z, 1.4, 8.0, 0xffd258, 0.36);
+        }
+      }
+    } else if (
+      !vaultHeight &&
+      (checkCity.arenaId === 'eden_domes' || checkCity.arenaId === 'lantern_market' || checkCity.arenaId === 'subterranean_hatchery') &&
+      env?.isWaterAt?.(probeX, probeZ)
+    ) {
+      vaultHeight = (checkCity.arenaId === 'eden_domes' ? 5.4 : 5.0) * TITAN_SCALE;
+    } else if (!vaultHeight && checkCity.arenaId === 'wasteland_ark_railyard' && sp?.campSet?.trainActive) {
+      const cs = sp.campSet;
+      if (Math.abs(probeX) < 6.8 && probeZ >= cs.trainZ - 8.0 && probeZ <= cs.trainZ + 29.0) {
+        vaultHeight = 7.2 * TITAN_SCALE;
+      }
+    } else if (!vaultHeight && checkCity.arenaId === 'harbor_pier' && sp && !sp.craneCollapsed && Math.abs(sp.jibSpinVel || 0) > 1.2) {
+      const bx = Math.sin(sp.jibYaw) * 14.8;
+      const bz = Math.cos(sp.jibYaw) * 14.8;
+      if (Math.hypot(probeX - bx, probeZ - bz) < 12.0) vaultHeight = 5.8 * TITAN_SCALE;
     }
   }
   /** @type {any} */ (f).heaveVaultHeight = vaultHeight;

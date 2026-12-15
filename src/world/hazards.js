@@ -152,19 +152,20 @@ export class HazardManager {
     /**
      * Single shared, boot-warmed animated 3D pixel-art puddle shader (`0` extra draw calls, `0` new shaders!)
      * Renders organic scalloped/crystalline edges, directional 3D cel relief on pearls/crystals/blisters, & HDR catchlights.
-     * @param {number} coreHex @param {number} rimHex @param {number} alpha @param {number} kindIdx
+     * @param {number} coreHex @param {number} rimHex @param {number} kindIdx
      */
-    const mkHazardMat = (coreHex, rimHex, alpha, kindIdx) =>
+    const mkHazardMat = (coreHex, rimHex, kindIdx) =>
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
         uniforms: {
           uTime: FX_TIME,
           uCore: { value: new THREE.Color(coreHex) },
           uRim: { value: new THREE.Color(rimHex) },
-          uAlpha: { value: alpha },
           uKind: { value: kindIdx },
           uCool: SHADE.cool,
           uWarm: SHADE.warm,
+          uDarkness: SHADE.dark,
+          uPixOff: SHADE.off,
         },
         vertexShader: /* glsl */ `
           uniform float uTime;
@@ -178,7 +179,7 @@ export class HazardManager {
               pos.y *= 1.0 + 0.16 * sin(uTime * 4.5 + pos.x * 9.0 + pos.z * 7.0);
             }
             vPos = pos;
-            vNormal = normalize(normal);
+            vNormal = normalize(transpose(inverse(mat3(modelMatrix))) * normal);
             vViewNormal = normalize(normalMatrix * normal);
             gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
           }`,
@@ -186,10 +187,11 @@ export class HazardManager {
           uniform float uTime;
           uniform vec3 uCore;
           uniform vec3 uRim;
-          uniform float uAlpha;
           uniform float uKind;
           uniform vec3 uCool;
           uniform vec3 uWarm;
+          uniform float uDarkness;
+          uniform vec2 uPixOff;
           in vec3 vPos;
           in vec3 vNormal;
           in vec3 vViewNormal;
@@ -204,15 +206,15 @@ export class HazardManager {
             float r = length(vPos.xz);
             float ang = atan(vPos.z, vPos.x);
             float is3D = step(0.024, vPos.y);
+            float edgeLim = uKind < 0.5
+              ? 0.84 + 0.13 * sin(ang * 5.0 + uTime * 0.85) * cos(ang * 3.0 - uTime * 0.55)
+              : uKind < 1.5
+                ? 0.78 + 0.19 * abs(sin(ang * 4.5 + 0.35))
+                : uKind < 2.5
+                  ? 0.85 + 0.12 * sin(ang * 4.0 + 0.7) * cos(ang * 2.0)
+                  : 0.82 + 0.15 * sin(ang * 7.0 + uTime * 1.35);
             if (is3D < 0.5) {
-              float edgeLim = uKind < 0.5
-                ? 0.84 + 0.13 * sin(ang * 5.0 + uTime * 0.85) * cos(ang * 3.0 - uTime * 0.55)
-                : uKind < 1.5
-                  ? 0.78 + 0.19 * abs(sin(ang * 4.5 + 0.35))
-                  : uKind < 2.5
-                    ? 0.85 + 0.12 * sin(ang * 4.0 + 0.7) * cos(ang * 2.0)
-                    : 0.82 + 0.15 * sin(ang * 7.0 + uTime * 1.35);
-              float bay = hBayer(gl_FragCoord.xy);
+              float bay = hBayer(gl_FragCoord.xy + uPixOff);
               if (r > edgeLim - (1.0 - bay) * 0.13) discard;
             }
             vec3 sunDir = normalize(vec3(0.55, 0.78, 0.35));
@@ -221,38 +223,45 @@ export class HazardManager {
             float bubble = sin(r * 7.8 - uTime * 4.2 + sin(ang * 3.0 + uTime * 1.4) * 0.9);
             float ring = step(0.54, bubble) * smoothstep(0.10, 0.88, r);
             float edge = smoothstep(0.68, 0.94, r);
-            vec3 col = mix(uCore * mix(vec3(0.78), uCool, 0.32), uCore * 1.08, step(0.12, bubble));
-            col = mix(col, uRim * mix(vec3(1.08), uWarm, 0.22), max(ring * 0.56, edge * 0.72));
+            float lumScale = mix(1.0, 0.72, clamp(uDarkness, 0.0, 1.0));
+            vec3 col = mix(uCore * mix(vec3(0.78), uCool, 0.32), uCore * 1.08, step(0.12, bubble)) * lumScale;
+            col = mix(col, uRim * mix(vec3(1.08), uWarm, 0.22) * lumScale, max(ring * 0.56, edge * 0.72));
             if (uKind > 0.5 && uKind < 1.5) {
               // Faceted frost rime lines + crystalline ice shards with HDR white-cyan tips
               float crack = step(0.86, abs(sin((vPos.x * 6.2 + vPos.z * 4.4) * 1.8) * cos((vPos.x * 3.8 - vPos.z * 6.6) * 1.5)));
-              col = mix(col, uRim * 1.15, crack * 0.5);
+              col = mix(col, uRim * 1.15 * lumScale, crack * 0.5);
               if (is3D > 0.5) {
-                vec3 crystalCol = mix(uCore * 0.65, uRim * 1.32, clamp(cel * 0.75 + vPos.y * 2.4, 0.0, 1.0));
-                col = crystalCol + vec3(0.9, 1.0, 1.05) * step(0.84, ndl) * 0.5;
+                vec3 crystalCol = mix(uCore * 0.65, uRim * 1.32, clamp(cel * 0.75 + vPos.y * 2.4, 0.0, 1.0)) * lumScale;
+                col = crystalCol + vec3(0.9, 1.0, 1.05) * step(0.84, ndl) * 0.5 * lumScale;
               }
             } else if (uKind > 1.5 && uKind < 2.5) {
               // Swirling taro milk-tea cream + glossy dark obsidian-plum 3D boba pearls with wet specular catchlights
               float swirl = step(0.45, sin(ang * 2.0 + r * 5.2 - uTime * 1.8));
-              col = mix(col, uRim * 1.08, swirl * 0.35);
-              if (is3D > 0.5) {
-                vec3 pearlBase = mix(vec3(0.11, 0.04, 0.16), vec3(0.34, 0.14, 0.44), cel);
+              col = mix(col, uRim * 1.08 * lumScale, swirl * 0.35);
+              if (is3D < 0.5) {
+                col += uRim * smoothstep(0.68, 0.92, r) * (0.24 + 0.12 * sin(uTime * 3.8)) * lumScale;
+              } else {
+                vec3 pearlBase = mix(vec3(0.11, 0.04, 0.16), vec3(0.34, 0.14, 0.44), cel) * lumScale;
                 float wetSpec = step(0.82, ndl);
-                col = pearlBase + vec3(1.15, 0.96, 1.25) * wetSpec * 0.92;
+                col = pearlBase + vec3(1.15, 0.96, 1.25) * wetSpec * 0.92 * lumScale;
               }
             } else if (uKind > 2.5) {
               // Fizzing corrosive mint acid + glowing chartreuse serrated mint crystal crests
               float fizz = step(0.88, sin(vPos.x * 13.0 + uTime * 5.2) * cos(vPos.z * 13.0 - uTime * 4.4));
-              col += uRim * fizz * 0.44;
-              if (is3D > 0.5) {
-                col = mix(uCore * 0.72, uRim * 1.32, clamp(cel * 0.7 + vPos.y * 2.8, 0.0, 1.0));
+              col += uRim * fizz * 0.44 * lumScale;
+              if (is3D < 0.5) {
+                col += uRim * smoothstep(0.70, 0.92, r) * (0.26 + 0.14 * cos(uTime * 4.2 + ang * 3.0)) * lumScale;
+              } else {
+                col = mix(uCore * 0.72, uRim * 1.32, clamp(cel * 0.7 + vPos.y * 2.8, 0.0, 1.0)) * lumScale;
               }
             } else if (is3D > 0.5) {
               // Simmering 3D molten butter/cheddar blisters with warm glossy specular domes
-              col = mix(uCore * 0.92, uRim * 1.28, cel) + vec3(1.0, 0.95, 0.75) * step(0.85, ndl) * 0.56;
+              col = (mix(uCore * 0.92, uRim * 1.28, cel) + vec3(1.0, 0.95, 0.75) * step(0.85, ndl) * 0.56) * lumScale;
             }
-            float glint = step(0.92, sin(vPos.x * 9.0 + uTime * 3.0) * cos(vPos.z * 9.0 - uTime * 2.4));
-            col += vec3(1.0) * glint * 0.28;
+            float meniscus = is3D < 0.5 ? smoothstep(edgeLim - 0.14, edgeLim - 0.02, r) : 0.0;
+            col *= 1.0 - meniscus * 0.38;
+            float glint = step(0.90, sin(vPos.x * 9.0 + uTime * 3.0) * cos(vPos.z * 9.0 - uTime * 2.4));
+            col += mix(uWarm, vec3(1.0), 0.6) * glint * 0.34 * lumScale;
             pc_fragColor = vec4(col, 1.0);
             kbNormalOut = vec4(normalize(vViewNormal) * 0.5 + 0.5, 1.0);
           }`,
@@ -261,10 +270,10 @@ export class HazardManager {
         toneMapped: false,
       });
 
-    this.butterMat = mkHazardMat(0xf49c18, 0xffe876, 0.82, 0.0);
-    this.frostMat = mkHazardMat(0x4ac8f5, 0xdcf9ff, 0.80, 1.0);
-    this.tapiocaMat = mkHazardMat(0x7c34c8, 0xe498ff, 0.84, 2.0);
-    this.mintMat = mkHazardMat(0x28c860, 0xb8ff88, 0.84, 3.0);
+    this.butterMat = mkHazardMat(0xf49c18, 0xffe876, 0.0);
+    this.frostMat = mkHazardMat(0x4ac8f5, 0xdcf9ff, 1.0);
+    this.tapiocaMat = mkHazardMat(0x7c34c8, 0xe498ff, 2.0);
+    this.mintMat = mkHazardMat(0x28c860, 0xb8ff88, 3.0);
 
     /** @type {KB.GroundHazard[]} */
     this.pool = [];
@@ -292,9 +301,10 @@ export class HazardManager {
     this._reactClock = 0;
     /** @type {Record<string, { at: number, x: number, z: number }>} */
     this._pairCd = {};
-    /** @type {Array<{ reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }>} */
+    /** @type {Array<{ reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop' | 'cryo_pearl_hail', x: number, z: number, radius: number, ownerId: number }>} */
     this.pendingReactions = [];
-    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }} */
+    this._slamCd = new WeakMap();
+    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop' | 'cryo_pearl_hail', x: number, z: number, radius: number, ownerId: number }} */
     this.lastReaction = null;
   }
 
@@ -321,6 +331,7 @@ export class HazardManager {
     this.lastReaction = null;
     this._reactClock = 0;
     this._pairCd = {};
+    this._slamCd = new WeakMap();
     for (const h of this.pool) {
       h.ttl = 0;
       h.mesh.visible = false;
@@ -333,7 +344,7 @@ export class HazardManager {
    * @param {number} [radius=6.5] @param {number} [duration=11] @param {number} [ownerId=0]
    */
   spawn(kind, x, z, radius = 6.5, duration = 11, ownerId = 0) {
-    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop', x: number, z: number, radius: number, ownerId: number }} */
+    /** @type {null | { reaction: 'thermal_shatter' | 'brulee_glaze' | 'cryo_brine' | 'grease_blaze' | 'caustic_pop' | 'cryo_pearl_hail', x: number, z: number, radius: number, ownerId: number }} */
     let reaction = null;
 
     // #7 Cross-Culinary Elemental Hazard Reactions when opposing food pools overlap!
@@ -416,6 +427,24 @@ export class HazardManager {
           this.lastReaction = reaction;
           this.pendingReactions.push(reaction);
           return reaction;
+        } else if (pair === 'frost+tapioca') {
+          h.ttl = Math.max(h.ttl, 9.0);
+          const cd = this._pairCd[pair];
+          if (!cd || this._reactClock - cd.at >= 2.4 || Math.hypot(mx - cd.x, mz - cd.z) >= 14) {
+            this._pairCd[pair] = { at: this._reactClock, x: mx, z: mz };
+            this.fx.ring(mx, mz, 1.8, mRad * 1.8, 0xa8d8ff, 0.52);
+            this.fx.burst(mx, 1.8, mz, {
+              count: 20,
+              colors: [0x9ef4ff, 0xd488ff, 0xffffff],
+              speed: 22,
+              size: 0.78,
+              life: 0.6,
+            });
+            this.fx.spawnScar?.(mx, mz, 0, mRad * 0.9, 'frost_crater');
+            reaction = { reaction: 'cryo_pearl_hail', x: mx, z: mz, radius: mRad * 1.35, ownerId };
+            this.lastReaction = reaction;
+            this.pendingReactions.push(reaction);
+          }
         }
         break;
       }
@@ -473,8 +502,11 @@ export class HazardManager {
     return { inButter, inFrost, inTapioca, inMintAcid };
   }
 
-  /** @param {number} x @param {number} z @param {number} radius */
-  shatterFrostAt(x, z, radius) {
+  /**
+   * @param {number} x @param {number} z @param {number} radius
+   * @param {any[] | null} [fighters=null] @param {number} [attackerSlot=-1] @param {number} [clockTime=0]
+   */
+  shatterFrostAt(x, z, radius, fighters = null, attackerSlot = -1, clockTime = 0) {
     let shattered = false;
     for (const h of this.pool) {
       if (h.ttl <= 0 || h.kind !== 'frost') continue;
@@ -482,6 +514,7 @@ export class HazardManager {
         h.ttl = 0;
         h.mesh.visible = false;
         shattered = true;
+        this.fx.ring(h.x, h.z, 1.6, h.radius + 5.5, 0x8ef2ff, 0.52);
         this.fx.burst(h.x, 1.0, h.z, {
           count: 16,
           colors: [0x8ef2ff, 0xffffff, 0x48b8e8],
@@ -489,9 +522,55 @@ export class HazardManager {
           size: 0.78,
           life: 0.65,
         });
+        for (const f of fighters || []) {
+          if (!f?.isAlive || f.slot === attackerSlot) continue;
+          if (Math.hypot(f.x - h.x, f.z - h.z) <= h.radius + (f.spec?.radius || 4) * 0.65) {
+            f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 1.8);
+            f.receiveHit?.({ damage: 48, armorDamage: 24, balanceDamage: 30, knockX: 0, knockZ: 0, attackerX: h.x, attackerZ: h.z, clockTime });
+          }
+        }
       }
     }
     return shattered;
+  }
+
+  /**
+   * Reward knocking or slamming an enemy Titan into any opposing elemental street pool!
+   * @param {any} f @param {any[]} fighters @param {any} resolver
+   */
+  tryHazardSlam(f, fighters, resolver) {
+    if (!f?.isAlive) return false;
+    const slammed = f.phase === 'toppled' || Math.hypot(f.knockVx || 0, f.knockVz || 0) >= 12.0;
+    if (!slammed) return false;
+    const prevT = this._slamCd?.get(f) ?? -99;
+    const now = this._reactClock || 0;
+    if (now - prevT < 2.5) return false;
+    for (const h of this.pool) {
+      if (h.ttl <= 0 || h.ownerId === f.slot) continue;
+      if (
+        (h.kind === 'butter' && f.spec?.id === 'sandwich_tortoise') ||
+        (h.kind === 'frost' && f.spec?.id === 'yogurt_yeti') ||
+        (h.kind === 'tapioca' && f.spec?.id === 'boba_basilisk') ||
+        (h.kind === 'mint_acid' && f.spec?.id === 'melon_mint_mantis')
+      ) continue;
+      if (Math.hypot(f.x - h.x, f.z - h.z) > h.radius + (f.spec?.radius || 4) * 0.45) continue;
+      this._slamCd?.set(f, now);
+      const col = h.kind === 'frost' ? 0x8ef2ff : h.kind === 'tapioca' ? 0xd488ff : h.kind === 'mint_acid' ? 0x6effa4 : 0xffbe38;
+      this.fx.ring(f.x, f.z, 1.8, 10.5, col, 0.46);
+      this.fx.burst(f.x, 2.2, f.z, { count: 14, colors: [col, 0xffffff], speed: 18, size: 0.66, life: 0.5 });
+      if (h.kind === 'frost') f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.2);
+      else if (h.kind === 'tapioca') f.rootGlazeTimer = Math.max(f.rootGlazeTimer || 0, 1.6);
+      else if (h.kind === 'mint_acid') f._brineShredTimer = Math.max(f._brineShredTimer || 0, 2.4);
+      else if (h.kind === 'butter') this.fx?.spawnScar?.(f.x, f.z, 0, 3.8, 'scorch');
+      const armorDmg = h.kind === 'butter' ? 28 : 18;
+      f.receiveHit?.({ damage: 32, armorDamage: armorDmg, balanceDamage: 22, knockX: 0, knockZ: 0, attackerX: h.x, attackerZ: h.z, clockTime: resolver.clockTime || 0 });
+      const atk = fighters.find((c) => c?.isAlive && c.slot === h.ownerId);
+      if (atk) atk.boil = Math.min(100, (atk.boil || 0) + 10);
+      resolver.audio?.playCulinaryReaction?.(h.kind === 'frost' ? 'thermal_shatter' : h.kind === 'mint_acid' ? 'caustic_pop' : 'grease_blaze', f.x, f.z);
+      resolver.onCombatCallout?.('HAZARD SLAM!!', `${f.spec.name} crashed into ${h.kind.replace('_', ' ')} (+32 DMG • +22 Posture)!`, '#ffe066');
+      return true;
+    }
+    return false;
   }
 
   /** @param {number} dt */

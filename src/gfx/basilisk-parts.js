@@ -54,15 +54,15 @@ function pushGoldBezeledPearl(b, x, y, z, r, rx, ry, rz) {
 export function buildBasiliskPearlCollar(torso, buildChar, PAL) {
   /** @type {Array<[number, number, number, number, number]>} */
   const chainPts = [
-    [0, 5.42, 2.78, 0.78, 0.0],
-    [1.02, 5.66, 2.6, 0.55, 0.28],
-    [1.92, 6.06, 2.2, 0.49, 0.58],
-    [2.64, 6.46, 1.56, 0.45, 0.92],
-    [3.08, 6.76, 0.74, 0.4, 1.22],
-    [3.16, 6.78, -0.16, 0.36, 1.48],
+    [0, 5.72, 2.74, 0.72, 0.0],
+    [0.92, 5.92, 2.58, 0.52, 0.26],
+    [1.76, 6.24, 2.18, 0.46, 0.56],
+    [2.44, 6.56, 1.54, 0.42, 0.9],
+    [2.88, 6.8, 0.76, 0.38, 1.2],
+    [3.04, 6.84, -0.1, 0.34, 1.46],
   ];
 
-  // 1. INTACT COLLAR: Linked chunky golden rings + 11 pitch-black pearls + 5-pearl outer shoulder clusters
+  // 1. INTACT COLLAR: Linked chunky golden rings + 11 pitch-black pearls flush at neck collar + 2 trapezius flank pearls
   const intact = new THREE.Group();
   {
     const pb = new Builder(PAL);
@@ -70,38 +70,35 @@ export function buildBasiliskPearlCollar(torso, buildChar, PAL) {
       pushSweptTube(
         pb,
         [
-          [0, 5.44, 2.72],
-          [s * 1.48, 5.86, 2.44],
-          [s * 2.86, 6.58, 1.24],
-          [s * 3.16, 6.76, -0.18],
+          [0, 5.74, 2.68],
+          [s * 1.38, 6.08, 2.4],
+          [s * 2.68, 6.66, 1.24],
+          [s * 3.04, 6.82, -0.1],
         ],
-        (u) => 0.28 - u * 0.08,
+        (u) => 0.26 - u * 0.08,
         { tubularSegs: 14, radialSegs: 8, color: (u) => lerpHex(PAL.goldBright, PAL.goldFin, u * 0.4), tile: 2, matClass: 2 }
       );
       for (let i = 1; i < chainPts.length; i++) {
         const [px, py, pz, pr, angY] = chainPts[i];
         pushGoldBezeledPearl(pb, s * px, py, pz, pr, -0.16, s * angY, 0);
       }
-      // 5 varied-size pitch-black outer shoulder pearls matching title-screen illustration
-      pushGlossyBobaPearl(pb, s * 3.14, 5.68, 0.84, 0.42);
-      pushGlossyBobaPearl(pb, s * 3.28, 4.92, 0.36, 0.34);
-      pushGlossyBobaPearl(pb, s * 2.98, 4.32, 1.04, 0.28);
-      pushGlossyBobaPearl(pb, s * 3.18, 5.18, -0.22, 0.24);
-      pushGlossyBobaPearl(pb, s * 2.88, 4.68, 1.38, 0.2);
+      // 2 trapezius flank pearls hugging upper chest beside collar (outer 5 shoulder pearls sit on arm.shoulder)
+      pushGlossyBobaPearl(pb, s * 2.58, 6.24, 1.34, 0.3);
+      pushGlossyBobaPearl(pb, s * 2.86, 6.44, 0.6, 0.25);
     });
     // Hero centerpiece sternum medallion + bold golden teardrop finial
-    pushGoldBezeledPearl(pb, 0, 5.42, 2.82, 0.78, -0.2, 0, 0);
+    pushGoldBezeledPearl(pb, 0, 5.72, 2.78, 0.72, -0.18, 0, 0);
     pushCurvedHorn(pb, {
-      pts: [[0, 4.94, 3.0], [0, 4.64, 2.92], [0, 4.34, 2.8]],
-      r0: 0.26,
+      pts: [[0, 5.24, 2.94], [0, 4.94, 2.86], [0, 4.64, 2.76]],
+      r0: 0.24,
       r1: 0.04,
       baseHex: PAL.goldDark,
       tipHex: PAL.goldBright,
     });
     pb.sym((s) => {
       pushCurvedHorn(pb, {
-        pts: [[s * 0.48, 4.9, 2.94], [s * 0.34, 4.54, 2.86], [s * 0.14, 4.24, 2.74]],
-        r0: 0.22,
+        pts: [[s * 0.46, 5.22, 2.88], [s * 0.32, 4.86, 2.8], [s * 0.14, 4.56, 2.7]],
+        r0: 0.2,
         r1: 0.04,
         baseHex: PAL.goldDark,
         tipHex: PAL.goldBright,
@@ -115,11 +112,10 @@ export function buildBasiliskPearlCollar(torso, buildChar, PAL) {
   const damaged = new THREE.Group();
   {
     const db = new Builder(PAL);
-    db.gball('boilCore', 1.48, 0.5, 1, 0, 5.44, 3.04, 1.38, 0.72, 0.75);
+    db.gball('boilCore', 1.48, 0.5, 1, 0, 5.74, 3.0, 1.32, 0.7, 0.72);
     db.sym((s) => {
-      db.gball('boilCore', 1.38, 0.36, 1, s * 1.48, 5.88, 2.6, 1.05, 0.65, 0.7);
-      db.gball('boilCore', 1.35, 0.38, 1, s * 2.86, 6.6, 1.34, 0.85, 0.7, 0.75);
-      db.gball('boilCore', 1.35, 0.38, 1, s * 3.18, 5.56, 0.86, 0.8, 0.85, 0.8);
+      db.gball('boilCore', 1.38, 0.36, 1, s * 1.38, 6.1, 2.56, 1.0, 0.62, 0.68);
+      db.gball('boilCore', 1.35, 0.38, 1, s * 2.68, 6.68, 1.34, 0.82, 0.68, 0.72);
     });
     damaged.add(buildChar(db, false));
   }
@@ -130,13 +126,13 @@ export function buildBasiliskPearlCollar(torso, buildChar, PAL) {
   const broken = new THREE.Group();
   {
     const bb = new Builder(PAL);
-    bb.torus('goldDark', 0.72, 0.16, 0, 5.42, 2.82, -0.2, 0, 0, 14);
-    bb.ball('syrup', 0.46, 1, 0, 5.42, 2.76, 1.0, 0.9, 0.45);
+    bb.torus('goldDark', 0.68, 0.16, 0, 5.72, 2.78, -0.18, 0, 0, 14);
+    bb.ball('syrup', 0.44, 1, 0, 5.72, 2.72, 1.0, 0.9, 0.45);
     bb.sym((s) => {
-      bb.torus('goldDark', 0.45, 0.12, s * 1.02, 5.66, 2.6, -0.16, s * 0.28, 0, 10);
-      bb.ball('syrup', 0.28, 1, s * 1.02, 5.66, 2.54, 0.9, 0.9, 0.4);
-      bb.torus('goldDark', 0.38, 0.1, s * 2.64, 6.46, 1.54, -0.16, s * 0.92, 0, 10);
-      bb.cyl('goldDark', 0.16, 0.12, 0.82, 8, s * 1.92, 6.06, 2.18, 0.3, s * 0.4, s * 0.9);
+      bb.torus('goldDark', 0.44, 0.12, s * 0.92, 5.92, 2.58, -0.16, s * 0.26, 0, 10);
+      bb.ball('syrup', 0.26, 1, s * 0.92, 5.92, 2.52, 0.9, 0.9, 0.4);
+      bb.torus('goldDark', 0.36, 0.1, s * 2.44, 6.56, 1.52, -0.16, s * 0.9, 0, 10);
+      bb.cyl('goldDark', 0.16, 0.12, 0.82, 8, s * 1.76, 6.24, 2.16, 0.3, s * 0.4, s * 0.9);
     });
     broken.add(buildChar(bb, false));
   }
@@ -183,9 +179,9 @@ export function pushDragonWebbedFin(b, PAL, opts) {
       10,
       10,
       (u, _ang, ca, sa) => {
-        const uMem = u * 0.86;
-        // Deep concave bat/dragon wing scallop cutting back dramatically between spine tips
-        const uSpan = uMem > 0.46 ? uMem - Math.sin(((uMem - 0.46) / 0.4) * Math.PI) * 0.34 : uMem;
+        const uMem = u * 0.82;
+        // Deep concave bat/dragon wing scallop cutting back dramatically between sharp crescent spine tips
+        const uSpan = uMem > 0.42 ? uMem - Math.sin(((uMem - 0.42) / 0.4) * Math.PI) * 0.36 : uMem;
         cA.getPoint(clamp(uSpan, 0, 1), pA);
         cB.getPoint(clamp(uSpan, 0, 1), pB);
         mid.addVectors(pA, pB).multiplyScalar(0.5);
@@ -237,30 +233,30 @@ export function pushSweptHydraHorns(b, PAL, scale) {
     // Segment 1: Skull crown -> sharp angular posterior elbow joint
     pushCurvedHorn(b, {
       pts: [
-        [s * 0.56 * scale, 1.18 * scale, 0.22 * scale],
-        [s * 0.84 * scale, 1.5 * scale, -0.46 * scale],
-        [s * 1.04 * scale, 1.72 * scale, -1.16 * scale],
+        [s * 0.56 * scale, 1.22 * scale, 0.2 * scale],
+        [s * 0.88 * scale, 1.62 * scale, -0.52 * scale],
+        [s * 1.12 * scale, 1.88 * scale, -1.24 * scale],
       ],
-      r0: 0.36 * scale,
-      r1: 0.24 * scale,
-      keel: 0.42,
+      r0: 0.42 * scale,
+      r1: 0.27 * scale,
+      keel: 0.44,
       baseHex: PAL.taroDeep,
       tipHex: PAL.taroMid,
       tile: 3,
       matClass: 1,
     });
-    // Segment 2: Sharp upward Z-kink bend -> crisp needle point
+    // Segment 2: Dramatic Z-kink sweeping proudly above golden ear-fins
     pushCurvedHorn(b, {
       pts: [
-        [s * 1.02 * scale, 1.66 * scale, -1.1 * scale],
-        [s * 1.16 * scale, 2.34 * scale, -1.52 * scale],
-        [s * 1.32 * scale, 3.06 * scale, -1.94 * scale],
+        [s * 1.1 * scale, 1.82 * scale, -1.18 * scale],
+        [s * 1.24 * scale, 2.6 * scale, -1.62 * scale],
+        [s * 1.42 * scale, 3.42 * scale, -2.02 * scale],
       ],
-      r0: 0.25 * scale,
-      r1: 0.04 * scale,
-      keel: 0.44,
+      r0: 0.28 * scale,
+      r1: 0.045 * scale,
+      keel: 0.46,
       baseHex: PAL.taroMid,
-      tipHex: PAL.taroLight,
+      tipHex: PAL.taroBright,
       tile: 3,
       matClass: 1,
     });
@@ -311,33 +307,60 @@ export function pushHydraNeckCrest(b, PAL, len, r0, r1, scale, zArch, xArch = 0)
  * @param {number} scale
  */
 export function pushHydraHeadDetails(b, PAL, scale) {
-  // Stepped dark-amethyst armored nasal bridge ending in bold boxy upturned snout tip (`z = 2.68 * scale`)
+  // Stepped dark-amethyst armored nasal bridge ending in sharp angular dragon snout plate (`z = 2.62 * scale`)
   for (let i = 0; i < 3; i++) {
     pushOrganicScute(b, {
       x: 0,
-      y: (1.24 - i * 0.08) * scale,
-      z: (1.05 + i * 0.54) * scale,
-      w: (0.68 - i * 0.1) * scale,
-      h: 0.46 * scale,
+      y: (1.26 - i * 0.08) * scale,
+      z: (1.02 + i * 0.52) * scale,
+      w: (0.68 - i * 0.11) * scale,
+      h: 0.48 * scale,
       d: 0.24 * scale,
-      rx: -Math.PI * 0.42,
-      keel: 0.38,
+      rx: -Math.PI * 0.4,
+      keel: 0.42,
       baseHex: PAL.taroDeep,
       ridgeHex: PAL.taroLight,
       tile: 2,
     });
   }
-  b.ball('taroMid', 0.38 * scale, 1, 0, 1.02 * scale, 2.68 * scale, 1.18, 0.84, 0.88);
+  pushOrganicScute(b, {
+    x: 0,
+    y: 1.06 * scale,
+    z: 2.58 * scale,
+    w: 0.54 * scale,
+    h: 0.38 * scale,
+    d: 0.26 * scale,
+    rx: -0.45,
+    keel: 0.44,
+    baseHex: PAL.taroMid,
+    ridgeHex: PAL.taroBright,
+    tile: 2,
+  });
   b.ball('mouth', 0.56 * scale, 1, 0, 0.36 * scale, 1.45 * scale, 1.16, 0.42, 1.52);
 
   b.sym((s) => {
-    // Angular zygomatic cheekbone flare cleanly below the deep-set eye socket (leaves glowing iris 100% visible!)
+    // High swept supraorbital brow shield leaving large blazing eye 100% clear from front & 3/4 view
+    pushOrganicScute(b, {
+      x: s * 0.92 * scale,
+      y: 1.38 * scale,
+      z: 0.98 * scale,
+      w: 0.36 * scale,
+      h: 0.36 * scale,
+      d: 0.88 * scale,
+      ry: s * 0.88,
+      rz: s * -0.24,
+      keel: 0.42,
+      baseHex: PAL.taroDeep,
+      ridgeHex: PAL.taroBright,
+      tile: 2,
+    });
+    // Angular zygomatic cheekbone flare cleanly below the deep-set eye socket
     pushOrganicScute(b, {
       x: s * 1.12 * scale,
-      y: 0.56 * scale,
+      y: 0.52 * scale,
       z: 0.85 * scale,
       w: 0.38 * scale,
-      h: 0.42 * scale,
+      h: 0.4 * scale,
       d: 0.94 * scale,
       ry: s * 1.24,
       keel: 0.38,
@@ -345,8 +368,20 @@ export function pushHydraHeadDetails(b, PAL, scale) {
       ridgeHex: PAL.taroMid,
       tile: 2,
     });
-    // Flared boxy dragon nostrils
-    b.ball('taroDeep', 0.16 * scale, 1, s * 0.34 * scale, 0.98 * scale, 2.74 * scale, 0.85, 0.72, 1.05);
+    // Sharply angled flared dragon nostril ridges (replaces smooth round nose ball)
+    pushOrganicScute(b, {
+      x: s * 0.32 * scale,
+      y: 1.0 * scale,
+      z: 2.66 * scale,
+      w: 0.22 * scale,
+      h: 0.22 * scale,
+      d: 0.28 * scale,
+      ry: s * 0.34,
+      keel: 0.44,
+      baseHex: PAL.taroDeep,
+      ridgeHex: PAL.taroLight,
+      tile: 2,
+    });
     // Bold saber canine fang at front + 3 sharp upper jaw fangs behind (`z = 2.52 -> 1.12 * scale`)
     for (let f = 0; f < 4; f++) {
       const fz = (2.52 - f * 0.46) * scale;

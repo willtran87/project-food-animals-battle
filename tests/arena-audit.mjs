@@ -20,10 +20,19 @@ import { CombatResolver } from '../src/combat/clash.js';
 import { resolvePlayerAimYaw, stepEndgameAndAttribution } from '../src/combat/commands.js';
 import { MinionManager } from '../src/combat/minions.js';
 import { CityArena } from '../src/world/city.js';
-import { ARENA_ORDER, ArenaEnvironmentController, isArenaWaterZone } from '../src/world/arenas.js';
+import { ARENA_ORDER, ARENA_SPECS, ArenaEnvironmentController, getArenaSkirmishSpawns, isArenaWaterZone } from '../src/world/arenas.js';
 import { HazardManager } from '../src/world/hazards.js';
+import { HudWorldOverlay } from '../src/ui/hud-world.js';
+import { KaijuRivalAI } from '../src/combat/ai.js';
 import { FxManager } from '../src/gfx/fx.js';
 import { KaijuAudio } from '../src/core/audio.js';
+import { runPass11Audits } from './pass11-audit.mjs';
+import { runPass12Audits } from './pass12-audit.mjs';
+import { runPass13Audits } from './pass13-audit.mjs';
+import { runPass14Audits } from './pass14-audit.mjs';
+import { runPass15Audits } from './pass15-audit.mjs';
+import { runPass16Audits } from './pass16-audit.mjs';
+import { runPass17Audits } from './pass17-audit.mjs';
 
 const scene = new THREE.Scene();
 const fx = new FxManager(scene);
@@ -162,7 +171,9 @@ for (const aid of ARENA_ORDER) {
   assert.ok(sp.nectarOrbs.every((o) => o.active), 'Shaking Prime-Harvest World-Tree must drop 3 bouncing Golden Nectar Melons');
 
   for (let i = 0; i < 65; i++) arenaEnv.update(1 / 60, roster, minions.pool, 3.1 + i / 60);
-  player.resetAt(sp.nectarOrbs[0].x, sp.nectarOrbs[0].z, 0);
+  const activeOrb = sp.nectarOrbs.find((o) => o.active);
+  assert.ok(activeOrb, 'At least one bounced Golden Nectar Melon must remain active for pickup');
+  player.resetAt(activeOrb.x, activeOrb.z, 0);
   player.hp = hpLow;
   arenaEnv.update(1 / 60, roster, minions.pool, 4.5);
   assert.ok(player.hp >= hpLow + 105, `Devouring Golden Nectar Melon must heal +110 HP (before=${hpLow}, after=${player.hp})`);
@@ -196,8 +207,9 @@ for (const aid of ARENA_ORDER) {
   player.resetAt(9.2, 15.2, 0);
   rival.resetAt(9.2, 32.0, Math.PI);
   const rHp1 = rival.hp;
+  const rocketsBefore = sp.rockets.filter((r) => r.active).length;
   assert.equal(arenaEnv.tryInteractSetpiece(player, roster, minions.pool, 5.5), true, '[F] at Firework Cart must launch 4 homing rockets');
-  assert.equal(sp.rockets.filter((r) => r.active).length, 4, 'Firework Artillery Cart must launch 4 homing 3D sky-rockets');
+  assert.equal(sp.rockets.filter((r) => r.active).length - rocketsBefore, 4, 'Firework Artillery Cart must launch 4 homing 3D sky-rockets');
   for (let i = 0; i < 65; i++) arenaEnv.update(1 / 60, roster, minions.pool, 5.6 + i / 60);
   assert.ok(rival.hp < rHp1, 'Homing Festival Firework Sky-Rockets must detonate on enemy Titan');
 
@@ -441,7 +453,143 @@ for (const aid of ARENA_ORDER) {
       assert.equal(foeMinion.isAlive, false, 'Defeated rival minion must stand down / faint when match victor celebrates');
     }
   }
+  // G. Pass 10 Extended Audits: All 11 Arena Spawns/Dry Props, Skirmish Setpiece Parity, Breaker Attribution, Env Chains, Telemetry & AI IQ
+  const allArenaIds = /** @type {KB.ArenaId[]} */ (Object.keys(ARENA_SPECS));
+  for (const aid of allArenaIds) {
+    city.setArena(aid);
+    arenaEnv.reset();
+    hazards.reset();
+    for (const mode of /** @type {const} */ (['1v1', '4way'])) {
+      const spawns = getArenaSkirmishSpawns(aid, mode);
+      assert.ok(spawns.length >= 2, `[${aid}] ${mode} spawns missing`);
+      for (const [sx, sz] of spawns) {
+        assert.equal(isArenaWaterZone(aid, sx, sz), false, `[${aid}] ${mode} spawn (${sx}, ${sz}) landed in water`);
+        const body = { x: sx, z: sz, radius: 5.2 };
+        city.resolveBody(body, 0, 0);
+        const shift = Math.hypot(body.x - sx, body.z - sz);
+        assert.ok(shift < 0.85, `[${aid}] ${mode} spawn (${sx}, ${sz}) blocked by building (shift ${shift.toFixed(2)}u)`);
+      }
+    }
+    if (aid === 'harbor_pier' || aid === 'green_ark_blastgates') {
+      for (const sp of city.streetProps) {
+        assert.equal(isArenaWaterZone(aid, sp.x, sp.z), false, `[${aid}] Prop (${sp.x.toFixed(1)}, ${sp.z.toFixed(1)}) placed on water`);
+      }
+    }
+  }
+
+  // Skirmish parity on C1/C2/C5/C6/C7 setpieces (no CampaignDirector attached, campaignMode = false)
+  /** @type {any} */ (city).campaignMode = false;
+  /** @type {Array<{ aid: KB.ArenaId, x: number, z: number, setup?: () => void }>} */
+  const skirmishProbes = [
+    { aid: 'atoll_proving_ground', x: 0, z: 0 },
+    { aid: 'coastal_agro_port', x: -16.5, z: 3.5, setup: () => { if (arenaEnv.setpieces.campSet) arenaEnv.setpieces.campSet.seawallOpen = true; } },
+    { aid: 'capital_processing_citadel', x: 0, z: 0, setup: () => { for (const b of city.buildings) if (b.kind === 'power_substation') city.damageArea(b.x, b.z, 12, 3, 400); } },
+    { aid: 'wasteland_ark_railyard', x: 12.5, z: 0 },
+    { aid: 'green_ark_blastgates', x: 0, z: -14.0 },
+  ];
+  for (const pr of skirmishProbes) {
+    city.setArena(pr.aid);
+    arenaEnv.reset();
+    pr.setup?.();
+    t0.resetAt(pr.x, pr.z, 0);
+    const prPrompts = arenaEnv.getInteractivePrompts(t0);
+    assert.ok(prPrompts.length >= 1, `[${pr.aid}] Skirmish mode must surface interactive [F] prompt at (${pr.x}, ${pr.z})`);
+    assert.equal(arenaEnv.tryInteractSetpiece(t0, [t0, y0], minions.pool, 20.0), true, `[${pr.aid}] Skirmish [F] interaction must trigger cleanly`);
+  }
+
+  // Breaker attribution & zero breaker self-damage on volatile collapse
+  city.setArena('downtown_bayfront');
+  arenaEnv.reset();
+  const volt = city.buildings.find((b) => b.volatileKind === 'shock' && !b.destroyed);
+  assert.ok(volt);
+  t0.resetAt(volt.x, volt.z, 0);
+  y0.resetAt(volt.x + 8.0, volt.z, 0);
+  const t0HpVolt = t0.hp;
+  const y0HpVolt = y0.hp;
+  city.damageArea(volt.x, volt.z, 10, 3, 250, t0.slot);
+  arenaEnv.update(1 / 60, [t0, y0], minions.pool, 20.0);
+  assert.equal(t0.hp, t0HpVolt, 'Volatile breaker must take ZERO self-damage');
+  assert.ok(y0.hp < y0HpVolt, 'Volatile collapse attributed to breaker must damage nearby rival');
+
+  // Environmental chains: frost + tapioca -> cryo_pearl_hail, shatterFrostAt (+48), and Hazard Slam
+  hazards.reset();
+  hazards.spawn('frost', 4, 4, 6.5, 10, t0.slot);
+  const rxHail = hazards.spawn('tapioca', 4, 4, 6.5, 10, y0.slot);
+  assert.equal(rxHail?.reaction, 'cryo_pearl_hail', 'Overlapping frost + tapioca must trigger cryo_pearl_hail reaction');
+
+  hazards.reset();
+  y0.resetAt(10, 10, 0);
+  const y0HpShatter = y0.hp;
+  hazards.spawn('frost', 10, 10, 7.0, 10, t0.slot);
+  const shOk = hazards.shatterFrostAt(10, 10, 7.0, [t0, y0], t0.slot, 25.0);
+  assert.equal(shOk, true, 'shatterFrostAt must detonate active frost patch');
+  assert.ok(y0.hp < y0HpShatter && y0.cryoSlowTimer > 0, 'shatterFrostAt must damage and cryo-slow enemies in radius');
+
+  hazards.reset();
+  y0.resetAt(-12, 8, 0);
+  y0.knockVx = 16;
+  const y0HpSlam = y0.hp;
+  hazards.spawn('butter', -12, 8, 6.5, 10, t0.slot);
+  assert.equal(hazards.tryHazardSlam(y0, [t0, y0], resCity), true, 'Knocking enemy into opposing hazard must trigger Hazard Slam');
+  assert.ok(y0.hp < y0HpSlam, 'Hazard Slam must deal bonus damage');
+
+  // Headless structural telemetry & regular building strike hitstopTimer === 0
+  const mockEl = /** @type {any} */ ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {} });
+  const mockHud = new HudWorldOverlay({ floats: [], flankEl: mockEl, flankArrow: mockEl, flankText: mockEl, overTags: [], aimReticle: mockEl, aimReticleLbl: mockEl, edgeFlash: mockEl });
+  mockHud.spawnStructPopup(0, 8, 0, 'BREACHED!');
+  mockHud.recordDemolitionEvent(2);
+  assert.equal(mockHud._demoChain, 2, 'recordDemolitionEvent must increment chain safely');
+  const regBld = city.buildings.find((b) => !b.destroyed && !b.volatileKind);
+  if (regBld) {
+    t0.resetAt(regBld.x, regBld.z - regBld.d * 0.5 - 5.5, 0);
+    y0.resetAt(0, -68, 0);
+    t0.startMove('light', 0);
+    t0.phase = 'active';
+    t0.phaseTime = t0.phaseDur * 0.5;
+    resCity.update([t0, y0], 1 / 60);
+    assert.equal(t0.hitstopTimer, 0, 'Regular building melee strike must keep hitstopTimer === 0');
+  }
+
+  // KaijuRivalAI threat evasion (C6 shuttle track + Eden Snap-Pod) & opportunistic setpiece trigger
+  const ai = new KaijuRivalAI(11);
+  city.setArena('wasteland_ark_railyard');
+  arenaEnv.reset();
+  if (arenaEnv.setpieces.campSet) arenaEnv.setpieces.campSet.trainWarned = true;
+  y0.resetAt(0.2, 0, 0);
+  t0.resetAt(0.2, 22, Math.PI);
+  resCity.update([t0, y0], 1 / 60);
+  const aiTrackOut = ai.update(y0, [t0], resCity, 1 / 60, () => false);
+  assert.ok(Math.abs(aiTrackOut.wishX) > 0.5, 'AI on active C6 shuttle track must evade sideways');
+
+  city.setArena('eden_domes');
+  arenaEnv.reset();
+  const snap = arenaEnv.setpieces.snapPods?.[0];
+  assert.ok(snap);
+  y0.resetAt(snap.x + 3.0, snap.z, 0);
+  t0.resetAt(snap.x + 20.0, snap.z, -Math.PI * 0.5);
+  const aiPodOut = ai.update(y0, [t0], resCity, 1 / 60, () => false);
+  assert.ok(aiPodOut.wishX > 0, 'AI beside armed Eden Snap-Pod must steer outward');
+
+  city.setArena('downtown_bayfront');
+  arenaEnv.reset();
+  const obAi = arenaEnv.setpieces.obelisks?.[0];
+  assert.ok(obAi);
+  y0.resetAt(obAi.x, obAi.z + 4.0, Math.PI);
+  t0.resetAt(obAi.x + 8.0, obAi.z, 0);
+  const obBefore = arenaEnv.setpieces.interactionsCount;
+  for (let k = 0; k < 25 && arenaEnv.setpieces.interactionsCount === obBefore; k++) {
+    ai.thinkTimer = 0;
+    ai.update(y0, [t0], resCity, 1 / 60, () => false);
+  }
+  assert.ok(arenaEnv.setpieces.interactionsCount > obBefore, 'AI near ready setpiece must opportunistically trigger it');
+  runPass11Audits({ city, arenaEnv, hazards, fx, minions, resCity, t0, y0, roster });
+  runPass12Audits({ city, arenaEnv, hazards, fx, minions, resCity, t0, y0, roster });
+  runPass13Audits({ city, arenaEnv, hazards, fx, audio, resCity, t0, y0, roster });
+  runPass14Audits({ city, arenaEnv, fx, audio, resCity, t0, y0 });
+  runPass15Audits({ city, arenaEnv });
+  runPass16Audits({ city, arenaEnv, t0 });
+  runPass17Audits({ city, arenaEnv, t0 });
 }
 
-console.log('PASS: All 4 Lived-In Arenas, 400+ Destructible Props, Landmarks & Toppleable Hero Centerpieces verified!');
+console.log('PASS: All 11 Lived-In Arenas, 400+ Destructible Props, Landmarks, Pass 11-17 Audits verified!');
 

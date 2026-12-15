@@ -7,7 +7,17 @@
  *  - Directional screen-edge hit vignette flash & range-aware Lock-On / Ground-Cursor reticle.
  */
 import { angleDiff } from '../core/util.js';
-import { createWorldTelemetryNodes, updateBeaconsAndBarks } from './hud-world-telemetry.js';
+import { findRipPromptTarget } from '../combat/arena-weapon-geo.js';
+import {
+  clampWorldSafe,
+  createWorldTelemetryNodes,
+  dedupeStructPopup,
+  layoutDamageAndStructPopups,
+  layoutWorldOverTags,
+  refreshHudSafeRects,
+  repelWorldLabels,
+  updateBeaconsAndBarks,
+} from './hud-world-telemetry.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
@@ -52,8 +62,12 @@ export class HudWorldOverlay {
     this.structPopups = nodes.structPopups;
     this._nextStructPop = 0;
     this.demoChainPill = nodes.demoChainPill;
+    this.demoChainTxt = nodes.demoChainTxt;
+    this.demoChainFill = nodes.demoChainFill;
     this._demoChain = 0;
     this._demoChainT = 0;
+    this._audio = null;
+    this._lastPlayer = null;
     this.barks = nodes.barks;
     this._nextBark = 0;
     this.heldPropTag = nodes.heldPropTag;
@@ -90,17 +104,33 @@ export class HudWorldOverlay {
    * @param {number} wx @param {number} wy @param {number} wz @param {string} text @param {string | number} [color='#ffe68a']
    */
   spawnStructPopup(wx, wy, wz, text, color = '#ffe68a') {
-    if (!this.structPopups.length) return;
-    const slot = this.structPopups[this._nextStructPop % this.structPopups.length];
-    this._nextStructPop++;
+    if (!this.structPopups.length || dedupeStructPopup(this.structPopups, text, wx, wz)) return;
+    const isMajor = /DEMOLISHED|COLLAPSED|BREACHED|SHATTERED|OVERLOAD|DETONATED|AVALANCHE|SPLAT|CHAIN|!!/i.test(text);
+    const isChainBoil = text.includes('CHAIN +BOIL!');
+    let slot = isChainBoil ? this.structPopups.find((p) => p.active && /** @type {any} */ (p)._baseTxt?.includes('CHAIN +BOIL!')) || null : null;
+    for (let k = 0; !slot && k < this.structPopups.length; k++) {
+      const cand = this.structPopups[(this._nextStructPop + k) % this.structPopups.length];
+      if (!cand.active || isMajor || !cand.el.classList.contains('struct-major')) {
+        slot = cand;
+        this._nextStructPop = (this._nextStructPop + k + 1) % this.structPopups.length;
+        break;
+      }
+    }
+    if (!slot) {
+      slot = this.structPopups[this._nextStructPop % this.structPopups.length];
+      this._nextStructPop++;
+    }
     slot.active = true;
+    /** @type {any} */ (slot)._baseTxt = text;
+    /** @type {any} */ (slot)._dupeCnt = 1;
     slot.wx = wx;
     slot.wy = wy;
     slot.wz = wz;
     slot.age = 0;
-    slot.dur = 1.05;
+    slot.dur = isMajor ? 1.25 : 1.05;
     const cssCol = typeof color === 'number' ? `#${color.toString(16).padStart(6, '0')}` : color;
     slot.el.textContent = text;
+    slot.el.classList.toggle('struct-major', isMajor);
     slot.el.style.color = cssCol;
     slot.el.style.borderColor = cssCol;
     slot.el.style.display = 'block';
@@ -110,9 +140,26 @@ export class HudWorldOverlay {
   recordDemolitionEvent(n = 1) {
     this._demoChain += n;
     this._demoChainT = 3.2;
+    const c = this._demoChain;
+    if (c >= 2) this._audio?.playDemolitionChain?.(c);
+    const p = this._lastPlayer;
+    if (p?.isAlive && (c === 3 || c === 5 || c === 8 || (c > 8 && c % 4 === 0))) {
+      p.boil = Math.min(100, (p.boil || 0) + (c >= 8 ? 10 : 6));
+      p.stamina = Math.min(p.spec.maxStamina, (p.stamina || 0) + 14);
+      this._pixel?.triggerFlash?.(0.08, 0xffe46c);
+      this.spawnStructPopup(p.x, 12.5, p.z, `${c}x CHAIN +BOIL!`, 0xffe46c);
+    }
     if (!this.demoChainPill) return;
-    if (this._demoChain >= 2) {
-      this.demoChainPill.textContent = `${this._demoChain}x DEMOLITION CHAIN!`;
+    if (c >= 2) {
+      const tier = c >= 6 ? '3' : c >= 4 ? '2' : '1';
+      const label = c >= 6 ? `${c}x CITYBREAKER!!` : c >= 4 ? `${c}x BLOCKBUSTER RAMPAGE!` : `${c}x DEMOLITION CHAIN!`;
+      this.demoChainPill.dataset.tier = tier;
+      if (this.demoChainTxt) this.demoChainTxt.textContent = label;
+      else this.demoChainPill.textContent = label;
+      if (this.demoChainFill) this.demoChainFill.style.transform = 'scaleX(1)';
+      this.demoChainPill.classList.remove('chain-pop');
+      void this.demoChainPill.offsetWidth;
+      this.demoChainPill.classList.add('chain-pop');
       this.demoChainPill.style.display = 'block';
     }
   }
@@ -121,17 +168,19 @@ export class HudWorldOverlay {
    * Spawn a floating 3D world-space comic speech/emotion bubble pinned above an actor or world point!
    * @param {any} actorOrPos
    * @param {string} text
-   * @param {'ally'|'alert'|'hero'|'free'} [style='hero']
+   * @param {'ally'|'alert'|'hero'|'free'|'comms'|'tabs'} [style='hero']
    * @param {number} [dur=2.6]
    */
   spawnWorldBark(actorOrPos, text, style = 'hero', dur = 2.6) {
     if (!this.barks.length || !actorOrPos) return;
-    const slot = this.barks[this._nextBark % this.barks.length];
-    this._nextBark++;
+    const actor = typeof actorOrPos.spec === 'object' ? actorOrPos : null;
+    let slot = actor ? this.barks.find((b) => b.active && b.actor === actor) : null;
+    if (!slot) slot = this.barks.find((b) => !b.active) || this.barks[this._nextBark % this.barks.length];
+    if (!slot.active) this._nextBark++;
     slot.active = true;
-    slot.actor = typeof actorOrPos.spec === 'object' ? actorOrPos : null;
+    slot.actor = actor;
     slot.wx = actorOrPos.x || 0;
-    slot.wy = slot.actor ? (slot.actor.spec?.parentTitanId ? 11.8 : 19.2) : (actorOrPos.y || 14.0);
+    slot.wy = actor ? (actor.spec?.parentTitanId ? 11.8 : 19.2) : (actorOrPos.y || 14.0);
     slot.wz = actorOrPos.z || 0;
     slot.age = 0;
     slot.dur = dur;
@@ -298,6 +347,7 @@ export class HudWorldOverlay {
       dt,
     } = state;
 
+    this._lastPlayer = player;
     this._checkFighterHit(player, true, undefined, pixel, player);
     for (let i = 0; i < rivals.length; i++) {
       if (rivals[i]) this._checkFighterHit(rivals[i], false);
@@ -313,6 +363,7 @@ export class HudWorldOverlay {
       if (this._edgeTimer <= 0) this.els.edgeFlash.style.opacity = '0';
     }
 
+    this._pixel = pixel;
     if (!pixel || hidden) {
       this.els.aimReticle.style.display = 'none';
       this.els.flankEl.style.display = 'none';
@@ -328,52 +379,9 @@ export class HudWorldOverlay {
       return;
     }
 
-    // 1. Step & project floating damage/outcome popups
-    for (let i = 0; i < this.pool.length; i++) {
-      const p = this.pool[i];
-      if (!p.active) continue;
-      p.age += dt;
-      if (p.age >= p.dur) {
-        p.active = false;
-        p.el.style.display = 'none';
-        continue;
-      }
-      const vis = pixel.worldToScreen(p.wx, p.wy + p.age * 4.5, p.wz, this._pt);
-      if (!vis) {
-        p.el.style.display = 'none';
-        continue;
-      }
-      p.el.style.display = 'block';
-      const prog = p.age / p.dur;
-      const op = prog > 0.65 ? ((1 - prog) / 0.35).toFixed(2) : '1';
-      p.el.style.opacity = op;
-      p.el.style.transform = `translate3d(${Math.round(this._pt.x + p.jx)}px, ${Math.round(this._pt.y - p.age * 24)}px, 0)`;
-    }
-    if (this._demoChainT > 0) {
-      this._demoChainT = Math.max(0, this._demoChainT - dt);
-      if (this._demoChainT <= 0) {
-        this._demoChain = 0;
-        if (this.demoChainPill) this.demoChainPill.style.display = 'none';
-      }
-    }
-    for (let i = 0; i < this.structPopups.length; i++) {
-      const s = this.structPopups[i];
-      if (!s.active) continue;
-      s.age += dt;
-      if (s.age >= s.dur) {
-        s.active = false;
-        s.el.style.display = 'none';
-        continue;
-      }
-      if (!pixel.worldToScreen(s.wx, s.wy + s.age * 5.2, s.wz, this._pt)) {
-        s.el.style.display = 'none';
-        continue;
-      }
-      s.el.style.display = 'block';
-      const pr = s.age / s.dur;
-      s.el.style.opacity = pr > 0.65 ? ((1 - pr) / 0.35).toFixed(2) : '1';
-      s.el.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y - s.age * 22)}px, 0) translate(-50%, -100%)`;
-    }
+    // 1. Sample live HUD safe-zone rects once per frame, then step/project floating damage & structure popups
+    refreshHudSafeRects(pixel.W || 1280, pixel.H || 720);
+    const popOcc = layoutDamageAndStructPopups(this, pixel, dt);
 
     // 2. Range-Aware Ground-Cursor Aim Guide (Default) & Optional Rival Lock-On Reticle
     const anyRivalAlive = rivals.some((r) => r.isAlive);
@@ -470,6 +478,8 @@ export class HudWorldOverlay {
     let flankScrY = 0;
     let bestFlankUrgency = -Infinity;
 
+    /** @type {Array<{ el: HTMLElement, x: number, y: number, anchor?: string }>} */
+    const tagSlots = [];
     for (let i = 0; i < this.els.overTags.length; i++) {
       const tagUi = this.els.overTags[i];
       const rv = rivals[i];
@@ -498,12 +508,11 @@ export class HudWorldOverlay {
           const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
           const W = pixel.W || 1280;
           const H = pixel.H || 720;
-          const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 46 || this._pt.y > H - 46;
+          const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 104 || this._pt.y > H - 46;
           tagUi.root.style.display = 'block';
           if (vis || clampedOffscreen) {
-            const sx = clampedOffscreen ? Math.max(68, Math.min(W - 68, Math.round(this._pt.x))) : Math.round(this._pt.x);
-            const sy = clampedOffscreen ? Math.max(64, Math.min(H - 64, Math.round(this._pt.y))) : Math.round(this._pt.y);
-            tagUi.root.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -100%)`;
+            const safeRv = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 72);
+            tagSlots.push({ el: tagUi.root, x: safeRv.x, y: safeRv.y, anchor: 'translate(-50%, -100%)' });
             tagUi.root.style.opacity = clampedOffscreen ? '0.86' : '1';
             tagUi.root.classList.toggle('toppled', rv.phase === 'toppled');
             tagUi.root.classList.toggle('warn-grab', Boolean(rvGrab));
@@ -576,8 +585,9 @@ export class HudWorldOverlay {
       let wx = Math.round(this._pScreen.x + Math.cos(ang) * 76);
       let wy = Math.round(this._pScreen.y + Math.sin(ang) * 76);
       if (isOff) {
-        wx = Math.max(92, Math.min(W - 140, Math.round(flankScrX)));
-        wy = Math.max(74, Math.min(H - 86, Math.round(flankScrY)));
+        const safeFl = clampWorldSafe(flankScrX, flankScrY, W, H, 92, 108, 86);
+        wx = Math.min(W - 140, safeFl.x);
+        wy = safeFl.y;
       }
       const mvKind = flanker.currentMove?.kind || 'heavy';
       const warnColor = mvKind === 'clinch_attempt' ? '#ff5c5c' : mvKind === 'breath' ? '#7ef6ff' : '#ffd24c';
@@ -601,48 +611,69 @@ export class HudWorldOverlay {
         mTag.root.style.display = 'none';
         continue;
       }
+      const isAlly = m.owner === player;
       const vis = pixel.worldToScreen(m.x, 10.6 + (m.y || 0), m.z, this._pt);
-      mTag.root.style.display = vis ? 'block' : 'none';
-      if (vis) {
-        const isAlly = m.owner === player;
-        mTag.root.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
-        const isPip = isAlly && Boolean(campaignActive) && m.spec.id === 'butterback';
-        const isAlpha = !isAlly && Boolean(/** @type {any} */ (m)._isEliteAlpha);
-        const dispName = isPip ? 'PIP (07)' : isAlpha ? 'ELITE MINT-SPROUT ALPHA' : m.spec.name.toUpperCase();
-        const label = isAlly || isAlpha ? `★ ${dispName}` : dispName;
-        if (mTag.lbl.textContent !== label) mTag.lbl.textContent = label;
-        const col = isAlly ? '#8effb2' : isAlpha ? '#6effa4' : '#ffd58a';
-        if (mTag.lbl.style.color !== col) mTag.lbl.style.color = col;
-        mTag.fill.style.background = isAlly ? '#4ce884' : isAlpha ? '#58ff9c' : '#ff8c52';
-        const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
-        mTag.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / mMax)).toFixed(3)})`;
+      const W = pixel.W || 1280;
+      const H = pixel.H || 720;
+      const isOff = !vis || this._pt.x < 48 || this._pt.x > W - 48 || this._pt.y < 104 || this._pt.y > H - 72;
+      const isPip = isAlly && Boolean(campaignActive) && m.spec.id === 'butterback';
+      if (!vis && !isAlly) {
+        mTag.root.style.display = 'none';
+        continue;
       }
+      mTag.root.style.display = 'block';
+      const safeMin = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 82, 56, 22, 1);
+      mTag.root.style.opacity = isAlly && isOff ? '0.86' : '0.88';
+      tagSlots.push({ el: mTag.root, x: safeMin.x, y: safeMin.y, anchor: 'translate(-50%, -100%)' });
+      const isAlpha = !isAlly && Boolean(/** @type {any} */ (m)._isEliteAlpha);
+      const dispName = isPip ? 'PIP (07)' : isAlpha ? 'ELITE MINT-SPROUT ALPHA' : m.spec.name.toUpperCase();
+      const pipArrow =
+        isAlly && isOff
+          ? Math.abs(this._pt.x - W * 0.5) >= Math.abs(this._pt.y - H * 0.5)
+            ? this._pt.x < W * 0.5
+              ? '◄ '
+              : '► '
+            : this._pt.y < H * 0.5
+              ? '▲ '
+              : '▼ '
+          : '';
+      const label = isAlly || isAlpha ? `${pipArrow}★ ${dispName}` : dispName;
+      if (mTag.lbl.textContent !== label) mTag.lbl.textContent = label;
+      const col = isAlly ? '#8effb2' : isAlpha ? '#6effa4' : '#ffd58a';
+      if (mTag.lbl.style.color !== col) mTag.lbl.style.color = col;
+      mTag.fill.style.background = isAlly ? '#4ce884' : isAlpha ? '#58ff9c' : '#ff8c52';
+      const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
+      mTag.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / mMax)).toFixed(3)})`;
     }
+    layoutWorldOverTags([...popOcc.map((o) => ({ x: o.x, y: o.y, fixed: true })), ...tagSlots], 30, 128, 102, pixel.W || 1280, pixel.H || 720);
 
+    const arenaEnv = /** @type {any} */ (player)?._cityRef?.arenaEnv;
+    const prompts = arenaEnv && player.isAlive ? arenaEnv.getInteractivePrompts(player) : null;
+    const hasSetpieceF = Boolean(prompts?.some((/** @type {any} */ pr) => pr.label.startsWith('[F')));
+
+    /** @type {Array<{ el: HTMLElement, x: number, y: number, anchor: string }>} */
+    const promptItems = [];
     // 4b. Diegetic Held Architectural Weapon Tag & `[F] RIP PROP` Pre-Pickup Prompt
     if (this.heldPropTag) {
+      const W = pixel.W || 1280;
+      const H = pixel.H || 720;
       const heldLabel = player.isAlive ? /** @type {any} */ (player).heldPropLabel || '' : '';
       if (heldLabel && pixel.worldToScreen(player.x, 17.8 + (player.y || 0), player.z, this._pt)) {
-        this.heldPropTag.style.display = 'block';
-        this.heldPropTag.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
+        const safeHp = clampWorldSafe(this._pt.x, this._pt.y, W, H, 100, 106, 86);
         const hTxt = `[${grappleKey} / RMB] HURL ${heldLabel}`;
         if (this.heldPropTag.textContent !== hTxt) this.heldPropTag.textContent = hTxt;
+        promptItems.push({ el: this.heldPropTag, x: safeHp.x, y: safeHp.y, anchor: 'translate(-50%, -100%)' });
       } else {
         const cityRef = /** @type {any} */ (player)._cityRef;
-        let grabBld = null;
-        if (player.isAlive && !heldLabel && cityRef?.buildings) {
-          for (const bld of cityRef.buildings) {
-            if (!bld.destroyed && bld.tier <= 2 && Math.hypot(bld.x - player.x, bld.z - player.z) <= 13.5) {
-              grabBld = bld;
-              break;
-            }
-          }
-        }
-        if (grabBld && pixel.worldToScreen(grabBld.x, 8.5, grabBld.z, this._pt)) {
-          this.heldPropTag.style.display = 'block';
-          this.heldPropTag.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -100%)`;
-          const rTxt = `[${grappleKey}] RIP PROP`;
-          if (this.heldPropTag.textContent !== rTxt) this.heldPropTag.textContent = rTxt;
+        const rivalClose = rivals.some((r) => r?.isAlive && Math.hypot(r.x - player.x, r.z - player.z) <= 18.5);
+        const grabTarget =
+          player.isAlive && !heldLabel && !rivalClose && !hasSetpieceF && cityRef
+            ? findRipPromptTarget(cityRef, player, grappleKey)
+            : null;
+        if (grabTarget && pixel.worldToScreen(grabTarget.x, grabTarget.y, grabTarget.z, this._pt)) {
+          const safeRp = clampWorldSafe(this._pt.x, this._pt.y, W, H, 100, 106, 86);
+          if (this.heldPropTag.textContent !== grabTarget.label) this.heldPropTag.textContent = grabTarget.label;
+          promptItems.push({ el: this.heldPropTag, x: safeRp.x, y: safeRp.y, anchor: 'translate(-50%, -100%)' });
         } else {
           this.heldPropTag.style.display = 'none';
         }
@@ -650,8 +681,6 @@ export class HudWorldOverlay {
     }
 
     // 5. Diegetic Interactive Arena Setpiece Prompts (`[F / HIT] WHIP 40T CRANE`, `[F / HIT] SHAKE NECTAR TREE`, etc.)
-    const arenaEnv = /** @type {any} */ (player)?._cityRef?.arenaEnv;
-    const prompts = arenaEnv && player.isAlive ? arenaEnv.getInteractivePrompts(player) : null;
     for (let i = 0; i < this.setpieceTags.length; i++) {
       const el = this.setpieceTags[i];
       const pr = prompts ? prompts[i] : null;
@@ -660,18 +689,33 @@ export class HudWorldOverlay {
         continue;
       }
       const vis = pixel.worldToScreen(pr.wx, pr.wy, pr.wz, this._pt);
-      el.style.display = vis ? 'block' : 'none';
       if (vis) {
-        el.style.transform = `translate3d(${Math.round(this._pt.x)}px, ${Math.round(this._pt.y)}px, 0) translate(-50%, -50%)`;
+        const safeSp = clampWorldSafe(this._pt.x, this._pt.y, pixel.W || 1280, pixel.H || 720, 110, 106, 86);
         if (el.textContent !== pr.label) el.textContent = pr.label;
         if (el.style.color !== pr.color) {
           el.style.color = pr.color;
           el.style.borderColor = pr.color;
         }
+        promptItems.push({ el, x: safeSp.x, y: safeSp.y, anchor: 'translate(-50%, -50%)' });
+      } else {
+        el.style.display = 'none';
       }
+    }
+    if (promptItems.length > 0) {
+      const occPrompts = [...popOcc.map((o) => ({ x: o.x, y: o.y, fixed: true })), ...tagSlots.map((t) => ({ x: t.x, y: t.y, fixed: true })), ...promptItems];
+      repelWorldLabels(occPrompts, 32, 138, 106, Math.max(240, (pixel.H || 720) - 82));
+    }
+    const W2 = pixel.W || 1280;
+    const H2 = pixel.H || 720;
+    for (const pi of promptItems) {
+      const cl = clampWorldSafe(pi.x, pi.y, W2, H2, 100, 106, 86, 86, 28, pi.anchor.includes('-100%') ? 1 : 0.5);
+      pi.x = cl.x;
+      pi.y = cl.y;
+      pi.el.style.display = 'block';
+      pi.el.style.transform = `translate3d(${pi.x}px, ${pi.y}px, 0) ${pi.anchor}`;
     }
 
     // 6-7. Campaign World-Space Objective Beacons & 3D World-Space Comic Story Speech Bubbles
-    updateBeaconsAndBarks(this, pixel, player, campaignBeacons, dt);
+    updateBeaconsAndBarks(this, pixel, player, campaignBeacons, dt, [...popOcc, ...tagSlots, ...promptItems]);
   }
 }

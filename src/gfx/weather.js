@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three';
 
-const COUNT = 210;
+const COUNT = 260;
 const HALF_SPAN = 56;
 const MAX_H = 38;
 
@@ -23,22 +23,40 @@ const _e = new THREE.Euler();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 
-/** Boot-time 32x32 nearest-filtered pixel-art diamond alpha mask (0 external assets, 0 extra draw calls). */
-function makePixelDiamondAlpha() {
+/** Boot-time 32x32 nearest-filtered pixel-art biome alpha mask (0 external assets, 0 extra draw calls). @param {'dust'|'rain'|'snow'|'lanterns'|'spores'|'ash'} mode */
+function makeBiomeAlphaTex(mode) {
   if (typeof document === 'undefined') return null;
   const cv = document.createElement('canvas');
   cv.width = 32;
   cv.height = 32;
   const ctx = cv.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, 32, 32);
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, 32, 32);
     for (let y = 0; y < 32; y++) {
       for (let x = 0; x < 32; x++) {
-        const d = Math.abs(x - 15.5) + Math.abs(y - 15.5);
-        if (d < 13.5) {
-          const a = d < 7.5 ? 255 : d < 10.5 ? 185 : 95;
+        const dx = Math.abs(x - 15.5);
+        const dy = Math.abs(y - 15.5);
+        let a = 0;
+        if (mode === 'rain') {
+          if (dx < 2.6 && dy < 14) a = dy < 11 ? 255 : 168;
+        } else if (mode === 'snow') {
+          const onCross = dx < 2.1 || dy < 2.1;
+          const onDiag = Math.abs(dx - dy) < 1.8 && dx < 10;
+          if ((onCross && Math.max(dx, dy) < 13.5) || onDiag) a = 240;
+          else if (dx + dy < 6.5) a = 255;
+        } else if (mode === 'lanterns') {
+          if (dx < (y < 23 ? 8.2 - dy * 0.22 : 5.0) && y >= 5 && y <= 27) a = y > 22 ? 255 : 210;
+        } else if (mode === 'spores') {
+          const r = Math.hypot(x - 15.5, y - 15.5);
+          if (r < 12.0) a = r < 5.2 ? 255 : 145;
+        } else if (mode === 'ash') {
+          if (dx * 1.15 + dy * 0.82 < 12.0 && ((x + y * 3) % 5 !== 0)) a = dx + dy < 6 ? 255 : 175;
+        } else {
+          const d = dx + dy;
+          if (d < 13.5) a = d < 7.5 ? 255 : d < 10.5 ? 185 : 95;
+        }
+        if (a > 0) {
           ctx.fillStyle = `rgb(${a},${a},${a})`;
           ctx.fillRect(x, y, 1, 1);
         }
@@ -68,9 +86,9 @@ const PRESETS = {
   eden_domes: { mode: 'spores', colors: [0x82ffc4, 0xff96d0, 0xd8ff96, 0x5ce8b0], vx: 1.4, vy: 1.8, vz: -1.1, sx: 0.36, sy: 0.36, sway: 2.2 },
   lantern_market: { mode: 'lanterns', colors: [0xffbe3b, 0xff6b38, 0xffe896], vx: 0.9, vy: 2.4, vz: 0.8, sx: 0.36, sy: 0.44, sway: 1.9 },
   atoll_proving_ground: { mode: 'dust', colors: [0xf8e2b8, 0xffe09a, 0xd8c298], vx: 3.8, vy: -0.9, vz: 1.6, sx: 0.32, sy: 0.28, sway: 1.5 },
-  coastal_agro_port: { mode: 'rain', colors: [0xa8d4f0, 0x82b8de, 0xd4efff], vx: -5.5, vy: -32.0, vz: 3.5, sx: 0.16, sy: 2.3, sway: 0.2 },
+  coastal_agro_port: { mode: 'rain', colors: [0xa8d4f0, 0x82b8de, 0xd4efff], vx: -5.5, vy: -32.0, vz: 3.5, sx: 0.24, sy: 2.8, sway: 0.2 },
   subterranean_hatchery: { mode: 'spores', colors: [0x4cff9a, 0x9effc8, 0x38d88a], vx: 0.8, vy: 2.1, vz: -0.6, sx: 0.38, sy: 0.38, sway: 2.5 },
-  dmz_strait_bridge: { mode: 'rain', colors: [0x9ec8e8, 0x7cb0d8, 0xc8e8ff], vx: -7.5, vy: -38.0, vz: 4.5, sx: 0.16, sy: 2.6, sway: 0.25 },
+  dmz_strait_bridge: { mode: 'rain', colors: [0x9ec8e8, 0x7cb0d8, 0xc8e8ff], vx: -7.5, vy: -38.0, vz: 4.5, sx: 0.24, sy: 3.0, sway: 0.25 },
   capital_processing_citadel: { mode: 'ash', colors: [0xff7228, 0xffbe4a, 0x625c66], vx: 2.2, vy: 3.6, vz: -1.8, sx: 0.38, sy: 0.38, sway: 2.6 },
   wasteland_ark_railyard: { mode: 'ash', colors: [0x88848c, 0x5c5862, 0xff8232], vx: 5.2, vy: -4.2, vz: 2.4, sx: 0.38, sy: 0.34, sway: 2.4 },
   green_ark_blastgates: { mode: 'snow', colors: [0xeaf8ff, 0xb8e4ff, 0xffffff], vx: -4.4, vy: -7.2, vz: 2.8, sx: 0.38, sy: 0.38, sway: 2.8 },
@@ -80,12 +98,27 @@ export class BiomeWeather {
   /** @param {THREE.Scene} scene */
   constructor(scene) {
     const geo = new THREE.PlaneGeometry(1, 1);
-    this.alphaTex = makePixelDiamondAlpha();
+    /** @type {Record<'dust'|'rain'|'snow'|'lanterns'|'spores'|'ash', THREE.Texture | null>} */
+    this._alphaCache = {
+      dust: makeBiomeAlphaTex('dust'),
+      rain: makeBiomeAlphaTex('rain'),
+      snow: makeBiomeAlphaTex('snow'),
+      lanterns: makeBiomeAlphaTex('lanterns'),
+      spores: makeBiomeAlphaTex('spores'),
+      ash: makeBiomeAlphaTex('ash'),
+    };
+    this.alphaTex = this._alphaCache.dust;
     this.mat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       alphaMap: this.alphaTex,
       transparent: true,
       opacity: 0.78,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
@@ -118,6 +151,12 @@ export class BiomeWeather {
     this.time = 0;
     this.lightningCd = 7.5;
     this.lightningPulse = 0;
+    this.windX = 0;
+    this.windZ = 0;
+    this.gustVx = 0;
+    this.gustVz = 0;
+    this._flashVis = 0;
+    this._baseOpacity = 0.54;
     this.setArena('downtown_bayfront');
   }
 
@@ -125,12 +164,22 @@ export class BiomeWeather {
   setArena(arenaId) {
     this.arenaId = arenaId;
     this.preset = PRESETS[arenaId] || PRESETS.downtown_bayfront;
-    this.mat.opacity = this.preset.mode === 'rain' ? 0.58 : this.preset.mode === 'dust' ? 0.54 : 0.84;
+    const modeTex = this._alphaCache[this.preset.mode];
+    if (modeTex && this.mat.alphaMap !== modeTex) {
+      this.mat.alphaMap = modeTex;
+    }
+    this._baseOpacity = this.preset.mode === 'rain' ? 0.58 : this.preset.mode === 'dust' ? 0.54 : 0.84;
+    this.mat.opacity = this._baseOpacity;
+    this.windX = 0;
+    this.windZ = 0;
+    this.gustVx = 0;
+    this.gustVz = 0;
+    this._flashVis = 0;
     this.lightningCd = 6.5 + Math.random() * 5.0;
     this.lightningPulse = 0;
     const cols = this.preset.colors;
     const m = this.preset.mode;
-    const isCoastal = arenaId === 'harbor_pier' || arenaId === 'coastal_agro_port' || arenaId === 'atoll_proving_ground';
+    const isCoastal = arenaId === 'harbor_pier' || arenaId === 'atoll_proving_ground';
     const isThermal = arenaId === 'capital_processing_citadel' || arenaId === 'wasteland_ark_railyard';
     const isDrip = arenaId === 'subterranean_hatchery';
     for (let i = 0; i < COUNT; i++) {
@@ -161,6 +210,13 @@ export class BiomeWeather {
     if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
   }
 
+  /** Momentarily whip weather particles during explosions, breaths & collapses. @param {number} dx @param {number} dz @param {number} [strength=12] */
+  pulseGust(dx, dz, strength = 12) {
+    const len = Math.hypot(dx, dz) || 1;
+    this.gustVx = (dx / len) * strength;
+    this.gustVz = (dz / len) * strength;
+  }
+
   /**
    * @param {number} dt
    * @param {number} camLookX
@@ -172,8 +228,10 @@ export class BiomeWeather {
     const pr = this.preset;
     const t = this.time;
     const isRain = pr.mode === 'rain';
-    const tiltZ = isRain ? 0.22 : 0;
     const pitchX = isRain ? 0 : -0.48;
+    const gustDecay = Math.exp(-dt * 2.4);
+    this.gustVx *= gustDecay;
+    this.gustVz *= gustDecay;
 
     this.lightningPulse = 0;
     if (isRain || this.arenaId === 'capital_processing_citadel') {
@@ -181,12 +239,19 @@ export class BiomeWeather {
       if (this.lightningCd <= 0) {
         this.lightningCd = this.arenaId === 'capital_processing_citadel' ? 4.5 + Math.random() * 4.5 : 8.5 + Math.random() * 8.0;
         this.lightningPulse = this.arenaId === 'capital_processing_citadel' ? 0.65 : 1.0;
+        this._flashVis = this.lightningPulse;
       }
     }
+    this._flashVis = Math.max(0, (this._flashVis || 0) - dt * 2.8);
+    this.mat.opacity = Math.min(1, (this._baseOpacity || 0.58) + this._flashVis * 0.34);
 
     const isAsh = pr.mode === 'ash';
     const isSnow = pr.mode === 'snow';
     const snowGust = isSnow ? 1.0 + 0.55 * Math.sin(t * 0.68) : 1.0;
+    this.windX = pr.vx * snowGust + Math.sin(t * 1.4) * pr.sway + this.gustVx;
+    this.windZ = pr.vz * snowGust + Math.cos(t * 1.1) * pr.sway * 0.7 + this.gustVz;
+    const rightWind = this.windX * Math.cos(camYaw) - this.windZ * Math.sin(camYaw);
+    const tiltZ = isRain ? Math.max(-0.42, Math.min(0.42, -rightWind / Math.max(18, -pr.vy))) : 0;
 
     for (let i = 0; i < COUNT; i++) {
       const d = this.drops[i];
@@ -210,10 +275,11 @@ export class BiomeWeather {
             : this.arenaId === 'coastal_agro_port' && d.z > 36.0
               ? -1.05
               : 0.16;
-        _p.set(d.x, splashY, d.z);
-        _e.set(-Math.PI * 0.5, d.ph, 0);
+        _p.set(d.x, splashY + Math.sin(cyc * Math.PI) * 0.35, d.z);
+        const pitch = i % 2 === 0 ? -Math.PI * 0.5 : -Math.PI * 0.16;
+        _e.set(pitch, i % 2 === 0 ? d.ph : camYaw + (i % 5 - 2) * 0.22, 0, 'YXZ');
         _q.setFromEuler(_e);
-        _s.set(sz, sz, 1);
+        _s.set(sz * (i % 2 === 0 ? 0.95 : 0.36), sz * (i % 2 === 0 ? 1.15 : 1.38), 1);
         _m.compose(_p, _q, _s);
         this.inst.setMatrixAt(i, _m);
         continue;
@@ -246,9 +312,9 @@ export class BiomeWeather {
               : d.sub === 2
                 ? -1.6
                 : pr.vy;
-      d.x += (pr.vx * snowGust * d.spd + sw) * dt;
+      d.x += ((pr.vx * snowGust + this.gustVx) * d.spd + sw) * dt;
       d.y += vyEff * d.spd * dt;
-      d.z += (pr.vz * snowGust * d.spd + Math.cos(t * 1.6 + d.ph) * pr.sway * 0.7) * dt;
+      d.z += ((pr.vz * snowGust + this.gustVz) * d.spd + Math.cos(t * 1.6 + d.ph) * pr.sway * 0.7) * dt;
 
       // Wrap relative to camera focus `(camLookX, camLookZ)` so weather always fills the viewport seamlessly
       const rx = d.x - camLookX;
@@ -263,7 +329,7 @@ export class BiomeWeather {
 
       _p.set(d.x, d.y, d.z);
       const tumbleZ = d.sub === 2 ? Math.sin(t * 3.2 + d.ph) * 0.95 : tiltZ;
-      _e.set(pitchX, camYaw, tumbleZ);
+      _e.set(pitchX, camYaw, tumbleZ, 'YXZ');
       _q.setFromEuler(_e);
       const depthScale = 0.68 + (d.spd - 0.72) * 1.42;
       const pulse = isRain || d.sub === 5 ? 1.0 : 0.72 + 0.28 * Math.sin(t * 3.8 + d.ph);

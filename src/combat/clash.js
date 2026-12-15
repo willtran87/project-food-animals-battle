@@ -5,6 +5,7 @@ import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, lerp } from '../core/util.js';
 import { TITAN_SCALE, stepFighterDefeatFX } from '../titans/defeat.js';
 import { stepLiveTortoiseShellJetFx } from '../titans/tortoise-actuation.js';
+import { emitBuildingMeleeHitFx } from '../world/destruction-fx.js';
 import {
   sample3DStrikeImpactPoint,
   stepStickyContactWeld,
@@ -43,7 +44,7 @@ const MAX_MORTARS = 9;
 const MAX_FISSURES = 6;
 
 export class CombatResolver {
-  /** @param {{ city?:any, hazards?:any, fx?:any, pixel?:any, camera?:any, audio?:any, scene?:any, minions?:any, onPowerMoveTrigger?:any, onCombatCallout?:any }} [deps] */
+  /** @param {{ city?:any, hazards?:any, fx?:any, pixel?:any, camera?:any, audio?:any, hud?:any, scene?:any, minions?:any, onPowerMoveTrigger?:any, onCombatCallout?:any }} [deps] */
   constructor(deps = {}) {
     this.city = deps.city || null;
     this.hazards = deps.hazards || null;
@@ -51,11 +52,15 @@ export class CombatResolver {
     this.pixel = deps.pixel || null;
     this.camera = deps.camera || null;
     this.audio = deps.audio || null;
+    this.hud = deps.hud || null;
     if (this.city) {
       this.city._audio = this.audio;
       this.city._camera = this.camera;
       this.city._pixel = this.pixel;
+      this.city._hud = this.hud;
+      this.city._resolver = this;
     }
+    if (this.hud?.world) /** @type {any} */ (this.hud.world)._audio = this.audio;
     if (this.fx) this.fx._audio = this.audio;
     this.minions = deps.minions || null;
     this.onPowerMoveTrigger = deps.onPowerMoveTrigger || null;
@@ -66,6 +71,8 @@ export class CombatResolver {
     this.hitSlowTimer = 0;
     this.hitSlowDur = 0.14;
     this.hasPlayerContext = false;
+    /** @type {any[]} */
+    this._lastFighters = [];
     this.playerSlot = -1;
     this.campaignMode = false;
 
@@ -249,6 +256,7 @@ export class CombatResolver {
     }
     let livingCount = 0;
     let frozenCount = 0;
+    this._lastFighters = fighters;
     for (const f of fighters) {
       if ((f.hitstopTimer || 0) > 0) {
         f.hitstopTimer = Math.max(0, f.hitstopTimer - dt);
@@ -285,6 +293,7 @@ export class CombatResolver {
         f.inFrost = h.inFrost && f.spec.id !== 'yogurt_yeti';
         f.inTapioca = Boolean(h.inTapioca) && f.spec.id !== 'boba_basilisk';
         f.inMintAcid = Boolean(h.inMintAcid) && f.spec.id !== 'melon_mint_mantis';
+        this.hazards.tryHazardSlam?.(f, fighters, this);
       }
     }
 
@@ -344,8 +353,10 @@ export class CombatResolver {
       }
 
       // 2. Resolve melee swings, tail sweeps, leaps & third-party grapple crashes across all living opponents!
+      const livingF = fighters.filter((f) => f.isAlive);
       for (const atk of fighters) {
         if (!atk.isAlive || (atk.hitstopTimer || 0) > 0 || atk.phase === 'clinch' || atk.phase === 'grapple') continue;
+        if (livingF.length <= 1 && atk.phase === 'active') triggerHeavyWhiffQuake(this, atk);
         for (const def of fighters) {
           if (def === atk || !def.isAlive) continue;
           if (this.campaignMode && atk.slot > 0 && def.slot > 0) continue;
@@ -424,38 +435,29 @@ export class CombatResolver {
     if (!/** @type {any} */ (attacker)._areaSmashed && this.city && mv.kind !== 'clinch_attempt' && (mv.leapHeight || attacker.phaseTime < attacker.phaseDur * 0.52)) {
       /** @type {any} */ (attacker)._areaSmashed = true;
       const isTailArc = mv.kind === 'heavy' && (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk');
-      const reach = mv.leapHeight ? 4.8 : 9.2;
+      const is360 = (mv.arc || 0) >= Math.PI * 1.9;
+      const reach = is360 ? 0 : mv.leapHeight ? 4.8 : 9.2;
       const sx = attacker.x + sinY * reach;
       const sy = mv.leapHeight ? 2.4 : isTailArc ? 5.8 : mv.kind === 'light' ? 10.2 : 8.4;
       const sz = attacker.z + cosY * reach;
-      const strikeRad = mv.leapHeight ? 8.8 : mv.buildingTier >= 3 ? 7.6 : 6.2;
+      const strikeRad = is360 ? Math.min(13.5, (mv.range || 16) * 0.65) : mv.leapHeight ? 8.8 : mv.buildingTier >= 3 ? 7.6 : 6.2;
       const strikeDmg = mv.leapHeight ? 124 : mv.buildingTier >= 3 ? 92 : mv.buildingTier === 2 ? 62 : 44;
 
       const res =
         typeof this.city.strikeBuildingAt === 'function'
           ? this.city.strikeBuildingAt(sx, sy, sz, strikeRad, mv.buildingTier, strikeDmg, sinY, cosY, attacker.slot)
-          : { hits: this.city.damageArea(sx, sz, strikeRad, mv.buildingTier, strikeDmg, attacker.slot), breached: 1, hasGlass: true, matKind: 'concrete', hitBld: null };
+          : { hits: this.city.damageArea(sx, sz, strikeRad, mv.buildingTier, strikeDmg, attacker.slot), breached: 1, sheared: 0, hasGlass: true, matKind: 'concrete', hitBld: null };
 
       if (res.hits > 0 || mv.leapHeight) {
-        this.camera?.addShake(mv.leapHeight ? 1.45 : res.breached > 0 ? 0.78 : 0.40);
+        const camScale = attacker.slot === 0 ? 1.0 : 0.28;
+        this.camera?.addShake((mv.leapHeight ? 1.45 : res.breached > 0 ? 0.78 : (res.sheared || 0) > 0 ? 0.56 : 0.40) * camScale);
         if (res.hits > 0) {
-          if (mv.kind === 'heavy' || mv.kind === 'charge_heavy' || mv.id === 'combo_finisher' || mv.id === 'riposte') {
-            attacker.moveHitConfirmed = true;
-          }
-          attacker.boil = clamp(attacker.boil + (res.breached > 0 ? 4.5 : 2.0) * TUNE.boilMul, 0, 100);
-          this.camera?.addKick?.(sinY * 0.48, cosY * 0.48, -0.28, res.breached > 0 ? 0.95 : 0.36);
-          this.audio?.playMaterialDestruction?.(res.matKind || 'concrete', res.breached > 0 ? 1.0 : 0.65, sx, sz);
-          if (res.breached > 0) {
-            this.audio?.playCollapse(0.72);
-            this.pixel?.pulseWorldLight?.(sx, sy, sz, 0xffc864, 1.45);
-            this.pixel?.triggerShockwave?.(_vShock.set(sx, sy, sz), 0.022);
-          }
-          const hb = res.hitBld;
-          if (attacker.slot === 0 && hb && /** @type {any} */ (this).hud?.world?.spawnStructPopup) {
-            const hpPct = hb.maxHp > 0 ? Math.max(0, Math.round((hb.hp / hb.maxHp) * 100)) : 0;
-            const label = res.breached > 0 ? 'BREACHED!' : `${Math.round(strikeDmg)} DMG (${hpPct}%)`;
-            /** @type {any} */ (this).hud.world.spawnStructPopup(sx, Math.max(6, sy + 2), sz, label, res.breached > 0 ? 0xffe46c : 0xdbe8ff);
-          }
+          attacker.moveHitConfirmed = true;
+          attacker.hitShudder = Math.max(attacker.hitShudder || 0, res.breached > 0 ? 0.65 : (res.sheared || 0) > 0 ? 0.48 : 0.35);
+          attacker.boil = clamp(attacker.boil + (res.breached > 0 ? 4.5 : (res.sheared || 0) > 0 ? 3.0 : 2.0) * TUNE.boilMul, 0, 100);
+          this.camera?.addKick?.(sinY * 0.48, cosY * 0.48, -0.28, (res.breached > 0 ? 0.95 : (res.sheared || 0) > 0 ? 0.6 : 0.36) * camScale);
+          if (res.breached > 0 && attacker.slot === 0) this.camera?.addRumble?.(0.65);
+          emitBuildingMeleeHitFx(this, res, sx, sy, sz, attacker, strikeDmg);
         }
       }
       if (mv.leapHeight || mv.id === 'riposte' || mv.id === 'combo_finisher') {
@@ -466,7 +468,9 @@ export class CombatResolver {
         this.hazards.spawn(mv.hazard, sx, sz, 7.8, 12, attacker.slot);
       }
       if (mv.kind === 'charge_heavy' && this.hazards) {
-        this.hazards.shatterFrostAt(sx, sz, 10.5);
+        if (this.hazards.shatterFrostAt(sx, sz, 10.5, this._lastFighters, attacker.slot, this.clockTime)) {
+          this.onCombatCallout?.('PERMAFROST SHATTER!', 'Frost Floor Detonated (+48 DMG • +30 Posture)!', '#7ef6ff');
+        }
       }
     }
   }
@@ -748,6 +752,7 @@ export class CombatResolver {
       this.fx.ring(x, z, 1.2, 9.5, 0xffffff, 0.28, 0.18);
       if (hitstop >= 0.14) {
         this.fx.dustPlume?.(x, z, 9, 11.5);
+        this.fx.weather?.pulseGust?.(dirX || 1, dirZ || 0, 14);
       }
     }
     if (this.pixel) {

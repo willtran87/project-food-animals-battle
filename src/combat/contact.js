@@ -10,6 +10,7 @@ import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
 import { getMoveHitEnvelope } from './tactics.js';
+import { emitGrappleDemolitionFx } from '../world/ruin-fx.js';
 export { startBreathBlastFinisher, stepBreathBlastFinisher } from './projectiles.js';
 
 const _handPos = new THREE.Vector3();
@@ -296,7 +297,7 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
     victim.x = actor.x + sinY * sep;
     victim.z = actor.z + cosY * sep;
     victim.y = Math.sin(k * Math.PI * 0.65) * 4.2;
-    crushAirborneVictim(R, victim, sinY, cosY);
+    crushAirborneVictim(R, victim, sinY, cosY, actor);
     if (Math.random() < 0.55) {
       R.fx?.spawnScar?.(victim.x, victim.z, yaw, 4.6, 'skid');
       R.fx?.dustPlume?.(victim.x, victim.z, 5, 8.5);
@@ -306,8 +307,8 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       grapple.finisherStage = 1;
       actor.y = 0;
       victim.y = 0;
-      const body = { x: victim.x, z: victim.z, radius: victim.spec.radius };
-      R.city?.resolveBody(body, 3, 210);
+      const body = { x: victim.x, z: victim.z, radius: victim.spec.radius, slot: actor.slot };
+      R.city?.resolveBody(body, 3, 210, actor);
       victim.x = body.x;
       victim.z = body.z;
       actor.x = victim.x - sinY * (9.25 * TITAN_SCALE);
@@ -322,13 +323,13 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       actor.boil = clamp(actor.boil + 22 * TUNE.boilMul, 0, 100);
       const cx = lerp(actor.x, victim.x, 0.6);
       const cz = lerp(actor.z, victim.z, 0.6);
-      const hitBays = R.city?.damageArea(cx, cz, 8.4, 3, 155) || 0;
-      if (hitBays > 0) R.audio?.playBuildingCrunch?.(0.95, true);
+      const nearBld = R.city?.findNearestIntactBuilding?.(cx, cz, 12) || null;
+      const nearKind = nearBld?.kind || 'concrete';
+      const hitBays = R.city?.damageArea(cx, cz, 8.4, 3, 155, actor.slot) || 0;
+      if (hitBays > 0) emitGrappleDemolitionFx(R, nearBld, actor, victim, cx, cz, 'SLAM-CRUSH!!', nearKind);
       R.fx?.spawnScar?.(cx, cz, yaw, 9.4, 'crater');
       R.fx?.clashHalo?.(cx, 6.5, cz, yaw, 11.5, actor.spec.themeColor);
-      R.fx?.dustPlume?.(cx, cz, 16, 15.5);
       R._emitImpact(cx, 5.2, cz, 0.2, 1.9, actor.spec.themeColor, sinY, cosY, actor, victim);
-      R.audio?.playCollapse(0.95);
       R.onCombatCallout?.('BULLDOZER TAKEDOWN CRUSH!', `${actor.spec.name} slams 64,000 tons through ${victim.spec.name}!`, '#ffb347');
     } else {
       actor.y = 0;
@@ -349,21 +350,28 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
  * @param {import('./clash.js').CombatResolver} R
  * @param {TitanFighter} victim
  * @param {number} dirX @param {number} dirZ
+ * @param {any} [thrower=null]
  */
-export function crushAirborneVictim(R, victim, dirX, dirZ) {
+export function crushAirborneVictim(R, victim, dirX, dirZ, thrower = null) {
   if (!R.city) return;
+  const bSlot = thrower ? thrower.slot : -1;
   if (typeof R.city.getCellStandingTopY === 'function') {
-    const res = enforce3DCityClearance(victim, R.city, { crushAll: true, dirX, dirZ });
+    const res = enforce3DCityClearance(victim, R.city, { crushAll: true, dirX, dirZ, breakerSlot: bSlot });
     if (res.crushed > 0) {
-      R.camera?.addShake(0.95);
-      R.audio?.playBuildingCrunch?.(0.92, true);
-      R.audio?.playCollapse?.(0.75);
+      R.camera?.addDestructionPulse?.(victim.x, victim.z, 0.95, 0.85, 1.4, 0.008) ?? R.camera?.addShake(0.95);
+      R.fx?.dustPlume?.(victim.x, victim.z, 10, 12);
+      R.audio?.playMaterialDestruction?.(res.hitBuilding?.kind || 'concrete', 0.92, victim.x, victim.z);
+      R.audio?.playCollapse?.(0.75, victim.x, victim.z);
+      if (bSlot === 0) {
+        R.hud?.world?.spawnStructPopup?.(victim.x, 7.5, victim.z, 'WALL CRUSH!', 0xffe066);
+        R.hud?.world?.recordDemolitionEvent?.(1);
+      }
     }
   } else if (typeof R.city.crushByFallingTitan === 'function') {
     const hit = R.city.crushByFallingTitan(victim.x, (victim.y || 0) + 2.4, victim.z, victim.spec.radius * 0.95, dirX, dirZ, 2);
     if (hit.hits > 0) {
       R.camera?.addShake(0.88);
-      R.audio?.playBuildingCrunch?.(0.9, true);
+      R.audio?.playMaterialDestruction?.(hit.building?.kind || 'concrete', 0.9, victim.x, victim.z);
     }
   }
 }
@@ -683,7 +691,9 @@ export function updateFighterTelegraphAndCue(resolver, slot, f) {
   if (resolver.grapple.active && (f === resolver.grapple.initiator || f === resolver.grapple.defender)) {
     const lm = resolver.grapple.targetLandmark;
     if (f === resolver.grapple.initiator && lm) {
-      resolver.fx.setTelegraph(slot, true, lm.x, lm.z, resolver.grapple.axisYaw, Math.max(lm.w, lm.d) * 0.68, 'target', 0.9, Math.PI * 2);
+      const lma = /** @type {any} */ (lm);
+      const rad = Math.max(lma.w || (lma.radius ? lma.radius * 2 : 11), lma.d || (lma.radius ? lma.radius * 2 : 11)) * 0.68;
+      resolver.fx.setTelegraph(slot, true, lm.x, lm.z, resolver.grapple.axisYaw, rad, 'target', 0.9, Math.PI * 2);
     } else {
       resolver.fx.setTelegraph(slot, false, 0, 0, 0, 1, 'ring');
     }
@@ -764,7 +774,10 @@ export function triggerHeavyWhiffQuake(resolver, attacker) {
   resolver.fx?.spawnScar?.(qx, qz, attacker.yaw, isHeavy ? 6.4 : 3.6, isHeavy ? 'crater' : 'skid');
   resolver.fx?.ring(qx, qz, isHeavy ? 1.8 : 1.1, isHeavy ? 13.2 : 7.8, attacker.spec.themeColor, isHeavy ? 0.44 : 0.3);
   resolver.fx?.dustPlume?.(qx, qz, isHeavy ? 11 : 5, isHeavy ? 11.8 : 7.4);
+  resolver.city?.crushStreetPropsAt?.(qx, qz, isHeavy ? 6.5 : 4.2, attacker, sinY, cosY);
+  resolver.city?.debris?.scatterAt?.(qx, qz, sinY, cosY, isHeavy ? 9.5 : 5.5, isHeavy ? 1.1 : 0.6);
   resolver.camera?.addShake(isHeavy ? 0.84 : 0.36);
   resolver.camera?.addKick?.(sinY * (isHeavy ? 0.48 : 0.24), cosY * (isHeavy ? 0.48 : 0.24), isHeavy ? -0.45 : -0.22, isHeavy ? 1.4 : 0.55);
   resolver.audio?.playImpact?.(isHeavy ? 0.74 : 0.44, 'braced');
+  if (isHeavy) resolver.audio?.playSlabSlam?.(1, qx, qz, 'concrete');
 }

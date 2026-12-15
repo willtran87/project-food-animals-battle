@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { angleDiff, clamp, lerp } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { clipBeamRayAgainstTitans } from '../titans/volumes.js';
+import { emitBeamBuildingHitFx } from '../world/destruction-fx.js';
 
 const _muzC = new THREE.Vector3();
 const _muzL = new THREE.Vector3();
@@ -23,6 +24,7 @@ const _muzR = new THREE.Vector3();
 const _endC = new THREE.Vector3();
 const _endL = new THREE.Vector3();
 const _endR = new THREE.Vector3();
+const _hitPt = new THREE.Vector3();
 const _aimBase = new THREE.Vector3();
 const _aimSub = new THREE.Vector3();
 const _aimChin = new THREE.Vector3();
@@ -256,29 +258,32 @@ export function traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore
     const dirX = Math.sin(rayYaw);
     const dirZ = Math.cos(rayYaw);
     let rayLen = traceCity ? mv.range : (casterAny._hydraBeamLens[i] ?? mv.range);
-
-    if (traceCity && resolver.city) {
-      if (typeof resolver.city.traceBeamDamage === 'function') {
-        const bRes = resolver.city.traceBeamDamage(r.muz.x, r.muz.z, dirX, dirZ, rayLen, 62 * dt, r.muz.y * 0.72);
-        rayLen = bRes.hitLen;
-        if (bRes.hitting) anyHittingBuilding = true;
-        if (bRes.collapsed) {
-          resolver.camera?.addShake(1.15);
-          resolver.audio?.playBuildingCrunch?.(0.98, true);
-          resolver.audio?.playCollapse(0.85);
-        }
-      }
-      casterAny._hydraBeamLens[i] = rayLen;
-    }
-
     let aimEndY = lerp(r.muz.y, 3.2, clamp(rayLen / mv.range, 0, 1));
     if (alignedRival && alignedDist <= rayLen + 6) {
       const wantY = (alignedRival.phase === 'toppled' ? 6.8 : 10.4) * TITAN_SCALE + (alignedRival.y || 0) + (i === 0 ? 0 : 0.38);
       aimEndY = clamp(r.muz.y + ((wantY - r.muz.y) / Math.max(1.5, alignedDist)) * rayLen, 2.4, 18.5 * TITAN_SCALE);
     }
-
     r.end.set(r.muz.x + dirX * rayLen, aimEndY, r.muz.z + dirZ * rayLen);
-    const hit = clipBeamRayAgainstTitans(r.muz, r.end, caster, beamTargets, r.end);
+    let hit = clipBeamRayAgainstTitans(r.muz, r.end, caster, beamTargets, r.end);
+    const titanClipLen = hit.hitTarget ? Math.hypot(r.end.x - r.muz.x, r.end.z - r.muz.z) : rayLen;
+
+    if (traceCity && resolver.city) {
+      const maxCityLen = Math.min(rayLen, titanClipLen);
+      if (typeof resolver.city.traceBeamDamage === 'function') {
+        const bRes = resolver.city.traceBeamDamage(r.muz.x, r.muz.z, dirX, dirZ, maxCityLen, 62 * dt, r.muz.y * 0.72, caster.slot);
+        rayLen = bRes.hitLen;
+        if (bRes.hitting) anyHittingBuilding = true;
+        if (bRes.hitting && rayLen < titanClipLen - 0.4) {
+          hit = { hitTarget: null, hitDist: rayLen, dirX, dirY: 0, dirZ };
+          r.end.set(r.muz.x + dirX * rayLen, lerp(r.muz.y, aimEndY, clamp(rayLen / mv.range, 0, 1)), r.muz.z + dirZ * rayLen);
+        }
+        if ((bRes.hitting || bRes.collapsed) && !hit.hitTarget) {
+          _hitPt.set(r.muz.x + dirX * rayLen, r.muz.y * 0.72, r.muz.z + dirZ * rayLen);
+          emitBeamBuildingHitFx(resolver, _hitPt, bRes, dirX, dirZ, caster, i === 0 ? 0.55 : 0.32);
+        }
+      }
+      casterAny._hydraBeamLens[i] = rayLen;
+    }
     if (hit.hitTarget && (!primaryHitTarget || i === 0)) {
       primaryHitTarget = hit.hitTarget;
     }
@@ -300,4 +305,43 @@ export function traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore
     endRight: _endR,
     startCenter: _muzC,
   };
+}
+
+/**
+ * Check mid-flight mortar impact against standing city buildings.
+ * @param {any} resolver @param {any} m
+ */
+export function checkMortarBuildingHit(resolver, m) {
+  const blds = resolver.city?.buildings;
+  if (!blds || m.y <= 0.4) return false;
+  const getTopY = resolver.city.getCellStandingTopY;
+  for (let k = 0; k < blds.length; k++) {
+    const b = blds[k];
+    if (b.destroyed || m.y >= b.h || Math.abs(m.x - b.x) > b.w * 0.5 + 1.1 || Math.abs(m.z - b.z) > b.d * 0.5 + 1.1) continue;
+    const cells = b.cells || [];
+    if (cells.length === 0) return true;
+    for (let j = 0; j < cells.length; j++) {
+      const c = cells[j];
+      if (c.stage >= 3) continue;
+      const topY = getTopY ? getTopY.call(resolver.city, b, c) : b.h;
+      if (topY > 0.5 && m.y <= topY + 0.6 && Math.abs(m.x - c.x) <= c.hw + 1.1 && Math.abs(m.z - c.z) <= c.hd + 1.1) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Apply collateral building/prop destruction & ground scorch beneath an active Cataclysmic Beam Clash.
+ * @param {any} resolver @param {THREE.Vector3} pt @param {TitanFighter} cA @param {TitanFighter} cB @param {number} pulseIdx
+ */
+export function pulseBeamClashEnvironment(resolver, pt, cA, cB, pulseIdx) {
+  const bSlot = cA.slot === 0 || cB.slot === 0 ? 0 : cA.slot;
+  resolver.city?.damageArea?.(pt.x, pt.z, 10.5, 2, 34, bSlot);
+  resolver.city?.crushStreetPropsAt?.(pt.x, pt.z, 10.5, bSlot === 0 ? (cA.slot === 0 ? cA : cB) : cA);
+  resolver.city?.debris?.scatterAt?.(pt.x, pt.z, 0, 0, 11.5, 0.9);
+  if ((pulseIdx & 1) === 0) {
+    resolver.fx?.spawnScar?.(pt.x, pt.z, 0, 6.5, 'scorch');
+  }
 }

@@ -9,6 +9,8 @@ import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { isFighterEvading } from '../combat/tactics.js';
 import { SET_PAL } from './arena-setpieces-b.js';
+import { conductElectricHazard } from './destruction-fx.js';
+import { emitSetpieceBreakFx } from './ruin-fx.js';
 
 /**
  * @param {any} mgr
@@ -36,6 +38,13 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     auxMesh: null,
     /** @type {THREE.Object3D | null} */
     auxMesh2: null,
+    /** @type {THREE.Object3D[]} */
+    valveMeshes: [],
+    /** @type {THREE.Object3D[]} */
+    switchMeshes: [],
+    brokenManifolds: new Set(),
+    /** @type {any} */
+    flareCaller: null,
     /** @type {THREE.Mesh[]} */
     beams: [],
     /** @type {Array<{ active: boolean, x: number, y: number, z: number, vx: number, vy: number, vz: number, mesh: THREE.Object3D }>} */
@@ -80,23 +89,28 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     cableSnapped: false,
     trainDerailed: false,
     valveSurged: false,
+    valveUsed: false,
+    flareUsed: false,
+    broilerSurged: false,
+    rationHealFlash: 0,
   };
   mgr.campSet = st;
 
   if (arenaId === 'atoll_proving_ground') {
     const b = new Builder(SET_PAL);
     b.inlineGlow = true;
-    b.cyl('concreteDark', 2.4, 2.9, 1.4, 10, 0, 0.7, 0);
-    b.cyl('steel', 0.6, 0.9, 10.5, 8, 0, 6.4, 0);
+    b.cyl('concreteDark', 2.6, 3.2, 1.6, 10, 0, 0.8, 0);
+    b.gtorus('cryoCyan', 1.8, 3.6, 0.2, 0, 0.22, 0, Math.PI * 0.5, 0, 0, 16);
+    b.cyl('steel', 0.55, 1.0, 17.6, 8, 0, 9.6, 0);
     for (let k = 0; k < 3; k++) {
       const a = (k / 3) * Math.PI * 2;
-      b.box('steel', 0.28, 5.2, 0.28, Math.cos(a) * 1.45, 3.4, Math.sin(a) * 1.45, Math.sin(a) * 0.34, 0, -Math.cos(a) * 0.34);
+      b.box('steel', 0.3, 9.2, 0.3, Math.cos(a) * 1.65, 5.2, Math.sin(a) * 1.65, Math.sin(a) * 0.26, 0, -Math.cos(a) * 0.26);
     }
-    b.cyl('steel', 1.85, 0.45, 0.55, 10, 0, 8.9, 1.15, 0.65, 0, 0);
+    b.cyl('steel', 2.0, 0.5, 0.65, 10, 0, 15.8, 1.25, 0.65, 0, 0);
     b.flex(6.0);
-    b.gtorus('cryoCyan', 1.9, 2.2, 0.24, 0, 10.2, 0, Math.PI * 0.5, 0, 0, 14);
+    b.gtorus('cryoCyan', 2.0, 2.5, 0.26, 0, 17.6, 0, Math.PI * 0.5, 0, 0, 14);
     b.flex(5.0);
-    b.gball('lanternGold', 2.1, 0.95, 1, 0, 12.2, 0);
+    b.gball('lanternGold', 2.2, 1.15, 1, 0, 20.0, 0);
     b.flex(0);
     st.heroMesh = b.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     mgr.group.add(st.heroMesh);
@@ -130,22 +144,29 @@ export function buildCampaignSetpieces(mgr, arenaId) {
       mgr.group.add(mesh);
       st.orbs.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mesh });
     }
-    // 2 Pressurized Cryo-Manifold Valves along the Twin Pipelines (`(±16.5, 3.5)`) -> `[F / HIT]` vent blast!
-    const vb = new Builder(SET_PAL);
-    vb.inlineGlow = true;
+    // 2 Origin-Centered Pressurized Cryo-Manifold Valves along the Twin Pipelines (`(±16.5, 3.5)`) -> `[F / HIT]` vent blast!
     for (const vx of [-16.5, 16.5]) {
-      vb.cyl('steel', 1.8, 2.2, 2.2, 10, vx, 1.1, 3.5);
-      vb.gtorus('cryoCyan', 1.95, 2.45, 0.24, vx, 2.4, 3.5, Math.PI * 0.5, 0, 0, 14);
-      vb.gball('cryoWhite', 1.9, 0.85, 0, vx, 3.1, 3.5);
+      const vb = new Builder(SET_PAL);
+      vb.inlineGlow = true;
+      vb.cyl('steel', 1.8, 2.2, 2.2, 10, 0, 1.1, 0);
+      vb.gtorus('cryoCyan', 1.95, 2.45, 0.24, 0, 2.4, 0, Math.PI * 0.5, 0, 0, 14);
+      vb.gball('cryoWhite', 1.9, 0.85, 0, 0, 3.1, 0);
+      const vm = vb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
+      vm.position.set(vx, 0, 3.5);
+      mgr.group.add(vm);
+      st.valveMeshes.push(vm);
     }
-    st.auxMesh = vb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
-    mgr.group.add(st.auxMesh);
+    st.auxMesh = st.valveMeshes[0] || null;
   } else if (arenaId === 'subterranean_hatchery') {
     const b = new Builder(SET_PAL);
     b.inlineGlow = true;
-    b.cyl('ironBlack', 3.4, 4.0, 1.4, 12, 0, 0.7, 0);
-    b.gtorus('sapGreen', 1.95, 3.1, 0.34, 0, 1.55, 0, Math.PI * 0.5, 0, 0, 18);
-    b.gball('domeGlow', 2.1, 1.45, 1, 0, 2.4, 0);
+    b.cyl('ironBlack', 3.4, 4.0, 1.6, 12, 0, 0.8, 0);
+    b.cyl('steel', 0.85, 1.35, 13.8, 10, 0, 7.6, 0);
+    b.gtorus('sapGreen', 1.95, 3.3, 0.34, 0, 2.0, 0, Math.PI * 0.5, 0, 0, 18);
+    b.gtorus('sapGreen', 1.95, 2.3, 0.26, 0, 11.2, 0, Math.PI * 0.5, 0, 0, 16);
+    b.flex(6.0);
+    b.gball('domeGlow', 2.2, 1.55, 1, 0, 15.6, 0);
+    b.flex(0);
     st.heroMesh = b.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     mgr.group.add(st.heroMesh);
   } else if (arenaId === 'dmz_strait_bridge') {
@@ -155,6 +176,10 @@ export function buildCampaignSetpieces(mgr, arenaId) {
       cb.gbox('neonAmber', 1.85, 0.55, 0.55, 50.0, 0, 0, 0);
       cb.gball('cryoCyan', 2.0, 0.9, 0, 0, 0, -24.5);
       cb.gball('cryoCyan', 2.0, 0.9, 0, 0, 0, 24.5);
+      cb.box('steel', 0.35, 21.8, 0.35, 0, -10.9, -14.0);
+      cb.box('steel', 0.35, 21.8, 0.35, 0, -10.9, 14.0);
+      cb.gtorus('neonAmber', 1.9, 2.3, 0.24, 0, -21.75, -14.0, Math.PI * 0.5, 0, 0, 14);
+      cb.gtorus('neonAmber', 1.9, 2.3, 0.24, 0, -21.75, 14.0, Math.PI * 0.5, 0, 0, 14);
       const mesh = cb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
       mesh.position.set(sx, 22.0, 0);
       mgr.group.add(mesh);
@@ -162,10 +187,10 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     }
     const fb = new Builder(SET_PAL);
     fb.inlineGlow = true;
-    for (const fx of [-18.5, 18.5]) {
-      fb.cyl('ironBlack', 0.9, 1.2, 2.2, 8, fx, 1.1, 0);
+    for (const [fx, fz] of [[-6.2, -11.5], [6.2, -11.5], [-6.2, 11.5], [6.2, 11.5]]) {
+      fb.cyl('ironBlack', 0.9, 1.2, 2.2, 8, fx, 1.1, fz);
       fb.flex(5.0);
-      fb.gball('lanternRed', 2.0, 0.72, 0, fx, 2.6, 0);
+      fb.gball('lanternRed', 2.0, 0.72, 0, fx, 2.6, fz);
       fb.flex(0);
     }
     st.auxMesh = fb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
@@ -216,14 +241,17 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     st.auxMesh = rb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
     st.auxMesh.visible = false;
     mgr.group.add(st.auxMesh);
-    const swb = new Builder(SET_PAL);
-    swb.inlineGlow = true;
     for (const sx of [-12.5, 12.5]) {
-      swb.box('concreteDark', 2.2, 2.0, 2.2, sx, 1.0, 0);
-      swb.gbox('neonAmber', 1.9, 1.5, 0.45, 2.4, sx, 1.4, 0);
+      const swb = new Builder(SET_PAL);
+      swb.inlineGlow = true;
+      swb.box('concreteDark', 2.2, 2.0, 2.2, 0, 1.0, 0);
+      swb.gbox('neonAmber', 1.9, 1.5, 0.45, 2.4, 0, 1.4, 0);
+      const sm = swb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
+      sm.position.set(sx, 0, 0);
+      mgr.group.add(sm);
+      st.switchMeshes.push(sm);
     }
-    st.auxMesh2 = swb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
-    mgr.group.add(st.auxMesh2);
+    st.auxMesh2 = st.switchMeshes[0] || null;
   } else if (arenaId === 'green_ark_blastgates') {
     const beamGeo = new THREE.CylinderGeometry(0.85, 1.28, 1.0, 10, 1, true);
     const beamMat = new THREE.MeshBasicMaterial({
@@ -249,13 +277,14 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     st.hatchBeacon.position.set(38.0, 0, -61.0);
     st.hatchBeacon.visible = false;
     mgr.group.add(st.hatchBeacon);
-    // C7 Geothermal Surge Valve pedestal at `(0, 0, -14)` (+1 draw call in Blast-Gates)
+    // C7 Geothermal Surge Valve pedestal built at local origin and positioned at `(0, 0, -14)` so scale changes never teleport!
     const vb = new Builder(SET_PAL);
     vb.inlineGlow = true;
-    vb.cyl('concreteDark', 2.0, 2.5, 1.3, 10, 0, 0.65, -14.0);
-    vb.gtorus('cryoCyan', 1.85, 2.2, 0.22, 0, 1.45, -14.0, Math.PI * 0.5, 0, 0, 14);
-    vb.gball('domeGlow', 2.0, 0.9, 0, 0, 2.2, -14.0);
+    vb.cyl('concreteDark', 2.0, 2.5, 1.3, 10, 0, 0.65, 0);
+    vb.gtorus('cryoCyan', 1.85, 2.2, 0.22, 0, 1.45, 0, Math.PI * 0.5, 0, 0, 14);
+    vb.gball('domeGlow', 2.0, 0.9, 0, 0, 2.2, 0);
     st.auxMesh2 = vb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
+    st.auxMesh2.position.set(0, 0, -14.0);
     mgr.group.add(st.auxMesh2);
   }
 }
@@ -280,40 +309,6 @@ export function isPylonCracked(b) {
   let br = 0;
   for (let i = 0; i < cells.length; i++) if (cells[i].stage >= 1) br++;
   return br >= Math.max(1, Math.ceil(cells.length * 0.35));
-}
-
-/**
- * Append contextual `[F]` prompts for Campaign Arena Setpieces into `HudWorldOverlay`.
- * @param {any} mgr @param {any} player @param {(wx:number, wy:number, wz:number, label:string, color:string, maxD?:number, actDist?:number)=>void} add
- */
-export function collectCampaignSetpiecePrompts(mgr, player, add) {
-  const st = mgr.campSet;
-  if (!st) return;
-  const aid = st.arenaId;
-  if (aid === 'atoll_proving_ground' && st.cd <= 0) {
-    add(0, 12.5, 0, '[F / HIT] RELAY EMP PULSE', '#7ef6ff', 28, 13.5);
-  } else if (aid === 'coastal_agro_port' && st.seawallOpen && st.cd <= 0) {
-    const vx = player.x < 0 ? -16.5 : 16.5;
-    add(vx, 5.2, 3.5, '[F / HIT] VENT CRYO-MANIFOLD', '#8ef8ff', 28, 13.0);
-  } else if (aid === 'subterranean_hatchery' && st.cd <= 0) {
-    add(0, 5.5, 0, '[F / HIT] VENT BIO-SUMP STEAM', '#6effa4', 30, 14.0);
-  } else if (aid === 'dmz_strait_bridge' && Math.abs(player.z) < 30.0) {
-    const c = st.cables.find((/** @type {any} */ x) => !x.snapped && Math.abs(player.x - x.x) < 18);
-    if (c) add(c.x, 16.0, clamp(player.z, -22, 22), '[F / HIT] SNAP BRIDGE CABLE', '#ffd258', 30, 13.5);
-    if ((st.flareCd || 0) <= 0) add(player.x < 0 ? -18.5 : 18.5, 4.5, 0, '[F] CALL NAVAL BARRAGE', '#ff8866', 28, 12.5);
-  } else if (aid === 'capital_processing_citadel' && st.cd <= 0 && st.broilerSurgeTimer <= 0) {
-    const pylonsLeft = mgr.city.buildings.some((/** @type {any} */ b) => b.kind === 'power_substation' && !isCampBldDown(b));
-    if (!pylonsLeft) add(0, 5.5, 0, '[F] BROILER SURGE TRAP', '#ffb84d', 28, 16.0);
-  } else if (aid === 'wasteland_ark_railyard') {
-    if (st.trainActive) add(0, 7.5, clamp(st.trainZ, -45, 45), '[F / HIT] DERAIL ARK SHUTTLE', '#72f5c0', 34, 18.0);
-    else if ((st.switchCd || 0) <= 0) add(player.x < 0 ? -12.5 : 12.5, 5.2, 0, '[F] CALL ARK SHUTTLE', '#ffd866', 28, 12.0);
-    if (st.rationActive) add(st.rationX, 4.4, st.rationZ, '★ ARK RATION (+120 HP)', '#6effa6', 44, 44);
-  } else if (aid === 'green_ark_blastgates') {
-    if ((st.valveCd || 0) <= 0) add(0, 4.8, -14.0, '[F / HIT] SURGE GEOTHERMAL VALVE', '#7effea', 30, 13.0);
-    if (st.hatchBeacon?.visible && mgr.city?.campaignMode !== false) {
-      add(38.0, 12.0, -61.0, '[F] WEDGE SHELL — HOLD BULKHEAD!', '#6effb0', 78, 18.0);
-    }
-  }
 }
 
 /** @param {any} mgr @param {any} f @param {string} label @param {number} clockTime */
@@ -375,6 +370,16 @@ export function resetCampaignSetpieces(mgr) {
   st.cableSnapped = false;
   st.trainDerailed = false;
   st.valveSurged = false;
+  st.valveUsed = false;
+  st.flareUsed = false;
+  st.broilerSurged = false;
+  st.rationHealFlash = 0;
+  st.brokenManifolds.clear();
+  st.flareCaller = null;
+  for (const vm of st.valveMeshes || []) { vm.scale.setScalar(1); vm.visible = st.arenaId === 'coastal_agro_port'; }
+  for (const sm of st.switchMeshes || []) { sm.scale.setScalar(1); sm.visible = st.arenaId === 'wasteland_ark_railyard'; }
+  if (st.auxMesh) st.auxMesh.scale.setScalar(1);
+  if (st.auxMesh2) st.auxMesh2.scale.setScalar(1);
   if (st.auxMesh2) st.auxMesh2.visible = st.arenaId === 'wasteland_ark_railyard' || st.arenaId === 'green_ark_blastgates';
   if (st.auxMesh) st.auxMesh.visible = st.arenaId === 'coastal_agro_port' || st.arenaId === 'dmz_strait_bridge';
   if (st.heroMesh && st.arenaId === 'coastal_agro_port') {
@@ -395,47 +400,25 @@ export function resetCampaignSetpieces(mgr) {
   }
   if (st.auxMesh) st.auxMesh.visible = st.arenaId === 'coastal_agro_port' || st.arenaId === 'dmz_strait_bridge';
   if (st.hatchBeacon) st.hatchBeacon.visible = false;
+  st._skBreaks = 0;
+  st._cruiserAnnounced = false;
+  st._seawallFallT = 0;
+  st.trainLanded = false;
+  st.passHitBosses = 0;
+  mgr._beamFxT = -9;
   for (const o of st.orbs) { o.active = false; o.mesh.visible = false; }
-  for (const c of st.cables) { c.snapped = false; c.mesh.visible = true; }
+  for (const c of st.cables) { c.snapped = false; c.respawnT = 0; c._seenCracked = 0; c.mesh.visible = true; }
   for (const bm of st.beams) bm.visible = false;
-}
-
-/** @param {any} mgr @param {any} st @param {number} dt @param {any[]} roster @param {any} player @param {number} clockTime */
-export function stepC1TelemetryCruiser(mgr, st, dt, roster, player, clockTime) {
-  if (!player?.isAlive) return;
-  const mastsUp = mgr.city.buildings.some((/** @type {any} */ b) => b.kind === 'radar_mast' && !isCampBldDown(b));
-  if (!mastsUp) return;
-  if (st.cruiserWarnT > 0) {
-    st.cruiserWarnT -= dt;
-    if (st.cruiserWarnT <= 0) {
-      mgr.fx.ring(st.cruiserTx, st.cruiserTz, 1.5, 11.5, 0xffaa44, 0.52);
-      mgr.fx.spawnScar?.(st.cruiserTx, st.cruiserTz, 0, 5.2, 'scorch');
-      mgr.fx.burst(st.cruiserTx, 3.0, st.cruiserTz, { count: 16, colors: [0xffc44d, 0xffffff, 0xff5a38], speed: 20, size: 0.65, life: 0.5 });
-      mgr.audio?.playCollapse?.(0.75);
-      for (const f of roster) {
-        if (!f?.isAlive || Math.hypot(f.x - st.cruiserTx, f.z - st.cruiserTz) > 8.6) continue;
-        if (isFighterEvading(f)) rewardHazardEvade(mgr, f, 'Telemetry Cruiser Shell', clockTime);
-        else f.receiveHit({ damage: 38, armorDamage: 20, balanceDamage: 18, knockX: 0, knockZ: 8, attackerX: st.cruiserTx, attackerZ: st.cruiserTz, clockTime });
-      }
-    }
-    return;
-  }
-  st.cruiserCd -= dt;
-  if (st.cruiserCd <= 0) {
-    st.cruiserCd = 7.5;
-    st.cruiserWarnT = 1.35;
-    const d = Math.hypot(player.x, player.z) || 1;
-    const bias = Math.min(14.5, d * 0.72);
-    st.cruiserTx = (player.x / d) * bias;
-    st.cruiserTz = (player.z / d) * bias;
-    mgr.fx.ring(st.cruiserTx, st.cruiserTz, 1.6, 8.8, 0xffd866, 1.35);
-    mgr.pixel?.pulseWorldLight?.(st.cruiserTx, 7.5, st.cruiserTz, 0xffaa44, 1.2);
-  }
 }
 
 /** @param {any} mgr @param {any} st @param {number} clockTime */
 export function onC2SeawallBreach(mgr, st, clockTime) {
   mgr.pixel?.heroLight?.position?.set(0, 18, -28);
+  for (const bx of [-44, -22, 0, 22, 44]) {
+    mgr.fx.ring(bx, 14.5, 1.5, 11.0, 0x7ef6ff, 0.52);
+    mgr.fx.burst(bx, 4.2, 14.5, { count: 10, colors: [0x7ef6ff, 0xffffff], speed: 18, size: 0.56, life: 0.48 });
+  }
+  emitSetpieceBreakFx(mgr, 0, 14.5, 4.5, 'seawall_gate', 0x6ef4ff, 'SEAWALL SHATTERED!!', { debCount: 10, shake: 1.25, rumble: 1.1 });
   for (const px of [-16.5, 16.5]) {
     for (const pz of [12.0, -2.0, -16.0]) {
       mgr.fx.ring(px, pz, 1.2, 8.5, 0x7ef6ff, 0.48);
@@ -444,34 +427,6 @@ export function onC2SeawallBreach(mgr, st, clockTime) {
     mgr.fx.burst(px, 4.5, -2.0, { count: 14, colors: [0x8ef8ff, 0xffffff], speed: 18, size: 0.62, life: 0.48 });
   }
   mgr.onCallout?.('SEAWALL BREACHED — CRYO JETS FIRED!', 'Step into Zone B & vent Cryo-Manifolds [F] toward the Reactors!', '#7ef6ff');
-}
-
-/** @param {any} mgr @param {any} st @param {number} dt @param {any[]} roster @param {any} player @param {number} clockTime */
-export function stepC4NavalSupport(mgr, st, dt, roster, player, clockTime) {
-  if (st.flareCd > 0) st.flareCd = Math.max(0, st.flareCd - dt);
-  st.ambientShellT -= dt;
-  if (st.ambientShellT <= 0) {
-    st.ambientShellT = 4.6;
-    const sx = (Math.random() < 0.5 ? -1 : 1) * (58 + Math.random() * 26);
-    const sz = (Math.random() - 0.5) * 76;
-    mgr.fx.ring(sx, sz, 1.5, 10.5, 0xff9854, 0.55);
-    mgr.fx.burst(sx, 2.0, sz, { count: 10, colors: [0xffb84d, 0x9ef6ff, 0xffffff], speed: 16, size: 0.6, life: 0.45 });
-  }
-  if (st.flareWarnT > 0) {
-    st.flareWarnT -= dt;
-    if (st.flareWarnT <= 0) {
-      mgr.fx.ring(st.flareTx, st.flareTz, 2.0, 16.5, 0xff7854, 0.58);
-      mgr.fx.spawnScar?.(st.flareTx, st.flareTz, 0, 6.2, 'scorch');
-      mgr.fx.burst(st.flareTx, 4.0, st.flareTz, { count: 22, colors: [0xff9854, 0xffe266, 0xffffff], speed: 22, size: 0.75, life: 0.55 });
-      mgr.camera?.addShake?.(1.1);
-      mgr.audio?.playCollapse?.(0.88);
-      for (const v of roster) {
-        if (!v?.isAlive || Math.hypot(v.x - st.flareTx, v.z - st.flareTz) > 13.5) continue;
-        if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Destroyer Salvo', clockTime);
-        else v.receiveHit({ damage: v === player ? 28 : 96, armorDamage: 56, balanceDamage: 38, knockX: 0, knockZ: v === player ? 6 : -10, attackerX: st.flareTx, attackerZ: st.flareTz, clockTime });
-      }
-    }
-  }
 }
 
 /** @param {any} mgr @param {any} st @param {any[]} roster @param {number} clockTime */
@@ -483,182 +438,190 @@ export function stepC5PitEruption(mgr, st, roster, clockTime) {
     const last = st.flensingCd.get(f) ?? -99;
     if ((mgr.clock || 0) - last < 3.5) continue;
     st.flensingCd.set(f, mgr.clock || 0);
-    mgr.fx.spawnScar?.(f.x, f.z, 0, 5.2, 'scorch');
-    mgr.fx.ring(f.x, f.z, 1.5, 11.5, 0xff6a38, 0.52);
-    mgr.fx.burst(f.x, 3.5, f.z, { count: 16, colors: [0xff7838, 0xffd24c, 0xffffff], speed: 18, size: 0.65, life: 0.48 });
-    mgr.pixel?.pulseWorldLight?.(f.x, 5.5, f.z, 0xff6a38, 1.4);
-    f.receiveHit({ damage: 55, armorDamage: 30, balanceDamage: 22, knockX: 0, knockZ: 0, attackerX: 0, attackerZ: 0, clockTime });
+    if (isFighterEvading(f)) {
+      rewardHazardEvade(mgr, f, 'Flensing Grate', clockTime);
+      continue;
+    }
+    const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
+    if (pusher) pusher.boil = clamp((pusher.boil || 0) + 14, 0, 100);
+    const surge = (st.broilerSurgeTimer || 0) > 0;
+    mgr.fx.ring(f.x, f.z, 1.5, surge ? 14.0 : 11.5, 0xff6a38, 0.52);
+    mgr.fx.burst(f.x, 3.5, f.z, { count: surge ? 22 : 16, colors: [0xff7838, 0xffd24c, 0xffffff], speed: 18, size: 0.65, life: 0.48 });
+    mgr.audio?.playMaterialDestruction?.('broiler_gantry', 1.0, f.x, f.z);
+    mgr.audio?.playCollapse?.(0.95, f.x, f.z);
+    emitEnvImpactFx(mgr, f.x, f.z, {
+      hex: 0xff6a38,
+      scar: 'scorch',
+      scarR: surge ? 6.8 : 5.2,
+      lightH: 5.5,
+      lightI: surge ? 1.85 : 1.4,
+      pulse: surge ? 1.15 : 0.9,
+      sw: 0.03,
+      propR: 11.0,
+      debR: 12.0,
+    });
+    f.receiveHit({ damage: surge ? 75 : 55, armorDamage: surge ? 40 : 30, balanceDamage: 22, knockX: 0, knockZ: 0, attackerX: 0, attackerZ: 0, clockTime });
     mgr.onCallout?.('FLENSING PIT ERUPTION!', `${f.spec.name} crashed onto the molten slaughter grate!`, '#ff8844');
   }
 }
 
-/** @param {any} mgr @param {any} actor @param {any[]} roster @param {any[]} minions @param {number} clockTime */
-export function triggerAtollRelayEmp(mgr, actor, roster, minions, clockTime) {
-  const st = mgr.campSet;
-  st.cd = 8.5;
-  st.relayEmpUsed = true;
-  mgr.interactionsCount++;
-  actor.boil = clamp(actor.boil + 24 * TUNE.boilMul, 0, 100);
-  mgr.city?.damageArea?.(0, 0, 19.0, 2, 95);
-  mgr.fx.spawnScar?.(0, 0, 0, 8.5, 'scorch');
-  mgr.fx.ring(0, 0, 2.0, 22.0, 0x56f0ff, 0.56);
-  mgr.fx.burst(0, 10.5, 0, { count: 22, colors: [0x6ef4ff, 0xffe266, 0xffffff], speed: 22, size: 0.68, life: 0.52 });
-  mgr.pixel?.pulseWorldLight?.(0, 10.5, 0, 0x56f0ff, 1.5);
-  mgr.camera?.addShake?.(1.1);
-  mgr.camera?.addKick?.(0, 0, -0.75, 3.2);
-  mgr.audio?.playTeslaArc?.(0.95) ?? mgr.audio?.playCollapse?.(0.75);
-  mgr.onCallout?.('COLLAR RELAY EMP!', 'Telemetry Surge (+24 Boil) Staggers All Targets Inside the Bullseye!', '#7ef6ff');
-  for (const v of roster) {
-    if (!v.isAlive || v === actor) continue;
-    if (Math.hypot(v.x, v.z) < 23.0) {
-      v.balance = clamp(v.balance + 38, 0, v.spec.maxBalance);
-      v.receiveHit({ damage: 64, armorDamage: 40, balanceDamage: 0, knockX: v.x * 0.4, knockZ: v.z * 0.4, attackerX: 0, attackerZ: 0, clockTime });
-    }
+/**
+ * Shared environmental impact payoff for setpieces, artillery & crane/shuttle/valve strikes.
+ * @param {any} mgr @param {number} x @param {number} z @param {any} c
+ */
+export function emitEnvImpactFx(mgr, x, z, c) {
+  if (!mgr) return;
+  if (c.dmgR) mgr.city?.damageArea?.(x, z, c.dmgR, c.dmgTier || 2, c.dmgAmt || 80, c.slot ?? -1);
+  if (c.propR) mgr.city?.crushStreetPropsAt?.(x, z, c.propR, c.punter || null, c.dx || 0, c.dz || 0);
+  if (c.debR) mgr.city?.debris?.scatterAt?.(x, z, c.dx || 0, c.dz || 0, c.debR, 1.05);
+  if (c.scar) mgr.fx?.spawnScar?.(x, z, 0, c.scarR || 5.0, c.scar);
+  if (c.dust) mgr.fx?.dustPlume?.(x, z, c.dust, (c.dust || 6) + 2);
+  if (c.hex) mgr.pixel?.pulseWorldLight?.(x, c.lightH || 6.0, z, c.hex, c.lightI || 1.35);
+  if (c.sw) mgr.pixel?.triggerShockwave?.(mgr._swPos?.set?.(x, 3.5, z) || { x, y: 3.5, z }, c.sw);
+  if (c.pulse) mgr.camera?.addDestructionPulse?.(x, z, c.pulse, c.pulse * 0.9, 1.4, 0.009) ?? mgr.camera?.addShake?.(c.pulse);
+  if (c.mat) mgr.audio?.playMaterialDestruction?.(c.mat, 0.95, x, z);
+}
+
+/**
+ * Throttle continuous breath-beam chip FX/debris on destructible setpieces to <= ~5.5 Hz.
+ * @param {any} mgr @param {number} dmg
+ */
+export function canEmitSetpieceBeamFx(mgr, dmg) {
+  if (dmg >= 16) return true;
+  const clk = mgr?.clock || 0;
+  if (clk - (mgr._beamFxT ?? -9) < 0.18) return false;
+  mgr._beamFxT = clk;
+  return true;
+}
+
+/**
+ * Shared heavy ground-touchdown slam payoff for derailed trains & fallen centerpieces.
+ * @param {any} mgr @param {number} x @param {number} z @param {number} hex @param {string} matKind @param {number} [rad=9.5]
+ */
+export function emitSetpieceTouchdownFx(mgr, x, z, hex, matKind, rad = 9.5) {
+  if (!mgr) return;
+  mgr.audio?.playSlabSlam?.(3, x, z, matKind);
+  mgr.fx?.dustPlume?.(x, z, 14, Math.max(12, rad));
+  mgr.fx?.ring?.(x, z, 2.0, rad * 1.55, hex, 0.56);
+  mgr.fx?.spawnScar?.(x, z, 0, Math.min(8.5, rad * 0.6), 'crater');
+  mgr.pixel?.pulseWorldLight?.(x, 6.0, z, hex, 1.35);
+  mgr.pixel?.triggerShockwave?.(mgr._swPos?.set?.(x, 3.0, z) || { x, y: 3.0, z }, 0.028);
+  mgr.camera?.addDestructionPulse?.(x, z, 1.05, 0.85, 1.3, 0.01) ?? mgr.camera?.addShake?.(0.95);
+  mgr.city?.crushStreetPropsAt?.(x, z, rad, null);
+  mgr.city?.debris?.scatterAt?.(x, z, 0, 1, rad, 1.3);
+}
+
+/**
+ * Reset all Skirmish & shared hero centerpiece state cleanly on arena reset.
+ * @param {any} mgr
+ */
+export function resetArenaSetpiecesState(mgr) {
+  resetCampaignSetpieces(mgr);
+  mgr._brokenTorii.clear();
+  mgr._foghornAnnounced = false;
+  mgr._splashCd = new WeakMap();
+  mgr._lighthouseDown = false;
+  mgr.craneCrownLanded = false;
+  mgr.treeCrownLanded = false;
+  mgr.wokLanded = false;
+  mgr.trainLanded = false;
+  mgr.craneBreakerSlot = -1;
+  mgr.treeBreakerSlot = -1;
+  for (const r of [mgr.craneRoot, mgr.worldTree, mgr.dragonWok]) if (r) r._dStage = 0;
+  for (const oc of mgr.city?.setpieceOccluders || []) if (typeof oc.baseH === 'number') oc.h = oc.baseH;
+  mgr.clock = 0;
+  mgr.interactionsCount = 0;
+  mgr.reactorVentCd = 0;
+  mgr.reactorOverchargeT = 0;
+  mgr.foghornTimer = 8.0;
+  mgr.trainX = -68;
+  mgr.trainDir = 1;
+  mgr.trainDerailedTimer = 0;
+  mgr.trainDerailDur = 15.0;
+  if (mgr.trainMesh) {
+    mgr.trainMesh.visible = true;
+    mgr.trainMesh.position.set(mgr.trainX, 15.2, -19.8);
+    mgr.trainMesh.rotation.set(0, 0, 0);
   }
-  for (const m of minions) {
-    if (m.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 23.0) {
-      m.receiveHit({ damage: 95, knockX: 0, knockZ: 0, attackerTitan: actor });
+  for (const ob of mgr.obelisks) { ob.cd = 0; ob.hp = 130; ob.broken = false; }
+  mgr.craneHp = 240; mgr.craneCollapsed = false;
+  if (mgr.craneRoot) { mgr.craneRoot.position.set(0, 0, 0); mgr.craneRoot.rotation.set(0, 0, 0); }
+  mgr.freighterHp = 190; mgr.freighterBroken = false;
+  mgr.tankerHp = 140; mgr.tankerBroken = false;
+  mgr.jibYaw = 0.35; mgr.jibSpinVel = 0.28;
+  mgr.pendSwing = 0.12; mgr.pendCooldown = 0; mgr._pendSender = null;
+  mgr.shipRockTimer = 0; mgr.shipCatapultCd = 0;
+  for (const c of mgr.tumblingCargo) { c.active = false; c.mesh.visible = false; }
+  mgr.treeHp = 240; mgr.treeCollapsed = false;
+  if (mgr.worldTree) { mgr.worldTree.position.set(0, 0, 0); mgr.worldTree.rotation.set(0, 0, 0); }
+  mgr.treeShake = 0; mgr.treeDropCd = 0;
+  for (const orb of mgr.nectarOrbs) { orb.active = false; orb.mesh.visible = false; }
+  for (const pod of mgr.snapPods) { pod.shutTimer = 0; pod.hp = 90; pod.broken = false; pod.root.visible = true; }
+  for (const sp of mgr.sporePods) { sp.cd = 0; sp.hp = 160; sp.broken = false; sp.mesh.visible = true; sp.mesh.scale.setScalar(1); }
+  mgr.wokHp = 240; mgr.wokCollapsed = false;
+  if (mgr.dragonWok) { mgr.dragonWok.position.set(0, 0, 0); mgr.dragonWok.rotation.set(0, 0, 0); mgr.dragonWok.scale.setScalar(1); }
+  mgr.wokEruptCd = 0; mgr.wokRingShake = 0;
+  for (const fl of mgr.waterFloaters) { fl.broken = false; fl.hp = 65; fl.mesh.visible = true; }
+  for (const rk of mgr.fireworkRacks) { rk.cd = 0; rk.mesh.visible = true; rk.mesh.scale.set(1, 1, 1); }
+  for (const r of mgr.rockets) { r.active = false; r.mesh.visible = false; }
+}
+
+/** Resolve breaker attribution on Skirmish C5/C7 Nursery Pens.
+ * @param {any} mgr @param {any} b @param {any[]} roster @param {any} player */
+export function resolveSkirmishPenBeneficiary(mgr, b, roster, player) {
+  if (mgr.city?.campaignMode !== false) return player;
+  const sl = b._lastBreakerSlot;
+  return (typeof sl === 'number' && sl >= 0 ? roster.find((f) => f?.slot === sl) : null) ||
+    roster.find((f) => f?.isAlive && Math.hypot(f.x - b.x, f.z - b.z) < 28) ||
+    player;
+}
+
+/** Handle Skirmish cable respawn and per-pylon-crack auto-snap without 24s infinite ghost loops.
+ * @param {any} mgr @param {any} st @param {any} c @param {number} dt @param {any[]} roster @param {any} player @param {number} clockTime @param {Function} snapFn */
+export function stepC4CableCheck(mgr, st, c, dt, roster, player, clockTime, snapFn) {
+  const pylons = mgr.city.buildings.filter((/** @type {any} */ b) => b.kind === 'suspension_pylon' && Math.sign(b.x) === Math.sign(c.x));
+  const crackedList = pylons.filter((/** @type {any} */ b) => isPylonCracked(b));
+  if (c.snapped) {
+    if (mgr.city?.campaignMode === false && c.respawnT > 0 && crackedList.length < pylons.length) {
+      c.respawnT -= dt;
+      if (c.respawnT <= 0) {
+        c.snapped = false;
+        c.mesh.visible = true;
+        mgr.fx.ring(c.x, 0, 1.5, 9.0, 0xffd258, 0.48);
+      }
     }
+    return;
+  }
+  if (crackedList.length > (c._seenCracked || 0)) {
+    c._seenCracked = crackedList.length;
+    const cp = crackedList[crackedList.length - 1];
+    const isCam4 = mgr.city?.campaignMode !== false;
+    const sl = typeof cp._lastBreakerSlot === 'number' && cp._lastBreakerSlot >= 0 ? roster.find((f) => f.slot === cp._lastBreakerSlot) || (isCam4 ? player : null) : (isCam4 ? player : null);
+    snapFn(mgr, c, sl, roster, clockTime);
   }
 }
 
-/** @param {any} mgr @param {any} c @param {any} actor @param {any[]} roster @param {number} clockTime */
-export function triggerBridgeCableSnap(mgr, c, actor, roster, clockTime) {
-  c.snapped = true;
-  c.mesh.visible = false;
-  if (mgr.campSet) mgr.campSet.cableSnapped = true;
-  mgr.interactionsCount++;
-  if (actor?.isAlive) actor.boil = clamp(actor.boil + 20 * TUNE.boilMul, 0, 100);
-  mgr.fx.ring(c.x * 0.45, 0, 2.2, 22.0, 0xffb84d, 0.58);
-  mgr.fx.burst(c.x * 0.6, 12.0, 0, { count: 26, colors: [0xffe066, 0x6ef4ff, 0xffffff], speed: 24, size: 0.72, life: 0.56 });
-  for (const sz of [-24, -12, 0, 12, 24]) {
-    mgr.fx.ring(c.x * 0.35, sz, 1.2, 7.2, 0xffe066, 0.46);
-    mgr.fx.burst(c.x * 0.35, 3.4, sz, { count: 6, colors: [0xffe066, 0x6ef4ff, 0xffffff], speed: 15, size: 0.52, life: 0.44 });
+/** Step C6 derailed Ark Shuttle tumbling physics and touchdown slam FX.
+ * @param {any} mgr @param {any} st @param {number} dt */
+export function stepC6TrainDerailFall(mgr, st, dt) {
+  if (st.trainDerailT <= 0 || !st.heroMesh) return;
+  st.trainDerailT = Math.max(0, st.trainDerailT - dt);
+  const fall = 0.9 - st.trainDerailT;
+  st.heroMesh.position.set(fall * 8.5, Math.max(-1.2, 0.4 + fall * 5.2 - fall * fall * 11.5), st.trainZ - fall * 9.0);
+  st.heroMesh.rotation.set(fall * 0.75, fall * 0.55, fall * 2.1);
+  if (!st.trainLanded && fall >= 0.68) {
+    st.trainLanded = true;
+    emitSetpieceTouchdownFx(mgr, st.heroMesh.position.x, st.heroMesh.position.z, 0x72f5c0, 'gantry_crane', 10.0);
   }
-  mgr.pixel?.pulseWorldLight?.(c.x * 0.5, 11.0, 0, 0xffb84d, 1.55);
-  mgr.camera?.addShake?.(1.25);
-  mgr.camera?.addKick?.(0, 0, -0.85, 3.6);
-  mgr.audio?.playTeslaArc?.(1.0) ?? mgr.audio?.playCollapse?.(0.9);
-  mgr.onCallout?.('SUSPENSION CABLE SNAPPED!', 'High-Voltage Whip Sweeps the Strait Bridge Span!', '#ffd258');
-  for (const v of roster) {
-    if (!v.isAlive || v === actor) continue;
-    if (Math.abs(v.z) < 34.0) {
-      v.receiveHit({ damage: 84, armorDamage: 52, balanceDamage: 34, knockX: -Math.sign(c.x) * 12, knockZ: 0, attackerX: c.x, attackerZ: 0, clockTime });
-    }
+  if (st.trainDerailT <= 0) {
+    st.heroMesh.visible = false;
+    st.heroMesh.rotation.set(0, 0, 0);
   }
 }
 
-/** @param {any} mgr @param {any} actor @param {any[]} roster @param {number} clockTime */
-export function triggerArkTrainDerail(mgr, actor, roster, clockTime) {
-  const st = mgr.campSet;
-  st.trainActive = false;
-  st.trainDerailed = true;
-  st.trainCd = 17.0;
-  const tz = clamp(st.trainZ, -32, 32);
-  st.trainZ = tz;
-  st.trainDerailT = 0.9;
-  st.rationActive = true;
-  st.rationX = actor.x > 0 ? -9.5 : 9.5;
-  st.rationZ = tz;
-  if (st.auxMesh) {
-    st.auxMesh.position.set(st.rationX, 0.2, st.rationZ);
-    st.auxMesh.visible = true;
-  }
-  mgr.interactionsCount++;
-  mgr.fx.ring(0, tz, 2.5, 22.0, 0x72f5c0, 0.62);
-  mgr.fx.burst(0, 6.5, tz, { count: 28, colors: [0x72f5c0, 0xffd258, 0xffffff], speed: 26, size: 0.85, life: 0.65 });
-  mgr.pixel?.pulseWorldLight?.(0, 7.5, tz, 0x72f5c0, 1.6);
-  mgr.camera?.addShake?.(1.45);
-  mgr.camera?.addKick?.(0, 0, -1.0, 4.2);
-  mgr.audio?.playCollapse?.(1.0);
-  mgr.onCallout?.('ARK SHUTTLE DERAILED!', 'Heavy Smash Hits Coalition Kill-Team & Spills Ration Crate!', '#72f5c0');
-  for (const v of roster) {
-    if (!v.isAlive || v === actor) continue;
-    if (Math.hypot(v.x, v.z - tz) < 26.0) {
-      if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Derailment Shockwave', clockTime);
-      else v.receiveHit({ damage: 145, armorDamage: 88, balanceDamage: 46, knockX: Math.sign(v.x || 1) * 14, knockZ: -10, attackerX: 0, attackerZ: tz, clockTime });
-    }
-  }
-}
-
-/** @param {any} mgr @param {number} vx @param {any} actor @param {any[]} roster @param {any[]} minions @param {number} clockTime */
-export function triggerCryoManifoldVent(mgr, vx, actor, roster, minions, clockTime) {
-  const st = mgr.campSet;
-  st.cd = 9.0;
-  mgr.interactionsCount++;
-  if (actor?.isAlive) actor.boil = clamp(actor.boil + 16 * TUNE.boilMul, 0, 100);
-  mgr.city?.damageArea?.(vx, -34.0, 16.5, 3, 185);
-  mgr.fx.ring(vx, 3.5, 1.6, 16.5, 0x7ef6ff, 0.52);
-  mgr.fx.ring(vx, -28.0, 2.0, 19.0, 0x8ef8ff, 0.58);
-  mgr.fx.burst(vx, 6.0, -34.0, { count: 24, colors: [0x8ef8ff, 0xffffff, 0x56d4ff], speed: 24, size: 0.72, life: 0.54 });
-  mgr.pixel?.pulseWorldLight?.(vx, 7.5, -24.0, 0x7ef6ff, 1.5);
-  mgr.camera?.addShake?.(1.0);
-  mgr.audio?.playCollapse?.(0.82);
-  mgr.onCallout?.('CRYO-MANIFOLD VENTED!', 'Pressurized Brine-Steam Blasts North Into the Desalination Core (+16 Boil)!', '#8ef8ff');
-  for (const v of roster) {
-    if (!v?.isAlive || v === actor) continue;
-    if (Math.hypot(v.x - vx, v.z - -8.0) < 23.0) {
-      v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.6);
-      v.receiveHit({ damage: 78, armorDamage: 46, balanceDamage: 34, knockX: 0, knockZ: -12, attackerX: vx, attackerZ: 3.5, clockTime });
-    }
-  }
-  for (const m of minions) {
-    if (m.isAlive && m.owner !== actor && Math.hypot(m.x - vx, m.z - -8.0) < 23.0) {
-      m.receiveHit({ damage: 95, knockX: 0, knockZ: -10, attackerTitan: actor });
-    }
-  }
-}
-
-/** @param {any} mgr @param {any} actor @param {any[]} roster @param {any[]} minions @param {number} clockTime */
-export function triggerHatcherySumpVent(mgr, actor, roster, minions, clockTime) {
-  const st = mgr.campSet;
-  st.cd = 9.0;
-  st.sumpVented = true;
-  st.pulseTimer = 0;
-  mgr.interactionsCount++;
-  if (actor?.isAlive) actor.boil = clamp(actor.boil + 18 * TUNE.boilMul, 0, 100);
-  mgr.city?.damageArea?.(0, 0, 24.0, 2, 95);
-  for (const h of mgr.hazards?.pool || []) {
-    if (h.ttl > 0 && h.kind === 'mint_acid') {
-      h.ttl = 0;
-      h.mesh.visible = false;
-    }
-  }
-  mgr.fx.spawnScar?.(0, 0, 0, 9.5, 'acid_burn');
-  mgr.fx.ring(0, 0, 2.0, 34.0, 0x56f598, 0.58);
-  mgr.pixel?.pulseWorldLight?.(0, 6.5, 0, 0x56f598, 1.5);
-  mgr.audio?.playCollapse?.(0.75);
-  mgr.onCallout?.('SUMP VALVE VENTED!', 'Bio-Steam Clears Acid, Scorches Broods & Cracks Cloning Vats (+18 Boil)!', '#6effa4');
-  for (const v of roster) {
-    if (!v?.isAlive || v === actor || Math.hypot(v.x, v.z) >= 20.0) continue;
-    if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Bio-Sump Steam', clockTime);
-    else v.receiveHit({ damage: 52, armorDamage: 28, balanceDamage: 24, knockX: v.x * 0.4, knockZ: v.z * 0.4, attackerX: 0, attackerZ: 0, clockTime });
-  }
-  for (const m of minions) {
-    if (m.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 34.0) {
-      m.receiveHit({ damage: 125, knockX: m.x * 0.35, knockZ: m.z * 0.35, attackerTitan: actor });
-    }
-  }
-}
-
-/** @param {any} mgr @param {any} st @param {any} actor @param {any[]} roster @param {number} clockTime */
-export function triggerC7SurgeValve(mgr, st, actor, roster, clockTime) {
-  st.valveCd = 10.0;
-  st.valveSurged = true;
-  mgr.interactionsCount++;
-  mgr.fx.ring(0, -14.0, 2.0, 18.5, 0x7effea, 0.56);
-  mgr.fx.burst(0, 4.5, -14.0, { count: 22, colors: [0x7effea, 0x8ef8ff, 0xffffff], speed: 22, size: 0.72, life: 0.52 });
-  mgr.pixel?.pulseWorldLight?.(0, 7.5, -14.0, 0x7effea, 1.55);
-  mgr.audio?.playTeslaArc?.(0.95);
-  mgr.onCallout?.('GEOTHERMAL SURGE VALVE!', 'Superheated vent shocks the tethered basin (+35 Balance vs Hydra)!', '#7effea');
-  for (const v of roster) {
-    if (!v?.isAlive || v === actor || Math.hypot(v.x, v.z + 14.0) > 19.5) continue;
-    if (isFighterEvading(v)) {
-      rewardHazardEvade(mgr, v, 'Geothermal Surge', clockTime);
-      continue;
-    }
-    const isHydra = v.spec.id === 'boba_basilisk';
-    if (isHydra) v._tetherShockT = 3.5;
-    v.receiveHit({ damage: isHydra ? 82 : 68, armorDamage: 46, balanceDamage: isHydra ? 35 : 24, knockX: v.x * 0.4, knockZ: -10, attackerX: 0, attackerZ: -14.0, clockTime });
-  }
+/** @param {any} st */
+export function getC6SwitchLabel(st) {
+  if (!st.trainWarned && (st.switchCd || 0) <= 0) return '[F] CALL ARK SHUTTLE';
+  if (st.trainWarned) return `⚠ SHUTTLE INBOUND ${Math.max(1, Math.ceil(st.trainCd))}s`;
+  return `⏳ RECHARGING ${Math.ceil(st.switchCd)}s`;
 }

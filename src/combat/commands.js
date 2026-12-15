@@ -311,7 +311,7 @@ export function processPlayerCombatCommands(game) {
     const rivalPointBlank = game.rivals.some((/** @type {any} */ rv) => {
       if (!rv.isAlive) return false;
       const d = Math.hypot(rv.x - p.x, rv.z - p.z);
-      return d <= 11.5 && (rv.phase === 'brace' || Math.abs(angleDiff(aimYaw, Math.atan2(rv.x - p.x, rv.z - p.z))) <= 1.05);
+      return d <= 11.5 && rv.phase === 'brace';
     });
     if (!rivalPointBlank && game.arenaEnv?.tryInteractSetpiece?.(p, game.activeRoster, game.minions.pool, game.resolver.clockTime)) {
       return;
@@ -695,4 +695,54 @@ export function handleGameSpecialKey(game, code) {
     else if (!game.player.isAlive || (!game.campaign?.active && livingTotal <= 1)) game.resetMatch();
     else if (game.userPaused) game.toggleUserPause();
   }
+}
+
+/**
+ * Sync adaptive procedural score for Title Menu or live Combat frames.
+ * @param {any} game
+ * @param {number} dt
+ * @param {boolean} isTitle
+ */
+export function syncMainMusicScore(game, dt, isTitle) {
+  if (isTitle) {
+    let era = 'skirmish';
+    if (game.titleMenu.selectedMode === 'campaign') {
+      const prog = game.campaign.progress || {};
+      const cNum = prog.unlockedCourse || 1;
+      era = (prog.clearedCourses?.length || 0) >= 7 ? 'dawn' : cNum <= 2 ? 'propaganda' : cNum <= 4 ? 'coldwar' : cNum <= 6 ? 'mutiny' : 'terminal';
+    }
+    game.audio.updateScore(dt, {
+      arenaId: game.titleMenu.selectedArenaId || 'downtown_bayfront',
+      era,
+      intensity: 0.15,
+      calm: true,
+      collarSevered: era === 'mutiny' || era === 'dawn',
+    });
+    return;
+  }
+  const baseEra = game.campaign.active
+    ? game.campaign.courseNum <= 2
+      ? 'propaganda'
+      : game.campaign.courseNum <= 4
+        ? 'coldwar'
+        : game.campaign.courseNum <= 6
+          ? 'mutiny'
+          : 'terminal'
+    : 'skirmish';
+  const isFailed = game.campaign.active && game.campaign.phase === 'failed';
+  const isOutroWait = game.campaign.active && game.campaign.phase === 'outro_wait';
+  const era = isFailed ? 'vault_interior' : isOutroWait && game.campaign.courseNum === 5 ? 'terminal' : baseEra;
+  const intensity = isFailed ? 0.12 : Math.min(1, ((game.player.boil || 0) / 100) * 0.65 + (game.rivals.some((/** @type {any} */ r) => r.isAlive) ? 0.35 : 0));
+  game.audio.updateScore(dt, {
+    arenaId: isFailed ? 'vault_interior' : game.city.arenaId,
+    era,
+    intensity,
+    calm: isFailed || isOutroWait,
+    bossPhase2: !isFailed && Boolean(game.rivals.some((/** @type {any} */ r) => r.isAlive && r._campPhase2)),
+    beamClash: !isFailed && Boolean(game.resolver.beamClashActive),
+    collarSevered: isFailed ? false : Boolean(game.campaign.active && game.campaign.collarSevered),
+    bulkheadHold: !isFailed && Boolean(game.campaign.active && game.campaign.phase === 'bulkhead_hold'),
+    cutInActive: isOutroWait || Boolean(game.campaign.active && game.campaign.cutIn?.ttl > 0),
+    lowHp: Boolean(game.player.isAlive && game.player.hp <= game.player.spec.maxHp * 0.25),
+  });
 }

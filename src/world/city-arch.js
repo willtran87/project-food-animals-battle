@@ -46,17 +46,17 @@ export const BLOCK_BANDS = [
   [70.9, 93.6],
 ];
 
-/** @type {Array<{x:number, z:number, w:number, d:number, h:number, tier:1|2|3, kind:string, shadow?:boolean}>} */
+/** @type {Array<{x:number, z:number, w:number, d:number, h:number, tier:1|2|3, kind:string, shadow?:boolean, volatileKind?: KB.HazardKind | 'shock'}>} */
 export const ARENA_BUILDING_LAYOUT = [
   // === 4 INNER DOWNTOWN BLOCKS (Widened 19.6u central Kaiju boulevards so 1.48x Titans navigate comfortably!) ===
   // NE Inner Block (+X, -Z) — First Tier-3 tower at (14.5, -14.6) faces cleanly onto X=0 boulevard
   { x: 14.5, z: -14.6, w: 9.4, d: 9.8, h: 23.0, tier: 3, kind: 'glass_tower', shadow: true },
   { x: 27.6, z: -14.4, w: 10.4, d: 10.2, h: 14.2, tier: 2, kind: 'brick_midrise' },
-  { x: 14.6, z: -27.6, w: 10.0, d: 10.4, h: 7.8, tier: 1, kind: 'corner_retail' },
+  { x: 14.6, z: -27.6, w: 10.0, d: 10.4, h: 7.8, tier: 1, kind: 'power_substation', volatileKind: 'shock' },
   { x: 27.6, z: -27.6, w: 10.4, d: 10.4, h: 19.5, tier: 3, kind: 'stepped_artdeco', shadow: true },
 
   // NW Inner Block (-X, -Z)
-  { x: -14.5, z: -14.6, w: 9.4, d: 9.8, h: 7.6, tier: 1, kind: 'corner_retail' },
+  { x: -14.5, z: -14.6, w: 9.4, d: 9.8, h: 7.6, tier: 1, kind: 'neon_diner', volatileKind: 'butter' },
   { x: -27.6, z: -14.4, w: 10.4, d: 10.2, h: 22.0, tier: 3, kind: 'teal_skyscraper', shadow: true },
   { x: -14.6, z: -27.6, w: 10.0, d: 10.4, h: 14.0, tier: 2, kind: 'midrise_office' },
   { x: -27.6, z: -27.6, w: 10.4, d: 10.4, h: 12.8, tier: 2, kind: 'brick_midrise' },
@@ -419,9 +419,10 @@ export function buildGroundAndGrid(root) {
 
 /**
  * @param {import('three').Group} root
- * @param {Array<{x:number, z:number, hw:number, hd:number}>} _staticColliders
+ * @param {Array<{x:number, z:number, hw:number, hd:number}>} staticColliders
  */
-export function buildOuterDistrictAndSkyline(root, _staticColliders) {
+export function buildOuterDistrictAndSkyline(root, staticColliders) {
+  staticColliders?.push({ x: -36, z: -19.8, hw: 1.4, hd: 1.5 }, { x: 36, z: -19.8, hw: 1.4, hd: 1.5 });
   const b = new Builder(CITY_PAL);
   b.inlineGlow = true;
   const rnd = mulberry32(9912);

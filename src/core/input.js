@@ -165,6 +165,7 @@ export class InputManager {
         break;
       case 'KeyR':
         this.buffer('apex');
+        if (this.onSpecialKey) this.onSpecialKey('KeyR');
         break;
       case 'KeyZ':
       case 'BracketLeft':

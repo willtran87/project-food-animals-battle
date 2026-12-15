@@ -410,14 +410,14 @@ export function pushBasiliskGastrostegeAndYCollar(b, pal, part = 'torso') {
   // 1. Broad Athletic Tapering Cream Abdominal Plates & Split Pectoral Chest Plates (stopping at royal pearl collar!)
   for (let i = 0; i < 6; i++) {
     const f = i / 5;
-    const py = -0.15 + f * 3.68;
-    const pw = 1.98 + f * 0.72;
+    const py = -0.15 + f * 3.74;
+    const pw = 1.96 + f * 0.86;
     pushOrganicScute(b, {
       x: 0,
       y: py,
-      z: 2.24 + Math.sin(f * Math.PI * 0.7) * 0.52,
+      z: 2.24 + Math.sin(f * Math.PI * 0.7) * 0.54,
       w: pw,
-      h: 0.88,
+      h: 0.9,
       d: 0.32,
       rx: -0.08,
       keel: 0.1,
@@ -430,14 +430,14 @@ export function pushBasiliskGastrostegeAndYCollar(b, pal, part = 'torso') {
   // Broad sculpted cream pectoral chest plates meeting cleanly below the centerpiece boba medallion!
   b.sym((s) => {
     pushOrganicScute(b, {
-      x: s * 1.04,
-      y: 4.22,
+      x: s * 1.14,
+      y: 4.38,
       z: 2.48,
-      w: 1.88,
-      h: 1.48,
+      w: 2.12,
+      h: 1.56,
       d: 0.34,
-      rx: -0.14,
-      ry: s * 0.22,
+      rx: -0.12,
+      ry: s * 0.24,
       keel: 0.14,
       baseHex: pal.creamShade,
       ridgeHex: pal.cream,
@@ -446,27 +446,27 @@ export function pushBasiliskGastrostegeAndYCollar(b, pal, part = 'torso') {
     });
   });
 
-  // 2. Royal-Purple 3-Way Cervical Y-Manifold Yoke (`y = 5.45..7.45`, eliminating pale beige egg-chest above pearl collar!)
+  // 2. Royal-Purple 3-Way Cervical Y-Manifold Yoke (`y = 5.35..6.65`, flush with tightened 11-pearl collar!)
   pushLoftedOrganism(
     b,
     10,
     18,
     (u, _ang, ca, sa) => {
-      const y = 5.45 + u * 2.02;
-      const fan = 1 + u * 0.44;
+      const y = 5.35 + u * 1.3;
+      const fan = 1 + u * 0.42;
       const saddle = 1 - 0.16 * Math.cos(ca * Math.PI * 2) * u;
-      const rx = 2.58 * fan * Math.sin(clamp(u * 0.85 + 0.12, 0.05, 0.98) * Math.PI);
-      const rz = 1.98 * saddle * Math.sin(clamp(u * 0.85 + 0.12, 0.05, 0.98) * Math.PI);
+      const rx = 2.54 * fan * Math.sin(clamp(u * 0.85 + 0.12, 0.05, 0.98) * Math.PI);
+      const rz = 1.94 * saddle * Math.sin(clamp(u * 0.85 + 0.12, 0.05, 0.98) * Math.PI);
       const col = lerpHex(pal.taroDeep, pal.taroBright, clamp(u * 0.55 + 0.25 + sa * 0.15, 0, 1));
       return { x: ca * rx, y, z: 0.36 + sa * rz, color: col, flex: 1.3 };
     },
     { tile: 2, matClass: 1 }
   );
-  // Subtle dorsal amethyst neck-socket collar ruffs blending the 3 Hydra necks into the Y-manifold
+  // Dorsal amethyst neck-socket collar ruffs blending the 3 Hydra necks cleanly into the Y-manifold
   for (const [nx, ny, nz, ry] of [
-    [0, 7.12, 0.72, 0],
-    [2.16, 6.62, 0.58, 0.46],
-    [-2.16, 6.62, 0.58, -0.46],
+    [0, 6.52, 0.64, 0],
+    [2.04, 6.18, 0.56, 0.48],
+    [-2.04, 6.18, 0.56, -0.48],
   ]) {
     pushOrganicScute(b, {
       x: nx,

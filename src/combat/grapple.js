@@ -1,11 +1,12 @@
 // @ts-check
-/** Kaiju Clinch Wrestling, Struggle Beats, Pummels & Finishers (`src/combat/grapple.js`). @typedef {import('./fighter.js').TitanFighter} TitanFighter */
+/** Kaiju Clinch Controller (`src/combat/grapple.js`). @typedef {import('./fighter.js').TitanFighter} TitanFighter */
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { getSpeciesClinchPummelLabel } from './tactics.js';
 import { braceOrCounterReverseClinch, crushAirborneVictim, emit3DClinchAnchorFx, emitRegripSlamFx, resolveBodyContact as solveBodyContact, startBreathBlastFinisher, stepBreathBlastFinisher, stepBulldozerSlamFinisher, stepMaulFinisher, stepShoveFinisher, surgeDriveClinch } from './contact.js';
-import { pickBestThrowLandmark } from '../world/destruction-fx.js';
+import { computeThrowSpinTotal, pickBestThrowLandmark } from '../world/destruction-fx.js';
+import { emitGrappleDemolitionFx } from '../world/ruin-fx.js';
 
 const LOCKED_SEP = 9.85 * TITAN_SCALE;
 
@@ -332,6 +333,7 @@ export class GrappleController {
     this.finisherTime = 0;
     this.finisherStage = 0;
     this.finisherBonus = bonus;
+    const envTarget = this.targetLandmark;
     this.targetLandmark = null;
 
     actor.phase = 'grapple';
@@ -341,6 +343,7 @@ export class GrappleController {
     actor.vx = actor.vz = victim.vx = victim.vz = 0;
     this.throwStartYaw = Math.atan2(victim.x - actor.x, victim.z - actor.z);
     this.throwSpinDir = actor.slot === 0 ? 1 : -1;
+    this.throwSpinTotal = computeThrowSpinTotal(this.throwStartYaw, envTarget, actor.x, actor.z, this.throwSpinDir);
     this.pivotX = actor.x;
     this.pivotZ = actor.z;
 
@@ -590,10 +593,10 @@ export class GrappleController {
     def.yaw = wrapAngle(this.axisYaw + Math.PI + this._defWrenchOff);
 
     if (R.city) {
-      const b0 = { x: init.x, z: init.z, radius: init.spec.radius };
-      const b1 = { x: def.x, z: def.z, radius: def.spec.radius };
-      const d0 = R.city.resolveBody(b0, 3, 140);
-      const d1 = R.city.resolveBody(b1, 3, 140);
+      const b0 = { x: init.x, z: init.z, radius: init.spec.radius, slot: init.slot };
+      const b1 = { x: def.x, z: def.z, radius: def.spec.radius, slot: init.slot };
+      const d0 = R.city.resolveBody(b0, 3, 140, init);
+      const d1 = R.city.resolveBody(b1, 3, 140, init);
       const corrX = (b0.x - init.x + (b1.x - def.x)) * 0.5;
       const corrZ = (b0.z - init.z + (b1.z - def.z)) * 0.5;
       this.midX += corrX;
@@ -606,9 +609,7 @@ export class GrappleController {
         const hitBld = d1 || d0;
         const pinned = d1 ? def : init;
         const driver = pinned === def ? init : def;
-        R.camera?.addShake(1.35);
-        R.audio?.playCollapse(0.95);
-        if (hitBld) R.fx?.dustPlume?.(hitBld.x, hitBld.z, 14, 13.5);
+        emitGrappleDemolitionFx(R, hitBld, driver, pinned, pinned.x, pinned.z, 'GRAPPLE CRUSH!!');
         if (hitBld && hitBld.tier >= 2 && this._wallCrushCd <= 0) {
           this._wallCrushCd = 0.75;
           pinned.hp = Math.max(1, pinned.hp - 105);
@@ -653,7 +654,7 @@ export class GrappleController {
 
     const domVictim = this.leverage >= 0 ? def : init;
     const domDriver = this.leverage >= 0 ? init : def;
-    this.targetLandmark = pickBestThrowLandmark(R.city, domVictim.x, domVictim.z, 21.5);
+    this.targetLandmark = pickBestThrowLandmark(R.city, domVictim.x, domVictim.z, 21.5, true);
     const pushYaw = this.targetLandmark
       ? Math.atan2(this.targetLandmark.x - this.midX, this.targetLandmark.z - this.midZ)
       : domDriver.yaw;
@@ -731,7 +732,7 @@ export class GrappleController {
       const rVic0 = this.entryFinisherSep * 0.78;
       const comX = this.pivotX + startSin * rAtk0;
       const comZ = this.pivotZ + startCos * rAtk0;
-      const totalSpin = Math.PI * this.throwSpinDir;
+      const totalSpin = this.throwSpinTotal || Math.PI * this.throwSpinDir;
       if (p < 0.24) {
         const lp = p / 0.24;
         const yaw = this.throwStartYaw;
@@ -766,7 +767,7 @@ export class GrappleController {
         victim.z = comZ + cosY * rVic;
         victim.y = 4.2 * (1 - sp) + hangArc * 6.4;
         victim.yaw = wrapAngle(yaw + Math.PI);
-        if (sp >= 0.30) crushAirborneVictim(R, victim, sinY, cosY);
+        if (sp >= 0.30) crushAirborneVictim(R, victim, sinY, cosY, actor);
       } else {
         const endYaw = wrapAngle(this.throwStartYaw + totalSpin);
         const sinY = Math.sin(endYaw);
@@ -780,8 +781,8 @@ export class GrappleController {
         if (this.finisherStage === 0) {
           this.finisherStage = 1;
           victim.y = 0;
-          const body = { x: victim.x, z: victim.z, radius: victim.spec.radius };
-          R.city?.resolveBody(body, 3, 220);
+          const body = { x: victim.x, z: victim.z, radius: victim.spec.radius, slot: actor.slot };
+          R.city?.resolveBody(body, 3, 220, actor);
           victim.x = body.x;
           victim.z = body.z;
 
@@ -792,12 +793,12 @@ export class GrappleController {
           if (tr.finalDamage) actor.damageDealt += tr.finalDamage;
           if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
           actor.boil = clamp(actor.boil + 20 * TUNE.boilMul, 0, 100);
-          const hitBays = R.city?.damageArea(victim.x, victim.z, 8.4, 3, 155) || 0;
-          if (hitBays > 0) R.audio?.playBuildingCrunch?.(0.95, true);
+          const nearB = R.city?.findNearestIntactBuilding?.(victim.x, victim.z, 12) || null;
+          const nearK = nearB?.kind || 'concrete';
+          const hitBays = R.city?.damageArea(victim.x, victim.z, 8.4, 3, 155, actor.slot) || 0;
+          if (hitBays > 0) emitGrappleDemolitionFx(R, nearB, actor, victim, victim.x, victim.z, 'THROW IMPACT!!', nearK);
           R.fx?.spawnScar?.(victim.x, victim.z, endYaw, 9.2, 'crater');
-          R.fx?.dustPlume?.(victim.x, victim.z, 16, 15.5);
           R._emitImpact(victim.x, 4.5, victim.z, 0.21, 1.95, actor.spec.themeColor, sinY, cosY, actor, victim);
-          R.audio?.playCollapse(0.9);
         } else {
           victim.y = 0;
           victim.x += victim.knockVx * dt;

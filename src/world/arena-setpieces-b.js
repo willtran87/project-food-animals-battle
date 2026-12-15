@@ -1,11 +1,5 @@
 // @ts-check
-/**
- * Monumental Hero Centerpieces & Physical Setpieces for Eden Bio-Conservatory & Grand Wok Lagoon (`src/world/arena-setpieces-b.js`).
- *  - `eden_domes`: 46u Spiral Bioluminescent World-Tree (Nectar Melon Drops + Orbiting Fireflies),
- *                  4 Giant 7.8u Articulated Carnivorous Venus Snap-Pods, 4 Bobbing Giant Lily-Pads & 4 Pressurized Spore-Blossom Cannons!
- *  - `lantern_market`: 33u Emperor's Nine-Dragon Furnace Wok & Swinging Golden Temple Gong (Sonic Stagger + 4-Way Dragon Broth Flame Jets),
- *                      6 Red-and-Gold Firework Artillery Carts (4 Homing Sky-Rockets), 4 Rocking Sampan Barges & 8 Drifting Lotus Water-Lanterns!
- */
+/** Centerpieces & Setpieces for Eden Bio-Conservatory & Grand Wok Lagoon (`src/world/arena-setpieces-b.js`). */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
@@ -13,8 +7,10 @@ import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { isFighterEvading } from '../combat/tactics.js';
-import { rewardHazardEvade } from './campaign-setpieces-geo.js';
+import { emitSetpieceTouchdownFx, rewardHazardEvade } from './campaign-setpieces-geo.js';
 import { damageSetpieceFloater, triggerEdenSporePod, triggerEdenTreeDrop } from './arena-setpieces-dmg.js';
+import { stepCenterpieceDistress } from './destruction-fx.js';
+import { emitSetpieceBreakFx, stepFallenCenterpieceCrown } from './ruin-fx.js';
 export { triggerEdenSporePod, triggerEdenTreeDrop };
 
 export const SET_PAL = {
@@ -368,25 +364,44 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
     mgr.fireflyHalo.position.y = Math.sin(mgr.clock * 1.8) * 0.75;
   }
   for (const fl of mgr.waterFloaters) {
-    if (fl.broken) continue;
+    const fla = /** @type {any} */ (fl);
+    if (fl.broken) {
+      if ((fla.regrowT || 0) > 0) {
+        fla.regrowT -= dt;
+        if (fla.regrowT <= 0) { fl.broken = false; fl.hp = 65; fl.mesh.visible = true; mgr.fx.ring(fl.x, fl.z, 1.0, 5.5, 0x8effa8, 0.4); }
+      }
+      continue;
+    }
     fl.mesh.position.y = fl.baseY + Math.sin(mgr.clock * 2.1 + fl.phase) * 0.14;
     if (fl.r > 0) {
       for (const f of roster) {
         if (!f.isAlive || Math.hypot(f.x - fl.x, f.z - fl.z) >= f.spec.radius + fl.r * 0.6) continue;
-        if (f.phase === 'heave') {
-          damageSetpieceFloater(mgr, fl, 90);
-          break;
-        }
         const fa = /** @type {any} */ (f);
-        if ((f.momentum > 0.35 || f.phase === 'active') && (f.y || 0) < 1.8 && (fa._padCd || 0) <= 0) {
+        const kSpd = Math.hypot(f.knockVx || 0, f.knockVz || 0);
+        if ((kSpd > 8 || f.phase === 'heave' || f.momentum > 0.35 || f.phase === 'active') && (f.y || 0) < 1.8 && (fa._padCd || 0) <= 0) {
           fa._padCd = 1.4;
           fa.padLaunchTimer = 0.52;
           fa.padLaunchDur = 0.52;
           fa.padLaunchH = 5.8;
-          f.knockVx = (f.knockVx || 0) + Math.sin(f.yaw) * 14;
-          f.knockVz = (f.knockVz || 0) + Math.cos(f.yaw) * 14;
+          let lx = Math.sin(f.yaw) * 14;
+          let lz = Math.cos(f.yaw) * 14;
+          if (kSpd > 8) {
+            let nearPod = null;
+            let bestPD = Infinity;
+            for (const pod of mgr.snapPods) {
+              if (pod.broken || pod.shutTimer > 0) continue;
+              const d = Math.hypot(pod.x - f.x, pod.z - f.z);
+              if (d < bestPD) { bestPD = d; nearPod = pod; }
+            }
+            if (nearPod && bestPD > 0.5) {
+              lx = ((nearPod.x - f.x) / bestPD) * 18;
+              lz = ((nearPod.z - f.z) / bestPD) * 18;
+            }
+          }
+          f.knockVx = (f.knockVx || 0) + lx;
+          f.knockVz = (f.knockVz || 0) + lz;
           mgr.fx.ring(fl.x, fl.z, 1.0, 7.2, 0x8effa8, 0.38);
-          mgr.audio?.playWaterSplash?.(0.62);
+          mgr.audio?.playWaterSplash?.(0.62, fl.x, fl.z);
           mgr.onCallout?.('LILY-PAD SPRING LAUNCH!', `${f.spec.name} catapults across the conservatory moat!`, '#8effa8');
           break;
         }
@@ -394,13 +409,13 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
     }
   }
   if (mgr.treeCollapsed) {
-    if (mgr.worldTree && mgr.worldTree.rotation.x < 1.32) {
-      mgr.worldTree.rotation.x = Math.min(1.35, mgr.worldTree.rotation.x + dt * 1.45);
-      mgr.worldTree.position.y = Math.max(-2.5, mgr.worldTree.position.y - dt * 2.2);
+    stepFallenCenterpieceCrown(mgr, mgr.worldTree, /** @type {any} */ (mgr).treeFallYaw, 'treeCrownLanded', 0x82ffc4, roster, clockTime, dt);
+  } else {
+    stepCenterpieceDistress(mgr, dt, mgr.treeHp ?? 240, 240, mgr.worldTree, 'world_tree', 0x66ff9e, 14.0);
+    if (mgr.treeShake > 0) {
+      mgr.treeShake = Math.max(0, mgr.treeShake - dt * 2.4);
+      if (mgr.worldTree) mgr.worldTree.rotation.z = Math.sin(mgr.clock * 32) * mgr.treeShake * 0.055;
     }
-  } else if (mgr.treeShake > 0) {
-    mgr.treeShake = Math.max(0, mgr.treeShake - dt * 2.4);
-    if (mgr.worldTree) mgr.worldTree.rotation.z = Math.sin(mgr.clock * 32) * mgr.treeShake * 0.055;
   }
 
   if (!mgr.treeCollapsed) {
@@ -408,7 +423,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
       if (!f.isAlive) continue;
       mgr._pushOutOfCylinder(f, 0, 0, 4.2);
       if (mgr.treeDropCd <= 0 && f.phase === 'active' && Math.hypot(f.x, f.z) < 13.8) {
-        triggerEdenTreeDrop(mgr);
+        triggerEdenTreeDrop(mgr, f);
       }
     }
   }
@@ -440,7 +455,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         mgr.fx.ring(orb.x, orb.z, 1.2, 8.8, 0xffdf58, 0.45);
         mgr.fx.burst(orb.x, 3.8, orb.z, { count: 16, colors: [0xffdf58, 0x7effa2, 0xffffff], speed: 18, size: 0.65, life: 0.48 });
         mgr.pixel?.pulseWorldLight?.(orb.x, 4.0, orb.z, 0xffdf58, 1.15);
-        mgr.audio?.playWaterSplash?.(0.45);
+        mgr.audio?.playWaterSplash?.(0.45, orb.x, orb.z);
         mgr.onCallout?.('GOLDEN NECTAR DEVOURED!', `${f.spec.name} restored +110 HP & +30% Boil!`, '#ffe66d');
         break;
       }
@@ -460,22 +475,26 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
     pod.jawL.rotation.z = breathe;
     pod.jawR.rotation.z = -breathe;
 
+    let anyNear = false;
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
       const distP = Math.hypot(f.x - pod.x, f.z - pod.z);
+      if (distP < 10.5) anyNear = true;
       if (distP < 9.5 && !/** @type {any} */ (pod)._warned) {
         /** @type {any} */ (pod)._warned = true;
         mgr.fx.ring(pod.x, pod.z, 1.6, 5.4, 0xff5a9c, 0.38);
-      } else if (distP >= 10.5) {
-        /** @type {any} */ (pod)._warned = false;
       }
-      if (distP < f.spec.radius * 0.68 + 3.8) {
+      if (distP < f.spec.radius * 0.68 + 3.8 && (f.y || 0) < 3.6) {
         pod.shutTimer = 5.5;
         if (isFighterEvading(f)) {
           rewardHazardEvade(mgr, f, 'Snap-Pod Jaw', clockTime);
           break;
         }
         const slammedIn = Math.hypot(f.knockVx || 0, f.knockVz || 0) > 6.0;
+        const pusher = slammedIn
+          ? roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - pod.x, r.z - pod.z) < 26) || null
+          : null;
+        if (pusher) pusher.boil = Math.min(100, (pusher.boil || 0) + 14);
         mgr.interactionsCount++;
         f.receiveHit({
           damage: 68,
@@ -489,14 +508,15 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
           preserveRoot: true,
         });
         f.rootGlazeTimer = Math.max(f.rootGlazeTimer || 0, 2.0);
-        mgr.hazards.spawn('mint_acid', pod.x, pod.z, 6.2, 9.5, -1);
+        mgr.hazards.spawn('mint_acid', pod.x, pod.z, 6.2, 9.5, pusher ? pusher.slot : -1);
         mgr.fx.burst(pod.x, 4.0, pod.z, { count: 16, colors: [0xd9387e, 0x7eff96, 0xf7f2d4], speed: 18, size: 0.65, life: 0.48 });
         mgr.pixel?.pulseWorldLight?.(pod.x, 4.5, pod.z, 0xd9387e, 1.1);
-        mgr.audio?.playMaterialDestruction?.('bio_vat', pod.x, pod.z, 0.65);
+        mgr.audio?.playMaterialDestruction?.('bio_vat', 0.65, pod.x, pod.z);
         mgr.onCallout?.(slammedIn ? 'SNAP-POD SLAM!' : 'CARNIVOROUS VINE-TRAP!', `${f.spec.name} clamped in giant Snap-Pod fangs!`, '#ff7ab8');
         break;
       }
     }
+    if (!anyNear) /** @type {any} */ (pod)._warned = false;
     for (const m of minions) {
       if (pod.shutTimer <= 0 && m.isAlive && Math.hypot(m.x - pod.x, m.z - pod.z) < 3.8) {
         pod.shutTimer = 4.5;
@@ -547,16 +567,24 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
 export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
   if (mgr.wokEruptCd > 0) mgr.wokEruptCd = Math.max(0, mgr.wokEruptCd - dt);
   if (mgr.wokCollapsed) {
+    const mAny = /** @type {any} */ (mgr);
     if (mgr.dragonWok && mgr.dragonWok.position.y > -7.5) {
       mgr.dragonWok.position.y = Math.max(-7.8, mgr.dragonWok.position.y - dt * 8.5);
       mgr.dragonWok.rotation.z = Math.min(0.45, mgr.dragonWok.rotation.z + dt * 0.42);
+      if (mgr.dragonWok.position.y <= -7.4 && !mAny.wokLanded) {
+        mAny.wokLanded = true;
+        emitSetpieceTouchdownFx(mgr, 0, 0, 0xffbe36, 'dragon_wok', 16.0);
+      }
     }
-  } else if (mgr.wokRingShake > 0) {
-    mgr.wokRingShake = Math.max(0, mgr.wokRingShake - dt * 2.2);
-    if (mgr.dragonWok) mgr.dragonWok.scale.setScalar(1 + Math.sin(mgr.clock * 40) * mgr.wokRingShake * 0.032);
-    if (mgr.gongPivot) mgr.gongPivot.rotation.x = Math.sin(mgr.clock * 11.5) * mgr.wokRingShake * 0.55;
-  } else if (mgr.gongPivot) {
-    mgr.gongPivot.rotation.x = Math.sin(mgr.clock * 1.4) * 0.04;
+  } else {
+    stepCenterpieceDistress(mgr, dt, mgr.wokHp ?? 240, 240, mgr.dragonWok, 'dragon_wok', 0xff7830, 9.5);
+    if (mgr.wokRingShake > 0) {
+      mgr.wokRingShake = Math.max(0, mgr.wokRingShake - dt * 2.2);
+      if (mgr.dragonWok) mgr.dragonWok.scale.setScalar(1 + Math.sin(mgr.clock * 40) * mgr.wokRingShake * 0.032);
+      if (mgr.gongPivot) mgr.gongPivot.rotation.x = Math.sin(mgr.clock * 11.5) * mgr.wokRingShake * 0.55;
+    } else if (mgr.gongPivot) {
+      mgr.gongPivot.rotation.x = Math.sin(mgr.clock * 1.4) * 0.04;
+    }
   }
 
   for (const fl of mgr.waterFloaters) {
@@ -566,7 +594,7 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     if (fl.r > 0) {
       for (const f of roster) {
         if (f.isAlive && Math.hypot(f.x - fl.x, f.z - fl.z) < f.spec.radius + fl.r * 0.55) {
-          damageSetpieceFloater(mgr, fl, 95);
+          damageSetpieceFloater(mgr, fl, 95, f);
           break;
         }
       }
@@ -578,20 +606,13 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
   for (const b of mgr.city.buildings) {
     if (b.kind === 'torii_gate' && b.destroyed && !brokenTorii.has(b)) {
       brokenTorii.add(b);
-      let near = roster[0];
-      let bestD = Infinity;
-      for (const f of roster) {
-        if (!f?.isAlive) continue;
-        const d = Math.hypot(f.x - b.x, f.z - b.z);
-        if (d < bestD) { bestD = d; near = f; }
-      }
-      if (near?.isAlive) {
-        near.boil = clamp(near.boil + 10 * TUNE.boilMul, 0, 100);
-        mgr.fx.ring(b.x, b.z, 2.0, 14.0, 0xffbe3b, 0.5);
-        mgr.pixel?.pulseWorldLight?.(b.x, 7.0, b.z, 0xffbe3b, 1.25);
-        mgr.audio?.playMaterialDestruction?.('torii_gate', b.x, b.z, 0.8);
-        mgr.onCallout?.('TORII ARCH SHATTERED!', `${near.spec.name} surges (+10 Boil)!`, '#ffd258');
-      }
+      const bAny = /** @type {any} */ (b);
+      const bSlot = typeof bAny._lastBreakerSlot === 'number' ? bAny._lastBreakerSlot : -1;
+      const near = (bSlot >= 0 ? roster.find((f) => f?.slot === bSlot && f.isAlive) : null) || roster.find((f) => f?.isAlive);
+      if (near?.isAlive) near.boil = clamp(near.boil + 10 * TUNE.boilMul, 0, 100);
+      emitSetpieceBreakFx(mgr, b.x, b.z, 7.5, 'torii_gate', 0xffbe3b, 'TORII SHATTER!!', { shake: 0.95, rumble: 0.85, breakerSlot: bSlot });
+      mgr.audio?.playMaterialDestruction?.('torii_gate', 0.85, b.x, b.z);
+      if (near?.isAlive) mgr.onCallout?.('TORII ARCH SHATTERED!', `${near.spec.name} surges (+10 Boil)!`, '#ffd258');
     }
   }
   if (!mgr.wokCollapsed) {
@@ -601,7 +622,12 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
       const slammedIntoWok = pushed && Math.hypot(f.knockVx, f.knockVz) > 6.5;
       const struckWok = f.phase === 'active' && Math.hypot(f.x, f.z) < 15.8;
       if (mgr.wokEruptCd <= 0 && (slammedIntoWok || struckWok)) {
-        triggerLanternWokGong(mgr, f, roster, clockTime, !struckWok);
+        const ls = /** @type {any} */ (f)._lastAttackerSlot;
+        const opp = slammedIntoWok && !struckWok
+          ? (typeof ls === 'number' ? roster.find((r) => r !== f && r.isAlive && r.slot === ls) : null) ||
+            roster.filter((r) => r !== f && r.isAlive).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0] || f
+          : f;
+        triggerLanternWokGong(mgr, opp, roster, clockTime, !struckWok && opp === f, minions);
         break;
       }
     }
@@ -611,12 +637,12 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
   for (const rk of mgr.fireworkRacks) {
     if (rk.cd > 0) {
       rk.cd = Math.max(0, rk.cd - dt);
-      if (rk.cd <= 0) rk.mesh.visible = true;
+      if (rk.cd <= 0) rk.mesh.scale.setScalar(1.0);
       continue;
     }
     for (const f of roster) {
       if (!f.isAlive) continue;
-      const hitRack = (f.phase === 'active' || f.phase === 'heave' || f.momentum > 0.25) && Math.hypot(f.x - rk.x, f.z - rk.z) < 9.2;
+      const hitRack = (f.phase === 'active' || f.phase === 'heave') && Math.hypot(f.x - rk.x, f.z - rk.z) < 9.2;
       if (hitRack) {
         triggerLanternFireworkRack(mgr, rk, f, roster);
         break;
@@ -663,6 +689,11 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     if (hitTarget || r.y <= 0.6 || r.age > 2.1) {
       r.active = false;
       r.mesh.visible = false;
+      mgr.city?.damageArea?.(r.x, r.z, 7.0, 2, 85, r.ownerSlot);
+      mgr.fx.spawnScar?.(r.x, r.z, 0, 4.8, 'scorch');
+      mgr.audio?.playMaterialDestruction?.('neon_diner', 0.72, r.x, r.z);
+      mgr.pixel?.pulseWorldLight?.(r.x, Math.max(4, r.y + 1), r.z, 0xff6e58, 1.25);
+      mgr.camera?.addDestructionPulse?.(r.x, r.z, 0.72, 0.65, 1.4, 0.008);
       mgr.fx.ring(r.x, r.z, 1.3, 8.8, 0xff5888, 0.4);
       mgr.fx.burst(r.x, Math.max(2.2, r.y), r.z, {
         count: 18,
@@ -702,30 +733,31 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
  * @param {import('../combat/fighter.js').TitanFighter[]} roster
  * @param {number} clockTime
  * @param {boolean} [hitActorToo=false]
+ * @param {import('../combat/minions.js').MinionFighter[]} [minions=[]]
  */
-export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo = false) {
+export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo = false, minions = []) {
   mgr.wokEruptCd = 8.5;
   mgr.wokRingShake = 1.0;
   mgr.interactionsCount++;
   mgr.audio.playGoldenGong();
+  mgr.pixel?.pulseWorldLight?.(0, 6.5, 0, 0xffc838, 1.75);
+  mgr.pixel?.triggerShockwave?.(/** @type {any} */ (mgr)._swPos?.set?.(0, 4.5, 0) || { x: 0, y: 4.5, z: 0 }, 0.032);
+  mgr.camera?.addDestructionPulse?.(0, 0, 1.05, 0.95, 1.5, 0.011);
   mgr.fx.ring(0, 0, 3.2, 24.5, 0xffc838, 0.58);
+  mgr.hud?.world?.spawnStructPopup?.(0, 10.5, 0, 'GONG-ERUPTION!!', 0xffc838);
   mgr.onCallout?.('EMPEROR GONG & DRAGON WOK!', 'Sonic gong stagger + 4 Dragon Spouts blast boiling broth jets!', '#ffd258');
 
-  let chained = 0;
+  for (const m of minions) {
+    if (m?.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 26.0) {
+      m.receiveHit({ damage: 45, knockX: m.x * 0.4, knockZ: m.z * 0.4, attackerTitan: actor });
+    }
+  }
+
+  let ignited = 0;
   for (const rk of mgr.fireworkRacks) {
-    if (chained < 2 && rk.cd <= 0 && Math.hypot(rk.x, rk.z) > 20.0) {
-      chained++;
-      rk.cd = 9.0;
-      mgr.audio.playFireworkLaunch();
-      mgr.fx.ring(rk.x, rk.z, 1.5, 13.5, 0xff7a58, 0.52);
-      mgr.fx.burst(rk.x, 5.5, rk.z, { count: 22, colors: [0xff4a3a, 0xffd84c, 0x56f4ff], speed: 24, size: 0.78, life: 0.62 });
-      mgr.pixel?.pulseWorldLight?.(rk.x, 8.0, rk.z, 0xff7a58, 1.35);
-      for (const v of roster) {
-        if (!v.isAlive || (!hitActorToo && v === actor)) continue;
-        if (Math.hypot(v.x - rk.x, v.z - rk.z) < v.spec.radius + 9.0) {
-          v.receiveHit({ damage: 46, armorDamage: 28, balanceDamage: 18, knockX: (v.x - rk.x) * 1.1, knockZ: (v.z - rk.z) * 1.1, attackerX: rk.x, attackerZ: rk.z, clockTime });
-        }
-      }
+    if (ignited < 1 && rk.cd <= 0 && Math.hypot(rk.x - actor.x, rk.z - actor.z) < 20.0) {
+      ignited++;
+      triggerLanternFireworkRack(mgr, rk, actor, roster);
     }
   }
 
@@ -802,8 +834,9 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
  * @param {import('../combat/fighter.js').TitanFighter[]} roster
  */
 export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
+  if (!mgr.rockets.some((r) => !r.active)) return;
   rk.cd = 11.0;
-  rk.mesh.visible = false;
+  rk.mesh.scale.set(1, 0.55, 1);
   mgr.interactionsCount++;
   mgr.audio.playFireworkLaunch();
   mgr.onCallout?.('FESTIVAL FIREWORK SALVO!', `${actor.spec.name} launches 4 homing sky-rockets!`, '#ff7a58');

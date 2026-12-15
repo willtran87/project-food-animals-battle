@@ -154,13 +154,13 @@ export function getContactShadowAlphaTex() {
  * Create a Bayer-dithered twilight-indigo ground-contact shadow disc placed beneath planted feet.
  */
 export function createFootShadowMesh() {
-  const geo = new THREE.CircleGeometry(2.55, 16);
+  const geo = new THREE.CircleGeometry(3.35, 16);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshBasicMaterial({
     color: 0x0d1226,
     alphaMap: getContactShadowAlphaTex(),
     transparent: true,
-    opacity: 0.52,
+    opacity: 0.62,
     depthWrite: false,
     toneMapped: false,
   });
@@ -220,7 +220,7 @@ export function createPlayerGroundCompassMesh() {
   const mat = new THREE.MeshBasicMaterial({
     color: 0x8ef4ff,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.64,
     depthWrite: false,
     toneMapped: false,
   });

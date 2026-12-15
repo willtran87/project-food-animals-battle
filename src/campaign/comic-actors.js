@@ -292,8 +292,9 @@ export class ComicActorRig {
    * @param {{ frameA: number, frameB: number, u: number }} kin
    * @param {string | undefined} bgKey
    * @param {Record<string, HTMLImageElement>} imgs
+   * @param {boolean} [dawnWarmth=false]
    */
-  _renderJuvenileFlowFrame(sheetKey, flowKey, kin, bgKey, imgs) {
+  _renderJuvenileFlowFrame(sheetKey, flowKey, kin, bgKey, imgs, dawnWarmth = false) {
     const pup = this._ensureJuvenilePuppet(sheetKey, flowKey, imgs);
     if (!pup || pup.frames.length === 0) return null;
     const scratch = pup.cacheCv;
@@ -304,7 +305,7 @@ export class ComicActorRig {
     const fA = clamp(kin.frameA, 0, maxIdx);
     const fB = clamp(kin.frameB, 0, maxIdx);
     const u = clamp(kin.u, 0, 1);
-    const renderKey = `${fA}|${fB}|${Math.round(u * 24)}|${bgKey || ''}`;
+    const renderKey = `${fA}|${fB}|${Math.round(u * 24)}|${bgKey || ''}|${dawnWarmth ? 1 : 0}`;
     if (renderKey === pup.cacheKey) return { canvas: scratch, pup };
     pup.cacheKey = renderKey;
 
@@ -324,7 +325,7 @@ export class ComicActorRig {
       sctx.drawImage(pup.frames[u >= 0.5 ? fB : fA], 0, 0, CELL, CELL);
     }
 
-    this._applyBiomeGrade(sctx, bgKey, false);
+    this._applyBiomeGrade(sctx, bgKey, dawnWarmth);
     return { canvas: scratch, pup };
   }
 
@@ -618,11 +619,14 @@ export class ComicActorRig {
    *   height: number,
    *   age: number,
    *   isFocal: boolean,
-   *   isStriding?: boolean
+   *   isStriding?: boolean,
+   *   mood?: 'calm' | 'stride' | 'cower' | 'cheer',
+   *   dawnWarmth?: boolean
    * }} opts
    */
   drawJuvenileActor(ctx, imgs, opts) {
     const rate = opts.isFocal ? 1.0 : 0.42;
+    const dawn = Boolean(opts.dawnWarmth);
 
     if (opts.spriteKey === 'mint_sprouts') {
       const kin = evaluateJuvenileFlowState('mint_sprouts', opts.age, opts.isFocal);
@@ -631,7 +635,8 @@ export class ComicActorRig {
         'flow_brood_mint_sprouts',
         kin,
         opts.bgKey,
-        imgs
+        imgs,
+        dawn
       );
       let box;
       if (rendered) {
@@ -661,7 +666,7 @@ export class ComicActorRig {
       const sep = subH * 0.45;
 
       const yKin = evaluateJuvenileFlowState('yeti_cub', opts.age, opts.isFocal);
-      const yRen = this._renderJuvenileFlowFrame('sheet_brood_yeti_cub', 'flow_brood_yeti_cub', yKin, opts.bgKey, imgs);
+      const yRen = this._renderJuvenileFlowFrame('sheet_brood_yeti_cub', 'flow_brood_yeti_cub', yKin, opts.bgKey, imgs, dawn);
       if (yRen) {
         const { canvas, pup } = yRen;
         this._drawGroundedJuvenileCrop(ctx, canvas, pup.minX, pup.minY, pup.tw, pup.th, opts.cx - sep, opts.bottomY, subH * 0.95);
@@ -671,7 +676,7 @@ export class ComicActorRig {
       }
 
       const dKin = evaluateJuvenileFlowState('boba_drake', opts.age + 1.15, opts.isFocal);
-      const dRen = this._renderJuvenileFlowFrame('sheet_brood_boba_drake', 'flow_brood_boba_drake', dKin, opts.bgKey, imgs);
+      const dRen = this._renderJuvenileFlowFrame('sheet_brood_boba_drake', 'flow_brood_boba_drake', dKin, opts.bgKey, imgs, dawn);
       if (dRen) {
         const { canvas, pup } = dRen;
         this._drawGroundedJuvenileCrop(ctx, canvas, pup.minX, pup.minY, pup.tw, pup.th, opts.cx + sep, opts.bottomY, subH);
@@ -683,8 +688,8 @@ export class ComicActorRig {
     }
 
     // Pip (`butterback_cub`): 60 FPS pyramidal optical flow (smooth blink, paw step, joyful chirp!)
-    const pKin = evaluateJuvenileFlowState('butterback_cub', opts.age, opts.isFocal, Boolean(opts.isStriding));
-    const pRen = this._renderJuvenileFlowFrame('sheet_cub_butterback', 'flow_cub_butterback', pKin, opts.bgKey, imgs);
+    const pKin = evaluateJuvenileFlowState('butterback_cub', opts.age, opts.isFocal, opts.mood ?? Boolean(opts.isStriding));
+    const pRen = this._renderJuvenileFlowFrame('sheet_cub_butterback', 'flow_cub_butterback', pKin, opts.bgKey, imgs, dawn);
     let box;
     if (pRen) {
       const { canvas, pup } = pRen;
@@ -791,6 +796,35 @@ export class ComicActorRig {
       dw,
       drawH
     );
+    if (gesture === 'zap') {
+      const pulse = 0.55 + 0.45 * Math.sin(t * 28);
+      const zapRgb =
+        cfg.species === 'mantis'
+          ? '98, 255, 168'
+          : cfg.species === 'hydra'
+            ? '208, 132, 255'
+            : cfg.species === 'yeti'
+              ? '118, 244, 255'
+              : '255, 156, 72';
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(${zapRgb}, ${(0.76 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      const arcY = h * 0.66;
+      for (let k = 0; k < 2; k++) {
+        const jit = Math.sin(t * 43 + k * 2.4) * 5;
+        ctx.beginPath();
+        ctx.moveTo(w * 0.14, arcY + k * 7 + jit);
+        ctx.lineTo(w * 0.36, arcY - 6 + k * 5 - jit);
+        ctx.lineTo(w * 0.62, arcY + 5 + k * 4 + jit * 0.6);
+        ctx.lineTo(w * 0.86, arcY - 4 + k * 6 - jit);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(${zapRgb}, ${(0.58 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.restore();
+    }
     return true;
   }
 }

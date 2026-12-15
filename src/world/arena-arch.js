@@ -353,7 +353,7 @@ export function stampCustomArenaStructure(b, spec, ox = 0, oz = 0) {
  */
 export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
   if (arenaId === 'atoll_proving_ground') {
-    buildProvingGroundTerrainAndSkyline(root);
+    buildProvingGroundTerrainAndSkyline(root, staticColliders);
     return;
   }
   if (arenaId === 'coastal_agro_port' || arenaId === 'subterranean_hatchery' || arenaId === 'dmz_strait_bridge') {
@@ -426,10 +426,10 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     b.gtorus('cryoCyan', 1.55, 14.8, 0.16, 0, 0.14, 0, Math.PI * 0.5, 0, 0, 28);
 
     // Static ship collider footprints for NE Freighter `(31.5, -27.5)` & SE Cryo-Tanker `(30.5, 26.5)` + NW Breakwater Plinth (Lighthouse is now destructible!)
-    staticColliders.push({ x: 31.5, z: -27.5, hw: 8.8, hd: 12.5 });
-    staticColliders.push({ x: 30.5, z: 26.5, hw: 8.4, hd: 11.5 });
+    staticColliders.push({ x: 32.0, z: -36.0, hw: 8.8, hd: 17.0 });
+    staticColliders.push({ x: 31.0, z: 35.5, hw: 8.4, hd: 16.5 });
     b.cyl('dockConcrete', 5.2, 6.2, 1.5, 12, -28.5, -0.55, -34.5);
-    b.gtorus('oceanFoam', 1.35, 5.8, 0.16, -28.5, -0.95, -34.5, Math.PI * 0.5, 0, 0, 16);
+    b.torus('oceanFoam', 5.8, 0.16, -28.5, -0.95, -34.5, Math.PI * 0.5, 0, 0, 16);
     // Stone/Timber Breakwater Causeway linking North Quay to NW Lighthouse
     b.box('dockConcrete', 11.5, 1.4, 6.4, -23.2, -0.55, -34.5);
     b.box('dockEdge', 11.2, 0.45, 0.7, -23.2, 0.35, -31.5);

@@ -15,15 +15,31 @@ void main() {
 
 export const BRIGHT_FRAG = /* glsl */ `
 uniform sampler2D tColor;
+uniform sampler2D tOccColor;
+uniform sampler2D tDepth;
+uniform sampler2D tOccDepth;
+uniform float hasOcc;
 uniform vec2 texel;
 uniform float thresh;
 varying vec2 vUv;
+vec3 readLitColor(vec2 uv) {
+  vec3 c = texture2D(tColor, uv).rgb;
+  if (hasOcc > 0.5) {
+    float od = texture2D(tOccDepth, uv).r;
+    float sd = texture2D(tDepth, uv).r;
+    if (od < 0.9998 && od < sd - 0.0001) {
+      vec4 oc = texture2D(tOccColor, uv);
+      c = mix(c, oc.rgb, clamp(oc.a, 0.0, 1.0));
+    }
+  }
+  return c;
+}
 void main() {
   vec3 c = vec3(0.0);
-  c += texture2D(tColor, vUv + texel * vec2(-0.5, -0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2( 0.5, -0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2(-0.5,  0.5)).rgb;
-  c += texture2D(tColor, vUv + texel * vec2( 0.5,  0.5)).rgb;
+  c += readLitColor(vUv + texel * vec2(-0.5, -0.5));
+  c += readLitColor(vUv + texel * vec2( 0.5, -0.5));
+  c += readLitColor(vUv + texel * vec2(-0.5,  0.5));
+  c += readLitColor(vUv + texel * vec2( 0.5,  0.5));
   c *= 0.25;
   float luma = max(c.r, max(c.g, c.b));
   float knee = 0.13;
@@ -93,13 +109,14 @@ float bayer4(vec2 p) {
 }
 
 vec3 sampleSky(vec2 uv, float b) {
-  float skyT = clamp(uv.y * 1.15, 0.0, 1.0);
+  float skyT = smoothstep(0.48, 1.0, uv.y);
   vec3 sky = mix(fogColor, skyTopColor, skyT);
   float isInd = step(0.5, indoorFlag) * step(indoorFlag, 1.5);
   float isStorm = step(1.5, indoorFlag) * step(indoorFlag, 2.5);
-  float isAsh = step(2.5, indoorFlag);
-  float horizGlow = exp(-max(0.0, uv.y) * 5.2);
-  sky += shaftColor * horizGlow * (0.22 - isInd * 0.16 - isStorm * 0.08 + isAsh * 0.10);
+  float isAsh = step(2.5, indoorFlag) * step(indoorFlag, 3.5);
+  float isAurora = step(3.5, indoorFlag);
+  float horizGlow = exp(-max(0.0, uv.y - 0.54) * 4.6);
+  sky += shaftColor * horizGlow * (0.22 - isInd * 0.16 - (isStorm + isAurora) * 0.08 + isAsh * 0.10);
   if (isAsh > 0.5 && uv.y > 0.08) {
     // Smoldering Ash-Wasteland overcast strata + distant railyard ember underglow
     float drift = uv.x * 2.1 - uv.y * 1.1 + time * 0.042;
@@ -123,21 +140,21 @@ vec3 sampleSky(vec2 uv, float b) {
     sky = mix(sky, loCol, loC * 0.74);
     float fogL = dot(fogColor, vec3(0.3, 0.59, 0.11));
     if (fogL < 0.24 && uv.y > 0.35 && hiC < 0.5 && loC < 0.5) {
-      vec2 sg = floor(gl_FragCoord.xy * 0.5);
+      vec2 sg = floor(gl_FragCoord.xy * 0.5 + camOff * 0.14);
       float sh = fract(sin(dot(sg, vec2(127.1, 311.7))) * 43758.5453);
       float star = step(0.994, sh) * (0.55 + 0.45 * sin(time * 2.4 + sh * 40.0));
       sky += vec3(0.88, 0.94, 1.0) * star * 0.42;
     }
-  } else if (isStorm > 0.5 && uv.y > 0.10) {
-    // Wind-Sheared Storm / Blizzard Mist Strata + Polar Aurora shimmer at high-altitude alpine gates
+  } else if ((isStorm + isAurora) > 0.5 && uv.y > 0.10) {
+    // Wind-Sheared Storm / Blizzard Mist Strata + Polar Aurora strictly on Course 7 Blastgates (indoorFlag = 4)
     float shear = uv.x * 2.6 + uv.y * 1.4 + time * 0.075;
     float band = sin(shear * 3.1 + sin(uv.y * 7.5)) * 0.55 + cos(shear * 6.2 - uv.y * 4.0) * 0.45;
     float mist = step(0.34, band * smoothstep(0.10, 0.38, uv.y) + b * 0.34);
     sky = mix(sky, mix(fogColor * 1.15, splitCool * 0.68, 0.38), mist * 0.58);
-    if (fogColor.b > 0.25 && skyTopColor.b > 0.16 && uv.y > 0.42) {
+    if (isAurora > 0.5 && uv.y > 0.40) {
       float aur = sin(uv.x * 4.6 + time * 0.35 + sin(uv.y * 6.0) * 0.8) * cos(uv.x * 2.4 - time * 0.2);
-      float aMask = step(0.42, aur * smoothstep(0.42, 0.78, uv.y) + b * 0.26);
-      sky += mix(vec3(0.18, 0.92, 0.68), vec3(0.36, 0.78, 1.0), uv.x) * aMask * 0.22;
+      float aMask = step(0.38, aur * smoothstep(0.40, 0.78, uv.y) + b * 0.24);
+      sky += mix(vec3(0.18, 0.94, 0.70), vec3(0.36, 0.82, 1.0), uv.x) * aMask * 0.26;
     }
   } else if (isInd > 0.5 && uv.y > 0.12) {
     // Vaulted indoor cavern/gantry overhead ceiling truss ribs (keeps interior horizons enclosed)
@@ -155,6 +172,15 @@ void main() {
 
   if (rawDepth >= 0.9998 && rawOccD >= 0.9998) {
     vec3 sky = sampleSky(vUv, b);
+    vec3 skyLin = sky * sky;
+    skyLin = skyLin / (1.0 + skyLin * 0.16);
+    sky = sqrt(clamp(skyLin, 0.0, 1.38));
+    float skyLum = dot(sky, vec3(0.299, 0.587, 0.114));
+    vec3 skySplit = mix(splitCool, splitWarm, smoothstep(0.14, 0.82, skyLum));
+    sky = mix(sky, sky * skySplit, 0.74);
+    sky += shaftColor * clamp(shaftStrength, 0.0, 0.35) * 0.16;
+    sky = mix(vec3(dot(sky, vec3(0.299, 0.587, 0.114))), sky, 0.90);
+    sky = clamp((sky - 0.5) * 1.05 + 0.5, 0.0, 1.0);
     sky = floor(clamp(sky, 0.0, 1.0) * levels + 0.5 + b * ditherAmt) / levels;
     gl_FragColor = vec4(sky, 0.0);
     return;
@@ -169,6 +195,7 @@ void main() {
   vec3 col;
   float d;
   float isChar = 0.0;
+  vec3 n = vec3(0.0, 0.0, 1.0);
 
   if (rawDepth >= 0.9998) {
     vec3 sky = sampleSky(vUv, b);
@@ -177,7 +204,7 @@ void main() {
   } else {
     vec4 c0 = texture2D(tColor, vUv);
     d = rawDepth * depthRange;
-    vec3 n = readNormal(vUv);
+    n = readNormal(vUv);
     col = c0.rgb;
     isChar = step(c0.a, 0.75);
 
@@ -238,7 +265,7 @@ void main() {
 
     col *= 1.0 - contactAo * 0.24 - worldContactAo;
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    vec3 oc = mix(col * outlineColor, outlineHue * (0.05 + lum * 0.48), 0.36);
+    vec3 oc = mix(col * outlineColor, outlineHue * outlineHue * (0.05 + lum * 0.48), 0.36);
     float outerInk = max(dEdge * outlineMix, interEdge * 0.92);
     col = mix(col, oc * (1.0 - interEdge * 0.18), outerInk);
     if (isChar > 0.5) {
@@ -259,7 +286,9 @@ void main() {
           break;
         }
       }
-      col = mix(col, mix(col, stickerColor, 0.58), rim * stickerAmt);
+      float bgLum = dot(col, vec3(0.299, 0.587, 0.114));
+      float stickK = rim * stickerAmt * mix(1.22, 0.56, smoothstep(0.20, 0.72, bgLum));
+      col = mix(col, mix(col, stickerColor, 0.58), stickK);
     }
   }
 
@@ -284,7 +313,7 @@ void main() {
     float onEdge = smoothstep(0.24, 0.68, onsum) * (1.0 - odEdge);
     vec3 ocol = occC.rgb;
     float olum = dot(ocol, vec3(0.299, 0.587, 0.114));
-    vec3 ooc = mix(ocol * outlineColor, outlineHue * (0.05 + olum * 0.48), 0.36);
+    vec3 ooc = mix(ocol * outlineColor, outlineHue * outlineHue * (0.05 + olum * 0.48), 0.36);
     ocol = mix(ocol, ooc, odEdge * outlineMix);
     ocol += ocol * onEdge * creaseAmt;
     col = mix(col, ocol, occAlpha);
@@ -296,9 +325,10 @@ void main() {
   // Per-arena world-anchored volumetric atmosphere shafts & outdoor cloud-shadow mottling (indoor uses vertical skylight/furnace shafts!)
   float isInd = step(0.5, indoorFlag) * step(indoorFlag, 1.5);
   float isStorm = step(1.5, indoorFlag) * step(indoorFlag, 2.5);
-  float isAsh = step(2.5, indoorFlag);
+  float isAsh = step(2.5, indoorFlag) * step(indoorFlag, 3.5);
+  float isAurora = step(3.5, indoorFlag);
+  vec2 worldPlane = camOff + (vUv - 0.5) / max(texel * ppuV, vec2(0.0001));
   if (shaftStrength > 0.002) {
-    vec2 worldPlane = camOff + (vUv - 0.5) / max(texel * ppuV, vec2(0.0001));
     float shaftCoord = isInd > 0.5
       ? worldPlane.x * 0.068 + time * 0.08
       : dot(worldPlane, shaftDir) + time * 0.11;
@@ -306,22 +336,36 @@ void main() {
     float verticalFade = smoothstep(0.08, 0.88, vUv.y);
     col += shaftColor * shaftBand * verticalFade * mix(shaftStrength * 1.18, shaftStrength * 0.48, charMix);
     if (charMix < 0.5 && indoorFlag < 0.5 && shaftStrength >= 0.04) {
-      float cloudWave = sin(worldPlane.x * 0.024 + time * 0.09) * cos(worldPlane.y * 0.022 - time * 0.06);
+      float cloudWave = sin(worldPlane.x * 0.024 + time * 0.14) * cos(worldPlane.y * 0.022 - time * 0.09);
       float cloudShade = smoothstep(-0.25, 0.65, cloudWave);
       col *= mix(0.91, 1.03, cloudShade);
     }
   }
+  float mistH = smoothstep(0.52, 0.98, vUv.y) * smoothstep(atmoRange.x * 0.65, atmoRange.y * 0.85, d);
+  float mistW = mix(0.22, 0.05, charMix) * (1.0 + (isStorm + isAsh + isAurora) * 0.35);
+  col = mix(col, fogColor * fogColor, mistH * mistW);
+  if (isInd > 0.5 && fogColor.r > fogColor.g * 1.15 && charMix < 0.5) {
+    float wRib = sin(worldPlane.x * 0.24 + sin(worldPlane.y * 0.16 - time * 2.2) * 1.1) * cos(worldPlane.y * 0.18 - time * 2.6);
+    float shim = smoothstep(0.28, 0.86, wRib);
+    col += vec3(0.45, 0.16, 0.04) * shim * smoothstep(0.65, 0.10, vUv.y) * 0.13;
+  } else if (isInd > 0.5 && fogColor.g > fogColor.r * 1.15 && charMix < 0.5) {
+    float wRib = sin(worldPlane.x * 0.22 + cos(worldPlane.y * 0.15 - time * 1.8) * 1.1) * cos(worldPlane.y * 0.17 - time * 2.1);
+    float shim = smoothstep(0.28, 0.86, wRib);
+    col += vec3(0.08, 0.42, 0.26) * shim * smoothstep(0.65, 0.10, vUv.y) * 0.13;
+  }
 
-  // Dark-arena Titan silhouette rim-lift so fighters read crisply underground and in ash-storms
+  // Dark-arena Titan silhouette rim-lift & subtle horizon catchlight so fighters read crisply underground and in storm-fog
   float fogLuma = dot(fogColor, vec3(0.299, 0.587, 0.114));
-  if (charMix > 0.5 && fogLuma < 0.22) {
+  if (charMix > 0.5 && fogLuma < 0.34) {
     float cLum = dot(col, vec3(0.299, 0.587, 0.114));
-    col += (splitCool * 0.032 + col * 0.22) * (1.0 - smoothstep(0.02, 0.42, cLum));
+    float fresLift = pow(1.0 - clamp(abs(n.z), 0.0, 1.0), 1.85);
+    float darkW = clamp((0.34 - fogLuma) / 0.18, 0.0, 1.0);
+    col += (splitCool * 0.042 + shaftColor * 0.032 + col * 0.24) * (0.28 + 0.92 * fresLift) * (1.0 - smoothstep(0.02, 0.44, cLum)) * darkW;
   }
 
   // Linear-space atmospheric depth fog + golden-hour horizon scatter tint (matches sRGB sky seamlessly after sqrt() gamma!)
   float atmoF = smoothstep(atmoRange.x, atmoRange.y, d) * mix(0.62, 0.12, charMix);
-  float scatterH = exp(-max(0.0, vUv.y) * 3.8) * max(0.0, 0.26 - isInd * 0.20 - isStorm * 0.10 + isAsh * 0.06);
+  float scatterH = exp(-max(0.0, 1.0 - vUv.y) * 3.8) * max(0.0, 0.26 - isInd * 0.20 - (isStorm + isAurora) * 0.10 + isAsh * 0.06);
   vec3 fogLin = mix(fogColor * fogColor, shaftColor * shaftColor, scatterH);
   col = mix(col, fogLin, atmoF);
 
@@ -367,7 +411,7 @@ void main() {
   if (shock.w > 0.0001) {
     vec2 dv = (vUv - shock.xy) * vec2(aspect, 1.0);
     float dd = length(dv);
-    shockRing = 1.0 - smoothstep(0.0, 0.058, abs(dd - shock.z));
+    shockRing = 1.0 - smoothstep(0.0, 0.032, abs(dd - shock.z));
     shockDir = (dv / max(dd, 0.001)) * vec2(1.0 / aspect, 1.0);
     sp += shockDir * shockRing * shock.w;
   }
@@ -380,15 +424,16 @@ void main() {
   vec4 c4 = texture2D(tComp, uv);
   vec3 col = c4.rgb;
   float isChar = c4.a;
-  if (shockRing * shock.w > 0.003) {
-    vec2 ca = shockDir * (1.25 / compSize) * shockRing;
+  if (shockRing * shock.w > 0.0045) {
+    vec2 ca = shockDir * (0.55 / compSize) * shockRing;
     col.r = texture2D(tComp, uv + ca).r;
     col.b = texture2D(tComp, uv - ca).b;
   }
 
   if (bloomAmt > 0.01) {
-    vec3 bl = texture2D(tBloom, sp).rgb;
-    col += min(sqrt(max(bl, vec3(0.0))) * bloomAmt * 0.84, vec3(0.72)) * (1.0 - isChar * 0.30);
+    vec2 bloomUv = clamp((sp * screenTexels + 1.0 + frac) / compSize, vec2(0.0), vec2(1.0));
+    vec3 bl = texture2D(tBloom, bloomUv).rgb;
+    col += min(sqrt(max(bl, vec3(0.0))) * bloomAmt * 0.84, vec3(0.72)) * (1.0 - isChar * 0.30 + isChar * clamp(overboilGlow, 0.0, 1.0) * 0.16);
   }
 
   vec2 v = vUv - 0.5;

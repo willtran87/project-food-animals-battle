@@ -10,7 +10,10 @@ import { updateTitanAnimation } from '../titans/anim.js';
 import { getMuzzleWorld } from '../combat/projectiles.js';
 import { isFighterEvading, triggerPerfectEvade } from '../combat/tactics.js';
 import { ARENA_ORDER } from '../world/arenas.js';
+import { getBuildingIntegrity } from '../world/destruction-fx.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
+import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
+import { resolveHerdObjectiveTarget, stepC5WardenNova, stepCampaignBossPhase2Tactics } from './campaign-boss-tactics.js';
 
 const _camStart = new THREE.Vector3();
 const _camEnd = new THREE.Vector3();
@@ -82,6 +85,7 @@ export function stepCampaignBossPhases(dir, dt) {
       }
     }
   }
+  stepCampaignBossPhase2Tactics(g, dir, num, dt);
 
   // Course 1: Captive Boreal Glacier Parfait Cryo-Collar Overclock at <= 55% HP
   if (num === 1 && dir.phase === 'specimen_boss' && g.yeti?.isAlive) {
@@ -154,9 +158,10 @@ export function stepCampaignBossPhases(dir, dt) {
             )
           : null;
         if (intactVat && escort) {
+          const vRad = Math.hypot(intactVat.x, intactVat.z) || 1;
           escort.campaignTeam = 'enemy';
           escort._customScale = 0;
-          escort.spawnNear(g.yeti, intactVat.x, intactVat.z + 5.5, 0);
+          escort.spawnNear(g.yeti, intactVat.x - (intactVat.x / vRad) * 7.8, intactVat.z - (intactVat.z / vRad) * 7.8, 0);
           escort.respawnTimer = 0;
           dir._waveMinions = Array.from(new Set((dir._waveMinions || []).concat([escort])));
           g.fx.ring(escort.x, escort.z, 1.0, 7.0, 0x6effa4, 0.48);
@@ -165,7 +170,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.hud.showCallout('ALPHA SPORE FRENZY!', 'Elite Mint-Sprout Alpha Surging — Smash Remaining Vats!', '#6effa4');
       }
       if ((dir._c3AlphaLeapT || 0) > 0) {
-        g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'heavy', 0, 0);
+        g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
         dir._c3AlphaLeapT = Math.max(0, dir._c3AlphaLeapT - dt);
         const u = 1 - dir._c3AlphaLeapT / 0.48;
         alpha.x = dir._c3AlphaSx + (dir._c3AlphaEx - dir._c3AlphaSx) * u;
@@ -173,8 +178,12 @@ export function stepCampaignBossPhases(dir, dt) {
         alpha.y = Math.sin(u * Math.PI) * 9.5;
         if (dir._c3AlphaLeapT <= 0) {
           alpha.y = 0;
-          const lx = dir._c3AlphaEx;
-          const lz = dir._c3AlphaEz;
+          const bTmp = { x: dir._c3AlphaEx, z: dir._c3AlphaEz, radius: 4.0 };
+          g.city?.resolveBody?.(bTmp, 0, 0);
+          alpha.x = bTmp.x;
+          alpha.z = bTmp.z;
+          const lx = alpha.x;
+          const lz = alpha.z;
           g.hazards.spawn('mint_acid', lx, lz, 6.2, 9.5, 1);
           g.fx.spawnScar?.(lx, lz, alpha.yaw, 5.8, 'acid_burn');
           g.fx.ring(lx, lz, 1.6, 11.5, 0x62ff9c, 0.48);
@@ -194,19 +203,15 @@ export function stepCampaignBossPhases(dir, dt) {
         }
       } else if ((dir._c3AlphaTeleT || 0) > 0) {
         dir._c3AlphaTeleT -= dt;
-        g.fx.setTelegraph?.(3, true, dir._c3AlphaTx ?? p.x, dir._c3AlphaTz ?? p.z, alpha.yaw, 8.6, 'heavy', 1 - Math.max(0, dir._c3AlphaTeleT) / 0.85, Math.PI * 2);
+        g.fx.setTelegraph?.(3, true, dir._c3AlphaTx ?? p.x, dir._c3AlphaTz ?? p.z, alpha.yaw, 8.6, 'ring', 1 - Math.max(0, dir._c3AlphaTeleT) / 0.85, Math.PI * 2);
         if (dir._c3AlphaTeleT <= 0) {
           const lx = dir._c3AlphaTx ?? p.x;
           const lz = dir._c3AlphaTz ?? p.z;
-          const dx = lx - alpha.x;
-          const dz = lz - alpha.z;
-          const dd = Math.hypot(dx, dz) || 1;
-          alpha.yaw = Math.atan2(dx, dz);
-          const hop = Math.min(dd * 0.78, 17.5);
+          alpha.yaw = Math.atan2(lx - alpha.x, lz - alpha.z);
           dir._c3AlphaSx = alpha.x;
           dir._c3AlphaSz = alpha.z;
-          dir._c3AlphaEx = alpha.x + (dx / dd) * hop;
-          dir._c3AlphaEz = alpha.z + (dz / dd) * hop;
+          dir._c3AlphaEx = lx;
+          dir._c3AlphaEz = lz;
           dir._c3AlphaLeapT = 0.48;
           g.fx.dustPlume?.(alpha.x, alpha.z, 6, 7.5);
         }
@@ -216,15 +221,24 @@ export function stepCampaignBossPhases(dir, dt) {
         if (dir._c3AlphaLeapCd <= 0 && alpha.phase === 'idle' && distP > 7.5 && distP < 34.0) {
           dir._c3AlphaLeapCd = dir._c3AlphaPhase2 ? 4.6 : 5.8;
           dir._c3AlphaTeleT = 0.85;
-          dir._c3AlphaTx = p.x;
-          dir._c3AlphaTz = p.z;
-          alpha.yaw = Math.atan2(p.x - alpha.x, p.z - alpha.z);
-          g.fx.ring(p.x, p.z, 1.3, 8.6, 0x62ff9c, 0.85);
+          const dx = p.x - alpha.x;
+          const dz = p.z - alpha.z;
+          const dd = Math.hypot(dx, dz) || 1;
+          const hop = Math.min(dd * 0.86, 20.0);
+          const txTmp = { x: alpha.x + (dx / dd) * hop, z: alpha.z + (dz / dd) * hop, radius: 4.0 };
+          g.city?.resolveBody?.(txTmp, 0, 0);
+          dir._c3AlphaTx = txTmp.x;
+          dir._c3AlphaTz = txTmp.z;
+          alpha.yaw = Math.atan2(dx, dz);
+          g.fx.ring(dir._c3AlphaTx, dir._c3AlphaTz, 1.3, 8.6, 0x62ff9c, 0.85);
           g.fx.ring(alpha.x, alpha.z, 1.1, 7.2, 0xe4ff96, 0.45);
           g.pixel?.pulseWorldLight?.(alpha.x, 7.2, alpha.z, 0x62ff9c, 1.25);
           g.audio.playRoar('melon_mint_mantis', 0.68);
         }
       }
+    } else if ((dir._c3AlphaTeleT || 0) > 0) {
+      dir._c3AlphaTeleT = 0;
+      g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
     }
     return;
   }
@@ -256,43 +270,7 @@ export function stepCampaignBossPhases(dir, dt) {
 
   // Course 5: Cyber-Leashed Slaughterhouse Warden Harness Overclock at <= 55% HP
   if (num === 5 && dir.phase === 'specimen_boss' && g.yeti?.isAlive) {
-    const y = g.yeti;
-    const maxHp = y._campaignMaxHp || y.spec.maxHp;
-    if ((y._c5NovaWarnT || 0) > 0) {
-      y._c5NovaWarnT -= dt;
-      g.fx.setTelegraph?.(3, true, y.x, y.z, y.yaw, 16.5, 'heavy', 1 - Math.max(0, y._c5NovaWarnT) / 0.85, Math.PI * 2);
-      if (y._c5NovaWarnT <= 0) {
-        g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'heavy', 0, 0);
-        g.hazards.spawn('frost', y.x, y.z, 9.2, 10.5, y.slot);
-        g.fx.ring(y.x, y.z, 2.0, 17.5, 0xff9444, 0.55);
-        g.fx.spawnScar?.(y.x, y.z, y.yaw, 7.8, 'scorch');
-        g.audio.playTeslaArc?.(0.95);
-        if (g.player?.isAlive && Math.hypot(g.player.x - y.x, g.player.z - y.z) < 16.5) {
-          if (isFighterEvading(g.player)) {
-            triggerPerfectEvade(g.resolver, g.player, y, 'Warden Collar Nova');
-          } else {
-            const dx = g.player.x - y.x;
-            const dz = g.player.z - y.z;
-            const dd = Math.hypot(dx, dz) || 1;
-            g.player.receiveHit({ damage: 34, armorDamage: 18, balanceDamage: 18, knockX: (dx / dd) * 14, knockZ: (dz / dd) * 14, attackerX: y.x, attackerZ: y.z, clockTime: g.resolver.clockTime });
-          }
-        }
-      }
-    }
-    if (!y._campPhase2 && y.hp <= maxHp * 0.55) {
-      y._campPhase2 = true;
-      y._collarOverload = true;
-      y._c5NovaWarnT = 0.85;
-      dir._bossPhase2Active = true;
-      y.boil = Math.min(100, y.boil + 44);
-      g.fx.ring(y.x, y.z, 1.4, 16.5, 0xff9444, 0.85);
-      g.pixel?.pulseWorldLight?.(y.x, 8.0, y.z, 0xff8844, 1.5);
-      g.soulsCam.addShake(0.95);
-      g.audio.playRoar('yogurt_yeti', 1.14);
-      g.hud.world?.spawnWorldBark?.(y, '❄ BREAK MY MUZZLE, TORTOISE—PLEASE!!', 'alert', 3.0);
-      if (cuts.warden_overclock) dir.cutIn?.trigger?.(cuts.warden_overclock);
-      g.hud.showCallout('WARDEN HARNESS OVERCLOCK!', 'Shock-Collar Nova Charging (0.85s) — Dodge & Trigger [F] Broiler Surge!', '#ff9654');
-    }
+    stepC5WardenNova(g, dir, g.yeti, cuts, g.resolver.clockTime, dt);
     return;
   }
 
@@ -301,8 +279,15 @@ export function stepCampaignBossPhases(dir, dt) {
     const alive = g.rivals.filter((/** @type {any} */ r) => r.isAlive);
     if (dir._halfCutinShown && alive.length === 1 && !dir._c6FirstFreedShown) {
       dir._c6FirstFreedShown = true;
-      if (cuts.first_muzzle_broken) dir.cutIn?.trigger?.(cuts.first_muzzle_broken);
-      g.hud.showCallout('PAIN-MUZZLE SHATTERED!', 'First Coalition Titan Freed Into the Ash — Liberate the Last One!', '#7cffb2');
+      const freedFirst = g.rivals.find((/** @type {any} */ r) => !r.isAlive);
+      const isReaper = freedFirst?.spec?.id === 'melon_mint_mantis';
+      const freedSprite = isReaper ? 'mantis' : 'yeti';
+      const freedLabel = isReaper ? 'REAPER-02 // MUZZLE SHATTERED' : 'GLACIER-04 // MUZZLE SHATTERED';
+      const freedCut = (isReaper ? cuts.first_muzzle_reaper : cuts.first_muzzle_glacier) || cuts.first_muzzle_broken;
+      if (freedCut) {
+        dir.cutIn?.trigger?.({ focusTarget: freedSprite, ...freedCut, speaker: freedLabel, tethered: false, speakerTag: 'free' });
+      }
+      g.hud.showCallout('PAIN-MUZZLE SHATTERED!', `${freedLabel.split(' //')[0]} Freed Into the Ash — Liberate the Last One!`, '#7cffb2');
     }
     if (alive.length >= 2) {
       dir._tagLeadTimer = (dir._tagLeadTimer || 0) + dt;
@@ -312,6 +297,14 @@ export function stepCampaignBossPhases(dir, dt) {
         const lead = alive[leadIdx];
         g.fx.ring(lead.x, lead.z, 1.6, 13.5, 0xffb84d, 0.45);
         g.audio.playRoar(lead.spec.id, 0.72);
+        dir._c6TagSwapCount = (dir._c6TagSwapCount || 0) + 1;
+        if (dir._c6TagSwapCount <= 2) {
+          const line =
+            lead.spec.id === 'melon_mint_mantis'
+              ? '✦ MUZZLE SPIKING—MOVE, YETI, IT’S DRIVING MY BLADES!'
+              : '❄ CAN’T STOP—COLLAR’S LOCKING MY STEP!';
+          g.hud.world?.spawnWorldBark?.(lead, line, 'alert', 2.4);
+        }
       }
       for (let i = 0; i < alive.length; i++) {
         alive[i]._campaignHoldOff = i !== leadIdx;
@@ -331,7 +324,7 @@ export function stepCampaignBossPhases(dir, dt) {
       const shockSuspended = (h._tetherShockT || 0) > 0;
       h._campaignDr = severed < 2 && !shockSuspended ? (severed === 0 ? 0.55 : 0.28) : 0;
       const maxHp = h._campaignMaxHp || h.spec.maxHp;
-      if (severed >= 2 && !h._campPhase2 && h.hp <= maxHp * 0.48) {
+      if (severed >= 2 && !h._campPhase2 && h.hp <= maxHp * 0.42) {
         h._campPhase2 = true;
         dir._bossPhase2Active = true;
         h.boil = Math.min(100, h.boil + 60);
@@ -348,24 +341,29 @@ export function stepCampaignBossPhases(dir, dt) {
         if (cuts.hydra_unleashed) dir.cutIn?.trigger?.(cuts.hydra_unleashed);
         g.hud.showCallout('TARO HYDRA UNLEASHED!', 'T.A.B.S. Fault-Line Overload — Shatter Its Crown-Collar!', '#e0a2ff');
       }
-      // Beat 1: Freed Melon-Grove Reaper Strafe Assist when Umbilicals severed & Hydra <= 56% HP!
-      if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.56 && g.mantis) {
+      // Beat 1: Freed Melon-Grove Reaper Strafe Assist when Umbilicals severed & Hydra <= 64% HP (cleanly before 42% unleashed)!
+      if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.64 && g.mantis) {
         dir._c7ReaperCameo = true;
         dir._c7CameoT = 3.4;
         dir._c7ReaperHitDone = false;
-        const yawToH = Math.atan2(h.x - -32, h.z - -14);
-        g.mantis.resetAt(-32, -14, yawToH);
+        const yawToH = Math.atan2(h.x - -30.0, h.z - 10.0);
+        g.mantis.resetAt(-30.0, 10.0, yawToH);
         g.mantis._restraintMode = null;
         g.mantis.boil = 100;
         g.mantis.rig.root.visible = true;
         updateTitanAnimation(g.mantis, 1 / 60, null);
-        g.fx.ring(-32, -14, 2.0, 15.0, 0x62ffba, 0.52);
+        g.fx.ring(-30.0, 10.0, 2.0, 15.0, 0x62ffba, 0.52);
         g.audio.playRoar('melon_mint_mantis', 0.96);
         g.hud.world?.spawnWorldBark?.(g.mantis, '★ DEBT PAID, BANQUET—TAKE THE GATES!', 'free', 3.1);
+        if (cuts.reaper_assist) dir.cutIn?.trigger?.(cuts.reaper_assist);
         g.hud.showCallout('FREED ALLY ASSIST // REAPER!', 'Unmuzzled Melon-Grove Reaper Strafe-Fires on Taro Hydra!', '#6effb0');
       }
+      // Beat 1b: Hydra crown-crack plea at <= 18% HP after umbilicals severed
+      if (severed >= 2 && !h._c7LowCrownBark && h.hp <= maxHp * 0.18) {
+        h._c7LowCrownBark = true;
+        g.hud.world?.spawnWorldBark?.(h, '❖ ONE MORE BLOW TO THE CROWN—END THE HUM!!', 'free', 3.0);
+      }
     }
-    // Step Reaper Cameo Beam & clean park when timer ends or Hydra falls
     if ((dir._c7CameoT || 0) > 0 && g.mantis) {
       dir._c7CameoT -= dt;
       if (h?.isAlive && dir._c7CameoT > 0) {
@@ -377,7 +375,7 @@ export function stepCampaignBossPhases(dir, dt) {
           g.fx.setBeam(3, true, _camStart, _camEnd, g.resolver.clockTime, 0x4ee878, 0xf2ffb8, 1.08);
           if (!dir._c7ReaperHitDone && dir._c7CameoT <= 2.35) {
             dir._c7ReaperHitDone = true;
-            const turret = g.city?.buildings?.find((/** @type {any} */ b) => b.kind === 'proto_warframe_turret' && !b.destroyed);
+            const turret = g.city?.buildings?.find((/** @type {any} */ b) => b.kind === 'proto_warframe_turret' && !isCampBldDown(b));
             if (turret) g.city.damageArea(turret.x, turret.z, 12.0, 3, 520);
             h.hp = Math.max(1, h.hp - 170);
             h.balance = Math.min(h.spec.maxBalance, h.balance + 32);
@@ -403,7 +401,8 @@ export function stepCampaignBossPhases(dir, dt) {
     }
     // Beat 2: Freed Glacier Parfait Cryo Cover + Clean Herd Hatch Escape during Bulkhead Hold!
     if (dir.phase === 'bulkhead_hold' && g.yeti) {
-      if (!dir._c7YetiCameo) {
+      dir._c7HoldWaitT = (dir._c7HoldWaitT || 0) + dt;
+      if (!dir._c7YetiCameo && (dir._c7HoldWaitT >= 0.85 || dir._bulkheadHolding)) {
         dir._c7YetiCameo = true;
         dir._c7YetiPulseT = 0;
         dir._herdEscaped = 0;
@@ -412,37 +411,37 @@ export function stepCampaignBossPhases(dir, dt) {
           /** @type {any} */ (m)._escapedHatch = false;
           if (m.owner === g.player && m.isAlive) dir._herdTotal++;
         }
-        g.yeti.resetAt(-14, -34, 0.35);
+        g.yeti.resetAt(-8.0, -28.0, 0.35);
         g.yeti._restraintMode = null;
         g.yeti.boil = 85;
         g.yeti.rig.root.visible = true;
         updateTitanAnimation(g.yeti, 1 / 60, null);
         if (g.mantis) {
-          g.mantis.resetAt(-28, -22, 0.52);
+          g.mantis.resetAt(-14.0, -10.0, 0.52);
           g.mantis._restraintMode = null;
           g.mantis.boil = 85;
           g.mantis.rig.root.visible = true;
           updateTitanAnimation(g.mantis, 1 / 60, null);
-          g.fx.ring(-28, -22, 1.8, 13.5, 0x62ffba, 0.5);
+          g.fx.ring(-14.0, -10.0, 1.8, 13.5, 0x62ffba, 0.5);
           g.hud.world?.spawnWorldBark?.(g.mantis, '★ RIDGE CLEAR—GET THEM OUT!!', 'free', 3.2);
         }
         const bobaCub = g.minions?.pool?.find((/** @type {any} */ c) => !c.isAlive && c.spec.parentTitanId === 'boba_basilisk');
         if (bobaCub) {
           bobaCub.campaignTeam = 'ally';
-          bobaCub.spawnNear(g.player, 37.0, -56.5, 0.2);
+          bobaCub.spawnNear(g.player, 37.0, -51.5, 0.2);
           dir._herdTotal++;
           g.hud.world?.spawnWorldBark?.(bobaCub, '★ BOBAS CLEAR — TO THE MEADOW!!', 'ally', 2.8);
         }
         for (const m of g.minions?.pool || []) {
           if (m.owner === g.player && m.isAlive) {
             /** @type {any} */ (m)._escapingHatch = true;
-            m.x = 38.0 + (m.flankSign || 1) * 3.0;
-            m.z = -56.5 + (m.index % 3) * 1.4;
+            /** @type {any} */ (m)._escapedMid = false;
           }
         }
         g.fx.ring(-14, -34, 2.0, 15.0, 0x7ef4ff, 0.55);
         g.audio.playRoar('yogurt_yeti', 0.92);
         g.hud.world?.spawnWorldBark?.(g.yeti, '★ HOLD THE HATCH! NOBODY TOUCHES THESE CUBS!', 'free', 3.4);
+        if (cuts.allies_ridge) dir.cutIn?.trigger?.(cuts.allies_ridge);
         g.hud.showCallout('FREED ALLIES ON THE RIDGE!', 'Glacier & Reaper Covering the Slope While You Hold the Hatch!', '#7ef4ff');
       }
       updateTitanAnimation(g.yeti, dt, null);
@@ -451,23 +450,52 @@ export function stepCampaignBossPhases(dir, dt) {
       const holdingHatch = g.player?.isAlive && Math.hypot(g.player.x - 38.0, g.player.z - -61.0) <= 18.0;
       const holdFrac = clamp((dir._bulkheadHoldTime || 0) / 3.5, 0, 1);
       if (holdingHatch) {
+        dir._c7GroanT = (dir._c7GroanT || 0) - dt;
+        if (dir._c7GroanT <= 0) {
+          dir._c7GroanT = 0.6;
+          g.audio?.playStructuralGroan?.(holdFrac >= 0.45 ? 3 : 2, 38.0, -61.0, 'steel');
+        }
+        if (holdFrac >= 0.08 && !dir._c7PipHoldBark) {
+          dir._c7PipHoldBark = true;
+          const pip = g.minions?.pool?.find((/** @type {any} */ m) => m.owner === g.player && m.isAlive && m.spec.id === 'butterback');
+          if (pip) {
+            g.hud.world?.spawnWorldBark?.(pip, '★ DON’T STAY BEHIND, BANQUET—GO WITH US!', 'ally', 2.8);
+            g.audio?.playPipVocal?.('chirp');
+          }
+        }
+        if (holdFrac >= 0.5 && !dir._c7TabsHoldWarn) {
+          dir._c7TabsHoldWarn = true;
+          g.hud.world?.spawnWorldBark?.(g.player, '⚠ T.A.B.S.: SEAL CLOSING — 1.8s TO WELD LOCK!', 'tabs', 2.6);
+        }
         if (Math.random() < dt * 9) {
           g.fx.burst(g.player.x, 12.5, g.player.z, { count: 6, colors: [0xffd866, 0xffffff, 0x6effb0], speed: 16, size: 0.48, life: 0.42 });
         }
         const remTime = Math.max(0.14, 3.5 - (dir._bulkheadHoldTime || 0));
         for (const m of g.minions?.pool || []) {
           if (m.owner !== g.player || !m.isAlive || /** @type {any} */ (m)._escapedHatch) continue;
-          const tx = 16.0 + (m.flankSign || 1) * 4.0;
-          const tz = -30.0 + (m.index % 3) * 3.0;
+          const ma = /** @type {any} */ (m);
+          const tx = ma._escapedMid ? 24.0 + (m.flankSign || 1) * 3.0 : 37.0 + (m.flankSign || 1) * 2.5;
+          const tz = ma._escapedMid ? 26.0 + (m.index % 3) * 2.0 : -40.0 + (m.index % 3) * 2.0;
           const dx = tx - m.x;
           const dz = tz - m.z;
           const d = Math.hypot(dx, dz) || 1;
-          if (d <= 6.0 || holdFrac >= 0.94) {
-            /** @type {any} */ (m)._escapedHatch = true;
+          if (!ma._escapedMid && d <= 5.5) {
+            ma._escapedMid = true;
+          } else if ((ma._escapedMid && d <= 6.0) || holdFrac >= 0.94) {
+            ma._escapedHatch = true;
             dir._herdEscaped = (dir._herdEscaped || 0) + 1;
             g.fx.ring(m.x, m.z, 1.4, 11.5, 0x72ffc0, 0.48);
-            g.audio?.playPipVocal?.('cheer');
-            g.hud.world?.spawnWorldBark?.(m, '★ WE MADE IT TO THE SNOW!', 'ally', 2.6);
+            if (!dir._escapeWaveCheerDone) {
+              dir._escapeWaveCheerDone = true;
+              g.audio?.playPipVocal?.('cheer');
+            }
+            const spId = m.spec.parentTitanId || m.spec.id;
+            const escLine =
+              spId === 'sandwich_tortoise' ? '★ WE MADE IT TO THE SNOW!'
+              : spId === 'melon_mint_mantis' ? '*CHIRP!!* SNOW AIR!'
+              : spId === 'yogurt_yeti' ? '*GROWF!!* COLD HOME!'
+              : '*SQUEAK!!* FREE SKY!';
+            g.hud.world?.spawnWorldBark?.(m, escLine, 'ally', 2.6);
           } else {
             const moveSpd = Math.max(24.0, (d / remTime) * 1.18);
             m.x += (dx / d) * moveSpd * dt;
@@ -506,20 +534,21 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
     return;
   }
   const allies = g.minions.pool.filter((/** @type {any} */ m) => m.owner === p);
-  /** @type {{ x: number, z: number, name: string, ref?: any } | null} */
+  /** @type {{ x: number, z: number, name: string, ref?: any, bld?: any } | null} */
   let target = null;
   const liveRival = g.rivals.find((/** @type {any} */ r) => r.isAlive);
   if (liveRival) target = { x: liveRival.x, z: liveRival.z, name: liveRival.spec.name, ref: liveRival };
   else {
     const enemyMinion = g.minions.pool.find((/** @type {any} */ m) => m.isAlive && m.owner && m.owner !== p);
     if (enemyMinion) target = { x: enemyMinion.x, z: enemyMinion.z, name: enemyMinion.spec.name, ref: enemyMinion };
+    else target = resolveHerdObjectiveTarget(g, p);
   }
   for (const m of allies) {
     if (!m.isAlive && !onlyPounce) {
-      if ((m._reviveBlockedUntil || 0) <= dir.phaseTimer) {
+      if ((m._reviveBlockedUntil || 0) <= dir.courseElapsed) {
         m.campaignTeam = 'ally';
         m.spawnNear(p, p.x + (m.flankSign || 1) * 6.5, p.z + 2.5, p.yaw);
-        m._reviveBlockedUntil = dir.phaseTimer + 10.0;
+        m._reviveBlockedUntil = dir.courseElapsed + 10.0;
       } else continue;
     }
     if (!m.isAlive) continue;
@@ -533,9 +562,9 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
       const dz = target.z - m.z;
       const d = Math.hypot(dx, dz) || 1;
       m.yaw = Math.atan2(dx, dz);
-      if (d > 14.0 && target.ref) {
+      if (d > 14.0 && (target.ref || target.bld)) {
         m._pounceChaseT = 1.25;
-        m._pounceTarget = target.ref;
+        m._pounceTarget = target.ref || target.bld;
         m.phase = 'idle';
         m.phaseTime = 0;
       } else {
@@ -601,32 +630,35 @@ export function getCampaignObjectiveBeacons(dir) {
     if (num === 1) bonusFilter = { kinds: [], label: '★ BONUS: RELAY EMP [F]', wx: 0, wy: 12.5, wz: 0 };
     else if (num === 2 && dir.phase === 'siege_core') bonusFilter = { kinds: ['cryo_warehouse'], label: '★ BONUS CRYO' };
     else if (num === 3) bonusFilter = { kinds: [], label: '★ BONUS: BIO-SUMP [F]', wx: 0, wy: 5.5, wz: 0 };
-    else if (num === 4) bonusFilter = { kinds: ['suspension_pylon'], label: '★ BONUS PYLON' };
-    else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: '★ BONUS PEN' };
-    else if (num === 6) bonusFilter = { kinds: [], label: '★ BONUS: DERAIL SHUTTLE [F]', wx: 0, wy: 6.0, wz: 0 };
+    else if (num === 4) {
+      const c4Cable = g.arenaEnv?.setpieces?.campSet?.cables?.find((/** @type {any} */ c) => !c.snapped);
+      if (c4Cable) bonusFilter = { kinds: [], label: '★ BONUS: SNAP CABLE [F]', wx: c4Cable.x, wy: 14.0, wz: 0 };
+      else bonusFilter = { kinds: ['suspension_pylon'], label: '★ BONUS PYLON' };
+    } else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: '★ BONUS PEN' };
+    else if (num === 6) {
+      const cs = g.arenaEnv?.setpieces?.campSet;
+      if (cs?.trainActive) bonusFilter = { kinds: [], label: '★ BONUS: DERAIL SHUTTLE [F]', wx: 0, wy: 7.5, wz: clamp(cs.trainZ + 10.5, -45, 45) };
+      else bonusFilter = { kinds: [], label: '★ BONUS: CALL SHUTTLE [F]', wx: p.x < 0 ? -12.5 : 12.5, wy: 5.2, wz: 0 };
+    }
     else if (num === 7 && dir._umbilicalsSevered >= 2) bonusFilter = { kinds: ['proto_warframe_turret'], label: '★ BONUS TURRET' };
+  } else if (num === 5 && (g.arenaEnv?.setpieces?.campSet?.freedPens?.size || 0) < 4) {
+    bonusFilter = { kinds: ['nursery_pen'], label: '★ FREE PEN' };
   }
   if (!filter && !bonusFilter) return [];
 
-  /** @type {Array<{ wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number, d: number }>} */
+  /** @type {Array<{ bldId?: string | number, wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number, d: number }>} */
   const cands = [];
   if (filter) {
     for (const bld of blds) {
-      if (bld.destroyed) continue;
-      if (filter.kinds && !filter.kinds.includes(bld.kind)) continue;
-      let broken = 0;
-      const cells = bld.cells || [];
-      for (let i = 0; i < cells.length; i++) if (cells[i].stage >= 2) broken++;
-      const req = Math.max(1, Math.ceil(cells.length * 0.55));
-      if (cells.length > 0 && broken >= req) continue;
-      const hpFrac = cells.length > 0 ? clamp(1 - broken / req, 0, 1) : clamp((bld.hp || 0) / Math.max(1, bld.maxHp || 100), 0, 1);
+      if (isCampBldDown(bld) || !filter.kinds?.includes(bld.kind)) continue;
+      const hpFrac = getBuildingIntegrity(bld);
       const d = Math.hypot(bld.x - p.x, bld.z - p.z);
-      cands.push({ wx: bld.x, wy: (bld.maxStandingH ?? bld.h) + 3.8, wz: bld.z, label: filter.label, color: filter.color, hpFrac, d });
+      cands.push({ bldId: bld.id ?? blds.indexOf(bld), wx: bld.x, wy: (bld.maxStandingH ?? bld.h) + 3.8, wz: bld.z, label: filter.label, color: filter.color, hpFrac, d });
     }
     cands.sort((a, b) => a.d - b.d);
   }
-  /** @type {Array<{ wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number }>} */
-  const out = cands.slice(0, bonusFilter ? 3 : 4).map(({ wx, wy, wz, label, color, hpFrac }) => ({ wx, wy, wz, label, color, hpFrac }));
+  /** @type {Array<{ bldId?: string | number, wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number }>} */
+  const out = cands.slice(0, bonusFilter ? 3 : 4).map(({ bldId, wx, wy, wz, label, color, hpFrac }) => ({ bldId, wx, wy, wz, label, color, hpFrac }));
   if ((num === 3 || num === 2) && out.length === 0 && dir._waveMinions?.length) {
     for (const m of dir._waveMinions) {
       if (!m?.isAlive) continue;
@@ -640,8 +672,9 @@ export function getCampaignObjectiveBeacons(dir) {
     } else {
       let bestB = null;
       let bestD = Infinity;
+      const freedPens = g.arenaEnv?.setpieces?.campSet?.freedPens;
       for (const bld of blds) {
-        if (bld.destroyed || bld.volatileTriggered || !bonusFilter.kinds.includes(bld.kind)) continue;
+        if (isCampBldDown(bld) || freedPens?.has?.(bld) || !bonusFilter.kinds.includes(bld.kind)) continue;
         const d = Math.hypot(bld.x - p.x, bld.z - p.z);
         if (d < bestD) {
           bestD = d;
@@ -649,11 +682,7 @@ export function getCampaignObjectiveBeacons(dir) {
         }
       }
       if (bestB) {
-        const bCells = bestB.cells || [];
-        let br = 0;
-        for (let i = 0; i < bCells.length; i++) if (bCells[i].stage >= 2) br++;
-        const req = Math.max(1, Math.ceil(bCells.length * 0.55));
-        const hpFrac = bCells.length > 0 ? clamp(1 - br / req, 0, 1) : 1;
+        const hpFrac = getBuildingIntegrity(bestB);
         out.push({ wx: bestB.x, wy: (bestB.maxStandingH ?? bestB.h) + 4.0, wz: bestB.z, label: bonusFilter.label, color: '#ffe46c', hpFrac });
       }
     }

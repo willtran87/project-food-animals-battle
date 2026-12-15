@@ -118,8 +118,45 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     rig.mat.userData.boil.value = clamp(boilRatio * 0.42 + breathBoost, 0, 2.05);
     rig.mat.userData.wound.value = woundRatio * 0.85;
     if (rig.mat.userData.rim) {
-      rig.mat.userData.rim.value = overclock ? 0.72 : 0.40;
-      if (overclock && rig.mat.userData.rimColor) rig.mat.userData.rimColor.value.setHex(0xff5a2a);
+      const parryGlow = fighter.parryFlashTimer > 0 || fighter.wakeupArmorTimer > 0;
+      const cryoGlow = (fighter.cryoSlowTimer || 0) > 0;
+      const glazeGlow = (fighter.rootGlazeTimer || 0) > 0;
+      const brineGlow = (/** @type {any} */ (fighter)._brineShredTimer || 0) > 0;
+      const collarShock = (/** @type {any} */ (fighter)._collarShockT || 0) > 0;
+      const boilReady = fighter.boil >= 99.5;
+      const toppledTele = fighter.phase === 'toppled';
+      const commitTele = fighter.phase === 'commit' && Boolean(fighter.currentMove);
+      rig.mat.userData.rim.value = collarShock
+        ? 0.78
+        : overclock
+          ? 0.74
+          : toppledTele
+            ? 0.68 + 0.08 * Math.sin(fighter.phaseTime * 10)
+            : parryGlow
+              ? 0.70
+              : commitTele
+                ? 0.64
+                : cryoGlow
+                  ? 0.66
+                  : glazeGlow
+                    ? 0.64
+                    : boilReady
+                      ? 0.66
+                      : brineGlow
+                        ? 0.62
+                        : 0.40;
+      if (rig.mat.userData.rimColor) {
+        if (collarShock) rig.mat.userData.rimColor.value.setHex(0x64f4ff);
+        else if (overclock) rig.mat.userData.rimColor.value.setHex(0xff5a2a);
+        else if (toppledTele) rig.mat.userData.rimColor.value.setHex(0xffd258);
+        else if (parryGlow) rig.mat.userData.rimColor.value.setHex(0xffe066);
+        else if (commitTele) rig.mat.userData.rimColor.value.setHex(0xffcb52);
+        else if (cryoGlow) rig.mat.userData.rimColor.value.setHex(0x6ef4ff);
+        else if (glazeGlow) rig.mat.userData.rimColor.value.setHex(0xc87eff);
+        else if (boilReady) rig.mat.userData.rimColor.value.setHex(fighter.spec.boilColor || 0xffb838);
+        else if (brineGlow) rig.mat.userData.rimColor.value.setHex(0x62ff9a);
+        else rig.mat.userData.rimColor.value.setRGB(1.0, 0.94, 0.84);
+      }
     }
   }
 

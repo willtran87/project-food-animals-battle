@@ -86,6 +86,20 @@ const isPatched = (src) => src.indexOf('kbNormalOut') >= 0;
 const _projTmp = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
 const _sunBaseOffset = new THREE.Vector3(78, 138, 60);
+/** @type {Record<string, number>} */
+const ARENA_SHAFTS = {
+  eden_domes: 0.105,
+  harbor_pier: 0.095,
+  downtown_bayfront: 0.088,
+  atoll_proving_ground: 0.082,
+  capital_processing_citadel: 0.075,
+  subterranean_hatchery: 0.072,
+  lantern_market: 0.068,
+  wasteland_ark_railyard: 0.062,
+  green_ark_blastgates: 0.058,
+  coastal_agro_port: 0.055,
+  dmz_strait_bridge: 0.052,
+};
 
 export class PixelRenderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -169,6 +183,10 @@ export class PixelRenderer {
 
     this.brightMat = mkShader(BRIGHT_FRAG, {
       tColor: { value: null },
+      tOccColor: { value: this.rtOcc.textures[0] },
+      tDepth: { value: this.rtColor.depthTexture },
+      tOccDepth: { value: this.rtOcc.depthTexture },
+      hasOcc: { value: 0 },
       texel: { value: new THREE.Vector2() },
       thresh: { value: 1.06 },
     });
@@ -253,7 +271,7 @@ export class PixelRenderer {
     this.flash = 0;
     this.flashColor = new THREE.Color(1, 0.95, 0.85);
     this.shockT = 0;
-    this.shockDur = 0.44;
+    this.shockDur = 0.24;
     this.shockOrigin = new THREE.Vector3();
     this.shockStrength = 0;
 
@@ -314,7 +332,7 @@ export class PixelRenderer {
       harbor_pier: [18, 12, 16, 0xffaa48, 1.55],
       eden_domes: [0, 15, 0, 0x5eff9e, 1.85],
       lantern_market: [0, 14, 0, 0xff9e2c, 2.15],
-      atoll_proving_ground: [0, 12, 0, 0xffe07a, 1.45],
+      atoll_proving_ground: [0, 12, 0, 0x64f0ff, 1.45],
       coastal_agro_port: [0, 10, 18, 0x64eeff, 1.65],
       subterranean_hatchery: [0, 10, 0, 0x46ff96, 2.25],
       dmz_strait_bridge: [0, 14, 0, 0xff9848, 1.75],
@@ -333,22 +351,10 @@ export class PixelRenderer {
       arenaId === 'wasteland_ark_railyard';
     this._arenaId = arenaId;
     const isIndoor = arenaId === 'subterranean_hatchery' || arenaId === 'capital_processing_citadel';
-    const isStorm =
-      arenaId === 'coastal_agro_port' ||
-      arenaId === 'dmz_strait_bridge' ||
-      arenaId === 'green_ark_blastgates';
+    const isAurora = arenaId === 'green_ark_blastgates';
+    const isStorm = arenaId === 'coastal_agro_port' || arenaId === 'dmz_strait_bridge';
     const isAsh = arenaId === 'wasteland_ark_railyard';
-    this.composeMat.uniforms.indoorFlag.value = isIndoor ? 1 : isStorm ? 2 : isAsh ? 3 : 0;
-    /** @type {Record<string, number>} */
-    const ARENA_SHAFTS = {
-      eden_domes: 0.105,
-      downtown_bayfront: 0.088,
-      capital_processing_citadel: 0.075,
-      subterranean_hatchery: 0.072,
-      lantern_market: 0.068,
-      green_ark_blastgates: 0.058,
-      wasteland_ark_railyard: 0.062,
-    };
+    this.composeMat.uniforms.indoorFlag.value = isIndoor ? 1 : isAurora ? 4 : isStorm ? 2 : isAsh ? 3 : 0;
     if (ARENA_SHAFTS[arenaId] !== undefined) this.composeMat.uniforms.shaftStrength.value = ARENA_SHAFTS[arenaId];
     SHADE.wet.value =
       arenaId === 'coastal_agro_port' || arenaId === 'dmz_strait_bridge'
@@ -357,8 +363,8 @@ export class PixelRenderer {
           ? 0.42
           : arenaId === 'harbor_pier' || arenaId === 'lantern_market'
             ? 0.35
-            : arenaId === 'capital_processing_citadel'
-              ? 0.28
+            : arenaId === 'eden_domes'
+              ? 0.26
               : arenaId === 'downtown_bayfront'
                 ? 0.24
                 : 0.0;
@@ -420,38 +426,29 @@ export class PixelRenderer {
     // Auto-derive arena-specific volumetric shaft color, strength, and split-tone grade (zero late shader compiles!)
     const sunCol = this.sun.color;
     const fogLuma = theme.fogRgb[0] * 0.3 + theme.fogRgb[1] * 0.59 + theme.fogRgb[2] * 0.11;
-    const isDarkBiome = fogLuma < 0.22;
+    const darkT = Math.max(0, Math.min(1, (0.30 - fogLuma) / 0.18));
+    SHADE.dark.value = darkT;
     cu.shaftColor.value.setRGB(
       Math.min(1, sunCol.r * 0.72 + theme.fogRgb[0] * 0.55),
       Math.min(1, sunCol.g * 0.72 + theme.fogRgb[1] * 0.55),
       Math.min(1, sunCol.b * 0.72 + theme.fogRgb[2] * 0.55)
     );
-    /** @type {Record<string, number>} */
-    const SHAFTS = {
-      eden_domes: 0.105,
-      downtown_bayfront: 0.088,
-      capital_processing_citadel: 0.075,
-      subterranean_hatchery: 0.072,
-      lantern_market: 0.068,
-      green_ark_blastgates: 0.058,
-      wasteland_ark_railyard: 0.062,
-    };
-    cu.shaftStrength.value = (this._arenaId && SHAFTS[this._arenaId]) || (isDarkBiome ? 0.052 : 0.082);
+    cu.shaftStrength.value = (this._arenaId && ARENA_SHAFTS[this._arenaId]) || (darkT > 0.5 ? 0.052 : 0.082);
     const sLen = Math.hypot(theme.sunPos[0], theme.sunPos[2]) || 1;
     cu.shaftDir.value.set((theme.sunPos[0] / sLen) * 0.062, -(theme.sunPos[2] / sLen) * 0.048);
     cu.splitCool.value.setRGB(
-      0.86 + theme.coolRgb[0] * 0.14,
-      0.86 + theme.coolRgb[1] * 0.14,
-      0.86 + theme.coolRgb[2] * 0.16
+      0.80 + theme.coolRgb[0] * 0.22,
+      0.80 + theme.coolRgb[1] * 0.22,
+      0.80 + theme.coolRgb[2] * 0.22
     );
     cu.splitWarm.value.setRGB(
-      0.88 + theme.warmRgb[0] * 0.16,
-      0.88 + theme.warmRgb[1] * 0.14,
-      0.86 + theme.warmRgb[2] * 0.12
+      0.84 + theme.warmRgb[0] * 0.22,
+      0.84 + theme.warmRgb[1] * 0.22,
+      0.84 + theme.warmRgb[2] * 0.22
     );
-    cu.atmoRange.value.set(isDarkBiome ? 178 : 192, isDarkBiome ? 320 : 348);
-    this.brightMat.uniforms.thresh.value = isDarkBiome ? 0.96 : 1.14;
-    this.finalMat.uniforms.vignette.value = isDarkBiome ? 0.36 : 0.21;
+    cu.atmoRange.value.set(192 - 14 * darkT, 348 - 28 * darkT);
+    this.brightMat.uniforms.thresh.value = 1.14 - 0.18 * darkT;
+    this.finalMat.uniforms.vignette.value = 0.21 + 0.15 * darkT;
     this.finalMat.uniforms.vignetteColor.value.setRGB(
       theme.skyTopRgb[0] * 0.42,
       theme.skyTopRgb[1] * 0.42,
@@ -465,13 +462,28 @@ export class PixelRenderer {
    */
   updateShadowFocus(lookX, lookZ) {
     const texelStep = (68 * 2) / 1024;
-    const sx = Math.round(lookX / texelStep) * texelStep;
-    const sz = Math.round(lookZ / texelStep) * texelStep;
+    const ox = this._sunOffset.x;
+    const oy = this._sunOffset.y;
+    const oz = this._sunOffset.z;
+    const hLen = Math.hypot(ox, oz) || 1;
+    const fLen = Math.hypot(ox, oy, oz) || 1;
+    const hx = ox / hLen;
+    const hz = oz / hLen;
+    const rx = hz;
+    const rz = -hx;
+    const sinE = Math.max(0.15, Math.abs(oy) / fLen);
+    const uCoord = lookX * rx + lookZ * rz;
+    const vCoord = (lookX * hx + lookZ * hz) * sinE;
+    const su = Math.round(uCoord / texelStep) * texelStep;
+    const sv = Math.round(vCoord / texelStep) * texelStep;
+    const hCoord = sv / sinE;
+    const sx = su * rx + hCoord * hx;
+    const sz = su * rz + hCoord * hz;
     this._shadowLookX = sx;
     this._shadowLookZ = sz;
     this.sun.target.position.set(sx, 0, sz);
     this.sun.target.updateMatrixWorld();
-    this.sun.position.set(sx + this._sunOffset.x, this._sunOffset.y, sz + this._sunOffset.z);
+    this.sun.position.set(sx + ox, oy, sz + oz);
   }
 
   /**
@@ -480,6 +492,7 @@ export class PixelRenderer {
    */
   pulseWorldLight(x, y, z, hex, power = 1.0) {
     const light = this.clashLight.intensity <= this.beamLight.intensity ? this.clashLight : this.beamLight;
+    if (4.4 * power < light.intensity * 0.85) return;
     light.position.set(x, Math.max(3.5, y), z);
     light.color.setHex(hex);
     light.intensity = Math.max(light.intensity, 4.4 * power);
@@ -518,6 +531,9 @@ export class PixelRenderer {
     this.composeMat.uniforms.pixOff.value.set(pox, poy);
     this.composeMat.uniforms.camOff.value.set(sx, sy);
     this.composeMat.uniforms.ppuV.value = ppu;
+    const so = this._sunOffset;
+    const sl = Math.hypot(so.x, so.y, so.z) || 1;
+    this.composeMat.uniforms.shaftDir.value.set((so.dot(this.right) / sl) * 0.075, (so.dot(this.up) / sl) * 0.075);
     SHADE.off.value.set(pox, poy);
     // Encode world-anchored dither offset into sun.shadow.radius for 5-tap dithered shadow fringes!
     this.sun.shadow.radius = 16 + pox + poy * 4;
@@ -694,15 +710,16 @@ export class PixelRenderer {
 
   /** @param {number} amt @param {number} [hex=0xfff2d6] */
   triggerFlash(amt, hex = 0xfff2d6) {
+    if (amt >= this.flash) this.flashColor.setHex(hex);
     this.flash = Math.max(this.flash, amt);
-    this.flashColor.setHex(hex);
   }
 
   /** @param {THREE.Vector3} worldPos @param {number} [strength=0.028] */
   triggerShockwave(worldPos, strength = 0.028) {
+    if (this.shockT > 0 && this.shockT < 0.06 && strength < this.shockStrength) return;
     this.shockOrigin.copy(worldPos);
     this.shockT = 0.001;
-    this.shockDur = 0.44;
+    this.shockDur = 0.24;
     this.shockStrength = strength;
   }
 
@@ -787,7 +804,8 @@ export class PixelRenderer {
         const ux = _projTmp.x * 0.5 + 0.5;
         const uy = _projTmp.y * 0.5 + 0.5;
         const prog = this.shockT / this.shockDur;
-        this.finalMat.uniforms.shock.value.set(ux, uy, prog * 0.68, this.shockStrength * (1 - prog));
+        const fade = 1 - prog;
+        this.finalMat.uniforms.shock.value.set(ux, uy, prog * 0.30, this.shockStrength * 0.20 * fade * fade);
       }
     } else if (this.finalMat.uniforms.shock.value.w !== 0) {
       this.finalMat.uniforms.shock.value.set(0.5, 0.5, 0, 0);
@@ -821,6 +839,7 @@ export class PixelRenderer {
     const bloomAmt = TUNE.bloomAmt ?? 0.80;
     if (bloomAmt > 0.01) {
       this.brightMat.uniforms.tColor.value = this.rtColor.textures[0];
+      this.brightMat.uniforms.hasOcc.value = hasOcc ? 1 : 0;
       this.fsQuad.material = this.brightMat;
       r.setRenderTarget(this.rtB1);
       r.render(this.fsScene, this.fsCam);
