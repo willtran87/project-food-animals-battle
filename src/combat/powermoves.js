@@ -29,6 +29,7 @@ export class PowerMoveDirector {
    *   fx?: import('../gfx/fx.js').FxManager | null,
    *   pixel?: import('../core/pixel.js').PixelRenderer | null,
    *   audio?: any,
+   *   hud?: any,
    *   onBanner?: ((title: string, subtitle: string, active: boolean) => void) | null
    * }} deps
    */
@@ -39,6 +40,7 @@ export class PowerMoveDirector {
     this.fx = deps.fx || null;
     this.pixel = deps.pixel || null;
     this.audio = deps.audio || null;
+    this.hud = deps.hud || null;
     this.onBanner = deps.onBanner || null;
 
     this.active = false;
@@ -697,10 +699,18 @@ export class PowerMoveDirector {
     }
 
     if (this.landmark && this.city) {
-      this.city.damageBuilding(this.landmark, 9999, Math.sin(this.stageYaw), Math.cos(this.stageYaw), vic.x, vic.z);
+      const sx = Math.sin(this.stageYaw);
+      const sz = Math.cos(this.stageYaw);
+      this.city.damageBuilding(this.landmark, 9999, sx, sz, vic.x, vic.z, atk.slot);
+      this.city.ruinFx?.register?.(vic.x, vic.z, this.landmark.kind || 'concrete', 6.5);
+      this.city.crushStreetPropsAt?.(vic.x, vic.z, 11.5, atk, sx, sz);
+      this.city.debris?.scatterAt?.(vic.x, vic.z, sx, sz, 11.5, 1.3);
+      this.city.debris?.spawnArchitecturalDebris?.(this.landmark.kind, vic.x, 7.5, vic.z, 4, 4, sx, sz, 10, 3);
+      this.audio?.playMaterialDestruction?.(this.landmark.kind || 'concrete', 1.0, vic.x, vic.z);
+      if (atk.slot === 0) this.hud?.world?.recordDemolitionEvent?.(1);
     }
     if (this.city) {
-      this.city.damageArea(vic.x, vic.z, this.spec.trigger === 'apex' ? 7.2 : 5.6, 2, 58);
+      this.city.damageArea(vic.x, vic.z, this.spec.trigger === 'apex' ? 7.2 : 5.6, 2, 58, atk.slot);
     }
 
     if (this.hazards) {
@@ -714,7 +724,10 @@ export class PowerMoveDirector {
     const isMantis = atk.spec.id === 'melon_mint_mantis';
     const isPhysicalThrow = this.spec.id === 'skyscraper_suplex' || this.spec.id === 'mint_wing_izuna_piledriver';
     this.pixel?.triggerFlash(isPhysicalThrow ? 0.42 : 0.85, isTort ? 0xffe498 : isBas ? 0xe6b8ff : isMantis ? 0xd8ffae : 0xc4f8ff);
+    this.pixel?.pulseWorldLight?.(vic.x, 9.0, vic.z, isTort ? 0xffc84a : isBas ? 0xc982ff : isMantis ? 0x62ff9c : 0x74ecff, 1.85);
+    this.fx?.weather?.pulseGust?.(Math.sin(this.stageYaw), Math.cos(this.stageYaw), 24);
     this.camera?.addShake(2.3);
+    this.camera?.addRumble?.(1.45);
     this.camera?.addKick?.(Math.sin(this.stageYaw) * 1.4, Math.cos(this.stageYaw) * 1.4, -1.25, 3.2);
     this.fx?.burst(vic.x, 8, vic.z, {
       count: 38,
@@ -733,7 +746,7 @@ export class PowerMoveDirector {
     });
     this.fx?.ring(vic.x, vic.z, 3.0, 26.0, atk.spec.themeColor, 0.65);
     this.audio?.playImpact(1.35, 'power_climax');
-    this.audio?.playCollapse(1.1);
+    this.audio?.playCollapse(1.1, vic.x, vic.z);
   }
 
   resolve3DCityImpact() {
@@ -747,15 +760,16 @@ export class PowerMoveDirector {
       this.vic0.x += sx;
       this.vic0.z += sz;
     };
-    const rA = enforce3DCityClearance(this.attacker, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.victim, onShift });
-    const rV = enforce3DCityClearance(this.victim, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.attacker, onShift });
+    const rA = enforce3DCityClearance(this.attacker, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.victim, breakerSlot: this.attacker.slot, onShift });
+    const rV = enforce3DCityClearance(this.victim, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.attacker, breakerSlot: this.attacker.slot, onShift });
     if (rA.crushed + rV.crushed > 0 && this._crunchCd <= 0) {
       this._crunchCd = 0.14;
       const hitBld = rV.hitBuilding || rA.hitBuilding;
-      this.camera?.addShake(1.12);
-      this.audio?.playBuildingCrunch?.(0.96, true);
-      this.audio?.playCollapse?.(0.82);
+      this.camera?.addDestructionPulse?.(this.victim.x, this.victim.z, 1.12, 0.95, 1.5, 0.01) ?? this.camera?.addShake(1.12);
+      this.audio?.playMaterialDestruction?.(hitBld?.kind || 'concrete', 0.96, this.victim.x, this.victim.z);
+      this.audio?.playCollapse?.(0.82, this.victim.x, this.victim.z);
       if (hitBld) this.fx?.dustPlume?.(this.victim.x, this.victim.z, 10, 12.5);
+      if (this.attacker.slot === 0) this.hud?.world?.recordDemolitionEvent?.(1);
     }
   }
 

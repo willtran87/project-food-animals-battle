@@ -3,11 +3,14 @@
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { getDebrisPalette } from '../gfx/fx-geo.js';
-import { getBuildingMatFx } from './destruction-fx.js';
+import { emitStoryCollapseFx, getBuildingMatFx } from './ruin-fx.js';
+import { writeStandingBayVertexData } from './destruction-fx.js';
+import { resolveDebrisClatterMat } from '../core/destruction-audio.js';
 import { clamp } from '../core/util.js';
 
-const SLAB_POOL = 340;
-const GIRDER_POOL = 150;
+const TAU = Math.PI * 2;
+const SLAB_POOL = 560;
+const GIRDER_POOL = 240;
 
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
@@ -23,6 +26,17 @@ const GIRDER_COLORS = [0x3e4656, 0x78443a, 0x7e8898, 0x525a6a, 0x6e4e36];
 function hash01(n) {
   const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return x - Math.floor(x);
+}
+
+/** Pick the next reusable debris slot, preferring settled/inactive chunks over airborne ones.
+ * @param {Array<{settled:boolean}>} pool @param {number} head @param {number} len @returns {{ idx: number, nextHead: number }} */
+function allocDebrisSlot(pool, head, len) {
+  for (let o = 0; o < 24; o++) {
+    const cand = (head + o) % len;
+    if (pool[cand].settled) return { idx: cand, nextHead: (cand + 1) % len };
+  }
+  const idx = head % len;
+  return { idx, nextHead: (idx + 1) % len };
 }
 
 export class CityDebrisManager {
@@ -55,49 +69,24 @@ export class CityDebrisManager {
     gb.box('steel', 0.06, 0.06, 0.66, 0.22, 0.04, 0.18, 0.22, 0.38, 0);
     const girderGrp = gb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     const girderGeo = /** @type {THREE.Mesh} */ (girderGrp.userData.solid).geometry;
-
     this.girderInst = new THREE.InstancedMesh(girderGeo, WORLD_TOON, GIRDER_POOL);
     this.girderInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.girderInst.receiveShadow = true;
     this.girderInst.frustumCulled = false;
 
-    /** @type {Array<{active:boolean, settled:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, rx:number, ry:number, rz:number, wx:number, wy:number, wz:number, sx:number, sy:number, sz:number, restY:number, restTilt:number, drag:number, bounces:number}>} */
+    /** @type {Array<{active:boolean, settled:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, rx:number, ry:number, rz:number, wx:number, wy:number, wz:number, sx:number, sy:number, sz:number, restY:number, restTilt:number, drag:number, bounces:number, mat:string}>} */
     this.slabs = [];
     for (let i = 0; i < SLAB_POOL; i++) {
       this.slabInst.setMatrixAt(i, _zeroM);
       this.slabInst.setColorAt(i, _c.setHex(0x7b808c));
-      this.slabs.push({
-        active: false,
-        settled: true,
-        x: 0, y: -20, z: 0,
-        vx: 0, vy: 0, vz: 0,
-        rx: 0, ry: 0, rz: 0,
-        wx: 0, wy: 0, wz: 0,
-        sx: 1, sy: 1, sz: 1,
-        restY: 0.2,
-        restTilt: 0.35,
-        drag: 0.2,
-        bounces: 0,
-      });
+      this.slabs.push({ active: false, settled: true, x: 0, y: -20, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, restY: 0.2, restTilt: 0.35, drag: 0.2, bounces: 0, mat: 'concrete' });
     }
-
-    /** @type {Array<{active:boolean, settled:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, rx:number, ry:number, rz:number, wx:number, wy:number, wz:number, sx:number, sy:number, sz:number, restY:number, restTilt:number, bounces:number}>} */
+    /** @type {Array<{active:boolean, settled:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, rx:number, ry:number, rz:number, wx:number, wy:number, wz:number, sx:number, sy:number, sz:number, restY:number, restTilt:number, bounces:number, mat:string}>} */
     this.girders = [];
     for (let i = 0; i < GIRDER_POOL; i++) {
       this.girderInst.setMatrixAt(i, _zeroM);
       this.girderInst.setColorAt(i, _c.setHex(0x3d4350));
-      this.girders.push({
-        active: false,
-        settled: true,
-        x: 0, y: -20, z: 0,
-        vx: 0, vy: 0, vz: 0,
-        rx: 0, ry: 0, rz: 0,
-        wx: 0, wy: 0, wz: 0,
-        sx: 1, sy: 1, sz: 1,
-        restY: 0.18,
-        restTilt: 0.28,
-        bounces: 0,
-      });
+      this.girders.push({ active: false, settled: true, x: 0, y: -20, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, restY: 0.18, restTilt: 0.28, bounces: 0, mat: 'steel' });
     }
 
     this.slabInst.instanceMatrix.needsUpdate = true;
@@ -144,8 +133,9 @@ export class CityDebrisManager {
     const pal = getDebrisPalette(kind);
     const matFx = getBuildingMatFx(kind);
     for (let k = 0; k < slabCount; k++) {
-      const idx = this._slabHead % SLAB_POOL;
-      this._slabHead++;
+      const slot = allocDebrisSlot(this.slabs, this._slabHead, SLAB_POOL);
+      const idx = slot.idx;
+      this._slabHead = slot.nextHead;
       const ch = this.slabs[idx];
       if (!ch.settled) this._movingSlabs = Math.max(0, this._movingSlabs - 1);
 
@@ -175,6 +165,7 @@ export class CityDebrisManager {
       ch.restY = isMoundChunk ? 0.26 + Math.random() * 0.68 : 0.14 * ch.sy + Math.random() * 0.14;
       ch.restTilt = isGlass ? 0.14 : isMoundChunk ? 0.58 : 0.34;
       ch.drag = isGlass ? 0.88 : 0.16;
+      ch.mat = resolveDebrisClatterMat(kind, isGlass);
 
       const hex = isGlass ? pal[pal.length - 1] : pal[k % (pal.length - 1)];
       this.slabInst.setColorAt(idx, _c.setHex(hex));
@@ -187,8 +178,9 @@ export class CityDebrisManager {
     }
 
     for (let k = 0; k < girderCount; k++) {
-      const idx = this._girderHead % GIRDER_POOL;
-      this._girderHead++;
+      const slot = allocDebrisSlot(this.girders, this._girderHead, GIRDER_POOL);
+      const idx = slot.idx;
+      this._girderHead = slot.nextHead;
       const gd = this.girders[idx];
       if (!gd.settled) this._movingGirders = Math.max(0, this._movingGirders - 1);
 
@@ -215,8 +207,16 @@ export class CityDebrisManager {
       gd.sz = 0.92 + Math.random() * 0.50;
       gd.restY = nearMound ? 0.25 + Math.random() * 0.55 : 0.16 * gd.sy;
       gd.restTilt = nearMound ? 0.48 : 0.24;
+      gd.mat = resolveDebrisClatterMat(kind, false);
 
-      const hex = kind === 'brick_midrise' && k === 0 ? 0x5e4430 : GIRDER_COLORS[(idx + k) % 4];
+      const hex =
+        kind === 'brick_midrise' && k === 0 ? 0x5e4430 :
+        kind === 'cloning_vat' || kind === 'spore_tank' ? (k % 2 === 0 ? 0x329870 : 0x52c898) :
+        kind === 'desalination_tower' || kind === 'seawall_gate' || kind === 'proto_warframe_turret' ? (k % 2 === 0 ? 0x4e7e98 : 0x8ad8f0) :
+        kind === 'suspension_pylon' || kind === 'broiler_gantry' ? (k % 2 === 0 ? 0x983c34 : 0x564c4a) :
+        kind === 'pagoda_tower' || kind === 'torii_gate' || kind === 'market_hall' ? (k % 2 === 0 ? 0xa82e24 : 0x5c3c28) :
+        kind === 'nursery_pen' ? (k % 2 === 0 ? 0xc29e44 : 0x7c8492) :
+        GIRDER_COLORS[(idx + k) % 4];
       this.girderInst.setColorAt(idx, _c.setHex(hex));
       _e.set(gd.rx, gd.ry, gd.rz);
       _q.setFromEuler(_e);
@@ -255,7 +255,7 @@ export class CityDebrisManager {
       const d = Math.sqrt(d2) || 0.5;
       const k = (1 - d / radius) * force;
       ch.settled = false;
-      ch.bounces = 1;
+      ch.bounces = k > 0.35 ? 0 : 1;
       ch.restY = 0.14 * ch.sy;
       ch.restTilt = 0.26;
       ch.vx = (dx / d) * (5.5 + 7.5 * k) + dirX * 5.0 * force;
@@ -278,7 +278,7 @@ export class CityDebrisManager {
       const d = Math.sqrt(d2) || 0.5;
       const k = (1 - d / radius) * force;
       gd.settled = false;
-      gd.bounces = 1;
+      gd.bounces = k > 0.35 ? 0 : 1;
       gd.restY = 0.16 * gd.sy;
       gd.restTilt = 0.22;
       gd.vx = (dx / d) * (4.5 + 6.5 * k) + dirX * 4.5 * force;
@@ -295,8 +295,8 @@ export class CityDebrisManager {
     }
   }
 
-  /** @param {number} dt */
-  update(dt) {
+  /** @param {number} dt @param {any} [audio=null] */
+  update(dt, audio = null) {
     if (this._movingSlabs > 0) {
       let moving = 0;
       for (let i = 0; i < SLAB_POOL; i++) {
@@ -316,8 +316,9 @@ export class CityDebrisManager {
         if (ch.y <= ch.restY) {
           ch.y = ch.restY;
           if (ch.bounces < 2 && Math.abs(ch.vy) > 3.0) {
-            if (ch.bounces === 0 && ch.sx > 1.1 && Math.random() < 0.35) {
-              this.fx.dustPlume(ch.x, ch.z, 2, 3.8);
+            if (ch.bounces === 0 && (ch.mat === 'glass' || ch.sx > 0.95)) {
+              audio?.playDebrisClatter?.(ch.mat, ch.x, ch.z);
+              if (Math.random() < 0.35) this.fx.dustPlume(ch.x, ch.z, 2, 3.8);
             }
             ch.vy = -ch.vy * 0.25;
             ch.vx *= 0.55;
@@ -333,8 +334,8 @@ export class CityDebrisManager {
             ch.vz = 0;
             // Preserve authentic 3D angled rubble tilt instead of snapping flat!
             const tLim = ch.restTilt;
-            ch.rx = clamp(((ch.rx + Math.PI) % (Math.PI * 2)) - Math.PI, -tLim, tLim);
-            ch.rz = clamp(((ch.rz + Math.PI) % (Math.PI * 2)) - Math.PI, -tLim, tLim);
+            ch.rx = clamp((((ch.rx % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
+            ch.rz = clamp((((ch.rz % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
             ch.settled = true;
           }
         } else {
@@ -368,6 +369,10 @@ export class CityDebrisManager {
 
         if (gd.y <= gd.restY) {
           gd.y = gd.restY;
+          if (gd.bounces === 0 && gd.sx > 1.25) {
+            audio?.playDebrisClatter?.(gd.mat, gd.x, gd.z);
+            this.fx?.burst?.(gd.x, gd.restY + 0.35, gd.z, { count: 3, colors: [0x9a968e, 0xd4cfc4, 0x5c5852], speed: 6.5, size: 0.38, life: 0.34 });
+          }
           if (gd.bounces < 2 && Math.abs(gd.vy) > 2.8) {
             gd.vy = -gd.vy * 0.22;
             gd.vx *= 0.54;
@@ -382,8 +387,8 @@ export class CityDebrisManager {
             gd.vx = 0;
             gd.vz = 0;
             const tLim = gd.restTilt;
-            gd.rx = clamp(((gd.rx + Math.PI) % (Math.PI * 2)) - Math.PI, -tLim, tLim);
-            gd.rz = clamp(((gd.rz + Math.PI) % (Math.PI * 2)) - Math.PI, -tLim, tLim);
+            gd.rx = clamp((((gd.rx % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
+            gd.rz = clamp((((gd.rz % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
             gd.settled = true;
           }
         } else {
@@ -449,6 +454,11 @@ export function initBuildingCompartments(bld) {
     }
   }
 
+  const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
+  const origFxW = fxAttr ? new Float32Array(pos.count) : null;
+  if (origFxW && fxAttr) {
+    for (let v = 0; v < pos.count; v++) origFxW[v] = fxAttr.getW(v);
+  }
   const triCount = (pos.count / 3) | 0;
   const triCell = new Uint8Array(triCount);
   const triStory = new Uint8Array(triCount);
@@ -471,7 +481,8 @@ export function initBuildingCompartments(bld) {
 
     const ny = cy / Math.max(3.0, bld.h) + (h1 - 0.5) * 0.08;
     triStory[t] = ny < 0.25 ? 0 : ny < 0.50 ? 1 : ny < 0.76 ? 2 : 3;
-    triEmissive[t] = fxAttr && fxAttr.getZ(i0) > 270 ? 1 : 0;
+    const fz = fxAttr ? fxAttr.getZ(i0) : 0;
+    triEmissive[t] = fz > 270 ? 1 : fz >= 255 ? 2 : 0;
     triHash[t] = h1;
   }
 
@@ -484,6 +495,7 @@ export function initBuildingCompartments(bld) {
   bld._fracture = {
     origPos: new Float32Array(pos.array),
     origCol: new Float32Array(col.array),
+    origFxW,
     triCell,
     triStory,
     triEmissive,
@@ -498,10 +510,16 @@ export function resetBuildingCompartments(bld) {
     const solid = /** @type {THREE.Mesh} */ (bld.mesh.userData.solid);
     const pos = /** @type {THREE.BufferAttribute} */ (solid.geometry.attributes.position);
     const col = /** @type {THREE.BufferAttribute} */ (solid.geometry.attributes.color);
+    const fxAttr = /** @type {THREE.BufferAttribute | undefined} */ (solid.geometry.attributes.aFx);
     /** @type {Float32Array} */ (pos.array).set(f.origPos);
     /** @type {Float32Array} */ (col.array).set(f.origCol);
     pos.needsUpdate = true;
     col.needsUpdate = true;
+    if (fxAttr && f.origFxW) {
+      const fxArr = /** @type {Float32Array} */ (fxAttr.array);
+      for (let v = 0; v < f.origFxW.length; v++) fxArr[v * 4 + 3] = f.origFxW[v];
+      fxAttr.needsUpdate = true;
+    }
   }
   bld.damaged = false;
   bld.activeCollapse = false;
@@ -614,17 +632,24 @@ export function crushCompartmentAtY(bld, cell, yCrush, dirX, dirZ, debris, fx) {
   for (let s = s0; s <= 3; s++) {
     const st = cell.tiers[s];
     const bandTop = bld.h * ((s + 1) * 0.25);
-    if (st.delay > 0) {
-      st.delay = 0;
-      drove = true;
-    }
-    if (bandTop > yCrush - 0.4) {
-      const penFrac = clamp((bandTop - yCrush) / bandH, 0.14, 1.0);
-      const minP = clamp(0.32 + Math.sqrt(penFrac) * 0.60, 0.34, 0.92);
-      if (st.p < minP) {
-        st.p = minP;
+    const bandBot = bld.h * (s * 0.25);
+    const directHit = s === s0 || bandBot <= yCrush + bandH * 0.5;
+    if (directHit) {
+      if (st.delay > 0) {
+        st.delay = 0;
         drove = true;
       }
+      if (bandTop > yCrush - 0.4) {
+        const penFrac = clamp((bandTop - yCrush) / bandH, 0.14, 1.0);
+        const minP = clamp(0.38 + Math.sqrt(penFrac) * 0.14, 0.38, 0.52);
+        if (st.p < minP) {
+          st.p = minP;
+          drove = true;
+        }
+      }
+    } else if (st.p < 0.08 && st.delay <= 0) {
+      st.delay = (s - s0) * 0.14;
+      drove = true;
     }
   }
 
@@ -674,7 +699,7 @@ export function breakCompartmentStory(bld, cell, storyIdx, dirX, dirZ, debris, f
     }
   }
 
-  if (newlyBroken === 0) return false;
+  if (newlyBroken === 0) return 0;
   bld.damaged = true;
   bld.activeCollapse = true;
 
@@ -706,7 +731,7 @@ export function breakCompartmentStory(bld, cell, storyIdx, dirX, dirZ, debris, f
 
   const prevStage = cell.stage;
   syncBuildingStandingState(bld);
-  return cell.stage === 3 && prevStage < 3;
+  return cell.stage === 3 && prevStage < 3 ? 2 : 1;
 }
 
 /**
@@ -718,9 +743,10 @@ export function breakCompartmentStory(bld, cell, storyIdx, dirX, dirZ, debris, f
  * @param {CityDebrisManager} debris
  * @param {import('../gfx/fx.js').FxManager} fx
  * @param {number} [extraDelay=0]
+ * @returns {0|1|2}
  */
 export function advanceCompartmentStage(bld, cell, targetStage, dirX, dirZ, debris, fx, extraDelay = 0) {
-  if (targetStage <= cell.stage) return false;
+  if (targetStage <= cell.stage) return 0;
   const storyIdx = targetStage === 1 ? 2 : targetStage === 2 ? 1 : 0;
   return breakCompartmentStory(bld, cell, storyIdx, dirX, dirZ, debris, fx, extraDelay);
 }
@@ -752,7 +778,7 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
         const prevD = st.delay;
         st.delay -= dt;
         if (prevD >= 0.38 && st.delay < 0.38) {
-          hooks?.audio?.playStructuralGroan?.(bld.tier, c.x, c.z);
+          hooks?.audio?.playStructuralGroan?.(bld.tier, c.x, c.z, bld.kind);
         }
         // Bleed warning mortar dust just before an unsupported overhanging story gives way!
         if (st.delay > 0 && st.delay < 0.22 && Math.random() < 0.18) {
@@ -771,20 +797,10 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
 
       if (st.emitStep === 0 && st.p >= 0.30) {
         st.emitStep = 1;
-        const yNow = bld.h * ((s + 0.4) * 0.25) * (1 - st.p * 0.35);
-        debris.spawnArchitecturalDebris(bld.kind, c.x, yNow, c.z, c.hw * 1.4, c.hd * 1.4, c.leanX, c.leanZ, 4, 2);
-        hooks?.audio?.playMaterialDestruction?.(bld.kind, 0.55, c.x, c.z);
+        emitStoryCollapseFx(bld, c, s, 1, debris, fx, hooks);
       } else if (st.emitStep === 1 && st.p >= 0.80) {
         st.emitStep = 2;
-        const gx = c.x + c.leanX * 2.1;
-        const gz = c.z + c.leanZ * 2.1;
-        debris.spawnArchitecturalDebris(bld.kind, gx, 1.8, gz, c.hw * 1.6, c.hd * 1.6, c.leanX, c.leanZ, 5, 2);
-        fx.dustPlume(gx, gz, 4, Math.max(c.hw, c.hd) * 2.5);
-        fx.spawnScar?.(gx, gz, 0, Math.max(c.hw, c.hd) * 1.1, matFx.scarKind);
-        hooks?.pixel?.pulseWorldLight?.(gx, 3.2, gz, matFx.lightHex, bld.tier >= 3 ? 1.5 : 0.9);
-        hooks?.camera?.addShake?.(bld.tier >= 3 ? 0.52 : 0.26);
-        hooks?.audio?.playSlabSlam?.(bld.tier, gx, gz);
-        if (s === 0) fx.ring(c.x, c.z, 1.3, Math.max(c.hw, c.hd) * 2.6, matFx.dustCol, 0.55);
+        emitStoryCollapseFx(bld, c, s, 2, debris, fx, hooks);
       }
     }
   }
@@ -792,11 +808,14 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
   const solid = /** @type {THREE.Mesh} */ (bld.mesh.userData.solid);
   const pos = /** @type {THREE.BufferAttribute} */ (solid.geometry.attributes.position);
   const col = /** @type {THREE.BufferAttribute} */ (solid.geometry.attributes.color);
+  const fxAttr = /** @type {THREE.BufferAttribute | undefined} */ (solid.geometry.attributes.aFx);
   const pArr = /** @type {Float32Array} */ (pos.array);
   const cArr = /** @type {Float32Array} */ (col.array);
+  const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
   const oPos = f.origPos;
   const oCol = f.origCol;
   const triCount = f.triCell.length;
+  let fxDirty = false;
 
   for (let t = 0; t < triCount; t++) {
     const c = cells[f.triCell[t]];
@@ -805,21 +824,7 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
     const base = t * 9;
 
     if (!st.falling || st.delay > 0) {
-      // Intact or groaning overhang panel: vibrate subtly when about to shear, and darken scar adjacent to broken story!
-      const groaning = st.falling && st.delay > 0 && st.delay < 0.45;
-      const tremor = groaning ? Math.sin(st.delay * 95 + t) * 0.10 : 0;
-      const sag = groaning ? (0.45 - st.delay) * 0.35 : 0;
-      const scarNeighbor = (s < 3 && c.tiers[s + 1].falling) || (s > 0 && c.tiers[s - 1].falling);
-      const tone = groaning ? 0.80 : scarNeighbor ? 0.74 : 1.0;
-      for (let v = 0; v < 3; v++) {
-        const vi = base + v * 3;
-        pArr[vi] = oPos[vi] + tremor;
-        pArr[vi + 1] = Math.max(0.08, oPos[vi + 1] - sag);
-        pArr[vi + 2] = oPos[vi + 2] - tremor * 0.7;
-        cArr[vi] = oCol[vi] * tone;
-        cArr[vi + 1] = oCol[vi + 1] * tone;
-        cArr[vi + 2] = oCol[vi + 2] * tone;
-      }
+      if (writeStandingBayVertexData(f, t, c, s, st, oPos, oCol, pArr, cArr, fxArr, bld.kind)) fxDirty = true;
       continue;
     }
 
@@ -843,7 +848,14 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
     const groundContact = smoothStep01((drop - 0.78) / 0.22);
     const vertFlatten = 1 - groundContact * 0.52;
     const horizShrink = 1 - groundContact * 0.26;
-    const shade = isNeon ? Math.max(0.14, 1 - p * 3.5) : 1 - Math.min(0.40, p * (0.22 + h * 0.26));
+    const shade = isNeon ? (p >= 0.45 ? 0.14 : Math.max(0.14, 1 - p * 3.5)) : 1 - Math.min(0.40, p * (0.22 + h * 0.26));
+    if (fxArr && isNeon && p >= 0.45) {
+      const i0 = t * 3;
+      if (fxArr[i0 * 4 + 3] !== 0) {
+        fxArr[i0 * 4 + 3] = fxArr[(i0 + 1) * 4 + 3] = fxArr[(i0 + 2) * 4 + 3] = 0;
+        fxDirty = true;
+      }
+    }
 
     const cx = (oPos[base] + oPos[base + 3] + oPos[base + 6]) / 3;
     const cy = (oPos[base + 1] + oPos[base + 4] + oPos[base + 7]) / 3;
@@ -878,6 +890,7 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
 
   pos.needsUpdate = true;
   col.needsUpdate = true;
+  if (fxDirty && fxAttr) fxAttr.needsUpdate = true;
   bld.activeCollapse = anyActive;
 }
 

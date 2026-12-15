@@ -7,6 +7,7 @@ import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { mulberry32 } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { populateProvingGroundProps } from './proving-ground.js';
+import { isArenaWaterZone } from './arenas.js';
 import { getPropDestructColors, launchCrushedPropPhysics, stepFlyingProps } from './destruction-fx.js';
 
 const _mat = new THREE.Matrix4();
@@ -30,7 +31,7 @@ const _color = new THREE.Color();
 
 /**
  * Build 4 distinct biome-sculpted `InstancedMesh` tiers + 2 orbiting perimeter helicopters/drones.
- * @param {{ id?: KB.ArenaId, propCarHexes: number[], propTreeHex: number, heliBodyKey: string }} arenaSpec
+ * @param {{ id?: KB.ArenaId, propCarHexes: number[], propTreeHex: number, heliBodyKey: string, buildings?: Array<{x:number,z:number,w:number,d:number}> }} arenaSpec
  * @param {THREE.Group} arenaGroup
  * @param {LivedInProp[]} streetProps
  * @param {Array<{group:THREE.Group, rotor:THREE.Object3D, angle:number, radius:number, height:number, speed:number}>} helicopters
@@ -54,7 +55,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       for (const mx of [12, 32]) buckets[0].push({ x: sx * mx, z: 48, yaw: Math.PI, hex: carHexes[mx % 4] });
       for (const sz of [-32, -4, 4, 32]) buckets[1].push({ x: sx * 14.8, z: sz, yaw: 0, hex: carHexes[Math.abs(sz) % 4], scale: 0.92 });
       for (const sz of [-42, -16, 16, 42]) buckets[1].push({ x: sx * 31.5, z: sz, yaw: 0, hex: carHexes[(Math.abs(sz) + 2) % 4], scale: 0.9 });
-      for (const bz of [-46, -34, -12, 0, 12, 34, 46]) buckets[2].push({ x: sx * 12.8, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
+      for (const bz of [-46, -34, -14, -6.5, 6.5, 14, 34, 46]) buckets[2].push({ x: sx * 12.8, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
       for (const jz of [-38, -8, 8, 38]) buckets[3].push({ x: sx * 13.6, z: jz, yaw: Math.PI * 0.5, hex: 0xffffff });
       buckets[3].push({ x: sx * 31.0, z: -26, yaw: 0, hex: 0xffffff }, { x: sx * 31.0, z: 26, yaw: 0, hex: 0xffffff });
       buckets[3].push({ x: sx * 14, z: 46, yaw: 0, hex: 0xffffff }, { x: sx * 28, z: 46, yaw: 0, hex: 0xffffff });
@@ -63,17 +64,17 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     // Course 7 Linear Alpine Causeway Convoy & Layered Blast-Barricades (clear of bunkers, umbilicals & Nursery Hatch!)
     for (const sx of [-1, 1]) {
       for (const cz of [-12, 12, 34]) {
-        buckets[0].push({ x: sx * 9.2, z: cz, yaw: 0, hex: carHexes[Math.abs(cz) % 4], motion: 'lineZ', spd: 5.0, span: 13, phase: cz * 0.12 });
+        buckets[0].push({ x: sx * 9.2, z: cz, yaw: 0, hex: carHexes[Math.abs(cz) % 4], motion: 'lineZ', spd: 5.0, span: 7.5, phase: cz * 0.12 });
       }
       buckets[0].push({ x: sx * 12, z: -52.5, yaw: 1.57, hex: carHexes[0], motion: 'lineX', spd: 4.5, span: 10, phase: sx });
-      buckets[0].push({ x: sx * 14, z: 44.5, yaw: 1.57, hex: carHexes[1], motion: 'lineX', spd: 4.5, span: 14, phase: -sx });
+      buckets[0].push({ x: sx * 12, z: 34.0, yaw: 1.57, hex: carHexes[1], motion: 'lineX', spd: 4.5, span: 5.5, phase: -sx });
       for (const sz of [12, -16]) buckets[1].push({ x: sx * 32.5, z: sz, yaw: 0, hex: carHexes[Math.abs(sz) % 4], scale: 0.94 });
       for (const sz of [-4, 20, -40]) buckets[1].push({ x: sx * 44.5, z: sz, yaw: 0, hex: carHexes[(Math.abs(sz) + 1) % 4], scale: 0.9 });
-      for (const bz of [-48, -36, -14, 6, 28, 46]) buckets[2].push({ x: sx * 24.8, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
+      for (const bz of [-48, -36, -14, 6, 28, 46]) buckets[2].push({ x: sx * 21.2, z: bz, yaw: sx > 0 ? Math.PI : 0, hex: 0xffffff });
       buckets[3].push({ x: sx * 6.5, z: 24, yaw: 0.15 * sx, hex: 0xffffff }, { x: sx * 13.5, z: 24, yaw: -0.15 * sx, hex: 0xffffff });
       buckets[3].push({ x: sx * 11.5, z: 4, yaw: 0, hex: 0xffffff }, { x: sx * 19.5, z: 4, yaw: 0, hex: 0xffffff });
       buckets[3].push({ x: sx * 9.5, z: -15, yaw: 0, hex: 0xffffff }, { x: sx * 8.5, z: -35, yaw: 0, hex: 0xffffff });
-      for (const pz of [-28, 16, 38]) buckets[3].push({ x: sx * 25.5, z: pz, yaw: Math.PI * 0.5, hex: 0xffffff });
+      for (const pz of [-28, 16, 38]) buckets[3].push({ x: sx * 28.8, z: pz, yaw: Math.PI * 0.5, hex: 0xffffff });
     }
     buckets[2].push({ x: 28, z: -50, yaw: 0, hex: 0xffffff }, { x: 46, z: -50, yaw: 0, hex: 0xffffff });
   } else if (aid === 'dmz_strait_bridge') {
@@ -88,32 +89,54 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       buckets[3].push({ x: 8.5, z: z - 6.5, yaw: -0.2, hex: 0xffffff });
     }
   } else if (aid === 'coastal_agro_port') {
-    // Strictly concrete-quay props (`Z <= 32` — zero floating crates in the southern surf!)
-    for (let x = -34; x <= 34; x += 11.5) {
-      buckets[0].push({ x, z: 12.0, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], motion: 'lineX', spd: 4.8, span: 12, phase: x * 0.2 });
+    // Concrete-quay Zone A/B/C convoy & perimeter crates (`Z <= 32`)
+    for (let x = -48; x <= 48; x += 12.0) {
+      if (Math.abs(x) <= 24) buckets[0].push({ x, z: 32.0, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], motion: 'lineX', spd: 4.8, span: 8, phase: x * 0.2 });
+      buckets[0].push({ x: x * 0.9, z: -26.0, yaw: 0, hex: carHexes[(Math.abs(x | 0) + 2) % 4] });
       buckets[1].push({ x, z: -8.5, yaw: 0, hex: carHexes[(Math.abs(x | 0) + 1) % 4], scale: 0.92 });
+      buckets[1].push({ x: x * 0.92, z: 28.0, yaw: 1.57, hex: carHexes[(Math.abs(x | 0) + 3) % 4], scale: 0.9 });
       buckets[2].push({ x: x + 3.2, z: 31.5, yaw: 0, hex: 0xffffff });
       buckets[2].push({ x: x - 3.2, z: -24.5, yaw: 0, hex: 0xffffff });
       buckets[3].push({ x, z: 27.5, yaw: 1.57, hex: 0xffffff });
       buckets[3].push({ x: x * 0.85, z: -18.0, yaw: 0, hex: 0xffffff });
     }
+    for (const sx of [-1, 1]) {
+      for (const sz of [-22, -4, 6]) {
+        buckets[2].push({ x: sx * 52.0, z: sz, yaw: 0, hex: 0xffffff });
+        buckets[3].push({ x: sx * 48.0, z: sz + 5, yaw: 1.57, hex: 0xffffff });
+      }
+    }
   } else if (aid === 'subterranean_hatchery') {
     // Subterranean basalt cavern props: industrial carts, bio-drums, warning beacons & steel crates (zero Eden solar benches!)
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + 0.19;
-      buckets[0].push({ x: Math.cos(a) * 16.5, z: Math.sin(a) * 16.5, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR: 16.5, spd: (i % 2 ? 1 : -1) * 0.14, phase: a });
+      buckets[0].push({ x: Math.cos(a) * 13.5, z: Math.sin(a) * 13.5, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR: 13.5, spd: (i % 2 ? 1 : -1) * 0.14, phase: a });
       buckets[1].push({ x: Math.cos(a) * 31.0, z: Math.sin(a) * 31.0, yaw: -a + 1.57, hex: carHexes[(i + 1) % 4], scale: 0.9 });
       buckets[2].push({ x: Math.cos(a) * 44.5, z: Math.sin(a) * 44.5, yaw: a, hex: 0xffffff });
       buckets[3].push({ x: Math.cos(a) * 53.0, z: Math.sin(a) * 53.0, yaw: a + 0.4, hex: 0xffffff });
     }
+  } else if (aid === 'capital_processing_citadel') {
+    // Bespoke Slaughterhouse ring around the central flensing pit (r = 16.5, 29.5, 45.5 — clear of pylons & pens!)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + 0.22;
+      buckets[0].push({ x: Math.cos(a) * 16.2, z: Math.sin(a) * 16.2, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR: 16.2, spd: (i % 2 ? 1 : -1) * 0.15, phase: a });
+      buckets[1].push({ x: Math.cos(a) * 28.5, z: Math.sin(a) * 28.5, yaw: -a + 1.57, hex: carHexes[(i + 1) % 4], scale: 0.9 });
+      buckets[2].push({ x: Math.cos(a) * 46.5, z: Math.sin(a) * 46.5, yaw: a, hex: 0xffffff });
+      buckets[3].push({ x: Math.cos(a) * 54.0, z: Math.sin(a) * 54.0, yaw: a + 0.3, hex: 0xffffff });
+    }
   } else if (isCampMilitary) {
     populateProvingGroundProps(buckets, carHexes);
   } else if (aid === 'harbor_pier') {
-    // Tier 0: Working Mast Forklifts (12 live shuttling + 16 parked at cargo bays)
-    for (let i = 0; i < 6; i++) {
-      const lx = i < 3 ? -12.5 - i * 11.0 : 9.5 + (i - 3) * 4.2;
-      buckets[0].push({ x: lx, z: 18, yaw: 0, hex: carHexes[i % 4], motion: 'lineZ', spd: 5.5 + (i % 3) * 1.4, span: 24, phase: i * 1.3 });
-      buckets[0].push({ x: -24, z: 12 + i * 7.5, yaw: 1.57, hex: carHexes[(i + 1) % 4], motion: 'lineX', spd: 5.0 + (i % 2) * 1.6, span: 18, phase: i * 0.9 });
+    // Tier 0: Working Mast Forklifts on open quay lanes
+    const hZ = [[-12.5, 4, 12], [14.5, 0, 12], [-27.5, 6.5, 6.0]];
+    for (let i = 0; i < hZ.length; i++) {
+      const [lx, lz, spn] = hZ[i];
+      buckets[0].push({ x: lx, z: lz, yaw: 0, hex: carHexes[i % 4], motion: 'lineZ', spd: 5.2 + i, span: spn, phase: i * 1.3 });
+    }
+    const hX = [[-2.0, 14.0, 10], [-2.0, 46.0, 8], [-4.0, -28.0, 10]];
+    for (let i = 0; i < hX.length; i++) {
+      const [lx, lz, spn] = hX[i];
+      buckets[0].push({ x: lx, z: lz, yaw: 1.57, hex: carHexes[(i + 1) % 4], motion: 'lineX', spd: 5.0 + i, span: spn, phase: i * 0.9 });
     }
     for (let z = -22; z <= 58; z += 9.5) {
       if (Math.abs(z) < 10.5) continue;
@@ -133,7 +156,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     for (let x = -48; x <= 48; x += 9.5) {
       if (Math.abs(x) < 11) continue;
       buckets[3].push({ x, z: x > 22 ? -12.8 : -23.4, yaw: 1.57, hex: 0xffffff });
-      buckets[1].push({ x: x * 0.9, z: 46.5, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], scale: 0.9 });
+      if (x <= 21) buckets[1].push({ x: x * 0.9, z: 46.5, yaw: 1.57, hex: carHexes[Math.abs(x | 0) % 4], scale: 0.9 });
       if (x > 22) {
         buckets[2].push({ x, z: 12.2, yaw: 0.4, hex: 0xffffff });
         buckets[0].push({ x, z: -9.5, yaw: 1.57, hex: carHexes[(x | 0) % 4] });
@@ -142,49 +165,33 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     for (const nz of [-30, -38, -46, -56]) {
       buckets[0].push({ x: -5.5, z: nz, yaw: 0, hex: carHexes[Math.abs(nz) % 4] });
       buckets[1].push({ x: 6.5, z: nz, yaw: 0, hex: carHexes[(Math.abs(nz) + 1) % 4], scale: 0.9 });
-      buckets[2].push({ x: -16.2, z: nz, yaw: 0.8, hex: 0xffffff });
-      buckets[3].push({ x: 16.4, z: nz, yaw: 0, hex: 0xffffff });
+      buckets[2].push({ x: -12.8, z: nz, yaw: 0.8, hex: 0xffffff });
+      buckets[3].push({ x: 13.0, z: nz, yaw: 0, hex: 0xffffff });
     }
   } else if (aid === 'eden_domes') {
-    // Tier 0: 14 Autonomous 6-Wheel Bio-Rovers orbiting the marble sanctuary rings + parked lab rovers!
     for (let i = 0; i < 14; i++) {
-      const orbitR = i < 6 ? 26.2 : i < 11 ? 35.2 : 47.5;
-      const a = (i / 7) * Math.PI * 2;
-      buckets[0].push({
-        x: Math.cos(a) * orbitR,
-        z: Math.sin(a) * orbitR,
-        yaw: -a,
-        hex: carHexes[i % 4],
-        motion: 'orbit',
-        orbitR,
-        spd: (i % 2 === 0 ? 1 : -1) * (0.16 + (i % 3) * 0.04),
-        phase: a,
-      });
+      const orbitR = 25.0;
+      const a = (i / 14) * Math.PI * 2;
+      buckets[0].push({ x: Math.cos(a) * orbitR, z: Math.sin(a) * orbitR, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR, spd: (i % 2 === 0 ? 1 : -1) * (0.16 + (i % 3) * 0.04), phase: a });
     }
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2 + 0.13;
       const onBridgeAxis = Math.abs(Math.sin(a * 2)) < 0.22;
-      // Tier 1: Mini Glass Hydroponic Seedling Greenhouses & Solar Benches
       if (!onBridgeAxis) {
         buckets[1].push({ x: Math.cos(a) * 32.5, z: Math.sin(a) * 32.5, yaw: -a + 1.57, hex: carHexes[i % 4], scale: 0.94 });
         if (i % 2 === 0) buckets[1].push({ x: Math.cos(a) * 44.5, z: Math.sin(a) * 44.5, yaw: -a, hex: carHexes[(i + 1) % 4], scale: 0.92 });
       }
-      // Tier 2: Curved Solar-Petal Bioluminescent Lamp Posts & Specimen Holo-Pedestals
       buckets[2].push({ x: Math.cos(a) * 12.6, z: Math.sin(a) * 12.6, yaw: -a, hex: 0xffffff });
       buckets[2].push({ x: Math.cos(a) * 38.2, z: Math.sin(a) * 38.2, yaw: -a, hex: 0xffffff });
-      // Tier 3: Giant Glowing Honeydew/Dragonfruit Specimen Planter Pods & Topiary
-      buckets[3].push({ x: Math.cos(a) * 25.6, z: Math.sin(a) * 25.6, yaw: a, hex: 0xffffff });
+      if (Math.abs(Math.cos(a * 2)) >= 0.25) buckets[3].push({ x: Math.cos(a) * 25.6, z: Math.sin(a) * 25.6, yaw: a, hex: 0xffffff });
       buckets[3].push({ x: Math.cos(a) * 55.5, z: Math.sin(a) * 55.5, yaw: a, hex: 0xffffff });
     }
   } else if (aid === 'lantern_market') {
-    // Tier 0: Gliding Lagoon Sampan Vendor Boats & Moving Promenade Hawker Rickshaws!
     const lagoonLanes = [
-      [15.5, -20, 'lineX', 3.4, 8],
-      [-15.5, 20, 'lineX', -3.2, 8],
-      [20, 15.5, 'lineZ', 3.3, 8],
-      [-20, -15.5, 'lineZ', -3.5, 8],
-      [35, -18, 'lineZ', 3.8, 10],
-      [-35, 18, 'lineZ', -3.6, 10],
+      [8.2, -24.0, 'lineZ', 3.4, 7],
+      [-8.2, 24.0, 'lineZ', -3.2, 7],
+      [24.0, 8.2, 'lineX', 3.3, 6],
+      [-24.0, -8.2, 'lineX', -3.5, 6],
     ];
     for (let i = 0; i < lagoonLanes.length; i++) {
       const [lx, lz, mKind, spd, span] = /** @type {[number, number, 'lineX'|'lineZ', number, number]} */ (lagoonLanes[i]);
@@ -194,9 +201,9 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       for (const d of [16, 22, 29, 36, 44, 54]) {
         buckets[0].push({ x: ave * 4.3, z: ave * d, yaw: 0, hex: carHexes[d % 4] });
         buckets[0].push({ x: ave * d, z: -ave * 4.3, yaw: 1.57, hex: carHexes[(d + 1) % 4] });
-        // Tier 1: Red-and-Gold Canopy Night-Market Noodle Stalls (on corner islands & outer embankments!)
-        buckets[1].push({ x: ave * (20 + (d % 3) * 4.5), z: ave * 43.0, yaw: 0, hex: carHexes[(d + 2) % 4], scale: 0.95 });
-        buckets[1].push({ x: -ave * 43.0, z: ave * (20 + (d % 3) * 4.5), yaw: 1.57, hex: carHexes[(d + 3) % 4], scale: 0.95 });
+        // Tier 1: Red-and-Gold Canopy Night-Market Noodle Stalls (embankment-safe ±44.5)
+        buckets[1].push({ x: ave * (20 + (d % 3) * 4.5), z: ave * 44.5, yaw: 0, hex: carHexes[(d + 2) % 4], scale: 0.95 });
+        buckets[1].push({ x: -ave * 44.5, z: ave * (20 + (d % 3) * 4.5), yaw: 1.57, hex: carHexes[(d + 3) % 4], scale: 0.95 });
         // Tier 2: Red Banquet Tables with Stools & Towering Dim-Sum Steamer Stacks
         buckets[2].push({ x: ave * (24.0 + ((d % 2) * 6 - 3)), z: ave * (24.0 + (((d + 1) % 2) * 6 - 3)), yaw: d, hex: 0xffffff });
         buckets[2].push({ x: ave * 45.5, z: -ave * (d * 0.75), yaw: d, hex: 0xffffff });
@@ -232,7 +239,37 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     }
   }
 
-  const geos = _buildBiomePropGeometries(aid, arenaSpec.propTreeHex);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let tier = 0; tier < 4; tier++) {
+      for (const item of buckets[tier]) {
+        if (item.motion) continue;
+        for (const b of arenaSpec.buildings || []) {
+          const dx = item.x - b.x;
+          const dz = item.z - b.z;
+          const ex = b.w * 0.5 + 2.2;
+          const ez = b.d * 0.5 + 2.2;
+          if (Math.abs(dx) < ex && Math.abs(dz) < ez) {
+            if (aid === 'dmz_strait_bridge') {
+              item.z += (dz >= 0 ? 1 : -1) * (ez - Math.abs(dz) + 0.6);
+            } else if (ex - Math.abs(dx) < ez - Math.abs(dz)) {
+              item.x += (dx >= 0 ? 1 : -1) * (ex - Math.abs(dx) + 0.6);
+            } else {
+              item.z += (dz >= 0 ? 1 : -1) * (ez - Math.abs(dz) + 0.6);
+            }
+            if (aid === 'harbor_pier') {
+              if (item.x > 20.5 && Math.abs(item.z) > 13.5) item.x = b.x - ex - 0.8;
+              if (item.z < -25.4 && Math.abs(item.x) > 18.2) item.x = Math.sign(item.x) * 16.5;
+            }
+          }
+        }
+      }
+    }
+  }
+  for (let tier = 0; tier < 4; tier++) {
+    buckets[tier] = buckets[tier].filter((it) => it.motion || !isArenaWaterZone(aid, it.x, it.z));
+  }
+
+  const geos = _buildBiomePropGeometries(aid);
   /** @type {THREE.InstancedMesh[]} */
   const propInsts = [];
 
@@ -243,7 +280,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     inst.receiveShadow = true;
     inst.frustumCulled = false;
 
-    const useTint = tier <= 1;
+    const useTint = tier === 0 || (tier === 1 && aid !== 'eden_domes' && aid !== 'subterranean_hatchery');
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
       const sc = item.scale || (tier === 0 ? 0.84 : tier === 1 ? 0.9 : 0.86);
@@ -330,9 +367,10 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
  * @param {THREE.InstancedMesh[]} propInsts
  * @param {number} clock
  * @param {number} [dt=0.016]
+ * @param {any} [fxCtx=null]
  */
-export function stepLivedInProps(streetProps, propInsts, clock, dt = 0.016) {
-  stepFlyingProps(streetProps, propInsts, dt);
+export function stepLivedInProps(streetProps, propInsts, clock, dt = 0.016, fxCtx = null) {
+  stepFlyingProps(streetProps, propInsts, dt, fxCtx);
   const inst0 = propInsts[0];
   if (!inst0) return;
   let dirty = false;
@@ -369,16 +407,11 @@ export function stepLivedInProps(streetProps, propInsts, clock, dt = 0.016) {
 }
 
 /**
- * Flatten & shatter lived-in street/harbor/campus/festival props within `radius` with bespoke biome VFX & 3D flying debris!
- * @param {KB.ArenaId} arenaId
- * @param {LivedInProp[]} streetProps
- * @param {THREE.InstancedMesh[]} propInsts
- * @param {import('../gfx/fx.js').FxManager} fx
- * @param {import('./city-debris.js').CityDebrisManager} debris
- * @param {number} x @param {number} z @param {number} radius
- * @param {any} [audio=null]
+ * @param {KB.ArenaId} arenaId @param {LivedInProp[]} streetProps @param {THREE.InstancedMesh[]} propInsts
+ * @param {any} fx @param {any} debris @param {number} x @param {number} z @param {number} radius
+ * @param {any} [audio=null] @param {any} [punter=null] @param {number} [dirX=0] @param {number} [dirZ=0]
  */
-export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris, x, z, radius, audio = null) {
+export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris, x, z, radius, audio = null, punter = null, dirX = 0, dirZ = 0) {
   let crushedNow = 0;
   for (let i = 0; i < streetProps.length; i++) {
     const p = streetProps[i];
@@ -390,7 +423,7 @@ export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris,
 
     p.crushed = true;
     crushedNow++;
-    launchCrushedPropPhysics(p, x, z);
+    launchCrushedPropPhysics(p, x, z, punter, dirX, dirZ);
     audio?.playStreetPropCrunch?.(arenaId, p.tier, p.x, p.z);
 
     const dLen = Math.hypot(dx, dz) || 1;
@@ -398,17 +431,18 @@ export function crushLivedInPropsAt(arenaId, streetProps, propInsts, fx, debris,
     if (crushedNow <= 4) {
       debris.spawnArchitecturalDebris(debKind, p.x, 0.9, p.z, 1.2, 1.2, dx / dLen, dz / dLen, 1, p.tier <= 1 ? 1 : 0);
     }
-    fx.burst(p.x, 1.0, p.z, { count: crushedNow <= 3 ? 8 : 5, colors: cols, speed: 14, size: 0.46, life: 0.48 });
+    if (p.tier === 0 && crushedNow <= 2) {
+      fx.burst(p.x, 1.4, p.z, { count: 7, colors: [0xffe066, 0xff7c28, 0xffffff], speed: 15, size: 0.48, life: 0.36 });
+      if (punter?.slot === 0) punter._cityRef?._camera?.addShake?.(0.1);
+    } else {
+      fx.burst(p.x, 1.0, p.z, { count: crushedNow <= 3 ? 8 : 5, colors: cols, speed: 14, size: 0.46, life: 0.48 });
+    }
   }
   return crushedNow;
 }
 
-/**
- * @param {KB.ArenaId} aid
- * @param {number} treeHex
- * @returns {[THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]}
- */
-function _buildBiomePropGeometries(aid, treeHex) {
+/** @param {KB.ArenaId} aid @returns {[THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry, THREE.BufferGeometry]} */
+function _buildBiomePropGeometries(aid) {
   const b0 = new Builder(ARENA_PAL);
   const b1 = new Builder(ARENA_PAL);
   const b2 = new Builder(ARENA_PAL);
@@ -458,7 +492,7 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b2.box('concreteDark', 1.25, 0.48, 1.25, 0, 0.24, 0);
     b2.cyl('steel', 0.12, 0.18, 2.8, 6, 0, 1.65, 0);
     b2.flex(5.0);
-    b2.gbox('cryoCyan', 2.0, 0.62, 0.36, 0.36, 0, 3.05, 0);
+    b2.gbox(aid === 'capital_processing_citadel' ? 'craneRed' : 'cryoCyan', 2.0, 0.62, 0.36, 0.36, 0, 3.05, 0);
     b2.flex(0);
     // 3: Heavy Concrete Jersey Blast-Barrier & Hazard Stanchion
     b3.tbox('dockConcrete', 2.4, 1.15, 0.95, 0.5, 0.5, 0, 0.58, 0);
@@ -568,7 +602,9 @@ function _buildBiomePropGeometries(aid, treeHex) {
     b3.flex(0);
     b3.tbox('roofJade', 1.05, 0.42, 1.05, 0.45, 0.45, -0.35, 2.08, 0);
     b3.cyl('timberDark', 0.08, 0.1, 3.6, 6, 0.55, 1.8, 0);
+    b3.flex(0.28);
     b3.box('pagodaRed', 0.62, 2.1, 0.08, 0.88, 2.45, 0);
+    b3.flex(0);
   } else {
     // Downtown Bayfront:
     // 0: Detailed Commuter Sedan / Taxi with Windshield & Headlights
@@ -598,7 +634,7 @@ function _buildBiomePropGeometries(aid, treeHex) {
     // 3: Brick Planter Boulevard Tree + Illuminated Metro Directory Pillar!
     b3.box('brick', 1.15, 0.42, 1.15, -0.25, 0.21, 0);
     b3.cyl('wood', 0.16, 0.22, 1.55, 6, -0.25, 0.95, 0);
-    b3.ball(treeHex, 1.05, 1, -0.25, 2.15, 0, 1, 1.28, 1);
+    b3.ball('lettuce', 1.05, 1, -0.25, 2.15, 0, 1, 1.28, 1);
     b3.box('hullDark', 0.48, 1.65, 0.28, 0.75, 0.82, 0.35);
     b3.gbox('neonCyan', 1.75, 0.38, 0.95, 0.32, 0.75, 1.02, 0.35);
   }

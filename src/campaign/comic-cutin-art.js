@@ -27,16 +27,39 @@ export function drawCoverLayer(ctx, img, w, h, zoom = 1.0, panX = 0, panY = 0) {
   return true;
 }
 
+/** Paint crisp cyan/orange electric arcs and border flicker for zap cut-ins. @param {CanvasRenderingContext2D} ctx @param {number} w @param {number} h @param {number} t */
+function drawCutInZapArcs(ctx, w, h, t) {
+  ctx.save();
+  const f = Math.floor(t * 20);
+  if (f % 3 === 0) {
+    ctx.strokeStyle = 'rgba(255, 168, 72, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, w - 4, h - 4);
+  }
+  for (let i = 0; i < 2; i++) {
+    ctx.strokeStyle = i === 0 ? '#72f4ff' : '#ff9442';
+    ctx.lineWidth = i === 0 ? 2.4 : 1.5;
+    const x0 = i === 0 ? 4 : w - 4;
+    const x1 = i === 0 ? w * 0.34 : w * 0.66;
+    ctx.beginPath();
+    ctx.moveTo(x0, h * (0.18 + ((f + i) % 3) * 0.2));
+    ctx.lineTo((x0 + x1) * 0.5, h * (0.3 + Math.sin(t * 32 + i) * 0.14));
+    ctx.lineTo(x1, h * (0.45 + Math.cos(t * 24 + i) * 0.12));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /**
  * Paint live 60 FPS optical-flow animated HD pixel-art cut-in scenes (`168x124`) during combat!
  * @param {import('./comic-layers.js').ComicLayerCompositor} comp
  * @param {CanvasRenderingContext2D} ctx
  * @param {number} w
  * @param {number} h
- * @param {'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
+ * @param {'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
  * @param {'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'} gesture
  * @param {number} t
- * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean }} [meta]
+ * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean, courseNum?: number }} [meta]
  */
 export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}) {
   ctx.imageSmoothingEnabled = true;
@@ -97,13 +120,21 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       drawCoverLayer(ctx, comp.imgs.tabs_mainframe, w, h, 1.12, Math.sin(t * 0.8) * 4, 0);
       ctx.restore();
     }
+    ctx.fillStyle = 'rgba(92, 255, 176, 0.08)';
+    for (let y = Math.round((t * 18) % 5); y < h; y += 5) {
+      ctx.fillRect(6, y, w - 12, 1);
+    }
     ctx.strokeStyle = '#48e89a';
     ctx.lineWidth = 2;
     ctx.strokeRect(5, 5, w - 10, h - 10);
     ctx.fillStyle = '#8effc8';
     ctx.font = 'bold 13px monospace';
     ctx.fillText('T.A.B.S.', 14, 26);
-    if (Math.floor(t * 3) % 2 === 0) ctx.fillRect(92, 14, 8, 13);
+    if (Math.floor(t * 3) % 2 === 0) ctx.fillRect(82, 14, 7, 13);
+    ctx.fillStyle = '#ffe270';
+    const cn = meta.courseNum || 1;
+    const tabsVer = cn >= 7 ? '0 BPM' : cn >= 5 ? 'v0.9' : cn >= 4 ? 'v0.8' : cn >= 3 ? 'v0.6' : cn >= 2 ? 'v0.4' : 'v0.2';
+    ctx.fillText(tabsVer, w - 50, 26);
     for (let i = 0; i < 16; i++) {
       const bh = Math.round(5 + Math.abs(Math.sin(t * 9 + i * 0.6)) * (h * 0.36));
       ctx.fillStyle = i % 3 === 0 ? '#ffe270' : '#58f0a4';
@@ -139,13 +170,19 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       );
     }
     if (isSato) {
+      const cNum = meta.courseNum || 1;
+      const late = cNum >= 5;
       ctx.fillStyle = meta.coughing ? 'rgba(92, 210, 128, 0.16)' : 'rgba(42, 186, 152, 0.14)';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = meta.coughing ? '#ff9658' : '#72ffd0';
+      ctx.strokeStyle = meta.coughing ? '#ff9658' : late ? '#ffb468' : '#72ffd0';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       for (let x = 8; x < 72; x += 4) {
-        const spike = Math.abs(((x + Math.floor(t * 36)) % 24) - 12) < 3 ? (meta.coughing ? -11 : -7) : 0;
+        const idx = (x - 8) >> 2;
+        const beatMod = late ? ((idx + Math.floor(t * 7)) % 7 === 0 ? 15 : 29) : 24;
+        const spike = late
+          ? (Math.sin(t * 17 + idx * 1.9) > 0.55 ? -9 + Math.round(Math.sin(t * 31 + idx) * 4) : 0)
+          : (Math.abs(((x + Math.floor(t * 36)) % beatMod) - 12) < 3 ? (meta.coughing ? -11 : -7) : 0);
         const ey = h - 12 + spike;
         if (x === 8) ctx.moveTo(x, ey);
         else ctx.lineTo(x, ey);
@@ -157,6 +194,18 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
           const sx = (w * 0.38 + i * 19 + Math.sin(t * 4.5 + i) * 9) % w;
           const sy = (h * 0.8 - ((t * 22 + i * 15) % (h * 0.72))) | 0;
           ctx.fillRect(sx | 0, sy, 2, 2);
+        }
+      }
+      if (late) {
+        for (let sy = 4; sy < h; sy += 9) {
+          if (((sy + Math.floor(t * 24)) % 27) < 3) {
+            ctx.fillStyle = 'rgba(210, 255, 232, 0.24)';
+            ctx.fillRect(0, sy, w, 1.5);
+          }
+        }
+        for (let b = 0; b < 4; b++) {
+          ctx.fillStyle = b === 0 ? '#ff9658' : 'rgba(120, 140, 130, 0.35)';
+          ctx.fillRect(w - 28 + b * 6, 15 - b * 2, 4, 4 + b * 2);
         }
       }
     } else {
@@ -189,37 +238,50 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
 
   if (focus === 'pip') {
     const bgK = meta.bgKey || 'atoll_mocktown';
+    const isZap = gesture === 'zap';
+    const shX = isZap ? Math.round(Math.sin(t * 58) * 3.5) : 0;
     comp.ensureKey(bgK);
     comp.ensureJuvenileAssets('butterback_cub');
-    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.18, Math.sin(t * 0.8) * 3, 6);
+    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.18, Math.sin(t * 0.8) * 3 + shX, 6);
     drawCutInEnv(bgK);
     comp.actors.drawJuvenileActor(ctx, comp.imgs, {
       spriteKey: 'butterback_cub',
       bgKey: bgK,
-      cx: w * 0.5,
+      cx: w * 0.5 + shX,
       bottomY: h * 0.96,
       height: h * 0.84,
       age: t,
       isFocal: true,
-      isStriding: true,
+      mood: isZap ? 'cower' : meta.speaker === 'free' ? 'cheer' : 'stride',
     });
+    if (isZap) drawCutInZapArcs(ctx, w, h, t);
     return;
   }
 
   if (focus === 'mint_sprouts') {
+    const isZap = gesture === 'zap';
+    const shX = isZap ? Math.round(Math.sin(t * 58) * 3.5) : 0;
     comp.ensureKey('cloning_hatchery');
     comp.ensureJuvenileAssets('mint_sprouts');
-    drawCoverLayer(ctx, comp.imgs.cloning_hatchery, w, h, 1.16, Math.sin(t * 0.8) * 3, 4);
+    drawCoverLayer(ctx, comp.imgs.cloning_hatchery, w, h, 1.16, Math.sin(t * 0.8) * 3 + shX, 4);
     drawCutInEnv('cloning_hatchery');
     comp.actors.drawJuvenileActor(ctx, comp.imgs, {
       spriteKey: 'mint_sprouts',
       bgKey: 'cloning_hatchery',
-      cx: w * 0.5,
+      cx: w * 0.5 + shX,
       bottomY: h * 0.95,
       height: h * 0.82,
       age: t,
       isFocal: true,
+      mood: isZap ? 'cower' : 'calm',
     });
+    if (isZap) drawCutInZapArcs(ctx, w, h, t);
+    ctx.fillStyle = 'rgba(144, 255, 224, 0.72)';
+    for (let i = 0; i < 8; i++) {
+      const sx = (i * 23 + Math.sin(t * 6 + i) * 10) % w;
+      const sy = (t * 48 + i * 19) % h;
+      ctx.fillRect(sx | 0, sy | 0, 4, 3);
+    }
     return;
   }
 
@@ -237,6 +299,7 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       height: h * 0.76,
       age: t,
       isFocal: true,
+      mood: gesture === 'zap' ? 'cower' : 'calm',
     });
     if (bgK === 'cloning_hatchery') {
       ctx.fillStyle = 'rgba(144, 255, 224, 0.72)';

@@ -105,7 +105,7 @@ function makeRoster() {
   const hpPreAvalanche = y.hp;
   y.wallSplatTimer = 0;
   tower.destroyed = true;
-  resolver.update([t, y], 1 / 60);
+  for (let i = 0; i < 40; i++) resolver.update([t, y], 1 / 60);
   assert.ok(y.hp < hpPreAvalanche, 'Collapsing Tier-3 skyscraper must trigger Toppling Avalanche crush on nearby Titans');
 }
 

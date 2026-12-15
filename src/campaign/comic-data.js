@@ -47,7 +47,7 @@
  *   tabsLines?: string[],
  *   motionMode?: 'full_living' | 'freeze_recon' | 'tactical_holo' | 'terminal_still' | 'tabs_cursor',
  *   playerPose?: 'idle' | 'stride' | 'roar' | 'brace',
- *   fxCue?: 'cradle_steam' | 'crater_smoke' | 'rain_searchlights' | 'vat_bubbles' | 'tesla_cage' | 'falling_ash' | 'falling_snow' | 'dawn_pollen',
+ *   fxCue?: 'cradle_steam' | 'crater_smoke' | 'rain_searchlights' | 'vat_bubbles' | 'spore_plume' | 'tesla_cage' | 'falling_ash' | 'falling_snow' | 'dawn_pollen',
  *   actorGesture?: 'toast' | 'point' | 'cheer',
  *   storyProp?: 'vance_toast' | 'distress_wave' | 'jammed_wave' | 'pen04_bars' | 'boarding_denied' | 'sato_tape' | 'umbilical_beams',
  *   motif?: 'collar_pulse' | 'target_grid' | 'speed_lines' | 'spy_satellite' | 'war_map'
@@ -60,6 +60,8 @@
  *   speaker?: string,
  *   speech?: string,
  *   speechAlign?: 'left' | 'right',
+ *   reply?: { speaker: string, speech: string, align?: 'left' | 'right' },
+ *   ledgerOverrides?: Array<{ label: string, value: string, warn?: boolean }>,
  *   telemetry?: string,
  *   telemetryAlert?: boolean,
  *   sfx?: string,
@@ -92,8 +94,11 @@
  *   sub?: string,
  *   sfx?: string,
  *   style?: 'normal' | 'alert',
+ *   priority?: boolean,
  *   duration?: number,
- *   focusTarget?: 'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip',
+ *   tethered?: boolean,
+ *   speakerTag?: 'sato' | 'vance' | 'tabs' | 'free',
+ *   focusTarget?: 'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip',
  *   gesture?: 'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'
  * }} ComicCutInSpec
  */
@@ -129,7 +134,7 @@ export const SEVEN_COURSES_INDEX = [
     id: 'course_4',
     title: 'Course 4 // Counter-Service',
     setting: 'DMZ Strait Suspension Bridge',
-    scale: 'Marquee 1v1 Rival Flagship (Melon-Grove Reaper)',
+    scale: '1v1 Rival Flagship Duel (Melon-Grove Reaper)',
     summary: 'Rival blocs launch completed 140m Titans head-on; aerosolized culinary spores consume global wheat belts.',
   },
   {
@@ -205,8 +210,9 @@ export const ISSUE_1_INTRO = {
     {
       caption: 'PROJECT BANQUET-01 // DUAL-USE DETERRENT',
       speaker: 'Director Vance',
-      speech: '192,000 tons of self-sealing brioche armor. Flattens an enemy port on Tuesday—serves a province on Wednesday! Even Butterback-07 stays on leash.',
+      speech: '192,000 tons of self-sealing brioche armor. Flattens a port Tuesday—feeds a province Wednesday! Wait—Sato, did you call 07 “Pip”?',
       speechAlign: 'right',
+      reply: { speaker: 'Chief Handler Sato', speech: 'Habit, Director. He answers to it faster than 07.', align: 'left' },
       telemetry: '[MASS: 192KT // OBEDIENCE: 99.4% // OFF-MENU RISK: 0.00%]',
       shot: {
         bgKey: 'atoll_mocktown',
@@ -291,7 +297,7 @@ export const ISSUE_1_OUTRO = {
         bgZoomTo: 1.06,
         bgPanFromX: 12,
         bgPanToX: -8,
-        heroLayout: { x: 0.68, bottomY: 0.98, scaleH: 0.9 },
+        heroLayout: { x: 0.68, bottomY: 0.98, scaleH: 0.9, flipX: true },
         fgKey: 'fg_rubble',
         shakeOnReveal: true,
         motionMode: 'full_living',
@@ -509,9 +515,9 @@ export const ISSUE_2_OUTRO = {
         bgKey: 'coastal_port',
         bgZoomFrom: 1.15,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.9 },
+        heroLayout: { x: 0.68, bottomY: 0.98, scaleH: 0.9, flipX: true },
         motionMode: 'full_living',
-        playerPose: 'brace',
+        playerPose: 'roar',
         fxCue: 'crater_smoke',
       },
     },
@@ -537,9 +543,10 @@ export const ISSUE_2_OUTRO = {
     {
       caption: 'NEXT OPERATION // SUBTERRANEAN CULL',
       speaker: 'Director Vance',
-      speech: 'Boreal opened their vats—so hit Eden’s hatchery beneath the wheat belt before dawn.',
+      speech: 'Boreal opened their vats. Handing logistics to T.A.B.S. v0.4—a stewardship ledger doesn’t flinch at hospital bands! Hit Eden’s hatchery beneath the wheat belt before dawn.',
       telemetry: '[COURSE 3: INFILTRATE HATCHERY & SMASH 8 VATS]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'BOREAL FLEET', value: 'VATS UNSEALED', warn: true }],
       shot: {
         bgKey: 'coldwar_map',
         bgZoomFrom: 1.09,
@@ -556,7 +563,7 @@ export const ISSUE_2_OUTRO = {
 export const ISSUE_2_CUTINS = {
   beachhead: {
     id: 'beachhead',
-    kicker: 'Course 2 // Amphibious Siege',
+    kicker: 'Ministry Command // Vance (Amphibious Siege)',
     text: 'Advance out of the surf! Smash 4 Outer Seawall Gates & Port Warehouses to open the inner cryo-yard!',
     sub: 'ZONE A -> BREACH SEAWALL DEFENSES',
     sfx: 'CRASH-SURF!',
@@ -589,7 +596,7 @@ export const ISSUE_2_CUTINS = {
   enforcer_surge: {
     id: 'enforcer_surge',
     kicker: 'Intercepted Boreal Distress // Glacier-04',
-    text: 'Port Novaya is freezing over! Boreal command overcharged Glacier-04’s collar—sidestep the frost nova!',
+    text: 'Port Novaya’s cryo-deck is icing over—Boreal command spiked Glacier-04’s collar to overload!',
     sub: 'COLLAR SURGE — USE CRYO-CRATES & [Shift] BRACE',
     sfx: 'CRYO-SPIKE!',
     style: 'alert',
@@ -653,6 +660,10 @@ export const ISSUE_3_INTRO = {
       speaker: 'Director Vance',
       speech: 'Don’t let it sniff them! They aren’t wildlife, Sato—they’re unlicensed enemy ordnance! Raise the shock current!',
       speechAlign: 'right',
+      reply: {
+        speaker: 'Chief Handler Sato',
+        speech: 'He isn’t malfunctioning, Director... he’s recognizing them.',
+      },
       telemetry: '[WARNING: PATTERN DOUBT LOGGED // LEASH STABILITY: 89.4%]',
       telemetryAlert: true,
       sfx: 'BZZT-CRACK!',
@@ -714,10 +725,10 @@ export const ISSUE_3_OUTRO = {
         bgKey: 'cloning_hatchery',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.88 },
+        heroLayout: { x: 0.64, bottomY: 0.96, scaleH: 0.86 },
         motionMode: 'full_living',
-        playerPose: 'idle',
-        fxCue: 'vat_bubbles',
+        playerPose: 'brace',
+        fxCue: 'spore_plume',
       },
     },
     {
@@ -788,8 +799,20 @@ export const ISSUE_3_CUTINS = {
     sub: 'BROOD WAVE II RELEASED',
     sfx: 'GLASS-BURST!',
     style: 'alert',
-    focusTarget: 'minion',
+    focusTarget: 'mint_sprouts',
     gesture: 'gate_open',
+    duration: 5.0,
+  },
+  spore_cough: {
+    id: 'spore_cough',
+    priority: true,
+    kicker: 'Cavern Comms // Chief Handler Sato',
+    text: '*cough* Wait—air filters on my deck are clogged with yellow vat-spores! Keep moving, Banquet... *cough* I’ll hold this channel!',
+    sub: '6/8 VATS RUPTURED • SPORE-DUST FLOODING CAVERN',
+    sfx: 'COUGH-STATIC!',
+    style: 'alert',
+    focusTarget: 'bunker',
+    gesture: 'speak',
     duration: 5.0,
   },
 };
@@ -829,7 +852,7 @@ export const ISSUE_4_INTRO = {
     {
       caption: 'EDEN FLAGSHIP // MELON-GROVE REAPER (142 METERS)',
       speaker: 'Chief Handler Sato',
-      speech: 'Rind-scythe forelimbs clocked at Mach 0.7! It’s marching straight across the suspension span toward the mainland!',
+      speech: '*cough* Rind-scythe forelimbs clocked at Mach 0.7! It’s marching straight across the span toward the mainland!',
       sfx: 'SKREE-SHING!!',
       shot: {
         bgKey: 'strait_bridge',
@@ -862,7 +885,7 @@ export const ISSUE_4_INTRO = {
       },
     },
     {
-      caption: 'MARQUEE 1v1 APEX CLASH',
+      caption: 'FLAGSHIP CLASH ON THE SPAN',
       telemetry: '[DIRECTIVE: DEFEAT EDEN FLAGSHIP MELON-GROVE REAPER ON STRAIT SPAN]',
       sfx: 'CLASH-BOOM!!',
       shot: {
@@ -901,16 +924,16 @@ export const ISSUE_4_OUTRO = {
     {
       caption: 'STRAIT SPAN SHATTERED // THERMAL SPORE UPDRAFT',
       speaker: 'Atmospheric Monitor 02',
-      speech: 'Their colliding breath beams vaporized forty tons of regenerative culinary spores straight into the stratosphere!',
+      speech: 'Green spore-plumes are spiraling forty kilometers up—the upper jet stream is carrying Eden’s bloom around the globe!',
       sfx: 'SSSS-ROAR!',
       shot: {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.15,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.72, bottomY: 0.98, scaleH: 0.9 },
+        heroLayout: { x: 0.32, bottomY: 0.98, scaleH: 0.9 },
         motionMode: 'full_living',
         playerPose: 'roar',
-        fxCue: 'crater_smoke',
+        fxCue: 'spore_plume',
       },
     },
     {
@@ -931,9 +954,10 @@ export const ISSUE_4_OUTRO = {
     {
       caption: 'FINAL RECALL ORDER // ASSET BANQUET-01',
       speaker: 'Director Vance',
-      speech: 'Recall Banquet-01 and Butterback-07’s nursery pen to the Capital Slaughterhouse. Back on the menu—we need five million Ark ration packs!',
+      speech: 'Recall Banquet-01 and Pen 04. That doubt spike makes it an excess caloric liability—slice it into Ark ration packs!',
       telemetry: '[COURSE 5 ROUTING: CAPITAL BIOMASS SLAUGHTERHOUSE — HARVEST TERMINATION]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'NEURAL LEASH', value: 'RECALL ORDERED', warn: true }],
       sfx: 'CLANG-LOCK!',
       shot: {
         bgKey: 'slaughterhouse_pit',
@@ -946,41 +970,4 @@ export const ISSUE_4_OUTRO = {
       },
     },
   ],
-};
-
-/** @type {Record<string, ComicCutInSpec>} */
-export const ISSUE_4_CUTINS = {
-  start: {
-    id: 'start',
-    kicker: 'DMZ Strait Span // 1v1 Flagship Duel',
-    text: 'Melon-Grove Reaper closing fast! Brace [Shift] against scythe combos and counter-riposte!',
-    sub: '1v1 APEX DUEL — MELON-GROVE REAPER',
-    sfx: 'SHING-FLASH!',
-    style: 'alert',
-    focusTarget: 'mantis',
-    gesture: 'pod_drop',
-    duration: 5.4,
-  },
-  mid_duel: {
-    id: 'mid_duel',
-    kicker: 'Private Channel // Handler Sato (Whispered)',
-    text: 'Spore fallout is choking every wheat belt... I’m copying Pen 04’s override keys tonight, Banquet. Survive this bridge for Pip!',
-    sub: 'SATO’S RESOLVE TURNING • [E] BROILER BEAM / [R] APEX',
-    sfx: 'KEY-COPY!',
-    style: 'alert',
-    focusTarget: 'bunker',
-    gesture: 'speak',
-    duration: 5.4,
-  },
-  reaper_overdrive: {
-    id: 'reaper_overdrive',
-    kicker: 'Eden Distress Feed // Reaper-02',
-    text: 'Eden handlers maxed Reaper’s pain-muzzle—corrosive mint spores flooding the bridge! Snap the high-voltage cables with [F]!',
-    sub: 'MINT GALE OVERDRIVE — SNAP BRIDGE CABLES TO STUN!',
-    sfx: 'SKREE-ZAP!',
-    style: 'alert',
-    focusTarget: 'mantis',
-    gesture: 'zap',
-    duration: 5.0,
-  },
 };

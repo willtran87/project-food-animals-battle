@@ -1,9 +1,10 @@
 // @ts-check
-/** 3D Hero Centerpieces, Animated Ships/Trains & Physical Setpieces (`src/world/arena-setpieces.js`). */
+/** 3D Hero Centerpieces, Ships & Physical Setpieces (`src/world/arena-setpieces.js`). */
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
 import { clamp, damp } from '../core/util.js';
+import { emitEnvImpactFx, emitSetpieceTouchdownFx, resetArenaSetpiecesState } from './campaign-setpieces-geo.js';
 import {
   SET_PAL,
   buildEdenSetpieces,
@@ -19,6 +20,7 @@ import {
   pushFighterOutOfCenterpiece,
   rewardHazardEvade,
   stepDowntownOvercharge,
+  stepHarborCargoAndBlackout,
   stepHarborFoghornAndCrane,
   triggerDowntownDerail,
   triggerDowntownReactorVent,
@@ -28,12 +30,13 @@ import {
 } from './arena-setpieces-dmg.js';
 import {
   buildCampaignSetpieces,
-  resetCampaignSetpieces,
   stepCampaignSetpieces,
 } from './campaign-setpieces.js';
+import { stepFallenCenterpieceCrown } from './ruin-fx.js';
 
 const _obMat = new THREE.Matrix4();
 const _obQuat = new THREE.Quaternion();
+const _ruinQuat = new THREE.Quaternion();
 const _idQuat = new THREE.Quaternion();
 const _obEuler = new THREE.Euler();
 const _obScale = new THREE.Vector3(1, 1, 1);
@@ -58,6 +61,7 @@ export class ArenaSetpieceManager {
     this.fx = deps.fx;
     this.pixel = /** @type {any} */ (deps).pixel || null;
     this.camera = /** @type {any} */ (deps).camera || null;
+    this.hud = /** @type {any} */ (deps).hud || null;
     this.audio = deps.audio;
     this.onCallout = deps.onCallout;
     /** @type {any} */
@@ -85,6 +89,11 @@ export class ArenaSetpieceManager {
     this.trainX = -70;
     this.trainDir = 1;
     this.trainDerailedTimer = 0;
+    this.trainDerailDur = 15.0;
+    this.trainLanded = false;
+    this.craneBreakerSlot = -1;
+    this.treeBreakerSlot = -1;
+    for (const r of [this.craneRoot, this.worldTree, this.dragonWok]) if (r) /** @type {any} */ (r)._dStage = 0;
     /** @type {THREE.InstancedMesh | null} */
     this.globeInst = null;
     /** @type {THREE.InstancedMesh | null} */
@@ -122,7 +131,7 @@ export class ArenaSetpieceManager {
     this.tankerBroken = false;
     this.shipRockTimer = 0;
     this.shipCatapultCd = 0;
-    /** @type {Array<{active:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, age:number, ownerSlot:number, mesh:THREE.Object3D}>} */
+    /** @type {Array<{active:boolean, isCryo?:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, age:number, ownerSlot:number, mesh:THREE.Object3D}>} */
     this.tumblingCargo = [];
 
     // 3. Eden state
@@ -176,9 +185,17 @@ export class ArenaSetpieceManager {
     else buildCampaignSetpieces(this, arenaId);
 
     this.city.setpieceOccluders.length = 0;
-    if (this.craneRoot) this.city.setpieceOccluders.push({ group: this.craneRoot, x: 0, z: 0, w: 14, d: 14, h: 42, occluding: 0 });
-    if (this.worldTree) this.city.setpieceOccluders.push({ group: this.worldTree, x: 0, z: 0, w: 18, d: 18, h: 46, occluding: 0 });
-    if (this.dragonWok) this.city.setpieceOccluders.push({ group: this.dragonWok, x: 0, z: 0, w: 18, d: 18, h: 33, occluding: 0 });
+    if (this.craneRoot) this.city.setpieceOccluders.push({ group: this.craneRoot, x: 0, z: 0, w: 14, d: 14, h: 42, baseH: 42, occluding: 0 });
+    if (this.tankerMesh) this.city.setpieceOccluders.push({ group: this.tankerMesh, x: 31, z: 34.5, w: 15, d: 40, h: 24, baseH: 24, occluding: 0 });
+    if (this.freighterMesh) this.city.setpieceOccluders.push({ group: this.freighterMesh, x: 32, z: -35.0, w: 16, d: 44, h: 22, baseH: 22, occluding: 0 });
+    if (this.worldTree) this.city.setpieceOccluders.push({ group: this.worldTree, x: 0, z: 0, w: 18, d: 18, h: 46, baseH: 46, occluding: 0 });
+    if (this.dragonWok) this.city.setpieceOccluders.push({ group: this.dragonWok, x: 0, z: 0, w: 18, d: 18, h: 33, baseH: 33, occluding: 0 });
+    if (this.pylonInst) this.city.setpieceOccluders.push({ group: this.pylonInst, x: 8.2, z: 8.2, w: 4.5, d: 4.5, h: 22.4, baseH: 22.4, occluding: 0 });
+    if (this.campSet?.heroMesh && (arenaId === 'atoll_proving_ground' || arenaId === 'subterranean_hatchery')) {
+      const ch = arenaId === 'atoll_proving_ground' ? 22 : 17;
+      this.city.setpieceOccluders.push({ group: this.campSet.heroMesh, x: 0, z: 0, w: 8, d: 8, h: ch, baseH: ch, occluding: 0 });
+    }
+    this._lighthouseDown = false;
 
     this.resetState();
   }
@@ -214,94 +231,7 @@ export class ArenaSetpieceManager {
   }
 
   resetState() {
-    resetCampaignSetpieces(this);
-    this._brokenTorii.clear();
-    this.clock = 0;
-    this.interactionsCount = 0;
-    this.reactorVentCd = 0;
-    this.reactorOverchargeT = 0;
-    this.foghornTimer = 8.0;
-    this.trainX = -68;
-    this.trainDir = 1;
-    this.trainDerailedTimer = 0;
-    if (this.trainMesh) {
-      this.trainMesh.visible = true;
-      this.trainMesh.position.set(this.trainX, 15.2, -19.8);
-      this.trainMesh.rotation.set(0, 0, 0);
-    }
-    for (const ob of this.obelisks) {
-      ob.cd = 0;
-      ob.hp = 130;
-      ob.broken = false;
-    }
-    this.craneHp = 240;
-    this.craneCollapsed = false;
-    if (this.craneRoot) {
-      this.craneRoot.position.set(0, 0, 0);
-      this.craneRoot.rotation.set(0, 0, 0);
-    }
-    this.freighterHp = 190;
-    this.freighterBroken = false;
-    this.tankerHp = 140;
-    this.tankerBroken = false;
-    this.jibYaw = 0.35;
-    this.jibSpinVel = 0.28;
-    this.pendSwing = 0.12;
-    this.pendCooldown = 0;
-    this._pendSender = null;
-    this.shipRockTimer = 0;
-    this.shipCatapultCd = 0;
-    for (const c of this.tumblingCargo) {
-      c.active = false;
-      c.mesh.visible = false;
-    }
-    this.treeHp = 240;
-    this.treeCollapsed = false;
-    if (this.worldTree) {
-      this.worldTree.position.set(0, 0, 0);
-      this.worldTree.rotation.set(0, 0, 0);
-    }
-    this.treeShake = 0;
-    this.treeDropCd = 0;
-    for (const orb of this.nectarOrbs) {
-      orb.active = false;
-      orb.mesh.visible = false;
-    }
-    for (const pod of this.snapPods) {
-      pod.shutTimer = 0;
-      pod.hp = 90;
-      pod.broken = false;
-      pod.root.visible = true;
-    }
-    for (const sp of this.sporePods) {
-      sp.cd = 0;
-      sp.hp = 160;
-      sp.broken = false;
-      sp.mesh.visible = true;
-      sp.mesh.scale.setScalar(1);
-    }
-    this.wokHp = 240;
-    this.wokCollapsed = false;
-    if (this.dragonWok) {
-      this.dragonWok.position.set(0, 0, 0);
-      this.dragonWok.rotation.set(0, 0, 0);
-      this.dragonWok.scale.setScalar(1);
-    }
-    this.wokEruptCd = 0;
-    this.wokRingShake = 0;
-    for (const fl of this.waterFloaters) {
-      fl.broken = false;
-      fl.hp = 65;
-      fl.mesh.visible = true;
-    }
-    for (const rk of this.fireworkRacks) {
-      rk.cd = 0;
-      rk.mesh.visible = true;
-    }
-    for (const r of this.rockets) {
-      r.active = false;
-      r.mesh.visible = false;
-    }
+    resetArenaSetpiecesState(this);
   }
 
   _buildDowntownSetpieces() {
@@ -317,16 +247,16 @@ export class ArenaSetpieceManager {
     }
     rb.gbox('neonCyan', 1.55, 0.52, 0.06, 68.0, 0, 0.05, 0);
     rb.gbox('neonCyan', 1.55, 68.0, 0.06, 0.52, 0, 0.05, 0);
-    for (const sx of [-46, 46]) {
-      rb.box('steel', 58, 0.95, 2.8, sx, 14.3, -19.8);
-      rb.gbox('neonCyan', 1.6, 57, 0.2, 3.0, sx, 14.65, -19.8);
+    for (const sx of [-42.4, 42.4]) {
+      rb.box('steel', 65.2, 0.95, 2.8, sx, 14.3, -19.8);
+      rb.gbox('neonCyan', 1.6, 64.2, 0.2, 3.0, sx, 14.65, -19.8);
       rb.box('concreteDark', 2.4, 14.2, 2.6, sx > 0 ? 36 : -36, 7.1, -19.8);
     }
     const pylonCoords = [
-      [-9.2, -9.2],
-      [9.2, -9.2],
-      [-9.2, 9.2],
-      [9.2, 9.2],
+      [-8.2, -8.2],
+      [8.2, -8.2],
+      [-8.2, 8.2],
+      [8.2, 8.2],
     ];
     this.group.add(rb.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
     const pb = new Builder(SET_PAL);
@@ -429,25 +359,25 @@ export class ArenaSetpieceManager {
     const buildShip = (isTanker) => {
       const sb = new Builder(SET_PAL);
       sb.inlineGlow = true;
-      sb.rbox('rustRed', 17.5, 5.8, 44.0, 0, 2.4, 0, 2.0);
-      sb.rbox('hullDark', 18.2, 2.4, 42.5, 0, 5.4, 0, 1.3);
-      sb.cone('rustRed', 8.8, 14.5, 8, 0, 3.8, 27.5, Math.PI * 0.5, 0, 0);
-      sb.box('cryoWhite', 14.2, 11.2, 10.2, 0, 11.8, -13.5);
-      sb.box('glassLit', 14.6, 1.8, 7.8, 0, 15.6, -12.0);
-      sb.cyl('craneRed', 1.9, 2.3, 6.2, 10, 0, 19.8, -15.5);
-      sb.gball('neonAmber', 2.0, 0.65, 0, 0, 23.6, -12.0);
+      sb.rbox('rustRed', 17.5, 5.8, 34.0, 0, 2.4, 0, 2.0);
+      sb.rbox('hullDark', 18.2, 2.4, 33.0, 0, 5.4, 0, 1.3);
+      sb.cone('rustRed', 8.8, 14.0, 8, 0, 3.8, 21.5, Math.PI * 0.5, 0, 0);
+      sb.box('cryoWhite', 14.2, 11.2, 9.2, 0, 11.8, -10.5);
+      sb.box('glassLit', 14.6, 1.8, 7.0, 0, 15.6, -9.2);
+      sb.cyl('craneRed', 1.9, 2.3, 6.2, 10, 0, 19.8, -12.0);
+      sb.gball('neonAmber', 2.0, 0.65, 0, 0, 23.6, -9.2);
       if (isTanker) {
-        for (const row of [-1.5, 9.5, 19.0]) {
-          sb.ball('cryoWhite', 4.6, 1, 0, 8.8, row, 1.35, 0.95, 1.0);
-          sb.gtorus('cryoCyan', 1.75, 4.7, 0.2, 0, 8.8, row, Math.PI * 0.5, 0, 0, 14);
+        for (const row of [-1.5, 6.0, 13.5]) {
+          sb.ball('cryoWhite', 4.4, 1, 0, 8.6, row, 1.35, 0.95, 1.0);
+          sb.gtorus('cryoCyan', 1.75, 4.5, 0.2, 0, 8.6, row, Math.PI * 0.5, 0, 0, 14);
         }
       } else {
         const deckCols = ['contRed', 'contAmber', 'contBlue', 'contTeal'];
-        for (let row = -2; row <= 18; row += 10.0) {
+        for (let row = -2; row <= 12; row += 7.0) {
           for (const sx of [-1, 1]) {
             for (let lv = 0; lv < 2; lv++) {
               const ck = deckCols[Math.abs(((row + sx * 3 + lv) | 0)) % 4];
-              sb.rbox(ck, 6.2, 3.1, 8.8, sx * 3.7, 8.1 + lv * 3.2, row, 0.16);
+              sb.rbox(ck, 6.0, 3.0, 6.2, sx * 3.7, 8.1 + lv * 3.1, row, 0.16);
             }
           }
         }
@@ -457,18 +387,18 @@ export class ArenaSetpieceManager {
       return g;
     };
     this.freighterMesh = buildShip(false);
-    this.freighterMesh.position.set(32.0, -0.9, -28.5);
+    this.freighterMesh.position.set(32.0, -0.9, -35.0);
+    this.freighterMesh.rotation.y = Math.PI;
     this.group.add(this.freighterMesh);
 
     this.tankerMesh = buildShip(true);
-    this.tankerMesh.position.set(31.0, -0.9, 27.5);
-    this.tankerMesh.rotation.y = Math.PI;
+    this.tankerMesh.position.set(31.0, -0.9, 34.5);
+    this.tankerMesh.rotation.y = 0;
     this.group.add(this.tankerMesh);
 
     for (const wz of [-28, -20, 22, 32]) {
       const wb = new Builder(SET_PAL);
-      wb.inlineGlow = true;
-      wb.gbox('oceanFoam', 1.3, 1.2, 0.14, 7.6, 0, 0, 0);
+      wb.box('oceanFoam', 1.2, 0.14, 7.6, 0, 0, 0);
       const wave = wb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
       wave.position.set(25.2, -1.02, wz);
       this.group.add(wave);
@@ -503,7 +433,7 @@ export class ArenaSetpieceManager {
 
   /** @param {number} dt @param {import('../combat/fighter.js').TitanFighter[]} roster @param {number} clockTime */
   _stepDowntown(dt, roster, clockTime) {
-    if (this.reactorRotor) this.reactorRotor.rotation.y += dt * (this.reactorOverchargeT > 0 ? 5.4 : 2.2);
+    if (this.reactorRotor) this.reactorRotor.rotation.y += dt * (this.reactorOverchargeT > 0 ? 5.4 : this.reactorVentCd > 0 ? 0.45 : 2.2);
     stepDowntownOvercharge(this, dt);
     if (this.reactorVentCd > 0) this.reactorVentCd = Math.max(0, this.reactorVentCd - dt);
 
@@ -512,7 +442,8 @@ export class ArenaSetpieceManager {
         if (!f.isAlive) continue;
         const slammedCore = (f.phase === 'toppled' || Math.hypot(f.knockVx, f.knockVz) > 10) && Math.hypot(f.x, f.z) < 7.8;
         if (slammedCore) {
-          triggerDowntownReactorVent(this, null, roster, clockTime);
+          const attacker = roster.filter((r) => r?.isAlive && r !== f).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z))[0] || null;
+          triggerDowntownReactorVent(this, attacker, roster, clockTime);
           break;
         }
       }
@@ -526,12 +457,16 @@ export class ArenaSetpieceManager {
           this.trainDir = 1;
           this.trainMesh.visible = true;
           this.trainMesh.rotation.set(0, 0, 0);
-        } else if (this.trainDerailedTimer > 14.1) {
-          const fall = 15.0 - this.trainDerailedTimer;
+        } else if (this.trainDerailedTimer > this.trainDerailDur - 0.9) {
+          const fall = this.trainDerailDur - this.trainDerailedTimer;
           this.trainMesh.position.y = Math.max(1.0, 15.2 - fall * fall * 22);
           this.trainMesh.position.z = -19.8 + fall * 7.5;
           this.trainMesh.rotation.x = fall * 1.5;
           this.trainMesh.rotation.z = fall * 0.45;
+          if (!this.trainLanded && this.trainMesh.position.y <= 1.2) {
+            this.trainLanded = true;
+            emitSetpieceTouchdownFx(this, this.trainMesh.position.x, this.trainMesh.position.z, 0x6ef4ff, 'monorail_span', 8.5);
+          }
         } else if (this.trainDerailedTimer > 3.5) {
           this.trainMesh.visible = true;
           if (Math.random() < dt * 4.5) this.fx.dustPlume(this.trainMesh.position.x, this.trainMesh.position.z, 2, 4.0);
@@ -548,8 +483,17 @@ export class ArenaSetpieceManager {
         }
 
         const skySpan = this.city.buildings.find((b) => b.kind === 'skyrail_span');
-        if (isSpanCracked(skySpan) && Math.abs(this.trainX) < 16.0) {
-          triggerDowntownDerail(this, null, roster, clockTime, -16.5);
+        if (isSpanCracked(skySpan)) {
+          if (Math.abs(this.trainX) >= 16 && Math.abs(this.trainX) <= 32 && Math.floor(this.clock * 4) !== Math.floor((this.clock - dt) * 4)) {
+            this.fx.ring(0, -19.8, 1.8, 14.0, 0xff943c, 0.45);
+          }
+          if (Math.abs(this.trainX) < 16.0) {
+            const slotB = /** @type {any} */ (skySpan)?._lastBreakerSlot ?? -1;
+            const bActor = slotB >= 0 ? roster.find((f) => f?.isAlive && f.slot === slotB) || null : null;
+            triggerDowntownDerail(this, bActor, roster, clockTime, -16.5);
+            this.trainDerailedTimer = 24.0;
+            this.trainDerailDur = 24.0;
+          }
         } else {
           for (const f of roster) {
             if (!f.isAlive) continue;
@@ -567,16 +511,25 @@ export class ArenaSetpieceManager {
     _obEuler.set(0, this.clock * 1.8, 0);
     _obQuat.setFromEuler(_obEuler);
     for (const ob of this.obelisks) {
-      _obScale.setScalar(ob.broken ? 0 : 1);
+      const gScale = ob.broken ? 0 : ob.cd > 0 ? 0.52 : 1.0 + Math.sin(this.clock * 4.5 + ob.idx) * 0.06;
       if (this.globeInst) {
-        _obMat.compose(_obPos.set(ob.x, 22.4, ob.z), _obQuat, _obScale);
+        _obMat.compose(_obPos.set(ob.x, 22.4, ob.z), _obQuat, _obScale.setScalar(gScale));
         this.globeInst.setMatrixAt(ob.idx, _obMat);
       }
+      if (ob.broken) {
+        _obEuler.set(0.18 * (ob.idx % 2 ? 1 : -1), ob.idx, 0.14);
+        _ruinQuat.setFromEuler(_obEuler);
+        if (this.pylonInst) {
+          _obMat.compose(_obPos.set(ob.x, 0, ob.z), _ruinQuat, _obScale.set(1, 0.22, 1));
+          this.pylonInst.setMatrixAt(ob.idx, _obMat);
+        }
+        continue;
+      }
+      _obScale.setScalar(1);
       if (this.pylonInst) {
         _obMat.compose(_obPos.set(ob.x, 0, ob.z), _idQuat, _obScale);
         this.pylonInst.setMatrixAt(ob.idx, _obMat);
       }
-      if (ob.broken) continue;
       if (ob.cd > 0) ob.cd = Math.max(0, ob.cd - dt);
       for (const f of roster) {
         if (!f.isAlive) continue;
@@ -595,9 +548,8 @@ export class ArenaSetpieceManager {
   _stepHarbor(dt, roster, minions, clockTime) {
     if (!this.craneCollapsed) {
       for (const f of roster) if (f.isAlive) this._pushOutOfCylinder(f, 0, 0, 4.2);
-    } else if (this.craneRoot && this.craneRoot.rotation.x < 1.38) {
-      this.craneRoot.rotation.x = Math.min(1.4, this.craneRoot.rotation.x + dt * 1.65);
-      this.craneRoot.position.y = Math.max(-1.8, this.craneRoot.position.y - dt * 1.8);
+    } else if (this.craneRoot) {
+      stepFallenCenterpieceCrown(this, this.craneRoot, /** @type {any} */ (this).craneFallYaw, 'craneCrownLanded', 0xffa83e, roster, clockTime, dt);
     }
     if (this.pendCooldown > 0) this.pendCooldown = Math.max(0, this.pendCooldown - dt);
     if (this.shipCatapultCd > 0) this.shipCatapultCd = Math.max(0, this.shipCatapultCd - dt);
@@ -610,7 +562,7 @@ export class ArenaSetpieceManager {
       this.freighterMesh.position.y = this.freighterBroken ? damp(this.freighterMesh.position.y, targetY, 2.4, dt) : targetY;
     }
     if (this.tankerMesh) {
-      const tRock = this.tankerBroken ? -0.32 : Math.sin(this.clock * 1.5 + 1.4) * 0.04;
+      const tRock = this.tankerBroken ? -0.32 : Math.sin(this.clock * 1.5 + 1.4) * 0.04 - Math.sin(this.clock * 11.0) * this.shipRockTimer * 0.16;
       const tY = (this.tankerBroken ? -2.9 : -0.9) + Math.cos(this.clock * 1.8) * 0.16;
       this.tankerMesh.rotation.z = this.tankerBroken ? damp(this.tankerMesh.rotation.z, tRock, 2.2, dt) : tRock;
       this.tankerMesh.position.y = this.tankerBroken ? damp(this.tankerMesh.position.y, tY, 2.4, dt) : tY;
@@ -632,13 +584,16 @@ export class ArenaSetpieceManager {
       const boxZ = Math.cos(this.jibYaw) * 14.8;
       const isWhipping = Math.abs(this.jibSpinVel) > 1.25;
       stepHarborFoghornAndCrane(this, dt, boxX, boxZ, isWhipping);
+      if (Math.floor(this.clock * (isWhipping ? 5 : 1.6)) !== Math.floor((this.clock - dt) * (isWhipping ? 5 : 1.6))) {
+        this.fx.ring(boxX, boxZ, isWhipping ? 1.4 : 0.9, isWhipping ? 5.8 : 4.2, isWhipping ? 0x7ef4ff : 0xffc44d, isWhipping ? 0.25 : 0.45);
+      }
 
       for (const f of roster) {
         if (!f.isAlive || f.phase === 'power_victim') continue;
         const dist = Math.hypot(f.x - boxX, f.z - boxZ);
         if (!isWhipping && f.phase === 'active' && dist < 12.5) {
           launchHarborPendulum(this, f, boxX, boxZ);
-        } else if (isWhipping && f !== this._pendSender && this.pendCooldown <= 0 && dist < f.spec.radius + 4.8) {
+        } else if (isWhipping && f !== this._pendSender && this.pendCooldown <= 0 && (f.y || 0) < 5.2 && dist < f.spec.radius + 4.8) {
           this.pendCooldown = 0.55;
           if (isFighterEvading(f)) {
             rewardHazardEvade(this, f, '40T Crane Boom', clockTime);
@@ -656,7 +611,8 @@ export class ArenaSetpieceManager {
             attackerZ: boxZ,
             clockTime,
           });
-          this.hazards.spawn('frost', boxX, boxZ, 7.6, 11.0, -1);
+          this.hazards.spawn('frost', boxX, boxZ, 7.6, 11.0, this._pendSender?.slot ?? -1);
+          emitEnvImpactFx(this, boxX, boxZ, { hex: 0x7ef4ff, scar: 'frost_crater', scarR: 5.5, pulse: 1, sw: 0.03, mat: 'container_stack' });
           this.fx.burst(boxX, 9.5, boxZ, { count: 20, colors: [0x7ef4ff, 0xf2b632, 0xffffff], speed: 23, size: 0.78, life: 0.55 });
         }
       }
@@ -669,69 +625,26 @@ export class ArenaSetpieceManager {
       }
     }
 
-    // 2. Broadside Freighter Winch Capstans (`(19.5, ±17.5)`) -> Foghorn + Tumbling Deck Container Avalanche!
     if (this.shipCatapultCd <= 0) {
       for (const f of roster) {
         if (!f.isAlive) continue;
         const nearCapstan = Math.abs(f.x - 19.5) < 8.5 && (Math.abs(f.z - -17.5) < 8.5 || Math.abs(f.z - 17.5) < 8.5);
-        if (nearCapstan && (f.phase === 'active' || Math.hypot(f.knockVx, f.knockVz) > 9)) {
+        if (!nearCapstan) continue;
+        const southSide = f.z > 2;
+        if (southSide ? this.tankerBroken : this.freighterBroken) continue;
+        if (f.phase === 'active' || Math.hypot(f.knockVx, f.knockVz) > 9) {
           triggerHarborShipAvalanche(this, f);
           break;
         }
       }
     }
-
-    for (const c of this.tumblingCargo) {
-      if (!c.active) continue;
-      c.age += dt;
-      c.vy -= 28 * dt;
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.z += c.vz * dt;
-      if (c.y < 1.6) {
-        c.y = 1.6;
-        c.vy = Math.abs(c.vy) * 0.44;
-        c.vx *= 0.82;
-        c.vz *= 0.82;
-      }
-      c.mesh.position.set(c.x, c.y, c.z);
-      c.mesh.rotation.z += dt * 4.5;
-      c.mesh.rotation.x += dt * 2.4;
-
-      let hit = false;
-      for (const v of roster) {
-        if (!v.isAlive || v.slot === c.ownerSlot) continue;
-        if (c.y < 13.5 && Math.hypot(v.x - c.x, v.z - c.z) < v.spec.radius + 3.4) {
-          hit = true;
-          if (isFighterEvading(v)) {
-            rewardHazardEvade(this, v, 'Cargo Avalanche', clockTime);
-            break;
-          }
-          v.receiveHit({
-            damage: 105,
-            armorDamage: 72,
-            balanceDamage: 30,
-            knockX: -14,
-            knockZ: (c.vz / 12) * 8,
-            attackerX: c.x + 6,
-            attackerZ: c.z,
-            clockTime,
-          });
-          break;
-        }
-      }
-      if (hit || c.age > 2.6) {
-        c.active = false;
-        c.mesh.visible = false;
-        this.fx.burst(c.x, 2.5, c.z, { count: 14, colors: [0xf2b632, 0xc43c34, 0x989ca6], speed: 18, size: 0.65, life: 0.48 });
-      }
-    }
+    stepHarborCargoAndBlackout(this, dt, roster, clockTime);
 
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
       const offEastSlip = f.x > 23.0 && Math.abs(f.z) > 14.8;
       const onCauseway = f.x >= -33.5 && f.x <= -18.5 && Math.abs(f.z + 34.5) < 4.5;
-      const offNorthSlip = f.z < -26.0 && Math.abs(f.x) > 19.2 && Math.hypot(f.x + 28.5, f.z + 34.5) > 12.5 && !onCauseway;
+      const offNorthSlip = f.z < -26.0 && Math.abs(f.x) > 19.2 && Math.hypot(f.x + 28.5, f.z + 34.5) > 11.2 && !onCauseway;
       if (offEastSlip || offNorthSlip) {
         const lastSplash = this._splashCd.get(f) || -99;
         if (this.clock - lastSplash > 3.0) {
@@ -741,6 +654,8 @@ export class ArenaSetpieceManager {
           this.fx.ring(f.x, f.z, 2.4, 14.5, 0x7ee8ff, 0.6);
           this.fx.burst(f.x, 2.4, f.z, { count: 32, colors: [0x9ef6ff, 0xffffff, 0x2b8cb8], speed: 28, size: 0.92, life: 0.78, upBias: 1.25 });
           this.audio.playWaterSplash?.(1.0);
+          const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
+          if (pusher) pusher.boil = Math.min(100, (pusher.boil || 0) + 14);
           this.onCallout?.('QUAYSIDE OCEAN SPLASHDOWN!', `${f.spec.name} plunged into the deep harbor slip!`, '#7ef0ff');
           f.receiveHit({
             damage: 68,
@@ -757,7 +672,10 @@ export class ArenaSetpieceManager {
           if (f.x > 25.0) f.z = Math.sign(f.z || 1) * 13.6;
           else f.x = 21.8;
         }
-        if (offNorthSlip) f.z = -24.8;
+        if (offNorthSlip) {
+          if (f.z < -28 && Math.abs(f.x) < 24) f.x = Math.sign(f.x || 1) * 17.8;
+          else f.z = -24.8;
+        }
       }
     }
   }
@@ -767,16 +685,20 @@ export class ArenaSetpieceManager {
     return trySetpieceContextualInteract(this, actor, roster, minions, clockTime);
   }
 
-  /** @param {number} x @param {number} z @param {number} radius @param {number} dmg @param {import('../combat/fighter.js').TitanFighter | null} [breaker=null] */
+  /** @param {number} x @param {number} z @param {number} radius @param {number} dmg @param {import('../combat/fighter.js').TitanFighter | number | null} [breaker=null] */
   damageAt(x, z, radius, dmg, breaker = null) {
-    return damageSetpieceAt(this, x, z, radius, dmg, breaker);
+    const actor = typeof breaker === 'number' ? (this._lastRoster || []).find((f) => f?.isAlive && f.slot === breaker) || null : breaker;
+    return damageSetpieceAt(this, x, z, radius, dmg, actor);
   }
 
-  /** @param {number} ox @param {number} oz @param {number} dirX @param {number} dirZ @param {number} maxLen @param {number} dmg */
-  damageBeam(ox, oz, dirX, dirZ, maxLen, dmg) {
+  /** @param {number} ox @param {number} oz @param {number} dirX @param {number} dirZ @param {number} maxLen @param {number} dmg @param {number} [breakerSlot=-1] */
+  damageBeam(ox, oz, dirX, dirZ, maxLen, dmg, breakerSlot = -1) {
+    const actor = breakerSlot >= 0 ? (this._lastRoster || []).find((f) => f?.isAlive && f.slot === breakerSlot) || null : null;
     for (let s = 6; s <= maxLen; s += 8) {
-      damageSetpieceAt(this, ox + dirX * s, oz + dirZ * s, 5.5, dmg * 0.85);
+      const res = damageSetpieceAt(this, ox + dirX * s, oz + dirZ * s, 5.5, dmg * 0.85, actor);
+      if (res && res.hits > 0) return { hit: true, broke: res.broke, hitLen: s, matKind: res.matKind };
     }
+    return { hit: false, broke: 0, hitLen: maxLen, matKind: '' };
   }
 
   /** @param {import('../combat/fighter.js').TitanFighter} player */

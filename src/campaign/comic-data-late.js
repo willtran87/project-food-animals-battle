@@ -12,10 +12,46 @@ import {
   ISSUE_3_CUTINS,
   ISSUE_3_INTRO,
   ISSUE_3_OUTRO,
-  ISSUE_4_CUTINS,
   ISSUE_4_INTRO,
   ISSUE_4_OUTRO,
 } from './comic-data.js';
+
+/** @type {Record<string, import('./comic-data.js').ComicCutInSpec>} */
+export const ISSUE_4_CUTINS = {
+  start: {
+    id: 'start',
+    kicker: 'DMZ Strait Span // 1v1 Flagship Duel',
+    text: 'Melon-Grove Reaper closing fast! Brace [Shift] against scythe combos and counter-riposte!',
+    sub: '1v1 APEX DUEL — MELON-GROVE REAPER',
+    sfx: 'SHING-FLASH!',
+    style: 'alert',
+    focusTarget: 'mantis',
+    gesture: 'pod_drop',
+    duration: 5.4,
+  },
+  mid_duel: {
+    id: 'mid_duel',
+    kicker: 'Private Channel // Handler Sato (Whispered)',
+    text: 'Spore fallout is choking every wheat belt... *cough* I’m copying Pen 04’s override keys tonight, Banquet. Survive this bridge for Pip!',
+    sub: 'SATO’S RESOLVE TURNING • [E] BROILER BEAM / [R] APEX',
+    sfx: 'KEY-COPY!',
+    style: 'alert',
+    focusTarget: 'bunker',
+    gesture: 'speak',
+    duration: 5.4,
+  },
+  reaper_overdrive: {
+    id: 'reaper_overdrive',
+    kicker: 'Eden Distress Feed // Reaper-02',
+    text: 'Eden handlers maxed Reaper-02’s pain-muzzle—corrosive mint spores flooding the entire span!',
+    sub: 'MINT GALE OVERDRIVE — SNAP BRIDGE CABLES TO STUN!',
+    sfx: 'SKREE-ZAP!',
+    style: 'alert',
+    focusTarget: 'mantis',
+    gesture: 'zap',
+    duration: 5.0,
+  },
+};
 
 // ============================================================================
 // ISSUE #5 — COURSE 5: REFUSAL OF HARVEST ROUTING (CAPITAL SLAUGHTERHOUSE)
@@ -40,13 +76,13 @@ export const ISSUE_5_INTRO = {
     {
       caption: 'CAPITAL PROCESSING CITADEL // 5 MONTHS BEFORE ARK LOCKDOWN',
       speaker: 'Director Vance (PA Loudspeaker)',
-      speech: 'Welcome home, Banquet-01! Step onto the flensing grate—your protein will feed the Ark Directorate for forty years!',
+      speech: 'Step onto the flensing grate, you excess caloric liability! Your protein will feed the Directorate for forty years!',
       sfx: 'BUZZZ-SAW!',
       shot: {
         bgKey: 'slaughterhouse_pit',
         bgZoomFrom: 1.16,
         bgZoomTo: 1.05,
-        heroLayout: { x: 0.66, bottomY: 0.94, scaleH: 0.88 },
+        heroLayout: { x: 0.66, bottomY: 0.94, scaleH: 0.88, flipX: true },
         fgKey: 'fg_chains',
         motionMode: 'full_living',
         playerPose: 'brace',
@@ -58,6 +94,10 @@ export const ISSUE_5_INTRO = {
       speaker: 'Chief Handler Sato (Overriding Latches)',
       speech: 'I’m not letting you butcher Butterback-07! Override code entered—pen latches unlocked! Run, Pip! Break the collar, Banquet!',
       speechAlign: 'right',
+      reply: {
+        speaker: 'Director Vance',
+        speech: 'Security! Seal Deck 04—she pulled the manual pin!',
+      },
       sfx: 'CLANK-OPEN!',
       shot: {
         bgKey: 'slaughterhouse_pit',
@@ -90,8 +130,8 @@ export const ISSUE_5_INTRO = {
         heroLayout: { x: 0.31, bottomY: 0.96, scaleH: 0.9, sprite: 'banquet_collared' },
         cubLayout: { x: 0.13, bottomY: 0.94, scaleH: 0.3 },
         fgKey: 'fg_chains',
-        collarZap: true,
         shakeOnReveal: true,
+        collarZap: true,
         motionMode: 'full_living',
         playerPose: 'brace',
         fxCue: 'tesla_cage',
@@ -100,8 +140,12 @@ export const ISSUE_5_INTRO = {
     },
     {
       caption: 'COLLAR SHATTERED // THE HERD REMEMBERS ITSELF',
-      telemetry: '[SIGNAL LOST // COLLAR: SEVERED // NEW ABILITY: [T] HERD SHIELD & PACK POUNCE]',
+      telemetry: '[SIGNAL LOST // COLLAR: SEVERED // HERD SHIELD & PACK POUNCE AWAKENED]',
       telemetryAlert: true,
+      ledgerOverrides: [
+        { label: 'NEURAL LEASH', value: 'SEVERED (FREE)', warn: false },
+        { label: 'HERD STATUS', value: 'MUTINY // ALPHA', warn: false },
+      ],
       sfx: 'KRA-SHATTER!!',
       shot: {
         bgKey: 'slaughterhouse_pit',
@@ -139,6 +183,8 @@ export const ISSUE_5_OUTRO = {
   panels: [
     {
       caption: 'CAPITAL WALLS BREACHED // MIXED BROODS ESCAPE',
+      speaker: 'Chief Handler Sato (Fading Radio)',
+      speech: 'Keep moving north past the ash ridge, Banquet... Glacier-04 just broke north into the snow! I’m behind deck 04.',
       telemetry: '[OBSERVATION: TORTOISE ALPHA ESCORTING FREED BUTTERBACK & MINT-SPROUT YOUNG]',
       sfx: 'THOOM-STRIDE!',
       shot: {
@@ -168,17 +214,19 @@ export const ISSUE_5_OUTRO = {
       },
     },
     {
-      caption: 'COALITION KILL-TEAM // STAGGERED 1v2 INTERCEPT',
+      caption: 'COALITION KILL-TEAM // RAILHEAD BLOCKADE',
       speaker: 'Joint Remnant Command',
-      speech: 'Bolt pain-muzzles onto our last Reaper AND Glacier Parfait! Hold the railhead until the Ark train seals!',
-      telemetry: '[COURSE 6 WARNING: STAGGERED 1v2 APEX GAUNTLET AHEAD]',
+      speech: 'Unseal every remnant holding hangar! Bolt the surviving coalition Titans together to hold that iron corridor!',
+      telemetry: '[COURSE 6 WARNING: COALITION GAUNTLET AHEAD]',
       telemetryAlert: true,
       sfx: 'SKREE-KRAAK!!',
       shot: {
         bgKey: 'ash_railyard',
         bgZoomFrom: 1.2,
         bgZoomTo: 1.08,
-        rivalLayout: { sprite: 'mantis', x: 0.55, bottomY: 1.02, scaleH: 0.96, tethered: true, pose: 'roar' },
+        rival2Layout: { sprite: 'yeti', x: 0.28, bottomY: 0.98, scaleH: 0.88, flipX: true, tethered: true, pose: 'brace' },
+        rivalLayout: { sprite: 'mantis', x: 0.72, bottomY: 1.02, scaleH: 0.94, tethered: true, pose: 'roar' },
+        collarZap: true,
         shakeOnReveal: true,
         motionMode: 'full_living',
         fxCue: 'falling_ash',
@@ -213,8 +261,8 @@ export const ISSUE_5_CUTINS = {
   warden_drop: {
     id: 'warden_drop',
     kicker: 'Slaughterhouse Warden // Director Vance',
-    text: 'Tesla cage offline?! Drop the shock-muzzled Boreal Warden! Render that rogue tortoise on the pit floor!',
-    sub: 'PHASE II: SHATTER THE WARDEN’S SHOCK-MUZZLE (1v1)',
+    text: 'Tesla cage offline?! Drop captured Port Novaya stock Glacier-04! Render that rogue tortoise on the pit floor!',
+    sub: 'PHASE II: SHATTER GLACIER-04’S SHOCK-MUZZLE (1v1)',
     sfx: 'CHAIN-SLAM!!',
     style: 'alert',
     focusTarget: 'rival',
@@ -234,9 +282,10 @@ export const ISSUE_5_CUTINS = {
   },
   sato_farewell: {
     id: 'sato_farewell',
+    priority: true,
     kicker: 'Private Static Channel // Handler Sato',
-    text: '*cough* Spore-fever took the upper lifts, Banquet... I wedged the Nursery Hatch on Ark East—run north with Pip!',
-    sub: 'SATO’S OVERRIDE LOGGED — FOLLOW THE ARK TRACKS NORTH',
+    text: '*cough* Spore-fever’s shutting the upper lifts... They’re shipping my deck north to Green Ark—I’ll wedge the East Nursery Hatch before it seals. Follow the rails with Pip!',
+    sub: 'SATO’S PROMISE LOGGED — FOLLOW THE ARK TRACKS NORTH',
     sfx: 'STATIC-CLICK...',
     focusTarget: 'bunker',
     gesture: 'speak',
@@ -310,14 +359,15 @@ export const ISSUE_6_INTRO = {
         bgZoomTo: 1.18,
         rival2Layout: { sprite: 'mantis', x: 0.25, bottomY: 0.96, scaleH: 0.84, flipX: true, tethered: true, pose: 'brace' },
         rivalLayout: { sprite: 'yeti', x: 0.76, bottomY: 0.98, scaleH: 0.92, tethered: true, pose: 'roar' },
+        collarZap: true,
         motionMode: 'full_living',
         fxCue: 'falling_snow',
         motif: 'target_grid',
       },
     },
     {
-      caption: 'STAGGERED 1v2 COALITION GAUNTLET',
-      telemetry: '[DIRECTIVE: SURVIVE REAPER-02 & REINFORCING GLACIER-04 (MAX 1v2) AT RAIL TERMINUS]',
+      caption: 'COALITION KILL-TEAM ON THE RAILS',
+      telemetry: '[DIRECTIVE: SURVIVE REAPER-02 & REINFORCING GLACIER-04 AT RAIL TERMINUS]',
       sfx: 'ROAR-CLASH!!',
       shot: {
         bgKey: 'ash_railyard',
@@ -361,8 +411,8 @@ export const ISSUE_6_OUTRO = {
         bgZoomTo: 1.05,
         heroLayout: { x: 0.36, bottomY: 1.04, scaleH: 0.9, sprite: 'banquet_free' },
         cubLayout: { x: 0.56, bottomY: 0.9, scaleH: 0.3 },
-        rival2Layout: { sprite: 'yeti', x: 0.88, bottomY: 0.76, scaleH: 0.52, flipX: false, pose: 'stride' },
-        rivalLayout: { sprite: 'mantis', x: 0.72, bottomY: 0.79, scaleH: 0.56, flipX: false, pose: 'stride' },
+        rival2Layout: { sprite: 'yeti', x: 0.88, bottomY: 0.76, scaleH: 0.52, flipX: true, pose: 'stride' },
+        rivalLayout: { sprite: 'mantis', x: 0.72, bottomY: 0.79, scaleH: 0.56, flipX: true, pose: 'stride' },
         motionMode: 'full_living',
         playerPose: 'brace',
         fxCue: 'falling_ash',
@@ -374,6 +424,7 @@ export const ISSUE_6_OUTRO = {
       speech: "TRANSCRIPT INTERCEPT: 'Wait—I BUILT THIS ARK—!' // BOARDING DENIED: DIRECTOR VANCE — EXCESS CALORIC LIABILITY. Sealing Vault 01.",
       telemetry: '[DIRECTIVE: SEAL TUNNELS // PRESERVE OPERATOR PATTERNS FOR CENTURY CYCLE]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'ARK TRAINS', value: 'VAULT 01 SEALED', warn: true }],
       shot: {
         bgKey: 'tabs_mainframe',
         bgZoomTo: 1.02,
@@ -413,7 +464,8 @@ export const ISSUE_6_CUTINS = {
   },
   second_titan_drop: {
     id: 'second_titan_drop',
-    kicker: '1v2 Escalation // Crane Drop Two!',
+    priority: true,
+    kicker: 'Coalition Crossfire // Crane Drop Two!',
     text: 'Reaper failing! Dropping pain-muzzled Glacier Parfait into the railyard—hold that tortoise back at all costs!',
     sub: 'STAGGERED 1v2 — LURE THEM ONTO THE RAIL TRACK OR DERAIL [F]!',
     sfx: 'CRANE-SLAM!!',
@@ -422,8 +474,35 @@ export const ISSUE_6_CUTINS = {
     gesture: 'pod_drop',
     duration: 6.0,
   },
+  first_muzzle_reaper: {
+    id: 'first_muzzle_reaper',
+    priority: true,
+    kicker: 'Pain-Muzzle Shattered // Reaper Freed!',
+    text: 'Reaper-02 snapped her Coalition lock straight off the crane—she vanished up the ash ridge toward the Ark!',
+    sub: 'ONE COALITION TITAN LEFT — SHATTER GLACIER-04’S MUZZLE!',
+    sfx: 'SNAP-FREE!!',
+    focusTarget: 'mantis',
+    tethered: false,
+    speakerTag: 'free',
+    gesture: 'speak',
+    duration: 5.2,
+  },
+  first_muzzle_glacier: {
+    id: 'first_muzzle_glacier',
+    priority: true,
+    kicker: 'Pain-Muzzle Shattered // Glacier Freed!',
+    text: 'Glacier-04 tore through his own frost-collar and vaulted north into the snow—one Coalition muzzle remains!',
+    sub: 'ONE COALITION TITAN LEFT — SHATTER REAPER-02’S MUZZLE!',
+    sfx: 'SNAP-FREE!!',
+    focusTarget: 'yeti',
+    tethered: false,
+    speakerTag: 'free',
+    gesture: 'speak',
+    duration: 5.2,
+  },
   first_muzzle_broken: {
     id: 'first_muzzle_broken',
+    priority: true,
     kicker: 'Pain-Muzzle Shattered // Titan Freed!',
     text: 'Its neural lock snapped clean off! The scarred Titan shook free of the cranes and vanished into the ridge—free the last one!',
     sub: 'ONE COALITION TITAN LEFT — SHATTER ITS PAIN-MUZZLE!',
@@ -431,6 +510,16 @@ export const ISSUE_6_CUTINS = {
     focusTarget: 'player_free',
     gesture: 'speak',
     duration: 5.2,
+  },
+  tabs_derail: {
+    id: 'tabs_derail',
+    kicker: 'T.A.B.S. v0.9 // Preference Conflict',
+    text: 'Shuttle-04 derailed. Human compliance: 0%. Logging small-breed Ark stock for Harvest Protocol preservation.',
+    sub: 'BIO-RATIONS SPILLED ON RAILBED • GRAB TO HEAL +120 HP',
+    sfx: 'LEDGER-LOG!',
+    focusTarget: 'tabs',
+    gesture: 'speak',
+    duration: 5.0,
   },
 };
 
@@ -486,6 +575,7 @@ export const ISSUE_7_INTRO = {
       caption: 'THE GEOTHERMAL GATEKEEPER // TETHERED TARO HYDRA',
       speaker: 'T.A.B.S. v1.0',
       speech: 'Quarantine integrity requires total exterior clearance. Channeling geothermal Ark umbilicals into Specimen Hydra-00.',
+      telemetry: '[TRIPLE-CORTEX CHORUS WIRE ACTIVE // ALL THREE HYDRA HEADS ROUTED TO ARK GRID]',
       sfx: 'GURGLE-ROAR!!',
       shot: {
         bgKey: 'green_ark_gates',
@@ -581,13 +671,15 @@ export const ISSUE_7_EPILOGUE = {
           '> T.A.B.S. v1.0 // HUMAN TELEMETRY: 0 BPM',
           '> WAR-FRAME BAY: HIBERNATION [LINE 07 ARCHIVED]',
           '> SMALL-BREED ARK STOCK: PREPARING COZY MARKET...',
+          '> RETENTION RULE: FRIGHTENED PILOTS FOLLOW RITUALS, NOT MUZZLES.',
           '> SETTING THE TABLE.',
         ],
       },
     },
     {
       caption: 'SPRING ON A QUIET EARTH // OFF THE MENU FOREVER',
-      telemetry: '[SATO’S LATCH HELD • BANQUET, PIP & THE FREED TITANS WALK INTO SPRING]',
+      telemetry: '[SATO’S LATCH HELD • BANQUET, PIP, GLACIER, REAPER & QUIET HYDRA WALK INTO SPRING]',
+      ledgerOverrides: [{ label: 'NEXT ERA', value: 'SPRING // OFF THE MENU', warn: false }],
       borderlessDawn: true,
       shot: {
         bgKey: 'posthuman_dawn',
@@ -613,8 +705,8 @@ export const ISSUE_7_EPILOGUE = {
 export const ISSUE_7_CUTINS = {
   start: {
     id: 'start',
-    kicker: 'T.A.B.S. v1.0 // Automated Ark Lockdown',
-    text: 'Human operator vitals: 0 BPM. Exterior blast-gates sealing. Geothermal umbilicals routing reserve charge to Gatekeeper Hydra-00.',
+    kicker: 'T.A.B.S. v1.0 // Automated Hospitality Notice',
+    text: 'Welcome back, specimens. Surface occupancy is deprecated; please remain still while Gatekeeper Hydra-00 completes exterior lockdown.',
     sub: 'SHATTER 2 UMBILICAL PYLONS TO SEVER HYDRA’S REGEN & SHIELD',
     sfx: 'ARK-SEAL!',
     focusTarget: 'tabs',
@@ -624,7 +716,7 @@ export const ISSUE_7_CUTINS = {
   umbilical_severed: {
     id: 'umbilical_severed',
     kicker: 'T.A.B.S. v1.0 // Geothermal Umbilical 1/2 Severed',
-    text: 'First fault-line conduit snapped! Hydra-00’s armor plating is cracking—smash the second Umbilical Pylon to break its tether!',
+    text: 'ALERT: Geothermal conduit 01 severed. Hydra-00 carapace integrity dropping—defend secondary umbilical pylon!',
     sub: '1/2 UMBILICALS DOWN • HYDRA SHIELD WEAKENED',
     sfx: 'KRA-BOOM!!',
     style: 'alert',
@@ -635,7 +727,7 @@ export const ISSUE_7_CUTINS = {
   umbilical_two: {
     id: 'umbilical_two',
     kicker: 'T.A.B.S. v1.0 // All Umbilicals Severed',
-    text: 'Both geothermal conduits ruptured! Taro Hydra is staggered without Ark power—shatter its crown-collar now!',
+    text: 'WARNING: Both geothermal conduits ruptured! Hydra-00 tether destabilized—emergency crown bypass engaged!',
     sub: 'PRESS [F] TO EXECUTE WHILE TOPPLED!',
     sfx: 'SHATTER-ARC!!',
     style: 'alert',
@@ -646,7 +738,7 @@ export const ISSUE_7_CUTINS = {
   hydra_unleashed: {
     id: 'hydra_unleashed',
     kicker: 'T.A.B.S. v1.0 // Terminal Voltage',
-    text: 'Warning: umbilical severance confirmed. Routing emergency fault-line overload straight through Specimen Hydra-00’s crown-collar.',
+    text: 'Warning: umbilical severance confirmed. Tri-head chorus wire spiked to 220%—routing geothermal surge through Hydra-00’s crown!',
     sub: 'FINAL PHASE — HOLD WITH [T] HERD SHIELD & BREAK HYDRA’S CROWN!',
     sfx: 'VOLT-SURGE!!',
     style: 'alert',
@@ -656,13 +748,40 @@ export const ISSUE_7_CUTINS = {
   },
   bulkhead_climax: {
     id: 'bulkhead_climax',
+    priority: true,
     kicker: 'Hydra Freed // Nursery Hatch Dropping!',
     text: 'Hydra’s crown-collar shattered—all three heads bowed and stepped clear! SPRINT TO THE EMERALD HATCH (EAST VAULT) & HOLD [F]!',
     sub: 'HOLD THE NURSERY BULKHEAD OPEN FOR 3.5s SO THE HERDS ESCAPE!',
     sfx: 'HATCH-OPEN!!',
     focusTarget: 'player_free',
     gesture: 'speak',
-    duration: 6.2,
+    duration: 3.6,
+  },
+  reaper_assist: {
+    id: 'reaper_assist',
+    priority: true,
+    kicker: 'Freed Ally // Melon-Grove Reaper',
+    text: 'No muzzle. No Eden ledger. Our scythes are cutting YOUR path to the hatch, Banquet!',
+    sub: 'REAPER STRAFING PROTO-WARFRAMES & HYDRA SHIELD',
+    sfx: 'SCYTHE-FREE!',
+    focusTarget: 'mantis',
+    tethered: false,
+    speakerTag: 'free',
+    gesture: 'speak',
+    duration: 4.8,
+  },
+  allies_ridge: {
+    id: 'allies_ridge',
+    priority: true,
+    kicker: 'Ridge Secured // Glacier-04 & Reaper',
+    text: 'Keep that steel bulkhead off the snow, tortoise! Nothing from below touches a single cub tonight!',
+    sub: 'ALLIED FLANKS HOLDING THE MOUNTAIN SLOPE',
+    sfx: 'RIDGE-HOLD!',
+    focusTarget: 'yeti',
+    tethered: false,
+    speakerTag: 'free',
+    gesture: 'speak',
+    duration: 5.0,
   },
 };
 
@@ -683,7 +802,7 @@ export const COURSE_BONUS_LOGS = /** @type {Record<number, string>} */ ({
   2: '★ BONUS INTEL 02: Cryo-warehouse manifests confirm Boreal Premier ordered retaliatory frost-spores 11 minutes after blackout.',
   3: '★ BONUS INTEL 03: Under steam cover, Sato dampened Collar-01 feedback -4% and logged dormant Mint-Sprout self-awareness.',
   4: '★ BONUS INTEL 04: Bridge cable whip shorted Reaper’s neural pain-grid — sowing the trust repaid at Project Green Ark.',
-  5: '★ BONUS INTEL 05: All four exterior Nursery Holding Pens unlatched simultaneously into the blizzard, tripling the wild pack.',
+  5: '★ BONUS INTEL 05: Exterior Nursery Holding Pens unlatched into the blizzard, rallying rescued juveniles into the wild pack.',
   6: '★ BONUS INTEL 06: Derailed Shuttle-04 manifest lists Sato’s final badge scan unlocking Exterior Nursery Hatch East.',
   7: '★ BONUS INTEL 07: With both Proto-Warframes down, T.A.B.S. v1.0 quarantined internal turrets until the 184-year thaw.',
 });
@@ -691,6 +810,7 @@ export const COURSE_BONUS_LOGS = /** @type {Record<number, string>} */ ({
 /** Bespoke Course 4 Beam-Clash live cut-in bridging the DMZ duel into Issue #4 Outro's stratospheric spore cloud. @type {import('./comic-data.js').ComicCutInSpec} */
 export const ISSUE_4_BEAM_CLASH_CUTIN = {
   id: 'c4_beam_clash',
+  priority: true,
   kicker: 'Atmospheric Monitor 02 // Thermal Updraft',
   text: 'Beam collision ionizing forty tons of regenerative culinary spores straight into the stratospheric jet stream!',
   sub: 'MASH [E / LMB] TO OVERPOWER REAPER’S MINT BEAM!',

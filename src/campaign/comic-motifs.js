@@ -297,26 +297,34 @@ export function paintPanelMotif(ctx, w, h, shot, panelAge, isFocal) {
   ctx.save();
 
   if (motif === 'collar_pulse') {
-    // Sleek diegetic perimeter telemetry corner brackets (never draws dashed radar circles over faces!)
-    const pulseA = 0.24 + 0.22 * (0.5 + 0.5 * Math.sin(panelAge * (isFocal ? 4.2 : 1.5)));
-    ctx.strokeStyle = shot.collarZap
-      ? `rgba(255, 102, 62, ${pulseA.toFixed(2)})`
-      : `rgba(104, 242, 255, ${pulseA.toFixed(2)})`;
-    ctx.lineWidth = 2.0;
-    const m = 16;
+    // Sleek diegetic perimeter telemetry corner brackets evolving across Locked (cyan) -> Zap (red-orange) -> Shattered (gold)
+    const pulseA = 0.28 + 0.24 * (0.5 + 0.5 * Math.sin(panelAge * (isFocal ? 4.4 : 1.5)));
+    const isShatter = Boolean(shot.collarShatterFx);
+    const isZap = Boolean(shot.collarZap);
+    ctx.strokeStyle = isShatter
+      ? `rgba(255, 224, 102, ${Math.min(0.85, pulseA + 0.28).toFixed(2)})`
+      : isZap
+        ? `rgba(255, 102, 62, ${Math.min(0.9, pulseA + 0.3).toFixed(2)})`
+        : `rgba(104, 242, 255, ${pulseA.toFixed(2)})`;
+    ctx.lineWidth = isZap ? 2.6 : 2.0;
+    const expand = isShatter ? clamp(panelAge * 2, 0, 1) * 6 : 0;
+    const jx = isZap ? Math.sin(panelAge * 42) * 1.4 : 0;
+    const m = Math.max(8, 16 - expand);
     const len = 18;
+    if (isShatter) ctx.setLineDash([7, 4]);
     ctx.beginPath();
     for (const [sx, sy, dx, dy] of [
-      [m, m, 1, 1],
-      [w - m, m, -1, 1],
-      [m, h - m, 1, -1],
-      [w - m, h - m, -1, -1],
+      [m + jx, m, 1, 1],
+      [w - m + jx, m, -1, 1],
+      [m + jx, h - m, 1, -1],
+      [w - m + jx, h - m, -1, -1],
     ]) {
       ctx.moveTo(sx + dx * len, sy);
       ctx.lineTo(sx, sy);
       ctx.lineTo(sx, sy + dy * len);
     }
     ctx.stroke();
+    ctx.setLineDash([]);
   } else if (motif === 'target_grid') {
     // Subtle optical rangefinder margin ticks (zero circular reticle blocking character silhouettes!)
     const lockP = clamp(panelAge * 1.6, 0, 1);
@@ -407,7 +415,7 @@ export function paintPanelMotif(ctx, w, h, shot, panelAge, isFocal) {
       { x: w * 0.16, y: h * (isWide ? 0.37 : 0.34), label: stage >= 4 ? 'ATLANTIC // RECALLING' : 'ATLANTIC // BANQUET-01', below: false, fallen: false },
       { x: w * (stage === 3 ? 0.40 : isWide ? 0.54 : 0.38), y: h * (isWide ? 0.31 : 0.28), label: stage >= 4 ? 'BOREAL // DARK' : stage >= 2 ? 'BOREAL // PORT STRUCK' : 'BOREAL // PROJECT GLACIER', below: false, fallen: stage >= 4 },
       { x: w * (isWide ? 0.40 : 0.34), y: h * (isWide ? 0.47 : stage >= 4 ? 0.43 : 0.48), label: stage >= 4 ? 'EDEN // SPORE FALLOUT' : stage >= 3 ? 'EDEN // LAUNCHING REAPER' : 'EDEN // PROJECT REAPER', below: stage < 4, fallen: stage >= 4 },
-      { x: w * 0.80, y: h * (isWide ? 0.40 : stage >= 4 ? 0.46 : 0.52), label: stage >= 4 ? 'JADE -> ARK // HYDRA-00' : 'JADE // HYDRA-00', below: stage < 4, fallen: stage >= 4 },
+      { x: w * 0.80, y: h * (isWide ? 0.40 : stage >= 4 ? 0.46 : 0.52), label: stage >= 4 ? 'JADE -> ARK // HYDRA-00' : 'JADE // HYDRA-00', below: true, fallen: stage >= 4 },
     ];
     if (stage === 2) {
       // Boreal cryonic retaliation trajectory & underground Hatchery 09 pin below caption bar
@@ -573,11 +581,12 @@ export class ComicCutInHud {
     this._maxTtl = 5.0;
     this.animT = 0;
     this.courseNum = 1;
-    /** @type {{ bgKey: string, speaker: string, tethered: boolean, coughing: boolean }} */
-    this._meta = { bgKey: '', speaker: '', tethered: false, coughing: false };
+    /** @type {{ bgKey: string, speaker: string, tethered: boolean, coughing: boolean, courseNum: number }} */
+    this._meta = { bgKey: '', speaker: '', tethered: false, coughing: false, courseNum: 1 };
+    this._curPriority = false;
     /** @type {import('./comic-data.js').ComicCutInSpec[]} */
     this._queue = [];
-    /** @type {'player' | 'player_free' | 'rival' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} */
+    /** @type {'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} */
     this._focus = 'bunker';
     /** @type {'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'} */
     this._gesture = 'speak';
@@ -609,6 +618,10 @@ export class ComicCutInHud {
 
   /** @param {import('./comic-data.js').ComicCutInSpec} spec */
   trigger(spec) {
+    if (spec.priority && this.ttl > 0 && !this._curPriority) {
+      this._showNow(spec);
+      return;
+    }
     // Queue overlapping cut-ins (max 2 buffered) instead of clobbering mid-sentence dramatic beats!
     if (this.ttl > 0.65 && this.animT < 2.2) {
       if (this._queue.length < 2 && !this._queue.some((q) => q.id === spec.id)) {
@@ -630,12 +643,14 @@ export class ComicCutInHud {
     this.ttl = spec.duration || 5.0;
     this._maxTtl = this.ttl;
     this.animT = 0;
+    this._curPriority = Boolean(spec.priority);
     this._focus = spec.focusTarget || 'bunker';
     this._gesture = spec.gesture || 'speak';
     const k = spec.kicker || '';
     const txt = spec.text || '';
     const spk =
-      /sato/i.test(k) || spec.id === 'radio_jam' || spec.id === 'hesitation_seed'
+      spec.speakerTag ||
+      (/sato/i.test(k) || spec.id === 'hesitation_seed'
         ? 'sato'
         : /vance/i.test(k)
           ? 'vance'
@@ -643,7 +658,7 @@ export class ComicCutInHud {
             ? 'tabs'
             : this._focus === 'player_free' || this._focus === 'pip'
               ? 'free'
-              : '';
+              : '');
     const cNum = this.courseNum || 1;
     const BG_BY_COURSE = /** @type {Record<number, string>} */ ({
       1: this._focus === 'bunker' ? 'atoll_crater' : 'atoll_mocktown',
@@ -658,11 +673,14 @@ export class ComicCutInHud {
       bgKey: BG_BY_COURSE[cNum] || 'atoll_mocktown',
       speaker: spk,
       tethered:
-        this._focus === 'rival' ||
-        this._focus === 'hydra' ||
-        (this._focus === 'mantis' && (cNum >= 6 || spec.id === 'reaper_overdrive')) ||
-        spec.id === 'umbilical_severed',
+        spec.tethered !== undefined
+          ? spec.tethered
+          : this._focus === 'rival' ||
+            this._focus === 'hydra' ||
+            (this._focus === 'mantis' && cNum >= 4) ||
+            spec.id === 'umbilical_severed',
       coughing: /cough/i.test(txt),
+      courseNum: cNum,
     };
     this.el.classList.toggle('style-alert', spec.style === 'alert');
     this.el.classList.toggle('speaker-sato', spk === 'sato');
@@ -677,15 +695,33 @@ export class ComicCutInHud {
     this._paintArt();
     this.el.classList.add('visible');
     const aud = /** @type {any} */ (this.audio);
-    if ((this._focus === 'tabs' || spk === 'tabs') && aud?.playTabsVoice) {
+    if (spec.id === 'radio_jam') {
+      aud?.playRadioSquelch?.(true);
+    } else if (spec.id === 'pattern_doubt') {
+      aud?.playRadioSquelch?.(true);
+    } else if ((this._focus === 'tabs' || spk === 'tabs') && aud?.playTabsVoice) {
       aud.playTabsVoice(spec.style === 'alert');
     } else if (spk === 'sato' && aud?.playSatoComms) {
       aud.playSatoComms(this._meta.coughing);
     } else if (spk === 'vance' && aud?.playVanceChime) {
       aud.playVanceChime(cNum >= 4);
+    } else if (spk === 'free') {
+      if (this._focus === 'pip' && cNum !== 5) aud?.playPipVocal?.('cheer');
+      else if (this._focus !== 'pip') {
+        const rId =
+          this._focus === 'yeti' || this._focus === 'rival'
+            ? 'yogurt_yeti'
+            : this._focus === 'mantis'
+              ? 'melon_mint_mantis'
+              : this._focus === 'hydra'
+                ? 'boba_basilisk'
+                : 'sandwich_tortoise';
+        aud?.playRoar?.(rId, 0.72);
+      }
     } else if (this._focus === 'pip' && aud?.playPipVocal) {
       aud.playPipVocal('yip');
     } else {
+      if (this._gesture === 'zap') aud?.playTeslaArc?.(0.45);
       this.audio?.playRadioSquelch?.(spec.style === 'alert');
     }
   }

@@ -27,7 +27,8 @@ const STARS = [
  *   rayMid: string,
  *   beamA: string,
  *   beamB: string,
- *   starsMul: number
+ *   starsMul: number,
+ *   beamsMul: number
  * }>}
  */
 const ARENA_MOODS = {
@@ -39,6 +40,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 218, 142, 0.18)',
     beamB: 'rgba(158, 224, 255, 0.16)',
     starsMul: 1.0,
+    beamsMul: 1.0,
   },
   harbor_pier: {
     sunCore: 'rgba(255, 240, 162, 0.52)',
@@ -48,6 +50,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 208, 112, 0.20)',
     beamB: 'rgba(255, 158, 98, 0.18)',
     starsMul: 0.45,
+    beamsMul: 0.9,
   },
   eden_domes: {
     sunCore: 'rgba(234, 255, 208, 0.42)',
@@ -57,6 +60,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(182, 255, 208, 0.18)',
     beamB: 'rgba(255, 238, 166, 0.16)',
     starsMul: 0.2,
+    beamsMul: 0.25,
   },
   lantern_market: {
     sunCore: 'rgba(255, 156, 76, 0.28)',
@@ -66,6 +70,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 170, 84, 0.18)',
     beamB: 'rgba(255, 102, 150, 0.16)',
     starsMul: 1.35,
+    beamsMul: 0.75,
   },
   atoll_proving_ground: {
     sunCore: 'rgba(255, 242, 186, 0.50)',
@@ -75,6 +80,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 224, 134, 0.18)',
     beamB: 'rgba(122, 226, 255, 0.14)',
     starsMul: 0.15,
+    beamsMul: 0.35,
   },
   coastal_agro_port: {
     sunCore: 'rgba(148, 206, 246, 0.26)',
@@ -84,6 +90,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(130, 224, 255, 0.20)',
     beamB: 'rgba(255, 188, 102, 0.12)',
     starsMul: 0.35,
+    beamsMul: 0.85,
   },
   subterranean_hatchery: {
     sunCore: 'rgba(110, 255, 176, 0.30)',
@@ -93,6 +100,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(98, 255, 172, 0.20)',
     beamB: 'rgba(176, 255, 136, 0.14)',
     starsMul: 0.05,
+    beamsMul: 0.45,
   },
   dmz_strait_bridge: {
     sunCore: 'rgba(182, 214, 248, 0.26)',
@@ -102,6 +110,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 168, 92, 0.18)',
     beamB: 'rgba(140, 212, 255, 0.18)',
     starsMul: 0.4,
+    beamsMul: 0.85,
   },
   capital_processing_citadel: {
     sunCore: 'rgba(255, 124, 62, 0.36)',
@@ -111,6 +120,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(255, 144, 68, 0.22)',
     beamB: 'rgba(255, 216, 98, 0.15)',
     starsMul: 0.15,
+    beamsMul: 1.0,
   },
   wasteland_ark_railyard: {
     sunCore: 'rgba(232, 168, 114, 0.30)',
@@ -120,6 +130,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(120, 245, 186, 0.16)',
     beamB: 'rgba(255, 152, 82, 0.16)',
     starsMul: 0.55,
+    beamsMul: 0.7,
   },
   green_ark_blastgates: {
     sunCore: 'rgba(218, 246, 255, 0.42)',
@@ -129,6 +140,7 @@ const ARENA_MOODS = {
     beamA: 'rgba(128, 255, 198, 0.20)',
     beamB: 'rgba(162, 228, 255, 0.20)',
     starsMul: 0.65,
+    beamsMul: 0.5,
   },
 };
 
@@ -179,6 +191,7 @@ export class LivingEnvironmentFX {
       this._resetParticle(
         {
           kind: i % 4,
+          baseKind: i % 4,
           x: 0,
           y: 0,
           vx: 0,
@@ -196,7 +209,15 @@ export class LivingEnvironmentFX {
 
   /** @param {string} arenaId */
   setArenaMood(arenaId) {
-    this.arenaId = ARENA_MOODS[arenaId] ? arenaId : 'downtown_bayfront';
+    const next = ARENA_MOODS[arenaId] ? arenaId : 'downtown_bayfront';
+    const changed = next !== this.arenaId;
+    this.arenaId = next;
+    if (changed && this.particles) {
+      for (let i = 0; i < this.particles.length; i++) {
+        this.particles[i].kind = this.particles[i].baseKind ?? i % 4;
+        this._resetParticle(this.particles[i], true);
+      }
+    }
   }
 
   /** @param {string} id */
@@ -233,8 +254,62 @@ export class LivingEnvironmentFX {
 
   /** @param {any} p @param {boolean} [initial=false] */
   _resetParticle(p, initial = false) {
-    const r = Math.random();
-    if (p.kind === 0) {
+    const aid = this.arenaId;
+    if (aid === 'green_ark_blastgates') {
+      p.kind = 2;
+      p.x = initial ? Math.random() * FX_W : FX_W + 6;
+      p.y = initial ? Math.random() * FX_H : Math.random() * 210;
+      p.vx = -(24 + Math.random() * 28);
+      p.vy = 14 + Math.random() * 18;
+      p.cMain = '#ffffff';
+      p.cSub = '#9ee2ff';
+      p.maxLife = 2.6 + Math.random() * 2.4;
+    } else if (aid === 'capital_processing_citadel') {
+      p.kind = 0;
+      p.x = Math.random() * FX_W;
+      p.y = initial ? Math.random() * FX_H : FX_H + 4;
+      p.vx = 4 + Math.random() * 14;
+      p.vy = -(22 + Math.random() * 26);
+      p.cMain = '#ffdf78';
+      p.cSub = '#ff6820';
+      p.maxLife = 1.6 + Math.random() * 1.8;
+    } else if (aid === 'subterranean_hatchery') {
+      p.kind = 3;
+      p.x = Math.random() * FX_W;
+      p.y = initial ? Math.random() * FX_H : FX_H + 4;
+      p.vx = (Math.random() - 0.5) * 14;
+      p.vy = -(10 + Math.random() * 14);
+      p.cMain = '#9effc8';
+      p.cSub = '#46e28e';
+      p.maxLife = 3.2 + Math.random() * 2.4;
+    } else if (aid === 'wasteland_ark_railyard') {
+      p.kind = p.kind % 2 === 0 ? 0 : 3;
+      p.x = initial ? Math.random() * FX_W : -8;
+      p.y = Math.random() * 280;
+      p.vx = 18 + Math.random() * 22;
+      p.vy = 4 + Math.random() * 10;
+      p.cMain = p.kind === 0 ? '#ff9642' : 'rgba(182, 174, 168, 0.55)';
+      p.cSub = p.kind === 0 ? '#ff5c1e' : 'rgba(122, 116, 114, 0.4)';
+      p.maxLife = 2.8 + Math.random() * 2.4;
+    } else if (aid === 'coastal_agro_port' || aid === 'dmz_strait_bridge') {
+      p.kind = 4;
+      p.x = Math.random() * FX_W;
+      p.y = initial ? Math.random() * FX_H : -10;
+      p.vx = -(36 + Math.random() * 24);
+      p.vy = 165 + Math.random() * 55;
+      p.cMain = '#cceaff';
+      p.cSub = '#6eb4e2';
+      p.maxLife = 1.6 + Math.random() * 0.9;
+    } else if (aid === 'lantern_market') {
+      p.kind = 0;
+      p.x = Math.random() * FX_W;
+      p.y = initial ? Math.random() * FX_H : FX_H + 4;
+      p.vx = 3 + Math.random() * 10;
+      p.vy = -(16 + Math.random() * 18);
+      p.cMain = '#fff0a4';
+      p.cSub = '#ff8a36';
+      p.maxLife = 2.4 + Math.random() * 2.0;
+    } else if (p.kind === 0) {
       // Tapered warm ember streaks rising from left molten-butter boulevard cracks
       p.x = 42 + Math.random() * 148;
       p.y = initial ? 185 + Math.random() * 155 : 285 + Math.random() * 56;
@@ -245,7 +320,7 @@ export class LivingEnvironmentFX {
       p.maxLife = 1.6 + Math.random() * 1.8;
     } else if (p.kind === 1) {
       // Shaped 3px tumbling mint-leaf / blossom-petal silhouettes in the upper-mid breeze
-      const isEden = this.arenaId === 'eden_domes';
+      const isEden = aid === 'eden_domes';
       p.x = initial ? Math.random() * FX_W : -10;
       p.y = 55 + Math.random() * 210;
       p.vx = 22 + Math.random() * 22;
@@ -291,6 +366,13 @@ export class LivingEnvironmentFX {
       { cvs: this.titans.yeti, x: 454, footY: 315, w: 176, reflH: 38, alpha: 0.19 },
     ];
 
+    const dryOrAsh =
+      this.arenaId === 'green_ark_blastgates' ||
+      this.arenaId === 'wasteland_ark_railyard' ||
+      this.arenaId === 'atoll_proving_ground' ||
+      this.arenaId === 'capital_processing_citadel';
+    const reflMul = dryOrAsh ? 0.35 : 1.0;
+
     const slices = 10;
     for (let p = 0; p < placements.length; p++) {
       const pl = placements[p];
@@ -311,7 +393,7 @@ export class LivingEnvironmentFX {
         const dh = Math.max(2, Math.ceil(sliceOutH));
         const rippleX = Math.round(Math.sin(t * 4.2 + s * 0.95 + p * 1.7) * (1.0 + frac0 * 3.0));
 
-        stctx.globalAlpha = pl.alpha * (1 - frac0 * 0.9);
+        stctx.globalAlpha = pl.alpha * reflMul * (1 - frac0 * 0.9);
         stctx.drawImage(pl.cvs, 0, sy, cw, sh, pl.x + rippleX, dy, pl.w, dh);
       }
     }
@@ -329,9 +411,10 @@ export class LivingEnvironmentFX {
       const gr = stctx.createRadialGradient(g[0], g[1], 6, g[0], g[1], 72 * pulse);
       gr.addColorStop(0, g[2]);
       gr.addColorStop(1, 'rgba(0,0,0,0)');
-      stctx.globalAlpha = 1;
+      stctx.globalAlpha = reflMul;
       stctx.fillStyle = gr;
       stctx.fillRect(g[0] - 80, g[1] - 26, 160, 52);
+      stctx.globalAlpha = 1;
     }
     stctx.globalAlpha = 1;
   }
@@ -372,6 +455,7 @@ export class LivingEnvironmentFX {
 
     // Subtle distant searchlight beams rising from behind the harbor towers
     sctx.save();
+    sctx.globalAlpha = mood.beamsMul ?? 1.0;
     for (let b = 0; b < 2; b++) {
       const bx = b === 0 ? 228 : 412;
       const by = 212;
@@ -565,6 +649,11 @@ export class LivingEnvironmentFX {
         fctx.fillRect(ix, iy, 1, 1);
         fctx.fillStyle = p.cSub;
         fctx.fillRect(ix + 1, iy, 1, 1);
+      } else if (p.kind === 4) {
+        fctx.fillStyle = p.cMain;
+        fctx.fillRect(ix, iy, 1, 3);
+        fctx.fillStyle = p.cSub;
+        fctx.fillRect(ix + 1, iy - 3, 1, 3);
       } else {
         // Soft 2px atmospheric dust glint
         fctx.fillStyle = p.cMain;

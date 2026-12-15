@@ -5,7 +5,7 @@
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, rotateToward, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE, beginFighterDefeat, stepDeadFighterKinematics } from '../titans/defeat.js';
-import { prepareSmartSurgeDash, stepActionPhaseKinematics, stepNeutralLocomotion, stepSurgeDashLocomotion } from './locomotion.js';
+import { prepareSmartSurgeDash, stepActionPhaseKinematics, stepNeutralLocomotion, stepPadLaunchArc, stepSurgeDashLocomotion } from './locomotion.js';
 import { ensureTacticalMoves, getAnatomyBreakMods, tryTellFeintDash, tryToppleWakeupOption } from './tactics.js';
 
 export class TitanFighter {
@@ -107,6 +107,8 @@ export class TitanFighter {
     this._campaignMaxHp = 0;
     /** @type {boolean} */
     this._campaignHoldOff = false;
+    this._campaignLiberateKo = false;
+    this._campaignSurviveKo = false;
     this._regripFxCd = 0;
     this._clinchSkidding = false;
 
@@ -156,6 +158,7 @@ export class TitanFighter {
     this.rivalY = 13.5;
     this.rivalZ = 0;
     this.cryoSlowTimer = 0;
+    this._brineShredTimer = 0;
     this.wakeupArmorTimer = 0;
     this.rootGlazeTimer = 0;
     this.autoCruiseTimer = 0;
@@ -243,6 +246,8 @@ export class TitanFighter {
     this._campaignMaxHp = 0;
     /** @type {boolean} */
     this._campaignHoldOff = false;
+    this._campaignLiberateKo = false;
+    this._campaignSurviveKo = false;
     this._regripFxCd = 0;
     this._clinchSkidding = false;
     this.cinePose = null;
@@ -259,6 +264,7 @@ export class TitanFighter {
     this.rejectKind = '';
     this.rejectTimer = 0;
     this.cryoSlowTimer = 0;
+    this._brineShredTimer = 0;
     this.wakeupArmorTimer = 0;
     this.rootGlazeTimer = 0;
     this.autoCruiseTimer = 0;
@@ -719,7 +725,7 @@ export class TitanFighter {
     }
 
     const breakMods = getAnatomyBreakMods(this);
-    const cryoBrine = this.inFrost && this.inMintAcid;
+    const cryoBrine = (this.inFrost && this.inMintAcid) || this._brineShredTimer > 0;
     if (hitZone) {
       const effMit = hitZone.mitigation * (cryoBrine ? 0.65 : 1.0);
       mult = 1 - effMit;
@@ -870,6 +876,7 @@ export class TitanFighter {
     this.knockVz = damp(this.knockVz, 0, 7.4, dt);
 
     const prevYaw = this.yaw;
+    stepPadLaunchArc(this, dt);
 
     if (this.phase === 'idle' || this.phase === 'brace') {
       stepNeutralLocomotion(this, dt, wishX, wishZ, targetYaw, charge, spdMul, frostMul);
@@ -878,7 +885,7 @@ export class TitanFighter {
     } else if (this.phase === 'tell' || this.phase === 'commit' || this.phase === 'active' || this.phase === 'recovery') {
       stepActionPhaseKinematics(this, dt, targetYaw, frostMul, Math.hypot(wishX, wishZ));
     } else if (this.phase === 'toppled') {
-      this.y = 0;
+      if (!((/** @type {any} */ (this)).padLaunchTimer > 0)) this.y = 0;
       this.phaseTime += dt;
       this.vx = damp(this.vx, 0, 10, dt);
       this.vz = damp(this.vz, 0, 10, dt);

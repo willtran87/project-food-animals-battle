@@ -167,6 +167,7 @@ export class TitleMenu {
         <div class="stage-ground-shadow shadow-hydra"></div>
         <div class="stage-ground-shadow shadow-left"></div>
         <div class="stage-ground-shadow shadow-right"></div>
+        <div class="stage-ground-shadow shadow-mantis"></div>
 
         <canvas class="stage-titan stage-hydra" id="stage-hydra" aria-label="Taro Hydra Boba Basilisk"></canvas>
 
@@ -356,6 +357,9 @@ export class TitleMenu {
     const curNum = prog.unlockedCourse || 1;
     const clearedCnt = prog.clearedCourses.length;
     const allDone = clearedCnt >= 7;
+    /** @type {KB.ArenaId[]} */
+    const campMoodArenas = ['atoll_proving_ground', 'coastal_agro_port', 'subterranean_hatchery', 'dmz_strait_bridge', 'capital_processing_citadel', 'wasteland_ark_railyard', 'green_ark_blastgates'];
+    this.scene.setArenaTheme(isCamp ? (allDone ? 'eden_domes' : campMoodArenas[curNum - 1] || 'atoll_proving_ground') : this.selectedArenaId);
     const badgeEl = this.el.querySelector('#title-camp-badge');
     if (badgeEl) {
       badgeEl.textContent = allDone ? '7/7 CLEARED ★' : `${clearedCnt}/7 CLEARED`;
@@ -627,7 +631,6 @@ export class TitleMenu {
     this._syncModeAndRivalUi();
     this._syncCardBadges();
     this.scene.setFocusedTitan(sp.id, emote);
-    this.elDossier.innerHTML = renderTitleDossierHtml(sp);
     this._syncStartButtonSub();
     if (notify) this.opts.onPreviewTitan?.(sp.id);
   }
@@ -643,7 +646,7 @@ export class TitleMenu {
       this.elArenaHook.textContent = `Stage Hazards: ${ar.hookLabel}`;
       this.elArenaHook.style.setProperty('--hook-accent', hexToCss(ar.accentHex));
     }
-    this.scene.setArenaTheme(ar.id);
+    if (this.selectedMode !== 'campaign') this.scene.setArenaTheme(ar.id);
     this._syncStartButtonSub();
     if (notify) this.opts.onPreviewArena?.(ar.id);
   }

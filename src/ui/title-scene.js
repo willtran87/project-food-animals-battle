@@ -81,6 +81,7 @@ export class LivingPixelSplashScene {
     this.shadowHydra = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-hydra'));
     this.shadowLeft = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-left'));
     this.shadowRight = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-right'));
+    this.shadowMantis = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-mantis'));
 
     this.puppets.tortoise.bindPortrait(els.portraits.sandwich_tortoise);
     this.puppets.yeti.bindPortrait(els.portraits.yogurt_yeti);
@@ -180,7 +181,9 @@ export class LivingPixelSplashScene {
     const quakeY = Math.sin(t * 46) * this.stompShake * 7.5;
 
     // 1. Sunset harbor sky (`0.08x` parallax)
-    this.els.sky.style.transform = `translate3d(${(-px * 5).toFixed(1)}px, ${(-py * 3 + quakeY * 0.18).toFixed(1)}px, 0) scale(1.05)`;
+    const skyXf = `translate3d(${(-px * 5).toFixed(1)}px, ${(-py * 3 + quakeY * 0.18).toFixed(1)}px, 0) scale(1.05)`;
+    this.els.sky.style.transform = skyXf;
+    this.els.skyCanvas.style.transform = skyXf;
 
     // 2. High-altitude wispy twilight cloud canopy strictly in upper sky (`0.18x` parallax)
     this.farCloudScroll = (this.farCloudScroll + step * 0.85) % 100;
@@ -190,7 +193,9 @@ export class LivingPixelSplashScene {
     this.els.cloudsFarB.style.transform = `translate3d(${(this.farCloudScroll - 100 + fcPx).toFixed(2)}%, ${fcY}px, 0)`;
 
     // 3. Distant atmospheric harbor metropolis skyline (`0.30x` parallax)
-    this.els.cityFar.style.transform = `translate3d(${(-px * 11).toFixed(1)}px, ${(-py * 6 + quakeY * 0.32).toFixed(1)}px, 0) scale(1.05)`;
+    const cityXf = `translate3d(${(-px * 11).toFixed(1)}px, ${(-py * 6 + quakeY * 0.32).toFixed(1)}px, 0) scale(1.05)`;
+    this.els.cityFar.style.transform = cityXf;
+    this.els.cityCanvas.style.transform = cityXf;
 
     // 4. Warm golden-violet canyon mist (`0.48x` parallax)
     this.els.canyonMist.style.transform = `translate3d(${(-px * 18 + Math.sin(t * 0.45) * 12).toFixed(1)}px, ${(-py * 8.5).toFixed(1)}px, 0)`;
@@ -224,6 +229,10 @@ export class LivingPixelSplashScene {
     const mScale = 1 + mf * 0.045;
     const mBank = Math.sin(t * 0.55) * 0.9;
     this.els.mantisCanvas.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${hoverY.toFixed(1)}px, 0) rotate(${mBank.toFixed(2)}deg) scale(${mScale.toFixed(3)})`;
+    if (this.shadowMantis) {
+      const ms = (mScale * (1 - Math.sin(t * 0.85) * 0.045)).toFixed(3);
+      this.shadowMantis.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) scale(${ms})`;
+    }
 
     const beatA = Math.sin(t * (12 + emBoost * 4));
     const beatB = Math.cos(t * (12 + emBoost * 4));
@@ -250,6 +259,7 @@ export class LivingPixelSplashScene {
     this.els.yetiCanvas.style.transform = `${groundXf} scale3d(${(yBase * (1 - yb * 0.005)).toFixed(4)}, ${(yBase * (1 + yb * 0.011)).toFixed(4)}, 1)`;
 
     // 10. Close Foreground Culinary Battle Debris Corners
+    this.els.frontCanvas.style.transform = `translate3d(${(-px * 38).toFixed(1)}px, ${(-py * 16 + quakeY).toFixed(1)}px, 0)`;
     this.els.fgLeft.style.transform = `translate3d(${(-px * 50).toFixed(1)}px, ${(-py * 21 + quakeY * 1.15).toFixed(1)}px, 0) scale(1.06)`;
     this.els.fgRight.style.transform = `translate3d(${(-px * 52).toFixed(1)}px, ${(-py * 21 + quakeY * 1.15).toFixed(1)}px, 0) scale(1.06)`;
 

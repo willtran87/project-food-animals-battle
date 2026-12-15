@@ -88,6 +88,18 @@ const JUVENILE_FLOW_TIMELINES = {
     [0, 1, 0.18, 0.06],
     [1, 0, 0.18, 0.08],
   ],
+  pip_cower: [
+    [0, 1, 0.14, 0.28],
+    [1, 0, 0.14, 0.22],
+    [0, 1, 0.12, 0.44],
+  ],
+  pip_cheer: [
+    [2, 3, 0.16, 0.08],
+    [3, 2, 0.16, 0.08],
+    [2, 3, 0.18, 0.18],
+    [3, 0, 0.24, 0.12],
+    [0, 2, 0.20, 0.08],
+  ],
   mint_sprouts: [
     [0, 1, 0.58, 0.42],
     [1, 2, 0.58, 0.46],
@@ -121,15 +133,19 @@ function smoothstep(x) {
  * @param {JuvenileSpecies} kind
  * @param {number} age
  * @param {boolean} isFocal
- * @param {boolean} [isStriding=false]
+ * @param {boolean | 'calm' | 'stride' | 'cower' | 'cheer'} [moodOrStride=false]
  */
-export function evaluateJuvenileFlowState(kind, age, isFocal, isStriding = false) {
+export function evaluateJuvenileFlowState(kind, age, isFocal, moodOrStride = false) {
   const rate = isFocal ? 1.0 : 0.42;
   const tlKey =
     kind === 'butterback_cub'
-      ? isStriding
-        ? 'pip_stride'
-        : 'pip_calm'
+      ? moodOrStride === 'cower'
+        ? 'pip_cower'
+        : moodOrStride === 'cheer'
+          ? 'pip_cheer'
+          : moodOrStride === 'stride' || moodOrStride === true
+            ? 'pip_stride'
+            : 'pip_calm'
       : kind;
   const seq = JUVENILE_FLOW_TIMELINES[tlKey] || JUVENILE_FLOW_TIMELINES.pip_calm;
   let total = 0;

@@ -264,8 +264,14 @@ export function stepFighterDefeatFX(fighter, resolver, dt) {
       const ix = fighter.x + Math.sin(impactYaw) * (4.2 * S);
       const iz = fighter.z + Math.cos(impactYaw) * (4.2 * S);
 
-      const hitBays = resolver.city?.damageArea?.(ix, iz, 11.5 * S, 3, 190) || 0;
-      if (hitBays > 0) resolver.audio?.playBuildingCrunch?.(1.05, true);
+      const nearMat = resolver.city?.findNearestIntactBuilding?.(ix, iz, 14)?.kind || 'concrete';
+      const killerSlot = typeof (/** @type {any} */ (fighter)._lastAttackerSlot) === 'number' ? /** @type {any} */ (fighter)._lastAttackerSlot : -1;
+      const hitBays = resolver.city?.damageArea?.(ix, iz, 11.5 * S, 3, 190, killerSlot) || 0;
+      if (hitBays > 0) {
+        resolver.audio?.playMaterialDestruction?.(nearMat, 1.05, ix, iz);
+        if (killerSlot === 0) resolver.hud?.world?.recordDemolitionEvent?.(1);
+      }
+      resolver.camera?.addRumble?.(1.2);
       resolver.hazards?.spawn?.(pal.hazard, ix, iz, 10.8 * S, 16, fighter.slot);
 
       resolver.fx?.spawnScar?.(ix, iz, impactYaw, 11.8 * S, 'crater');
@@ -284,7 +290,7 @@ export function stepFighterDefeatFX(fighter, resolver, dt) {
       resolver.pixel?.triggerShockwave?.(_koShock.set(ix, 3.5, iz), 0.036);
       resolver.camera?.addShake?.(2.25);
       resolver.camera?.addKick?.(Math.sin(impactYaw) * 0.9, Math.cos(impactYaw) * 0.9, -1.55, 2.8);
-      resolver.audio?.playCollapse?.(1.18);
+      resolver.audio?.playCollapse?.(1.18, ix, iz);
       resolver.audio?.playFootstep?.(1.65);
     }
   }
@@ -299,6 +305,8 @@ export function applyDefeatMaterialState(fighter) {
   if (!rig) return;
   const t = fighter.koTime || 0;
   if (rig.mat?.userData) {
+    if (rig.mat.userData.rim) rig.mat.userData.rim.value = 0.24;
+    if (rig.mat.userData.rimColor) rig.mat.userData.rimColor.value.setRGB(1.0, 0.94, 0.84);
     if (Boolean(fighter._campaignLiberateKo || fighter._campaignSurviveKo)) {
       rig.mat.userData.boil.value = clamp(0.95 * Math.exp(-t * 1.4), 0, 1.2);
       rig.mat.userData.wound.value = 0.14;

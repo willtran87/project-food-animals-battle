@@ -46,6 +46,14 @@ const ERA_PATTERNS = {
     wave: /** @type {OscillatorType} */ ('sine'),
     cut: 1280,
   },
+  vault_interior: {
+    stepSec: 0.34,
+    bass: [55.0, 0, 58.27, 0, 51.91, 0, 49.0, 55.0],
+    lead: [220.0, 0, 233.08, 0, 261.63, 0, 246.94, 0],
+    bars: [1.0, 1.0, 1.059, 0.944],
+    wave: /** @type {OscillatorType} */ ('triangle'),
+    cut: 540,
+  },
   skirmish: {
     stepSec: 0.23,
     bass: [73.42, 73.42, 0, 87.31, 98.0, 0, 87.31, 65.41],
@@ -148,11 +156,13 @@ export class ProceduralScoreEngine {
     this._ambNode = /** @type {AudioBufferSourceNode | null} */ (null);
     this._ambFilt = /** @type {BiquadFilterNode | null} */ (null);
     this._ambArena = '';
+    this._lastPatKey = '';
+    this._wasSilent = false;
   }
 
   /**
    * @param {number} dt
-   * @param {{ arenaId: string, era: keyof typeof ERA_PATTERNS, intensity: number, calm: boolean, silent?: boolean, bossPhase2?: boolean, beamClash?: boolean, collarSevered?: boolean, bulkheadHold?: boolean }} state
+   * @param {{ arenaId: string, era: keyof typeof ERA_PATTERNS, intensity: number, calm: boolean, silent?: boolean, bossPhase2?: boolean, beamClash?: boolean, collarSevered?: boolean, bulkheadHold?: boolean, cutInActive?: boolean, lowHp?: boolean, comicClimax?: boolean }} state
    */
   update(dt, state) {
     const ctx = this.audio.ctx;
@@ -163,22 +173,31 @@ export class ProceduralScoreEngine {
     // 1. Continuous filtered biome ambience noise bed
     this._syncBiomeBed(ctx, state.arenaId, state.calm || Boolean(state.silent));
     if (state.silent) {
+      this._wasSilent = true;
       this.audio.musicGain.gain.setTargetAtTime(0.001, ctx.currentTime, 0.16);
       return;
     }
 
-    // 2. Choose biome-specific Skirmish motif OR Campaign Era theme + Collar-Break harmonic lift
-    const patKey =
-      state.era === 'skirmish' && state.arenaId in ERA_PATTERNS
+    // 2. Priority: Bulkhead Hold (`mutiny`) > live Arena Score (`!calm`) > Comic Era theme
+    const patKey = state.bulkheadHold
+      ? 'mutiny'
+      : !state.calm && state.arenaId in ERA_PATTERNS
         ? /** @type {keyof typeof ERA_PATTERNS} */ (state.arenaId)
-        : state.bulkheadHold
-          ? 'mutiny'
-          : state.era;
+        : state.era;
+    if (patKey !== this._lastPatKey || this._wasSilent) {
+      this._lastPatKey = patKey;
+      this._wasSilent = false;
+      this.stepIdx = 0;
+      this.stepAcc = 0;
+    }
     const pat = ERA_PATTERNS[patKey] || ERA_PATTERNS.skirmish;
     const tempoMul = state.bossPhase2 || state.beamClash || state.bulkheadHold ? 0.88 : 1.0;
     const effStep = pat.stepSec * tempoMul;
 
-    const targetMusicGain = state.calm ? 0.13 : 0.18 + state.intensity * 0.09 + (state.bossPhase2 ? 0.03 : 0);
+    const aa = /** @type {any} */ (this.audio);
+    if (aa._demoDuckT > 0) aa._demoDuckT = Math.max(0, aa._demoDuckT - dt);
+    const duck = Math.min(state.cutInActive ? 0.68 : 1.0, (aa._demoDuckT || 0) > 0 ? 0.48 : 1.0);
+    const targetMusicGain = (state.calm ? 0.13 : 0.18 + state.intensity * 0.09 + (state.bossPhase2 ? 0.03 : 0)) * duck;
     this.audio.musicGain.gain.setTargetAtTime(targetMusicGain, ctx.currentTime, 0.22);
 
     this.stepAcc += dt;
@@ -188,10 +207,10 @@ export class ProceduralScoreEngine {
       this.stepIdx = (this.stepIdx + 1) % 32;
     }
 
-    // 3. Periodic atmospheric stingers tailored to all 11 biomes!
-    if (!state.calm) {
+    // 3. Periodic atmospheric stingers tailored to all 11 biomes (softened during non-silent comic spreads)!
+    if (!state.silent) {
       this.sirenAcc += dt;
-      if (this.sirenAcc >= 19.0) {
+      if (this.sirenAcc >= (state.calm ? 14.0 : 19.0)) {
         this.sirenAcc = 0;
         const a = state.arenaId;
         if (a === 'downtown_bayfront' || a === 'wasteland_ark_railyard') this._playDistantSiren(ctx);
@@ -199,7 +218,8 @@ export class ProceduralScoreEngine {
         else if (a === 'dmz_strait_bridge') this._playThunderRoll(ctx);
         else if (a === 'green_ark_blastgates') this._playArcticGust(ctx);
         else if (a === 'subterranean_hatchery' || a === 'atoll_proving_ground') this._playBioSonar(ctx);
-        else if (a === 'capital_processing_citadel') this._playFoundryClang(ctx);
+        else if (a === 'foundry_meltdown' || a === 'capital_processing_citadel') this._playFoundryClang(ctx);
+        else if (a === 'vault_interior') this._playBunkerHum(ctx);
         else this._playTempleChime(ctx, a === 'lantern_market' ? 587.33 : 659.25);
       }
     }
@@ -235,11 +255,15 @@ export class ProceduralScoreEngine {
       const cfg =
         arenaId === 'green_ark_blastgates'
           ? { hz: 540, q: 2.6 }
-          : arenaId === 'dmz_strait_bridge' || arenaId === 'coastal_agro_port' || arenaId === 'harbor_pier'
-            ? { hz: 360, q: 1.1 }
-            : arenaId === 'subterranean_hatchery' || arenaId === 'capital_processing_citadel'
-              ? { hz: 145, q: 2.2 }
-              : { hz: 240, q: 1.5 };
+          : arenaId === 'vault_interior'
+            ? { hz: 120, q: 2.8 }
+            : arenaId === 'eden_domes' || arenaId === 'posthuman_dawn'
+            ? { hz: 680, q: 0.85 }
+            : arenaId === 'dmz_strait_bridge' || arenaId === 'coastal_agro_port' || arenaId === 'harbor_pier'
+              ? { hz: 360, q: 1.1 }
+              : arenaId === 'subterranean_hatchery' || arenaId === 'capital_processing_citadel'
+                ? { hz: 145, q: 2.2 }
+                : { hz: 240, q: 1.5 };
       this._ambFilt.frequency.setTargetAtTime(cfg.hz, ctx.currentTime, 0.35);
       this._ambFilt.Q.setTargetAtTime(cfg.q, ctx.currentTime, 0.35);
     }
@@ -250,7 +274,7 @@ export class ProceduralScoreEngine {
    * @param {AudioContext} ctx
    * @param {typeof ERA_PATTERNS.skirmish} pat
    * @param {number} step32
-   * @param {{ arenaId: string, era: keyof typeof ERA_PATTERNS, intensity: number, calm: boolean, bossPhase2?: boolean, beamClash?: boolean, collarSevered?: boolean, bulkheadHold?: boolean }} st
+   * @param {{ arenaId: string, era: keyof typeof ERA_PATTERNS, intensity: number, calm: boolean, bossPhase2?: boolean, beamClash?: boolean, collarSevered?: boolean, bulkheadHold?: boolean, cutInActive?: boolean, lowHp?: boolean, comicClimax?: boolean }} st
    */
   _triggerStep(ctx, pat, step32, st) {
     const out = this.audio.musicGain;
@@ -261,7 +285,8 @@ export class ProceduralScoreEngine {
     const barMul = pat.bars[bar] || 1.0;
     const brightLift = st.collarSevered || st.bulkheadHold ? 1.122 : 1.0;
     const bassHz = pat.bass[idx] * barMul;
-    const leadHz = pat.lead[idx] * barMul * (bar === 3 && idx >= 4 ? 1.122 : 1.0);
+    const baseLead = pat.lead[idx] * barMul;
+    const leadHz = baseLead * (bar === 3 && idx >= 4 && (st.era === 'skirmish' || st.era === 'propaganda') ? 1.122 : 1.0);
 
     // Sustained warm harmonic pad at the top of each 8-step bar (gives rich 4-bar arc!)
     if (idx === 0 && bassHz > 0) {
@@ -281,6 +306,60 @@ export class ProceduralScoreEngine {
       pg.connect(out);
       pad.start(t);
       pad.stop(t + dur + 0.05);
+    }
+
+    // Heroic filtered open-fifth brass counter-harmony after collar severance, Bulkhead Hold & comic climaxes
+    if ((idx === 0 || idx === 4) && bassHz > 0 && (st.collarSevered || st.bulkheadHold || st.comicClimax) && (!st.calm || st.comicClimax)) {
+      const fifth = ctx.createOscillator();
+      const ff = ctx.createBiquadFilter();
+      const fg = ctx.createGain();
+      fifth.type = 'sawtooth';
+      fifth.frequency.setValueAtTime(bassHz * 3.0, t);
+      ff.type = 'lowpass';
+      ff.frequency.setValueAtTime(1450, t);
+      ff.frequency.exponentialRampToValueAtTime(580, t + pat.stepSec * 1.85);
+      fg.gain.setValueAtTime(0.001, t);
+      fg.gain.exponentialRampToValueAtTime(0.068, t + 0.03);
+      fg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 1.85);
+      fifth.connect(ff);
+      ff.connect(fg);
+      fg.connect(out);
+      fifth.start(t);
+      fifth.stop(t + pat.stepSec * 1.9);
+    }
+
+    // Subtle 4-note "Herd / Pip" Leitmotif on Bar 4: tonic-anchored minor bell -> liberated major rise (octave lift)
+    if (bar === 3 && idx % 2 === 0 && st.era !== 'skirmish') {
+      const rootHz = (pat.lead[0] || 261.63) * barMul;
+      const freeMotif = Boolean(st.collarSevered || st.bulkheadHold || st.era === 'dawn');
+      const ratios = freeMotif ? [1.0, 1.25, 1.5, 2.0] : [1.0, 1.189, 1.335, 1.498];
+      const hz = rootHz * ratios[(idx >> 1) & 3] * (st.calm ? 1.0 : 2.0);
+      const lo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lo.type = freeMotif ? 'triangle' : 'sine';
+      lo.frequency.setValueAtTime(hz, t);
+      lg.gain.setValueAtTime(0.001, t);
+      lg.gain.exponentialRampToValueAtTime(st.calm ? 0.042 : 0.036, t + 0.02);
+      lg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 1.35);
+      lo.connect(lg);
+      lg.connect(out);
+      lo.start(t);
+      lo.stop(t + pat.stepSec * 1.4);
+    }
+
+    // Soft wind-chime harmonics over the sunlit Post-Human Dawn epilogue
+    if (st.calm && st.era === 'dawn' && idx % 3 === 0 && leadHz > 0) {
+      const ch = ctx.createOscillator();
+      const cg = ctx.createGain();
+      ch.type = 'sine';
+      ch.frequency.setValueAtTime(leadHz * 2.0, t);
+      cg.gain.setValueAtTime(0.001, t);
+      cg.gain.exponentialRampToValueAtTime(0.045, t + 0.02);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 2.2);
+      ch.connect(cg);
+      cg.connect(out);
+      ch.start(t);
+      ch.stop(t + pat.stepSec * 2.25);
     }
 
     if (bassHz > 0) {
@@ -316,21 +395,49 @@ export class ProceduralScoreEngine {
       osc.stop(t + pat.stepSec + 0.02);
     }
 
-    // Driving Toho taiko kick/war-drum pulse (double-time during Boss Phase 2 / Beam Clash / Bulkhead Hold!)
-    const doubleTime = Boolean(st.bossPhase2 || st.beamClash || st.bulkheadHold);
-    if (!st.calm && pat.stepSec < 0.38 && (idx === 0 || idx === 4 || doubleTime || (st.intensity > 0.5 && idx % 2 === 1))) {
+    // Driving Toho taiko kick + 3-act percussion differentiation (Act I march rim, Act II mutiny drive, Act III solemn sub)
+    const doubleTime = Boolean(st.bossPhase2 || st.beamClash || st.bulkheadHold || st.era === 'mutiny');
+    const isAct1 = st.era === 'propaganda' || st.era === 'coldwar';
+    const isAct3 = (st.era === 'terminal' || st.era === 'vault_interior') && !st.bulkheadHold && !st.bossPhase2 && !st.beamClash;
+    if (!st.calm && pat.stepSec < 0.38 && (idx === 0 || idx === 4 || (!isAct3 && doubleTime) || (st.intensity > 0.5 && idx % 2 === 1 && !isAct3))) {
       const kick = ctx.createOscillator();
       const kg = ctx.createGain();
       kick.type = 'sine';
       const isDownbeat = idx === 0 || idx === 4;
-      kick.frequency.setValueAtTime(isDownbeat ? 112 : 168, t);
-      kick.frequency.exponentialRampToValueAtTime(isDownbeat ? 36 : 62, t + 0.12);
+      kick.frequency.setValueAtTime((isDownbeat ? 112 : 168) * (isAct3 ? 0.78 : 1.0), t);
+      kick.frequency.exponentialRampToValueAtTime((isDownbeat ? 36 : 62) * (isAct3 ? 0.78 : 1.0), t + 0.12);
       kg.gain.setValueAtTime(isDownbeat ? 0.24 : (doubleTime ? 0.13 : 0.10 * st.intensity), t);
       kg.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
       kick.connect(kg);
       kg.connect(out);
       kick.start(t);
       kick.stop(t + 0.15);
+    }
+    if (!st.calm && isAct1 && (idx === 2 || idx === 6)) {
+      const rim = ctx.createOscillator();
+      const rg = ctx.createGain();
+      rim.type = 'triangle';
+      rim.frequency.setValueAtTime(920, t);
+      rim.frequency.exponentialRampToValueAtTime(340, t + 0.035);
+      rg.gain.setValueAtTime(0.055, t);
+      rg.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      rim.connect(rg);
+      rg.connect(out);
+      rim.start(t);
+      rim.stop(t + 0.05);
+    }
+    // Critical-HP pulse heartbeat
+    if (!st.calm && st.lowHp && (idx === 0 || idx === 2)) {
+      const hb = ctx.createOscillator();
+      const hg = ctx.createGain();
+      hb.type = 'sine';
+      hb.frequency.setValueAtTime(48, t);
+      hg.gain.setValueAtTime(0.085, t);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      hb.connect(hg);
+      hg.connect(out);
+      hb.start(t);
+      hb.stop(t + 0.12);
     }
   }
 
@@ -489,5 +596,24 @@ export class ProceduralScoreEngine {
       osc.start(t + i * 0.22);
       osc.stop(t + i * 0.22 + 1.2);
     });
+  }
+
+  /** Low cold-war vault / mainframe hum for sealed underground rooms. @param {AudioContext} ctx */
+  _playBunkerHum(ctx) {
+    if (!this.audio.ambientGain) return;
+    const t = ctx.currentTime;
+    for (const hz of [55, 82.41]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(hz, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+      osc.connect(g);
+      g.connect(/** @type {AudioNode} */ (this.audio.ambientGain));
+      osc.start(t);
+      osc.stop(t + 1.65);
+    }
   }
 }

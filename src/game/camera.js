@@ -33,10 +33,13 @@ export class IsometricKaijuCamera {
 
     this.shakeAmp = 0;
     this.shakeTime = 0;
+    this.rumbleAmp = 0;
     this.kickX = 0;
     this.kickY = 0;
     this.kickZ = 0;
     this.zoomPunch = 0;
+    this.rollTilt = 0;
+    this._victoryOrbitT = 0;
 
     this.cutsceneActive = false;
     this.cutCamPos = new THREE.Vector3();
@@ -127,6 +130,11 @@ export class IsometricKaijuCamera {
     this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, amt * TUNE.shakeMul));
   }
 
+  /** Add deep tectonic ground roll (~7.5 Hz) for objective demolitions, collapses & centerpiece falls. @param {number} amt */
+  addRumble(amt) {
+    this.rumbleAmp = Math.min(2.6, Math.max(this.rumbleAmp, amt * TUNE.shakeMul));
+  }
+
   /**
    * Directional 60,000-ton camera impulse kick along the blow/stomp vector + orthographic impact zoom-punch!
    * @param {number} dx @param {number} dz @param {number} [dy=0] @param {number} [zoomAmt=0]
@@ -139,6 +147,32 @@ export class IsometricKaijuCamera {
     if (zoomAmt > 0) {
       this.zoomPunch = Math.min(6.8, Math.max(this.zoomPunch, zoomAmt * mul));
     }
+  }
+
+  /**
+   * Distance-attenuated, directionally rolled destruction impact pulse.
+   * Accepts `(wx, wz, shake, rumble, zoom, roll)` or legacy 2-arg `(power, dirSign)`.
+   * @param {number} [wx=0] @param {number} [wz=0]
+   * @param {number} [shake=0.72] @param {number} [rumble=0.44] @param {number} [zoom=1.45] @param {number} [roll=0.011]
+   */
+  addDestructionPulse(wx = 1.0, wz = 1, shake = 0.72, rumble = 0.44, zoom = 1.45, roll = 0.011) {
+    const mul = TUNE.shakeMul || 1.0;
+    if (arguments.length <= 2) {
+      const p = clamp(wx, 0.25, 2.5);
+      this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, p * 0.72 * mul));
+      this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, p * 0.44 * mul));
+      this.zoomPunch = Math.min(6.8, Math.max(this.zoomPunch, p * 1.45 * mul));
+      this.rollTilt = clamp(this.rollTilt + (wz >= 0 ? 1 : -1) * p * 0.011 * mul, -0.026, 0.026);
+      return;
+    }
+    const dx = wx - this.look.x;
+    const dz = wz - this.look.z;
+    const att = clamp(1.15 - Math.hypot(dx, dz) / 130, 0.28, 1.0);
+    const sideSign = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw) >= 0 ? 1 : -1;
+    this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, shake * att * mul));
+    this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, rumble * att * mul));
+    this.zoomPunch = Math.min(6.8, Math.max(this.zoomPunch, zoom * att * mul));
+    this.rollTilt = clamp(this.rollTilt + sideSign * roll * att * mul, -0.026, 0.026);
   }
 
   /**
@@ -182,14 +216,16 @@ export class IsometricKaijuCamera {
     const punchDt = inHitstop ? dt * 0.2 : dt;
     this.shakeTime += dt;
     this.shakeAmp = Math.max(0, this.shakeAmp - punchDt * 3.8);
+    this.rumbleAmp = Math.max(0, this.rumbleAmp - punchDt * 1.55);
     this.kickX = damp(this.kickX, 0, 12, punchDt);
     this.kickY = damp(this.kickY, 0, 12, punchDt);
     this.kickZ = damp(this.kickZ, 0, 12, punchDt);
     this.zoomPunch = damp(this.zoomPunch, 0, 8.2, punchDt);
+    this.rollTilt = damp(this.rollTilt, 0, 10.5, punchDt);
 
-    const sx = Math.sin(this.shakeTime * 23.1) * this.shakeAmp * 0.48 + this.kickX;
-    const sy = Math.cos(this.shakeTime * 19.3) * this.shakeAmp * 0.44 + this.kickY;
-    const sz = Math.sin(this.shakeTime * 21.7 + 1.1) * this.shakeAmp * 0.42 + this.kickZ;
+    const sx = Math.sin(this.shakeTime * 23.1) * this.shakeAmp * 0.48 + Math.sin(this.shakeTime * 7.5) * this.rumbleAmp * 0.56 + this.kickX;
+    const sy = Math.cos(this.shakeTime * 19.3) * this.shakeAmp * 0.44 + Math.cos(this.shakeTime * 6.8 + 0.5) * this.rumbleAmp * 0.42 + this.kickY;
+    const sz = Math.sin(this.shakeTime * 21.7 + 1.1) * this.shakeAmp * 0.42 + Math.sin(this.shakeTime * 8.1 + 1.9) * this.rumbleAmp * 0.56 + this.kickZ;
 
     if (this.cutsceneActive) {
       this.look.x = damp(this.look.x, this.cutLookPos.x, 15, dt);
@@ -202,7 +238,7 @@ export class IsometricKaijuCamera {
         const rawStep = diff * (1 - Math.exp(-8.5 * dt));
         this.yaw = wrapAngle(this.yaw + clamp(rawStep, -maxYawStep, maxYawStep));
         this.elev = damp(this.elev, this.cutElev ?? 26 * DEG2RAD, 8.5, dt);
-        this.viewHeight = damp(this.viewHeight, this.cutViewHeight, 9.5, dt);
+        this.viewHeight = damp(this.viewHeight, Math.max(18, this.cutViewHeight - this.zoomPunch * 0.85), 9.5, dt);
       } else {
         _cutDelta.subVectors(this.cutCamPos, this.cutLookPos);
         const horiz = Math.max(0.5, Math.hypot(_cutDelta.x, _cutDelta.z));
@@ -210,7 +246,7 @@ export class IsometricKaijuCamera {
         this.yaw = Math.atan2(_cutDelta.x, _cutDelta.z);
         this.elev = clamp(Math.atan2(Math.max(3, _cutDelta.y), horiz), 14 * DEG2RAD, 55 * DEG2RAD);
         const derivedVH = 2 * dist * Math.tan(this.cutFov * 0.5 * DEG2RAD);
-        this.viewHeight = clamp(derivedVH, 22, 64);
+        this.viewHeight = clamp(derivedVH - this.zoomPunch * 0.85, 18, 64);
       }
 
       this._applyTransform(sx, sy, sz);
@@ -237,6 +273,12 @@ export class IsometricKaijuCamera {
     const inGrapple = inClinch || inFinisher;
 
     let effectiveTargetYaw = this.targetYaw;
+    if (postMatchHero && !inGrapple) {
+      this._victoryOrbitT += dt;
+      effectiveTargetYaw = wrapAngle(this.targetYaw + Math.sin(this._victoryOrbitT * 0.45) * 0.14);
+    } else {
+      this._victoryOrbitT = 0;
+    }
     if (inClinch) {
       const ca = playerInClinch ? player : clinchA;
       const cb = ca.clinchPartner;
@@ -256,7 +298,8 @@ export class IsometricKaijuCamera {
     const rawLiveStep = yawDiff * (1 - Math.exp(-(inGrapple ? 6.5 : 8.5) * dt));
     const maxLiveStep = Math.abs(freeYawDelta) > 0.0001 ? 99 : 2.6 * dt;
     this.yaw = wrapAngle(this.yaw + clamp(rawLiveStep, -maxLiveStep, maxLiveStep));
-    const elevBias = postMatchHero ? 4.2 : inGrapple && !isThreeWayLive ? 3.0 : 0;
+    const activeBreaths = active.filter((f) => f.phase === 'active' && f.currentMove?.kind === 'breath').length;
+    const elevBias = postMatchHero ? 4.2 : activeBreaths >= 2 ? 2.5 : inGrapple && !isThreeWayLive ? 3.0 : 0;
     this.elev = damp(this.elev, ((TUNE.isoElevDeg || 30) - elevBias) * DEG2RAD, postMatchHero ? 4.8 : 8, dt);
 
     // 1. Compute bounding box & player-weighted battle center across all living Titans (clamping non-focused outliers in 4-way FFA!)
@@ -328,7 +371,7 @@ export class IsometricKaijuCamera {
     const padD = postMatchHero ? 20.5 : inGrapple && !isThreeWayLive ? 22.5 : !isThreeWayLive ? 27.5 : 21.0;
     const spanRight = maxHalfRight * 2 + padR;
     const spanDepth = maxHalfDepth * 2 + padD;
-    const actionPull = anyBreathOrLeap ? 3.5 : 0;
+    const actionPull = (anyBreathOrLeap ? 3.5 : 0) + Math.min(2.4, (this.rumbleAmp || 0) * 1.65);
 
     const isSoloSiege = Boolean(/** @type {any} */ (player)?._campaignSolo);
     const minVH = (postMatchHero ? 45.5 : isSoloSiege ? 56.0 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
@@ -357,6 +400,9 @@ export class IsometricKaijuCamera {
       lz + _viewDir.z * this.camDist
     );
     this.camera.lookAt(lx, ly, lz);
+    if (Math.abs(this.rollTilt) > 0.0005) {
+      this.camera.rotateZ(this.rollTilt);
+    }
   }
 }
 

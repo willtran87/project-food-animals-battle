@@ -106,24 +106,25 @@ export function playTabsVoiceSfx(audio, alert = false) {
   const ctx = audio._ensure();
   if (!ctx || !audio.masterGain) return;
   const t = ctx.currentTime;
-  const notes = alert ? [880, 622.25, 932.33] : [523.25, 659.25, 783.99];
+  const notes = alert ? [880, 622.25, 932.33] : [523.25, 659.25, 783.99, 1046.5];
   notes.forEach((hz, i) => {
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(hz, t + i * 0.065);
+    osc.type = alert ? 'square' : i % 2 === 0 ? 'sine' : 'triangle';
+    const dtNote = alert ? 0.065 : 0.08;
+    osc.frequency.setValueAtTime(hz, t + i * dtNote);
     const filt = ctx.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.value = hz * 1.1;
-    filt.Q.value = 3.5;
-    g.gain.setValueAtTime(0.001, t + i * 0.065);
-    g.gain.exponentialRampToValueAtTime(0.085, t + i * 0.065 + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.065 + 0.09);
+    filt.type = alert ? 'bandpass' : 'lowpass';
+    filt.frequency.value = alert ? hz * 1.1 : hz * 2.2;
+    filt.Q.value = alert ? 3.5 : 1.0;
+    g.gain.setValueAtTime(0.001, t + i * dtNote);
+    g.gain.exponentialRampToValueAtTime(alert ? 0.085 : 0.075, t + i * dtNote + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + i * dtNote + (alert ? 0.09 : 0.16));
     osc.connect(filt);
     filt.connect(g);
     g.connect(/** @type {AudioNode} */ (audio.masterGain));
-    osc.start(t + i * 0.065);
-    osc.stop(t + i * 0.065 + 0.1);
+    osc.start(t + i * dtNote);
+    osc.stop(t + i * dtNote + (alert ? 0.1 : 0.18));
   });
 }
 
@@ -185,11 +186,11 @@ export function playComicSfxStingerSfx(audio, theme) {
   osc.stop(t + 0.28);
 }
 
-/** Haunting quiet 0 BPM flatline pulse for dead Ark control room panels. @param {import('./audio.js').KaijuAudio} audio */
-export function playFlatlineSfx(audio) {
+/** Haunting quiet 0 BPM flatline pulse for dead Ark control room panels. @param {import('./audio.js').KaijuAudio} audio @param {number} [delaySec=0] */
+export function playFlatlineSfx(audio, delaySec = 0) {
   const ctx = audio._ensure();
   if (!ctx || !audio.masterGain) return;
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + Math.max(0, delaySec);
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
   osc.type = 'sine';
@@ -473,4 +474,256 @@ export function playFireworkLaunchSfx(audio) {
   g.connect(audio.masterGain);
   osc.start(t);
   osc.stop(t + 0.33);
+}
+
+/**
+ * Era-scored Campaign Course completion cadence: solemn minor (1-4), defiant liberation (5), iron brass (6), rising dawn (7).
+ * @param {import('./audio.js').KaijuAudio} audio
+ * @param {number} [courseNum=1]
+ */
+export function playCampaignVictoryStingSfx(audio, courseNum = 1) {
+  const ctx = audio._ensure();
+  if (!ctx || !audio.masterGain) return;
+  const t = ctx.currentTime;
+  const master = audio.masterGain;
+  const notes =
+    courseNum <= 4
+      ? [220, 261.63, 246.94, 196.0]
+      : courseNum === 5
+        ? [261.63, 392.0, 523.25, 659.25]
+        : courseNum === 6
+          ? [196.0, 293.66, 392.0, 440.0]
+          : [261.63, 329.63, 392.0, 493.88, 587.33];
+  const wave = courseNum >= 5 && courseNum < 7 ? 'sawtooth' : 'triangle';
+  notes.forEach((hz, i) => {
+    const osc = ctx.createOscillator();
+    const filt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    const st = t + i * 0.11;
+    osc.type = wave;
+    osc.frequency.setValueAtTime(hz, st);
+    filt.type = 'lowpass';
+    filt.frequency.value = courseNum <= 4 ? 860 : 1480;
+    g.gain.setValueAtTime(0.001, st);
+    g.gain.exponentialRampToValueAtTime(0.14, st + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, st + (i === notes.length - 1 ? 0.65 : 0.32));
+    osc.connect(filt);
+    filt.connect(g);
+    g.connect(master);
+    osc.start(st);
+    osc.stop(st + 0.7);
+  });
+}
+
+/**
+ * Mechanical cassette click + per-issue channel warble for recovered field tape playback in Dossier.
+ * @param {import('./audio.js').KaijuAudio} audio
+ * @param {'sato'|'tabs'|'vance'|'c1'|'c2'|'c3'|'c4'|'c5'|'c6'|'c7'|'blackbox'|string} [kind='sato']
+ */
+/** @type {Set<ReturnType<typeof setTimeout>>} */
+const _pendingNarTimers = new Set();
+
+/** Schedule a tracked narrative audio callback that clears cleanly on comic page turns or skips.
+ * @param {() => void} fn @param {number} ms */
+function scheduleNarAudio(fn, ms) {
+  const id = setTimeout(() => {
+    _pendingNarTimers.delete(id);
+    fn();
+  }, ms);
+  _pendingNarTimers.add(id);
+}
+
+/** Cancel all queued narrative sound effects when leaving or skipping a comic panel/tape. */
+export function cancelNarrativeAudioTimers() {
+  for (const id of _pendingNarTimers) clearTimeout(id);
+  _pendingNarTimers.clear();
+}
+
+export function playTapePlaybackSfx(audio, kind = 'sato') {
+  cancelNarrativeAudioTimers();
+  const ctx = audio._ensure();
+  if (!ctx || !audio.masterGain) return;
+  const t = ctx.currentTime;
+  const cl = ctx.createOscillator();
+  const cg = ctx.createGain();
+  cl.type = 'square';
+  cl.frequency.setValueAtTime(160, t);
+  cl.frequency.exponentialRampToValueAtTime(55, t + 0.045);
+  cg.gain.setValueAtTime(0.16, t);
+  cg.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+  cl.connect(cg);
+  cg.connect(audio.masterGain);
+  cl.start(t);
+  cl.stop(t + 0.06);
+  if (kind === 'c6') {
+    playVanceChimeSfx(audio, true);
+    scheduleNarAudio(() => playTabsVoiceSfx(audio, true), 260);
+    scheduleNarAudio(() => audio.playGradeStamp?.(false), 620);
+  } else if (kind === 'tabs') playTabsVoiceSfx(audio, false);
+  else if (kind === 'vance') playVanceChimeSfx(audio, true);
+  else if (kind === 'c1') {
+    playSatoCommsSfx(audio, false);
+    scheduleNarAudio(() => audio.playRadioSquelch?.(false), 180);
+    scheduleNarAudio(() => audio.playPipVocal?.('yip'), 360);
+  } else if (kind === 'c2') {
+    playTabsVoiceSfx(audio, true);
+    scheduleNarAudio(() => audio.playDistressSirenSnap?.(true), 240);
+  } else if (kind === 'c3') {
+    playSatoCommsSfx(audio, true);
+    scheduleNarAudio(() => audio.playPipVocal?.('chirp'), 320);
+  } else if (kind === 'c4') {
+    playSatoCommsSfx(audio, false);
+    scheduleNarAudio(() => playPenLatchCue(audio), 220);
+    scheduleNarAudio(() => audio.playThunderRoll?.(), 420);
+  } else if (kind === 'c5') {
+    playSatoCommsSfx(audio, true);
+    scheduleNarAudio(() => audio.playCollarShatter?.(), 140);
+    scheduleNarAudio(() => audio.playPipVocal?.('cheer'), 320);
+  } else if (kind === 'c7') {
+    playFlatlineSfx(audio, 0);
+    scheduleNarAudio(() => playTabsVoiceSfx(audio, false), 360);
+    scheduleNarAudio(() => playDawnSwellSfx(audio), 720);
+  } else if (kind === 'blackbox') {
+    playSatoCommsSfx(audio, true);
+    scheduleNarAudio(() => playDawnSwellSfx(audio), 320);
+    scheduleNarAudio(() => audio.playPipVocal?.('cheer'), 760);
+  } else {
+    playSatoCommsSfx(audio, true);
+  }
+}
+
+/**
+ * Classify an inked manga SFX action stamp into a visual color/burst theme.
+ * @param {string} sfx
+ * @returns {string}
+ */
+export function classifySfxTheme(sfx) {
+  const u = sfx.toUpperCase();
+  if (u.includes('BZZT') || u.includes('KZZZ') || u.includes('ZAP') || u.includes('BEEP')) return 'sfx-electric';
+  if (u.includes('CHIRP') || u.includes('GLUB')) return 'sfx-bio';
+  if (u.includes('SHING') || u.includes('SLICE') || u.includes('SHATTER') || u.includes('CRACK')) return 'sfx-slash';
+  if (u.includes('VROOO') || u.includes('SPLOO') || u.includes('WEE-O')) return 'sfx-ice';
+  if (
+    u.includes('THOOM') ||
+    u.includes('RUMMM') ||
+    u.includes('GRIII') ||
+    u.includes('KLANG') ||
+    u.includes('CLANG') ||
+    u.includes('CLANK') ||
+    u.includes('STRAIN') ||
+    u.includes('GRIND') ||
+    u.includes('CHUG') ||
+    u.includes('HISS') ||
+    u.includes('BUZZ')
+  ) {
+    return 'sfx-heavy';
+  }
+  return 'sfx-fire';
+}
+
+/** Crisp 2-stage mechanical bolt latch clank for Pen-04 detention scenes. @param {import('./audio.js').KaijuAudio} audio */
+function playPenLatchCue(audio) {
+  const ctx = audio._ensure();
+  if (!ctx || !audio.masterGain) return;
+  const t = ctx.currentTime;
+  [0, 0.11].forEach((off, idx) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = idx === 0 ? 'square' : 'triangle';
+    osc.frequency.setValueAtTime(idx === 0 ? 310 : 190, t + off);
+    osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 115 : 72, t + off + 0.08);
+    g.gain.setValueAtTime(0.001, t + off);
+    g.gain.exponentialRampToValueAtTime(0.11, t + off + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.11);
+    osc.connect(g);
+    g.connect(/** @type {AudioNode} */ (audio.masterGain));
+    osc.start(t + off);
+    osc.stop(t + off + 0.12);
+  });
+}
+
+/**
+ * Staggered comic panel reveal audio orchestrator (Collar Shatter, Dawn swell, reply comms, Pen-04 latch, SFX dedupe).
+ * @param {import('./audio.js').KaijuAudio | null | undefined} a
+ * @param {any} spread
+ * @param {any} p
+ * @param {boolean} [fromInteractive=false]
+ */
+export function playComicPanelRevealAudio(a, spread, p, fromInteractive = false) {
+  if (!a || !spread || !p) return;
+  const playSpeakerVoice = (spk, speechText = '') => {
+    if (!spk) return;
+    if (/t\.a\.b\.s/i.test(spk)) a.playTabsVoice?.(Boolean(p.telemetryAlert));
+    else if (/sato/i.test(spk)) a.playSatoComms?.(/cough|spore-fever/i.test(speechText));
+    else if (/vance/i.test(spk)) a.playVanceChime?.(spread.era !== 'propaganda');
+    else a.playRadioSquelch?.(Boolean(p.telemetryAlert));
+  };
+
+  if (p.shot.collarZap) a.playTeslaArc?.(0.75);
+  if (p.shot.beamClashFx) a.playBeamIgnition?.('sandwich_tortoise');
+  const heroRoars = p.shot.playerPose === 'roar' && !p.shot.collarShatterFx;
+  if (heroRoars) a.playRoar?.('sandwich_tortoise', 0.85);
+  const dualRoar = p.shot.rivalLayout?.pose === 'roar';
+  if (dualRoar) {
+    const sp = p.shot.rivalLayout.sprite;
+    const rid = sp === 'yeti' ? 'yogurt_yeti' : sp === 'mantis' ? 'melon_mint_mantis' : sp === 'hydra' ? 'boba_basilisk' : '';
+    if (rid) {
+      if (heroRoars) scheduleNarAudio(() => a.playRoar?.(rid, 0.82), 160);
+      else a.playRoar?.(rid, 0.82);
+    }
+  }
+  if (p.shot.rival2Layout?.pose === 'roar') {
+    const sp2 = p.shot.rival2Layout.sprite;
+    const rid2 = sp2 === 'yeti' ? 'yogurt_yeti' : sp2 === 'mantis' ? 'melon_mint_mantis' : sp2 === 'hydra' ? 'boba_basilisk' : '';
+    if (rid2) scheduleNarAudio(() => a.playRoar?.(rid2, 0.72), dualRoar ? 190 : 0);
+  }
+  if (p.shot.storyProp === 'umbilical_beams') a.playTeslaArc?.(0.35);
+  if (p.shot.storyProp === 'sato_tape' && !/sato/i.test(p.speaker || '')) scheduleNarAudio(() => a.playSatoComms?.(true), 120);
+  if (p.shot.motionMode === 'tabs_cursor' || /t\.a\.b\.s/i.test(p.speaker || '')) {
+    a.playTabsVoice?.(Boolean(p.telemetryAlert));
+  } else {
+    playSpeakerVoice(p.speaker, p.speech || '');
+  }
+  if (p.reply?.speaker) {
+    scheduleNarAudio(() => playSpeakerVoice(p.reply.speaker, p.reply.speech || ''), 550);
+  }
+  if (p.shot.fgKey === 'fg_train' || /CHUG-HISS/i.test(p.sfx || '')) a.playRailHorn?.();
+  if (/thunder/i.test(p.sfx || '')) a.playThunderRoll?.();
+  if (p.shot.storyProp === 'distress_wave' || p.shot.storyProp === 'jammed_wave') {
+    a.playDistressSirenSnap?.(p.shot.storyProp === 'jammed_wave');
+  }
+  if (p.shot.motionMode === 'terminal_still' && p.shot.bgKey === 'ark_dead_control') a.playFlatline?.(0.48);
+  if (p.shot.storyProp === 'boarding_denied') {
+    a.playVanceChime?.(true);
+    scheduleNarAudio(() => a.playTabsVoice?.(true), 240);
+    scheduleNarAudio(() => a.playGradeStamp?.(false), 560);
+  }
+  if (p.shot.hostageInset || /pen\s*04/i.test(p.caption || '')) playPenLatchCue(a);
+
+  if (p.borderlessDawn) {
+    /** @type {any} */ (a)._demoDuckT = Math.max(/** @type {any} */ (a)._demoDuckT || 0, 1.4);
+    a.playDawnSwell?.();
+    scheduleNarAudio(() => a.playPipVocal?.('cheer'), 750);
+  } else if (p.shot.collarShatterFx) {
+    /** @type {any} */ (a)._demoDuckT = Math.max(/** @type {any} */ (a)._demoDuckT || 0, 1.2);
+    if (!fromInteractive) a.playCollarShatter?.();
+    scheduleNarAudio(() => a.playRoar?.('sandwich_tortoise', 0.96), 220);
+    scheduleNarAudio(() => a.playPipVocal?.('cheer'), 520);
+  } else if (
+    p.shot.collarZap ||
+    p.shot.hostageInset ||
+    (spread.id === 'issue_4_outro' && p.shot.cubLayout) ||
+    (p.shot.bgKey === 'slaughterhouse_pit' && !p.shot.collarShatterFx && p.shot.cubLayout)
+  ) {
+    a.playPipVocal?.('whimper');
+  } else if (/chirp/i.test(p.sfx || '')) {
+    a.playPipVocal?.('chirp');
+  } else if (p.shot.cubLayout) {
+    a.playPipVocal?.('yip');
+  }
+
+  if (p.sfx) {
+    const theme = classifySfxTheme(p.sfx);
+    if (theme !== 'sfx-bio') a.playComicSfxStinger?.(theme);
+  }
 }

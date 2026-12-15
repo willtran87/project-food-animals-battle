@@ -7,6 +7,7 @@ import { InputManager } from './core/input.js';
 import { PixelRenderer } from './core/pixel.js';
 import { KaijuAudio } from './core/audio.js';
 import { FxManager } from './gfx/fx.js';
+import { setWindSway } from './gfx/build.js';
 import { ensureTortoiseShellJetMeshes } from './gfx/weapon-ribbons.js';
 import { CityArena } from './world/city.js';
 import { ARENA_ORDER, ARENA_SPECS, ArenaEnvironmentController, getArenaSkirmishSpawns } from './world/arenas.js';
@@ -29,6 +30,7 @@ import {
   resolvePlayerAimYaw,
   serializeBattleState,
   stepEndgameAndAttribution,
+  syncMainMusicScore,
 } from './combat/commands.js';
 import { MinionManager } from './combat/minions.js';
 import { PowerMoveDirector } from './combat/powermoves.js';
@@ -210,6 +212,7 @@ class KaijuBattleGame {
       fx: this.fx,
       pixel: this.pixel,
       audio: this.audio,
+      hud: this.hud,
       onBanner: (title, sub, active) => this.hud.setPowerBanner(title, sub, active),
     });
 
@@ -222,6 +225,7 @@ class KaijuBattleGame {
       pixel: this.pixel,
       camera: this.soulsCam,
       audio: this.audio,
+      hud: this.hud,
       onPowerMoveTrigger: (atk, vic, key, bld) => {
         atk.powerMoveCount = (atk.powerMoveCount || 0) + 1;
         this.powerDirector.start(atk, vic, key, bld || null);
@@ -236,6 +240,7 @@ class KaijuBattleGame {
       pixel: this.pixel,
       camera: this.soulsCam,
       audio: this.audio,
+      hud: this.hud,
       onCallout: (main, sub, color) => this.hud.showCallout(main, sub, color),
     });
 
@@ -669,6 +674,7 @@ class KaijuBattleGame {
       this.fx.update(unscaledDt);
       this.powerDirector.syncBeams(this.activeRoster);
       this.soulsCam.update(this.player, this.rivals, true, 0, unscaledDt);
+      this.audio?.setListener?.(this.soulsCam.look.x, this.soulsCam.look.z, Math.cos(this.soulsCam.yaw), -Math.sin(this.soulsCam.yaw));
       this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
       this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
       this._flashLightning();
@@ -817,8 +823,10 @@ class KaijuBattleGame {
     this.input.camYawDelta = 0;
     const inHitstop = this.resolver.hitstopTimer > 0 || (this.player.hitstopTimer || 0) > 0;
     this.soulsCam.update(this.player, this.rivals, this.input.lockedOn, yawDelta, unscaledDt, inHitstop);
+    this.audio?.setListener?.(this.soulsCam.look.x, this.soulsCam.look.z, Math.cos(this.soulsCam.yaw), -Math.sin(this.soulsCam.yaw));
     this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
     this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
+    if (this.fx.weather) setWindSway(this.fx.weather.windX * 0.035, this.fx.weather.windZ * 0.035);
     this._flashLightning();
 
     this._updateThreeWayOcclusion(unscaledDt);
@@ -827,9 +835,11 @@ class KaijuBattleGame {
 
   _flashLightning() {
     if (!(this.fx.weather?.lightningPulse > 0)) return;
-    this.pixel.triggerFlash(0.11, 0xc8e4ff);
-    this.pixel.pulseWorldLight(this.soulsCam.look.x, 26, this.soulsCam.look.z, 0xc8e4ff, 1.4);
-    this.audio.playThunderRoll?.();
+    const isCit = this.city?.arenaId === 'capital_processing_citadel';
+    const col = isCit ? 0xff6a28 : 0xc8e4ff;
+    this.pixel.triggerFlash(isCit ? 0.09 : 0.11, col);
+    this.pixel.pulseWorldLight(this.soulsCam.look.x, isCit ? 22 : 26, this.soulsCam.look.z, col, isCit ? 1.35 : 1.4);
+    if (!isCit) this.audio.playThunderRoll?.();
   }
 
   _handlePlayerCommands() {
@@ -849,7 +859,7 @@ class KaijuBattleGame {
     }
     if (this.titleMenu.isOpen) {
       this.titleMenu.update(dt);
-      this.audio.updateScore(dt, { arenaId: this.titleMenu.selectedArenaId || 'downtown_bayfront', era: 'skirmish', intensity: 0.15, calm: true });
+      syncMainMusicScore(this, dt, true);
       this.tunePanel.tickFps(dt);
       return;
     }
@@ -858,6 +868,9 @@ class KaijuBattleGame {
       return;
     }
     if (this.userPaused) {
+      if (this.audio.ambientGain && this.audio.ctx) {
+        this.audio.ambientGain.gain.setTargetAtTime(0.012, this.audio.ctx.currentTime, 0.25);
+      }
       this.input.update(0);
       this._syncHud(dt);
       this.tunePanel.tickFps(dt);
@@ -871,26 +884,7 @@ class KaijuBattleGame {
       !this.powerDirector.active;
     this.stepSimulation(dt);
     if (specFf) this.stepSimulation(dt);
-    const era = this.campaign.active
-      ? this.campaign.courseNum <= 2
-        ? 'propaganda'
-        : this.campaign.courseNum <= 4
-          ? 'coldwar'
-          : this.campaign.courseNum <= 6
-            ? 'mutiny'
-            : 'terminal'
-      : 'skirmish';
-    const intensity = Math.min(1, (this.player.boil || 0) / 100 * 0.65 + (this.rivals.some((r) => r.isAlive) ? 0.35 : 0));
-    this.audio.updateScore(dt, {
-      arenaId: this.city.arenaId,
-      era,
-      intensity,
-      calm: false,
-      bossPhase2: Boolean(this.rivals.some((/** @type {any} */ r) => r.isAlive && r._campPhase2)),
-      beamClash: Boolean(this.resolver.beamClashActive),
-      collarSevered: Boolean(this.campaign.active && this.campaign.collarSevered),
-      bulkheadHold: Boolean(this.campaign.active && this.campaign.phase === 'bulkhead_hold'),
-    });
+    syncMainMusicScore(this, dt, false);
     this.pixel.render(this.scene, dt);
     this.tunePanel.tickFps(dt);
   }

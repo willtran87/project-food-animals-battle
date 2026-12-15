@@ -10,7 +10,7 @@ const GRADE_RANK = /** @type {Record<string, number>} */ ({ C: 1, B: 2, A: 3, S:
 
 /**
  * Load persistent Campaign unlock, completion, Yield Grade, Bonus Star & destruction stats from `localStorage`.
- * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number }> }}
+ * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number, parries?: number }> }}
  */
 export function loadCampaignProgress() {
   try {
@@ -39,8 +39,8 @@ export function loadCampaignProgress() {
  * @param {number} courseNum
  * @param {string} [grade='B']
  * @param {boolean} [bonusDone=false]
- * @param {{ destroyed?: number, timeSec?: number } | null} [runStats=null]
- * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number }>, firstClear: boolean }}
+ * @param {{ destroyed?: number, timeSec?: number, parries?: number } | null} [runStats=null]
+ * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number, parries?: number }>, firstClear: boolean }}
  */
 export function recordCourseCleared(courseNum, grade = 'B', bonusDone = false, runStats = null) {
   const cur = loadCampaignProgress();
@@ -54,11 +54,12 @@ export function recordCourseCleared(courseNum, grade = 'B', bonusDone = false, r
   if ((GRADE_RANK[grade] || 0) >= prevRank) grades[courseNum] = grade;
   const courseStats = { ...(cur.courseStats || {}) };
   if (runStats) {
-    const prev = courseStats[courseNum] || { destroyed: 0, timeSec: 0 };
+    const prev = courseStats[courseNum] || { destroyed: 0, timeSec: 0, parries: 0 };
     const dest = Math.max(prev.destroyed || 0, Math.round(runStats.destroyed || 0));
     const sec = Math.max(0, Math.round(runStats.timeSec || 0));
     const bestTime = prev.timeSec > 0 && sec > 0 ? Math.min(prev.timeSec, sec) : Math.max(prev.timeSec || 0, sec);
-    courseStats[courseNum] = { destroyed: dest, timeSec: bestTime };
+    const parries = Math.max(prev.parries || 0, Math.round(runStats.parries || 0));
+    courseStats[courseNum] = { destroyed: dest, timeSec: bestTime, parries };
   }
   const next = {
     unlockedCourse: clamp(Math.max(cur.unlockedCourse, courseNum + 1), 1, 7),
@@ -79,7 +80,7 @@ export function recordCourseCleared(courseNum, grade = 'B', bonusDone = false, r
 
 /**
  * Clear persistent Campaign run progress in `localStorage` back to a fresh Issue #1 run.
- * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number }> }}
+ * @returns {{ unlockedCourse: number, clearedCourses: number[], grades: Record<number, string>, bonuses: number[], courseStats: Record<number, { destroyed: number, timeSec: number, parries?: number }> }}
  */
 export function resetCampaignProgress() {
   const fresh = {
@@ -87,7 +88,7 @@ export function resetCampaignProgress() {
     clearedCourses: /** @type {number[]} */ ([]),
     grades: /** @type {Record<number, string>} */ ({}),
     bonuses: /** @type {number[]} */ ([]),
-    courseStats: /** @type {Record<number, { destroyed: number, timeSec: number }>} */ ({}),
+    courseStats: /** @type {Record<number, { destroyed: number, timeSec: number, parries?: number }>} */ ({}),
   };
   try {
     if (typeof localStorage !== 'undefined') {

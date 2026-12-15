@@ -270,15 +270,15 @@ export function applySpeciesLocomotionAndIdles(fighter, gait, ctx, P) {
     P.spinePitch += 0.04 * guardW;
     P.torsoPitch += 0.05 * guardW;
     P.torsoYaw += 0.065 * guardW;
-    P.neck1Pitch -= 0.18 * guardW;
-    P.neck2Pitch += 0.22 * guardW;
+    P.neck1Pitch -= 0.2 * guardW;
+    P.neck2Pitch += 0.26 * guardW;
     P.headYaw -= 0.05 * guardW;
-    P.jawOpen = Math.max(P.jawOpen, 0.34 * guardW);
+    P.jawOpen = Math.max(P.jawOpen, 0.54 * guardW);
     // Compact predatory bent dragon arms framing the chest (no wide T-pose jazz hands!)
     P.armLPitch = strideDiffZ * 1.25 - 0.42 - 0.08 * guardW + prowl * 0.1 * idleFactor;
     P.armRPitch = -strideDiffZ * 1.25 - 0.34 + 0.08 * guardW - prowl * 0.1 * idleFactor;
-    P.armLYaw = -0.14 * guardW;
-    P.armRYaw = 0.14 * guardW;
+    P.armLYaw = -0.18 * guardW;
+    P.armRYaw = 0.18 * guardW;
     P.armLRoll = 0.26;
     P.armRRoll = -0.26;
     P.foreLPitch = -0.96;

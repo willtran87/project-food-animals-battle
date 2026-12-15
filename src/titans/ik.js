@@ -591,7 +591,7 @@ export function applyPlantedLegIK(fighter) {
       const totalAir = Math.max(p.f.wy, fighter.y || 0);
       const airT = clamp(totalAir / 14.0, 0, 1);
       p.shadow.scale.setScalar(1.0 + airT * 0.34);
-      p.shadow.material.opacity = 0.52 * (1 - airT * 0.76);
+      p.shadow.material.opacity = 0.62 * (1 - airT * 0.76);
     }
 
     _targetWorld.set(p.f.wx, p.f.wy + ik.footH * rigScale, p.f.wz);
