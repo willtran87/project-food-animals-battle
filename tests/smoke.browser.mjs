@@ -78,15 +78,24 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(120_000);
   /** @type {string[]} */
   const errors = [];
-  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('pageerror', (err) => {
+    console.error('[smoke pageerror]', err.stack || err.message);
+    errors.push(err.message);
+  });
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text());
+    if (msg.type() === 'error') {
+      console.error('[smoke console.error]', msg.text());
+      errors.push(msg.text());
+    }
   });
 
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function');
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function', null, {
+    timeout: 120_000,
+  });
 
   // Hold RAF loop and reset to t=0 for deterministic stepping regardless of SwiftShader boot duration
   await page.evaluate(() => {

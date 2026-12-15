@@ -56,8 +56,11 @@ const browser = await chromium.launch({
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => typeof /** @type {any} */ (window).__battle === 'object');
+  page.setDefaultTimeout(120_000);
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.waitForFunction(() => typeof /** @type {any} */ (window).__battle === 'object', null, {
+    timeout: 120_000,
+  });
 
   const report = await page.evaluate(async () => {
     const B = /** @type {any} */ (window).__battle;
