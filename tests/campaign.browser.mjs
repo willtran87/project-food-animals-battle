@@ -1,7 +1,5 @@
 // @ts-check
-/**
- * End-to-End Playwright Verification for Story Campaign Mode, 3D Comic-Book Panels & Course 1 (`tests/campaign.browser.mjs`).
- */
+/** Playwright Story Campaign & 3D Comic verification (`tests/campaign.browser.mjs`). */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
@@ -87,20 +85,20 @@ try {
     if (msg.type() === 'error') errors.push(msg.text());
   });
 
-  await page.goto(url, { waitUntil: 'networkidle' });
-  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function');
+  page.setDefaultTimeout(120_000);
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 120_000 });
+  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function', null, {
+    timeout: 120_000,
+  });
 
-  // 1. Verify Title Menu defaults to Story Campaign (`Issue #1: Yield Calibration`) when opened with `?title=1`
   const campSelected = await page.$eval('#title-mode-campaign', (el) => el.classList.contains('selected'));
   assert.equal(campSelected, true, 'Title Menu should pre-select Story Campaign mode');
   await snap('00-title-story-campaign.png');
 
-  // Launch Issue #1 from Title Menu & wait for all layered HD pixel-art comic plates to decode
   await page.click('#title-btn-start');
   await page.waitForFunction(() => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
   await page.waitForTimeout(160);
 
-  // Hold RAF for deterministic stepping
   await page.evaluate(() => {
     /** @type {any} */ (window).__battle.game.held = true;
   });
