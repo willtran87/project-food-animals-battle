@@ -94,6 +94,7 @@ export class FxManager {
       transparent: true,
       opacity: 0.78,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
       toneMapped: false,
     });
@@ -127,6 +128,7 @@ export class FxManager {
       opacity: 0.92,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
       toneMapped: false,
     });
@@ -160,6 +162,7 @@ export class FxManager {
         opacity: 0.95,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         toneMapped: false,
       });
@@ -181,6 +184,7 @@ export class FxManager {
         transparent: true,
         opacity: 0.94,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         depthWrite: false,
         toneMapped: false,
       });

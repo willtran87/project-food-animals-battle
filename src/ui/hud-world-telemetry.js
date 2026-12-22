@@ -30,10 +30,11 @@ const _safeElCache = new Map();
 let _lastSafeRectMs = -1e9;
 let _lastSafeW = 0;
 let _lastSafeH = 0;
-let _lastCutinVis = false;
+let _lastSafeVisMask = -1;
 
 /**
- * Sample live DOM bounding rectangles throttled (`~150ms`) for HUD-safe world projection clamping.
+ * Sample live DOM bounding rectangles only on viewport resize, HUD overlay visibility toggle, or 1.2s fallback,
+ * avoiding repeated forced synchronous browser layout reflows during 60 Hz combat HUD updates.
  * Safe no-op in Node/headless environments without `document`.
  * @param {number} W
  * @param {number} H
@@ -43,33 +44,39 @@ export function refreshHudSafeRects(W, H) {
     _hudSafeRects.length = 0;
     _safeElCache.clear();
     _lastSafeRectMs = -1e9;
+    _lastSafeVisMask = -1;
     return;
   }
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  let cutinEl = _safeElCache.get('#comic-cutin') || null;
-  if (!cutinEl || !cutinEl.isConnected) {
-    cutinEl = document.getElementById('comic-cutin');
-    if (cutinEl) _safeElCache.set('#comic-cutin', cutinEl);
-  }
-  const cutinVis = Boolean(cutinEl && cutinEl.classList.contains('visible'));
-  if (now - _lastSafeRectMs < 150 && W === _lastSafeW && H === _lastSafeH && cutinVis === _lastCutinVis) {
-    return;
-  }
-  _lastSafeRectMs = now;
-  _lastSafeW = W;
-  _lastSafeH = H;
-  _lastCutinVis = cutinVis;
-  _hudSafeRects.length = 0;
+  let visMask = 0;
   for (let i = 0; i < SAFE_SELECTORS.length; i++) {
-    const [sel, pushDir] = SAFE_SELECTORS[i];
+    const sel = SAFE_SELECTORS[i][0];
     let el = _safeElCache.get(sel) || null;
     if (!el || !el.isConnected) {
       el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel));
       if (el) _safeElCache.set(sel, el);
     }
-    if (!el || el.classList.contains('hidden') || el.style.display === 'none') continue;
-    if (sel === '#comic-cutin' && !cutinVis) continue;
-    if (typeof el.getBoundingClientRect !== 'function') continue;
+    const vis = Boolean(
+      el &&
+        !el.classList.contains('hidden') &&
+        el.style.display !== 'none' &&
+        (sel !== '#comic-cutin' || el.classList.contains('visible'))
+    );
+    if (vis) visMask |= 1 << i;
+  }
+  if (now - _lastSafeRectMs < 1200 && W === _lastSafeW && H === _lastSafeH && visMask === _lastSafeVisMask) {
+    return;
+  }
+  _lastSafeRectMs = now;
+  _lastSafeW = W;
+  _lastSafeH = H;
+  _lastSafeVisMask = visMask;
+  _hudSafeRects.length = 0;
+  for (let i = 0; i < SAFE_SELECTORS.length; i++) {
+    if ((visMask & (1 << i)) === 0) continue;
+    const [sel, pushDir] = SAFE_SELECTORS[i];
+    const el = _safeElCache.get(sel);
+    if (!el || typeof el.getBoundingClientRect !== 'function') continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) continue;
     _hudSafeRects.push({

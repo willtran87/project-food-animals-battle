@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Builder, WORLD_TOON } from '../src/gfx/build.js';
+import { Builder, WORLD_TOON, withBuilderLod } from '../src/gfx/build.js';
 import {
   disposeUnitIcoCache,
   ensureIndexedGeometry,
@@ -234,13 +234,23 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../sr
   assert.equal(bld.mesh.matrixAutoUpdate, false);
   assert.equal(solid.matrixAutoUpdate, false, 'Building solid child mesh must have matrixAutoUpdate=false');
 
-  // All WORLD_TOON meshes in CityArena unify on receiveShadow = true
+  // All WORLD_TOON meshes in CityArena unify on receiveShadow = true & instanced meshes unify on instanceColor
   let wrongWorldRecv = 0;
+  let missingInstColor = 0;
   city.root.traverse((o) => {
     const m = /** @type {THREE.Mesh} */ (o);
     if (m.isMesh && m.material === WORLD_TOON && !m.receiveShadow) wrongWorldRecv++;
+    if (/** @type {any} */ (m).isInstancedMesh && m.material === WORLD_TOON && !/** @type {any} */ (m).instanceColor) {
+      missingInstColor++;
+    }
   });
   assert.equal(wrongWorldRecv, 0, 'Every WORLD_TOON mesh in CityArena must have receiveShadow=true');
+  assert.equal(missingInstColor, 0, 'Every instanced WORLD_TOON mesh must set instanceColor for single-program reuse');
+
+  // Transparent DoubleSide depthWrite=false FX & weather materials use forceSinglePass=true (no duplicate 2-pass shaders)
+  for (const m of [fx.scarMat, fx.ringMat, fx.weather.mat, fx.halos[0].mesh.material, fx.slashes[0].mesh.material]) {
+    assert.equal(m.forceSinglePass, true, 'Transparent DoubleSide depthWrite=false FX material must set forceSinglePass=true');
+  }
 
   // Idle instanced pools draw 0 instances
   assert.equal(city.debris.slabInst.count, 0);
@@ -302,9 +312,25 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../sr
   const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
 
   const totalTris = f.triCell.length;
+  assert.equal(f.tiers.contiguous, true, 'Building collapse tiers must be counting-sorted into contiguous slices');
+  assert.ok(f.tiers.triCenter && f.tiers.triCenter.length === totalTris * 3, 'Precomputed triCenter must exist');
+  for (let t = 1; t < totalTris; t++) {
+    const prevTid = f.triCell[t - 1] * 4 + f.triStory[t - 1];
+    const curTid = f.triCell[t] * 4 + f.triStory[t];
+    assert.ok(curTid >= prevTid, 'Packed building triangles must be monotonically ordered by tier id');
+  }
   const firstStep = updateCollapseGeometryTiered(bld, f, pArr, cArr, fxArr);
   assert.ok(firstStep.posDirty && firstStep.updatedTris > 0, 'Damaged tier must update vertices');
   assert.ok(firstStep.updatedTris < totalTris, `Untouched bays must be skipped (${firstStep.updatedTris} < ${totalTris})`);
+  assert.ok(
+    firstStep.posMaxTri - firstStep.posMinTri < totalTris,
+    'Contiguous dirty upload range must be strictly smaller than the full building VBO'
+  );
+  // Stepping slightly within the same 1/16 color shade bucket must update positions without rewriting color VBO
+  cell0.tiers[3].p += 0.01;
+  const microStep = updateCollapseGeometryTiered(bld, f, pArr, cArr, fxArr);
+  assert.equal(microStep.posDirty, true, 'Position updates smoothly on every collapse tick');
+  assert.equal(microStep.colDirty, false, 'Unchanged 1/16 color shade bucket skips redundant color VBO upload');
 
   // Step until fully settled (`p === 1`), then verify subsequent call does 0 vertex writes
   for (let i = 0; i < 80; i++) stepBuildingCollapse(bld, 0.1, city.debris, fx);
@@ -344,6 +370,34 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../sr
   assert.equal(g.matrixAutoUpdate, false);
   assert.equal(child.matrixAutoUpdate, false);
   child.geometry.dispose();
+
+  // 6. Scoped Reversible Builder LOD (`withBuilderLod`) & Exception Safety
+  const buildSample = () => {
+    const b = new Builder({ scaleMid: 0x6b9440 });
+    b.rbox('scaleMid', 3, 3, 3, 0, 1.5, 0);
+    b.cyl('scaleMid', 1, 1, 2, 16, 0, 1, 0);
+    pushLoftedOrganism(b, 14, 18, (u, _a, ca, sa) => ({ x: ca * 1.2, y: u * 4, z: sa * 1.2, color: 0x6b9440 }));
+    const grp = b.build(WORLD_TOON);
+    const geo = /** @type {THREE.Mesh} */ (grp.userData.solid).geometry;
+    return geo;
+  };
+  const hiGeo = buildSample();
+  const loGeo = withBuilderLod(0.62, buildSample);
+  assert.ok(loGeo.index && hiGeo.index);
+  assert.ok(loGeo.index.count < hiGeo.index.count * 0.72, 'withBuilderLod(0.62) must significantly trim segment count');
+  const loNor = loGeo.attributes.normal;
+  for (let i = 0; i < loNor.count; i++) {
+    const len = Math.hypot(loNor.getX(i), loNor.getY(i), loNor.getZ(i));
+    assert.ok(Number.isFinite(len) && Math.abs(len - 1) < 1e-3, 'LOD normals must stay valid unit vectors');
+  }
+  hiGeo.dispose();
+  loGeo.dispose();
+  let threw = false;
+  try {
+    withBuilderLod(0.55, () => { throw new Error('restore-check'); });
+  } catch { threw = true; }
+  assert.equal(threw, true);
+  assert.equal(new Builder().lodScale, 1, 'withBuilderLod must restore lodScale=1 even on throw');
 }
 
 console.log('PASS: All performance optimization unit & regression checks verified!');

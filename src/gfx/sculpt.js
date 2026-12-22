@@ -185,8 +185,11 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
   );
   const curveLen = Math.max(0.5, curve.getLength());
   const midCircum = Math.max(1.2, Math.round(radiusFn(0.5) * TAU * 0.5) * 2);
-  const tSeg = opts.tubularSegs ?? 20;
-  const rSeg = opts.radialSegs ?? 12;
+  const lod = b.lodScale ?? 1;
+  const rawTSeg = opts.tubularSegs ?? 20;
+  const rawRSeg = opts.radialSegs ?? 12;
+  const tSeg = lod < 0.99 ? Math.max(6, Math.round(rawTSeg * lod)) : rawTSeg;
+  const rSeg = lod < 0.99 ? Math.max(8, Math.round(rawRSeg * lod)) : rawRSeg;
   const sx = opts.sx ?? 1;
   const sy = opts.sy ?? 1;
   const ribFreq = opts.ribFreq ?? 0;
@@ -309,17 +312,20 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
  * @param {{ tile?: number, matClass?: number, glow?: number }} [opts]
  */
 export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = {}) {
+  const lod = b.lodScale ?? 1;
+  const effAxial = lod < 0.99 ? Math.max(6, Math.round(axialSegs * lod)) : axialSegs;
+  const effRadial = lod < 0.99 ? Math.max(8, Math.round(radialSegs * lod)) : radialSegs;
   // Cluster 3 hemispherical dome rings at u=0 and u=1 (matching `pushSweptTube`) so endcaps form
   // smooth rounded domes instead of flat 1-ring 20-spoke pie-wheels under cel shading!
   /** @type {number[]} */
   const us = [0, 0.015, 0.045];
-  for (let i = 1; i < axialSegs; i++) {
-    us.push(0.045 + (i / axialSegs) * 0.91);
+  for (let i = 1; i < effAxial; i++) {
+    us.push(0.045 + (i / effAxial) * 0.91);
   }
   us.push(0.955, 0.985, 1.0);
 
   const rows = us.length;
-  const cols = radialSegs + 1;
+  const cols = effRadial + 1;
   const vCount = rows * cols;
   const pos = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
@@ -379,7 +385,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
     const domePush = domeSign * avgR * 0.22;
 
     for (let j = 0; j < cols; j++) {
-      const ang = (j / radialSegs) * TAU;
+      const ang = (j / effRadial) * TAU;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
       const v = evalVertex(u, ang, ca, sa);
@@ -388,7 +394,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
       pos[idx * 3] = (cap < 0.999 ? lerp(cx, v.x, cap) : v.x) + dirX * domePush;
       pos[idx * 3 + 1] = (cap < 0.999 ? lerp(cy, v.y, cap) : v.y) + dirY * domePush;
       pos[idx * 3 + 2] = (cap < 0.999 ? lerp(cz, v.z, cap) : v.z) + dirZ * domePush;
-      uvs[idx * 2] = (j / radialSegs) * midCircum;
+      uvs[idx * 2] = (j / effRadial) * midCircum;
       uvs[idx * 2 + 1] = u * Math.max(1.2, axLen);
 
       _cA.setHex(v.color);
@@ -402,7 +408,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   // Auto-detect outward winding at mid-section so every lofted hull is guaranteed front-facing!
   const midI = Math.floor(rows * 0.5);
   const m0 = midI * cols;
-  const mHalf = midI * cols + Math.floor(radialSegs * 0.5);
+  const mHalf = midI * cols + Math.floor(effRadial * 0.5);
   const rcx = (pos[m0 * 3] + pos[mHalf * 3]) * 0.5;
   const rcy = (pos[m0 * 3 + 1] + pos[mHalf * 3 + 1]) * 0.5;
   const rcz = (pos[m0 * 3 + 2] + pos[mHalf * 3 + 2]) * 0.5;
@@ -419,7 +425,7 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   const flip = outwardDot < 0;
 
   for (let i = 0; i < rows - 1; i++) {
-    for (let j = 0; j < radialSegs; j++) {
+    for (let j = 0; j < effRadial; j++) {
       const a = i * cols + j;
       const bIdx = a + 1;
       const c = a + cols;

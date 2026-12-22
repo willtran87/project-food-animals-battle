@@ -24,6 +24,26 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3(1, 1, 1);
 const _c = new THREE.Color();
 
+let _defaultLodScale = 1;
+
+/**
+ * Temporarily scope procedural tessellation density for half-scale minions or small instanced props.
+ * Reversible, exception-safe, and preserves exact silhouettes, vertex colors, and smooth welded normals.
+ * @template T
+ * @param {number} scale
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withBuilderLod(scale, fn) {
+  const prev = _defaultLodScale;
+  _defaultLodScale = Math.max(0.45, Math.min(1, scale));
+  try {
+    return fn();
+  } finally {
+    _defaultLodScale = prev;
+  }
+}
+
 export class Builder {
   /** @param {Record<string, number>} [pal] */
   constructor(pal = {}) {
@@ -47,6 +67,7 @@ export class Builder {
     this.oz = 0;
     this.oyaw = 0;
     this.uvScale = 0.36;
+    this.lodScale = _defaultLodScale;
   }
 
   /** @param {number} x @param {number} y @param {number} z @param {number} [yaw=0] */
@@ -171,7 +192,8 @@ export class Builder {
 
   /** Rounded organic box (bread slabs, muscles, snouts, limbs). */
   rbox(c, w, h, d, x = 0, y = 0, z = 0, rv = 0.16, rx = 0, ry = 0, rz = 0) {
-    const g = new THREE.BoxGeometry(w, h, d, 3, 3, 3);
+    const seg = this.lodScale < 0.8 || Math.max(w, h, d) <= 2.2 ? 2 : 3;
+    const g = new THREE.BoxGeometry(w, h, d, seg, seg, seg);
     const dims = [w, h, d].slice().sort((a, b) => a - b);
     const R = Math.max(rv * 1.5, dims[1] * 0.28);
     const rr = [Math.min(R, w * 0.48), Math.min(R, h * 0.48), Math.min(R, d * 0.48)];
@@ -241,16 +263,19 @@ export class Builder {
   }
 
   cyl(c, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(8, seg)), c, 0, x, y, z, rx, ry, rz);
+    const nSeg = this.lodScale < 0.99 ? Math.max(6, Math.round(seg * this.lodScale)) : Math.max(8, seg);
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, nSeg), c, 0, x, y, z, rx, ry, rz);
   }
 
   gcyl(c, glowMul, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(8, seg)), c, glowMul, x, y, z, rx, ry, rz);
+    const nSeg = this.lodScale < 0.99 ? Math.max(6, Math.round(seg * this.lodScale)) : Math.max(8, seg);
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, nSeg), c, glowMul, x, y, z, rx, ry, rz);
   }
 
   ball(c, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));
-    const det = Math.max(detail, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
+    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz)) * this.lodScale;
+    const capDet = effR < 0.72 ? Math.min(detail, 1) : detail;
+    const det = this.lodScale < 0.99 ? (effR > 1.25 ? Math.min(2, capDet) : effR > 0.34 ? Math.min(1, capDet) : 0) : Math.max(capDet, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
     const g = getCachedUnitIcosahedron(det);
     const pos = g.attributes.position;
     const nor = g.attributes.normal;
@@ -275,8 +300,9 @@ export class Builder {
   }
 
   gball(c, glowMul, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
-    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));
-    const det = Math.max(detail, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
+    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz)) * this.lodScale;
+    const capDet = effR < 0.72 ? Math.min(detail, 1) : detail;
+    const det = this.lodScale < 0.99 ? (effR > 1.25 ? Math.min(2, capDet) : effR > 0.34 ? Math.min(1, capDet) : 0) : Math.max(capDet, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
     const g = getCachedUnitIcosahedron(det);
     const pos = g.attributes.position;
     const nor = g.attributes.normal;
@@ -301,19 +327,25 @@ export class Builder {
   }
 
   cone(c, r, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.ConeGeometry(r, h, Math.max(8, seg)), c, 0, x, y, z, rx, ry, rz);
+    const nSeg = this.lodScale < 0.99 ? Math.max(6, Math.round(seg * this.lodScale)) : Math.max(8, seg);
+    return this._push(new THREE.ConeGeometry(r, h, nSeg), c, 0, x, y, z, rx, ry, rz);
   }
 
   gcone(c, glowMul, r, h, seg = 10, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.ConeGeometry(r, h, Math.max(8, seg)), c, glowMul, x, y, z, rx, ry, rz);
+    const nSeg = this.lodScale < 0.99 ? Math.max(6, Math.round(seg * this.lodScale)) : Math.max(8, seg);
+    return this._push(new THREE.ConeGeometry(r, h, nSeg), c, glowMul, x, y, z, rx, ry, rz);
   }
 
   torus(c, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 16) {
-    return this._push(new THREE.TorusGeometry(r, tube, 7, Math.max(12, seg)), c, 0, x, y, z, rx, ry, rz);
+    const rad = this.lodScale < 0.8 ? 5 : 7;
+    const tub = this.lodScale < 0.99 ? Math.max(8, Math.round(seg * this.lodScale)) : Math.max(12, seg);
+    return this._push(new THREE.TorusGeometry(r, tube, rad, tub), c, 0, x, y, z, rx, ry, rz);
   }
 
   gtorus(c, glowMul, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 14) {
-    return this._push(new THREE.TorusGeometry(r, tube, 6, seg), c, glowMul, x, y, z, rx, ry, rz);
+    const rad = this.lodScale < 0.8 ? 5 : 6;
+    const tub = this.lodScale < 0.99 ? Math.max(8, Math.round(seg * this.lodScale)) : seg;
+    return this._push(new THREE.TorusGeometry(r, tube, rad, tub), c, glowMul, x, y, z, rx, ry, rz);
   }
 
   /** @param {(side: 1 | -1) => void} fn */

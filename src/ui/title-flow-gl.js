@@ -340,6 +340,25 @@ class SharedFlowMorphGL {
 
     return this.canvas;
   }
+
+  dispose() {
+    const gl = this.gl;
+    if (gl) {
+      if (this.warpProg) gl.deleteProgram(this.warpProg);
+      if (this.compProg) gl.deleteProgram(this.compProg);
+      if (this.gridVbo) gl.deleteBuffer(this.gridVbo);
+      if (this.gridIbo) gl.deleteBuffer(this.gridIbo);
+      if (this.quadVbo) gl.deleteBuffer(this.quadVbo);
+      for (const fbo of [this.fboA, this.fboB]) {
+        if (!fbo) continue;
+        gl.deleteFramebuffer(fbo.fb);
+        gl.deleteTexture(fbo.tex);
+      }
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    this.available = false;
+    this.gl = null;
+  }
 }
 
 /** @type {SharedFlowMorphGL | null} */

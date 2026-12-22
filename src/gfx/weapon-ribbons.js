@@ -159,6 +159,7 @@ export function createWeaponRibbonPool(scene) {
       opacity: 0.92,
       ...ADD_RGB_BLEND,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
       toneMapped: false,
     });
@@ -526,6 +527,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     opacity: 0.88,
     ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     toneMapped: false,
   });
@@ -535,6 +537,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     opacity: 0.95,
     ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     toneMapped: false,
   });
@@ -625,6 +628,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     opacity: 0.72,
     ...ADD_RGB_BLEND,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     depthWrite: false,
     toneMapped: false,
   });

@@ -272,6 +272,8 @@ export class ArenaSetpieceManager {
     this.pylonInst.receiveShadow = true;
     this.pylonInst.frustumCulled = false;
     this.pylonInst.matrixAutoUpdate = false;
+    const white = new THREE.Color(0xffffff);
+    for (let i = 0; i < 4; i++) this.pylonInst.setColorAt(i, white);
     this.group.add(this.pylonInst);
     const rotB = new Builder(SET_PAL);
     rotB.inlineGlow = true;
@@ -305,6 +307,7 @@ export class ArenaSetpieceManager {
     this.globeInst.receiveShadow = true;
     this.globeInst.frustumCulled = false;
     this.globeInst.matrixAutoUpdate = false;
+    for (let i = 0; i < 4; i++) this.globeInst.setColorAt(i, white);
     this.group.add(this.globeInst);
     for (let i = 0; i < pylonCoords.length; i++) {
       const [ox, oz] = pylonCoords[i];

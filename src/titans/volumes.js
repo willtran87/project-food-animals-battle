@@ -390,6 +390,10 @@ export function clipBeamRayAgainstTitans(origin, rawEnd, caster, fighters, outEn
  *   onShift?: ((dx: number, dz: number) => void) | null,
  * }} [opts]
  */
+const _crushedCells = new Set();
+/** @type {Map<any, { bld: any, cell: any, yBot: number, d2: number }>} */
+const _hitMap = new Map();
+
 export function enforce3DCityClearance(fighter, city, opts = {}) {
   if (!fighter || !city) return { crushed: 0, breached: 0, hitBuilding: null, shiftX: 0, shiftZ: 0 };
 
@@ -416,9 +420,29 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
-  sample3DBodySpheres(fighter, _spCity);
   const baseR = fighter.spec?.radius || 4.8;
   const fy = fighter.y || 0;
+
+  const isNavMode =
+    !crushAll &&
+    !isFalling &&
+    fighter.phase !== 'toppled' &&
+    fighter.phase !== 'grapple' &&
+    fighter.phase !== 'power_victim' &&
+    !fighter.cinePose;
+  let spheresReady = false;
+  const ensureSpheres = () => {
+    if (spheresReady) return;
+    if (fighter.rig?.root) {
+      const rp = fighter.rig.root.position;
+      if (Math.abs(rp.x - fighter.x) > 0.001 || Math.abs(rp.y - fy) > 0.001 || Math.abs(rp.z - fighter.z) > 0.001) {
+        rp.set(fighter.x, fy, fighter.z);
+      }
+    }
+    sample3DBodySpheres(fighter, _spCity);
+    spheresReady = true;
+  };
+  if (!(isNavMode && fy <= 3.5)) ensureSpheres();
 
   if (fy < 3.2) {
     city.crushStreetPropsAt?.(fighter.x, fighter.z, baseR * 1.15, fighter, dirX, dirZ);
@@ -429,13 +453,6 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
-  const isNavMode =
-    !crushAll &&
-    !isFalling &&
-    fighter.phase !== 'toppled' &&
-    fighter.phase !== 'grapple' &&
-    fighter.phase !== 'power_victim' &&
-    !fighter.cinePose;
   const getSolidTopY = (/** @type {any} */ bld, /** @type {any} */ cell) =>
     typeof city.getCellCollisionTopY === 'function'
       ? city.getCellCollisionTopY(bld, cell)
@@ -445,13 +462,13 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   let breached = 0;
   /** @type {any} */
   let hitBuilding = null;
-  /** @type {Set<any>} */
-  const crushedCells = new Set();
+  _crushedCells.clear();
+  const crushedCells = _crushedCells;
 
   // Pass 1: 3D Story-Accurate Compartment Crush across all 12 3D anatomical spheres (+ ground root cylinder)
   if (crushAll || isFalling || forceTier >= 1 || structDamage > 0) {
-    /** @type {Map<any, { bld: any, cell: any, yBot: number, d2: number }>} */
-    const hitMap = new Map();
+    _hitMap.clear();
+    const hitMap = _hitMap;
 
     for (const bld of city.buildings) {
       if (skipBuilding && bld === skipBuilding) continue;
@@ -623,7 +640,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
         }
       }
     }
-    if (totalShiftX !== 0 || totalShiftZ !== 0) {
+    if (spheresReady && (totalShiftX !== 0 || totalShiftZ !== 0)) {
       for (let k = 0; k < 12; k++) {
         _spCity[k].x += totalShiftX;
         _spCity[k].z += totalShiftZ;
@@ -715,6 +732,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
       if (crushedCells.has(cell)) continue;
       const topY = getSolidTopY(bld, cell);
       if (topY <= 1.2) continue;
+      ensureSpheres();
       for (let i = 0; i < 10; i++) {
         const s = _spCity[i];
         const effR = i >= 8 ? s.r * 0.85 : s.r * 0.94;

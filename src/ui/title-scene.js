@@ -7,6 +7,7 @@
  * rotational-hinge Food-Animal `PixelPuppet` rigs.
  */
 import { PixelPuppet } from './title-puppet.js';
+import { getSharedFlowMorphGL } from './title-flow-gl.js';
 import { LivingEnvironmentFX } from './title-env-fx.js';
 import { PixelLogoEmblem } from './title-logo.js';
 
@@ -50,6 +51,9 @@ export class LivingPixelSplashScene {
     this.targetMouseY = 0;
     /** @type {KB.TitanId} */
     this.focusedTitan = 'sandwich_tortoise';
+
+    // Initialize shared optical-flow WebGL context BEFORE PNG sprite-sheet decodes start (~4 ms vs ~1.86 s contention)
+    getSharedFlowMorphGL();
 
     this.logo = new PixelLogoEmblem(els.logoCanvas);
 

@@ -147,6 +147,7 @@ export class BiomeWeather {
       blendSrcAlpha: THREE.ZeroFactor,
       blendDstAlpha: THREE.OneFactor,
       side: THREE.DoubleSide,
+      forceSinglePass: true,
       depthWrite: false,
       toneMapped: false,
     });
