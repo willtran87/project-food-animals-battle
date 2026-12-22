@@ -458,6 +458,7 @@ export const ISSUE_2_INTRO = {
       speech: 'My hands are shaking, Director—that’s a pediatric hospital band! ...Jamming civilian distress channel. Banquet-01, breach the seawall locks.',
       telemetry: '[COLLAR OVERRIDE: MUTE CIVILIAN ACOUSTICS // VOLTAGE +18%]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'NEURAL LEASH', value: '97.8% (+18%)', warn: true }],
       shot: {
         bgKey: 'coastal_port',
         bgZoomFrom: 1.04,
@@ -468,6 +469,7 @@ export const ISSUE_2_INTRO = {
         storyProp: 'jammed_wave',
         motionMode: 'full_living',
         fxCue: 'rain_searchlights',
+        motif: 'collar_pulse',
       },
     },
     {
@@ -636,7 +638,7 @@ export const ISSUE_3_INTRO = {
         bgPanFromY: -10,
         bgPanToY: 8,
         motionMode: 'full_living',
-        fxCue: 'vat_bubbles',
+        fxCue: 'spore_plume',
       },
     },
     {
@@ -651,7 +653,7 @@ export const ISSUE_3_INTRO = {
         broodLayout: { sprite: 'mint_sprouts', x: 0.52, bottomY: 0.86, scaleH: 0.66 },
         fgKey: 'fg_hatchery',
         motionMode: 'full_living',
-        fxCue: 'vat_bubbles',
+        fxCue: 'spore_plume',
         motif: 'collar_pulse',
       },
     },
@@ -744,7 +746,7 @@ export const ISSUE_3_OUTRO = {
         cloudLayer: true,
         cloudAlpha: 0.28,
         motionMode: 'full_living',
-        fxCue: 'vat_bubbles',
+        fxCue: 'spore_plume',
       },
     },
     {
@@ -871,6 +873,7 @@ export const ISSUE_4_INTRO = {
       speech: 'Full boiler output, Sato! Remind Banquet-01 that Butterback-07 stays bolted inside Pen 04 until Reaper drops!',
       telemetry: '[COLLAR OVERCLOCK: 125% // HOSTAGE LEVERAGE: BUTTERBACK-07]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'NEURAL LEASH', value: '125% OVERCLOCK', warn: true }],
       shot: {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.16,

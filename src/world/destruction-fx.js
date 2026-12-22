@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
-import { emitCrushedPropLandingResidue, emitProjectileGlanceFx, stepFlyingPropImpactsAndDomino, stepStructureMilestones } from '../combat/arena-weapon-geo.js';
+import { emitCrushedPropLandingResidue, emitProjectileGlanceFx, stepStructureMilestones } from '../combat/arena-weapon-geo.js';
+import { emitBespokeObjectiveBurst, handleFlyingPropWaterSplash, stepFlyingPropImpactsAndDomino } from './debris-physics.js';
 import {
   getBuildingIntegrity,
   getBuildingMatFx,
@@ -94,6 +95,7 @@ export function stepFlyingProps(streetProps, propInsts, dt, ctx = null) {
     p._rx += p._wx * dt;
     p._rz += p._wz * dt;
     stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchCrushedPropPhysics);
+    if (!p._fly) continue;
 
     if (ctx && Math.random() < dt * 9 && Math.hypot(p._vx, p._vz) >= 12) {
       const { cols } = getPropDestructColors(ctx.arenaId || 'downtown_bayfront', p.tier);
@@ -101,23 +103,25 @@ export function stepFlyingProps(streetProps, propInsts, dt, ctx = null) {
     }
 
     if (p._y <= 0.14) {
-      p._y = 0.14;
-      if ((p._restT || 0) === 0 && ctx) {
-        const aid = ctx.arenaId || 'downtown_bayfront';
-        const { cols } = getPropDestructColors(aid, p.tier);
-        ctx.fx?.burst?.(p.x, 0.5, p.z, { count: 4, colors: cols, speed: 10, size: 0.35, life: 0.35 });
-        ctx.audio?.playStreetPropCrunch?.(aid, p.tier, p.x, p.z);
-        emitCrushedPropLandingResidue(p, ctx);
-      }
-      if (Math.abs(p._vy) > 4.2 && (p._restT || 0) < 2) {
-        p._vy = -p._vy * 0.32;
-        p._vx *= 0.58;
-        p._vz *= 0.58;
-        p._restT = (p._restT || 0) + 1;
-      } else {
-        p._fly = false;
-        p._rx = clamp(p._rx, -0.45, 0.45);
-        p._rz = clamp(p._rz, -0.45, 0.45);
+      if (!handleFlyingPropWaterSplash(p, ctx)) {
+        p._y = 0.14;
+        if ((p._restT || 0) === 0 && ctx) {
+          const aid = ctx.arenaId || 'downtown_bayfront';
+          const { cols } = getPropDestructColors(aid, p.tier);
+          ctx.fx?.burst?.(p.x, 0.5, p.z, { count: 4, colors: cols, speed: 10, size: 0.35, life: 0.35 });
+          ctx.audio?.playStreetPropCrunch?.(aid, p.tier, p.x, p.z);
+          emitCrushedPropLandingResidue(p, ctx);
+        }
+        if (Math.abs(p._vy) > 4.2 && (p._restT || 0) < 2) {
+          p._vy = -p._vy * 0.32;
+          p._vx *= 0.58;
+          p._vz *= 0.58;
+          p._restT = (p._restT || 0) + 1;
+        } else {
+          p._fly = false;
+          p._rx = clamp(p._rx, -0.45, 0.45);
+          p._rz = clamp(p._rz, -0.45, 0.45);
+        }
       }
     }
 
@@ -176,18 +180,7 @@ export function emitObjectiveDemolishedPayoff(g, bld, label, hex) {
   const dxB = breaker ? bld.x - breaker.x : 0;
   const dzB = breaker ? bld.z - breaker.z : 1;
   const bLen = Math.hypot(dxB, dzB) || 1;
-  if (g.city?.crushCompartmentAtY) {
-    const cells = bld.cells || [];
-    for (let ci = 0; ci < cells.length; ci++) {
-      const c = cells[ci];
-      if (c.stage < 3) {
-        g.city.crushCompartmentAtY(bld, c, 0, dxB / bLen, dzB / bLen);
-        for (let s = 1; s < c.tiers.length; s++) {
-          c.tiers[s].delay = Math.max(c.tiers[s].delay || 0, ci * 0.06 + s * 0.11);
-        }
-      }
-    }
-  }
+  g.city?.cascadeCollapseBuilding?.(bld, dxB / bLen, dzB / bLen, 0.08);
   g.city?.debris?.spawnArchitecturalDebris?.(bld.kind, bld.x, Math.max(4, bld.h * 0.4), bld.z, bld.w * 0.5, bld.d * 0.5, dxB / bLen, dzB / bLen, alreadyVol ? 4 : 8, alreadyVol ? 1 : 3);
   g.city?.debris?.scatterAt?.(bld.x, bld.z, dxB / bLen, dzB / bLen, rad * 1.15, 1.35);
   g.city?.crushStreetPropsAt?.(bld.x, bld.z, rad * 0.95, breaker, dxB / bLen, dzB / bLen);
@@ -206,46 +199,7 @@ export function emitObjectiveDemolishedPayoff(g, bld, label, hex) {
     size: 0.72,
     life: 0.62,
   });
-  if (bld.kind === 'ark_umbilical_pylon' && g.basilisk?.isAlive) {
-    for (let k = 0; k <= 4; k++) {
-      const tB = k / 4;
-      g.fx?.burst?.(bld.x + (g.basilisk.x - bld.x) * tB, 6 + tB * 6, bld.z + (g.basilisk.z - bld.z) * tB, {
-        count: 6, colors: [0xc874ff, 0x72f8ff, 0xffffff], speed: 16, size: 0.68, life: 0.48,
-      });
-    }
-  } else if (bld.kind === 'cloning_vat') {
-    g.fx?.burst?.(bld.x, 5.5, bld.z, { count: 14, colors: [0x66ff9e, 0xd8fff0], speed: 24, size: 0.76, life: 0.7 });
-  } else if (bld.kind === 'desalination_tower' || bld.kind === 'seawall_gate') {
-    g.fx?.burst?.(bld.x, 6.5, bld.z, { count: 14, colors: [0xa6f4ff, 0xffffff], speed: 20, size: 0.74, life: 0.65 });
-    if (bld.kind === 'desalination_tower') {
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2 + 0.4;
-        g.fx?.spawnIceSpike?.(bld.x + Math.cos(a) * 6.5, bld.z + Math.sin(a) * 6.5, 4.5);
-      }
-    } else if (!alreadyVol) {
-      conductElectricHazard(g, bld.x, bld.z, rad + 6.0, 28, breaker, g.resolver?.clockTime || 0);
-    }
-  } else if (bld.kind === 'radar_mast') {
-    g.fx?.burst?.(bld.x, 7.5, bld.z, { count: 16, colors: [0x72f8ff, 0xffc858, 0xffffff], speed: 20, size: 0.68, life: 0.55 });
-    g.audio?.playTeslaArc?.(0.95, bld.x, bld.z);
-  } else if (bld.kind === 'suspension_pylon') {
-    g.fx?.burst?.(bld.x, 9.0, bld.z, { count: 18, colors: [0xff5a36, 0xffe488, 0xffffff], speed: 22, size: 0.72, life: 0.58 });
-    g.audio?.playSlabSlam?.(3, bld.x, bld.z, bld.kind);
-  } else if (bld.kind === 'broiler_gantry') {
-    g.fx?.burst?.(bld.x, 6.5, bld.z, { count: 18, colors: [0xff5822, 0xffd258, 0xffffff], speed: 24, size: 0.76, life: 0.62 });
-  } else if (bld.kind === 'ark_train_loader') {
-    g.fx?.burst?.(bld.x, 6.0, bld.z, { count: 15, colors: [0xa6f4ff, 0xffffff], speed: 21, size: 0.72, life: 0.6 });
-    g.fx?.spawnIceSpike?.(bld.x - 4.2, bld.z + 3.2, 4.2);
-    g.fx?.spawnIceSpike?.(bld.x + 4.2, bld.z - 3.2, 4.2);
-  } else if ((bld.kind === 'power_substation' || bld.kind === 'proto_warframe_turret') && !alreadyVol) {
-    conductElectricHazard(g, bld.x, bld.z, rad + 6.0, 28, breaker, g.resolver?.clockTime || 0);
-  } else if (bld.kind === 'mock_block') {
-    g.fx?.burst?.(bld.x, 5.5, bld.z, { count: 14, colors: [0xff4a3a, 0xffd258, 0xd8d4cc], speed: 18, size: 0.7, life: 0.56 });
-    g.fx?.dustPlume?.(bld.x, bld.z, 12, 14.0);
-  } else if (bld.kind === 'nursery_pen') {
-    g.fx?.ring?.(bld.x, bld.z, 1.8, rad + 9, 0xffe266, 0.52);
-    g.fx?.burst?.(bld.x, 4.5, bld.z, { count: 14, colors: [0xffe266, 0xd8dce8, 0xffffff], speed: 18, size: 0.64, life: 0.52 });
-  }
+  emitBespokeObjectiveBurst(g, bld, rad, breaker, alreadyVol, conductElectricHazard);
   g.fx?.dustPlume?.(bld.x, bld.z, 10, 12.5);
   g.fx?.spawnScar?.(bld.x, bld.z, 0, Math.min(9.5, rad * 0.58), fx.scarKind);
 
@@ -319,6 +273,7 @@ export function emitObjectiveDemolishedPayoff(g, bld, label, hex) {
 export function emitVolatileDetonationPayoff(env, bld, meta, kind, breaker, rad = 13.5) {
   if (/** @type {any} */ (bld)._objDone) return;
   /** @type {any} */ (bld)._volTime = env._clock || env.resolver?.clockTime || 0;
+  env.city?.cascadeCollapseBuilding?.(bld, 0, 1, 0.06);
   if (!/** @type {any} */ (bld)._chain) {
     /** @type {any} */ (bld)._chain = true;
     queueNeighborDominoChain(env.city, bld, rad, 72, breaker ? breaker.slot : -1, meta.hex);
@@ -428,7 +383,7 @@ export function emitBuildingMeleeHitFx(resolver, res, sx, sy, sz, attacker, dmg)
 /**
  * Emit material-matched beam grazing sparks, bore-hole flare, scar, recoil, and collapse stamp.
  * @param {any} resolver @param {{ x: number, y: number, z: number }} endPos
- * @param {{ matKind?: string, collapsed?: boolean, hitBld?: any }} bRes
+ * @param {{ matKind?: string, collapsed?: boolean, hitting?: boolean, hitBld?: any }} bRes
  * @param {number} dirX @param {number} dirZ @param {any} caster @param {number} [prob=0.6]
  */
 export function emitBeamBuildingHitFx(resolver, endPos, bRes, dirX, dirZ, caster, prob = 0.6) {
@@ -447,7 +402,7 @@ export function emitBeamBuildingHitFx(resolver, endPos, bRes, dirX, dirZ, caster
     resolver.fx?.clashHalo?.(endPos.x, endPos.y, endPos.z, Math.atan2(dirX, dirZ), 5.8, matFx.lightHex);
     if (Math.random() < 0.32) resolver.fx?.spawnScar?.(endPos.x, endPos.z, Math.atan2(dirX, dirZ), 3.8, matFx.scarKind);
   }
-  if (bRes?.collapsed) {
+  if (bRes?.collapsed && (bRes.hitBld || !(/** @type {any} */ (bRes).spBroke))) {
     resolver.camera?.addShake?.(caster?.slot === 0 ? 1.15 : 0.32);
     if (caster?.slot === 0) resolver.camera?.addRumble?.(0.75);
     resolver.camera?.addKick?.(dirX * 0.7, dirZ * 0.7, -0.4, caster?.slot === 0 ? 1.5 : 0);
@@ -462,7 +417,8 @@ export function emitBeamBuildingHitFx(resolver, endPos, bRes, dirX, dirZ, caster
       resolver.hud?.recordDemolitionEvent?.(1);
     }
   } else if (Math.random() < prob * 0.25) {
-    resolver.pixel?.pulseWorldLight?.(endPos.x, endPos.y, endPos.z, matFx.lightHex, 0.85);
+    resolver.pixel?.pulseWorldLight?.(endPos.x, Math.max(2, endPos.y), endPos.z, matFx.lightHex, 0.85);
+    if (bRes?.hitBld || bRes?.hitting) resolver.audio?.playBeamMaterialSizzle?.(bRes.matKind || 'concrete', endPos.x, endPos.z);
   }
 }
 
@@ -529,13 +485,11 @@ export function writeStandingBayVertexData(f, t, c, s, st, oPos, oCol, pArr, cAr
   const toneG = (groaning ? 0.78 : windowBlown ? 0.38 : 1.0 - soot * 1.15) + (fractureGlow ? (isC ? 0.24 : isB ? 0.32 : isE ? 0.28 : 0.14) * cellDmg : 0);
   const toneB = (groaning ? 0.76 : windowBlown ? 0.42 : 1.0 - soot * 1.3) + (fractureGlow ? (isC ? 0.34 : isB ? 0.14 : isE ? 0.36 : 0.0) * cellDmg : 0);
   let fxDirty = false;
-  if (fxArr && emKind === 1 && scarNeighbor) {
-    const flickW = f.triHash[t] < 0.72 ? (cellDmg > 0.55 ? 5.0 : 6.0) : 0.0;
+  if (fxArr && ((emKind === 1 && scarNeighbor) || (emKind !== 1 && fractureGlow))) {
+    const flickW = emKind === 1 ? (f.triHash[t] < 0.72 ? (cellDmg > 0.55 ? 5.0 : 6.0) : 0.0) : 2.2;
     const i0 = t * 3;
     if (fxArr[i0 * 4 + 3] !== flickW) {
-      fxArr[i0 * 4 + 3] = flickW;
-      fxArr[(i0 + 1) * 4 + 3] = flickW;
-      fxArr[(i0 + 2) * 4 + 3] = flickW;
+      fxArr[i0 * 4 + 3] = fxArr[(i0 + 1) * 4 + 3] = fxArr[(i0 + 2) * 4 + 3] = flickW;
       fxDirty = true;
     }
   }
@@ -582,6 +536,9 @@ export function stepCityLivingSystems(city, dt, stepCollapseFn, stepPropsFn) {
     debris: city.debris,
     audio: city._audio,
     hud: city._hud,
+    pixel: city._pixel,
+    clockTime: city._resolver?.clockTime ?? city.propClock,
+    recoilBuilding: triggerBuildingRecoil,
     roster: city._roster,
     minions: city._minions,
     camera: city._camera,

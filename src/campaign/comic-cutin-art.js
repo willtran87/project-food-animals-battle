@@ -111,7 +111,8 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
   };
 
   if (focus === 'tabs') {
-    ctx.fillStyle = '#06120d';
+    const isZap = gesture === 'zap';
+    ctx.fillStyle = isZap ? '#180a08' : '#06120d';
     ctx.fillRect(0, 0, w, h);
     comp.ensureKey('tabs_mainframe');
     if (comp.imgs.tabs_mainframe?.complete && comp.imgs.tabs_mainframe.naturalWidth > 4) {
@@ -120,26 +121,27 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       drawCoverLayer(ctx, comp.imgs.tabs_mainframe, w, h, 1.12, Math.sin(t * 0.8) * 4, 0);
       ctx.restore();
     }
-    ctx.fillStyle = 'rgba(92, 255, 176, 0.08)';
+    ctx.fillStyle = isZap ? 'rgba(255, 118, 68, 0.12)' : 'rgba(92, 255, 176, 0.08)';
     for (let y = Math.round((t * 18) % 5); y < h; y += 5) {
       ctx.fillRect(6, y, w - 12, 1);
     }
-    ctx.strokeStyle = '#48e89a';
+    ctx.strokeStyle = isZap ? '#ff6438' : '#48e89a';
     ctx.lineWidth = 2;
     ctx.strokeRect(5, 5, w - 10, h - 10);
-    ctx.fillStyle = '#8effc8';
-    ctx.font = 'bold 13px monospace';
-    ctx.fillText('T.A.B.S.', 14, 26);
-    if (Math.floor(t * 3) % 2 === 0) ctx.fillRect(82, 14, 7, 13);
-    ctx.fillStyle = '#ffe270';
+    ctx.fillStyle = isZap ? '#ffe270' : '#8effc8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('T.A.B.S.', 16, 26);
+    if (Math.floor(t * 3) % 2 === 0) ctx.fillRect(72, 16, 6, 11);
+    ctx.fillStyle = isZap ? '#ff6438' : '#ffe270';
     const cn = meta.courseNum || 1;
-    const tabsVer = cn >= 7 ? '0 BPM' : cn >= 5 ? 'v0.9' : cn >= 4 ? 'v0.8' : cn >= 3 ? 'v0.6' : cn >= 2 ? 'v0.4' : 'v0.2';
-    ctx.fillText(tabsVer, w - 50, 26);
-    for (let i = 0; i < 16; i++) {
+    const tabsVer = cn >= 7 ? (isZap && Math.floor(t * 4) % 2 === 0 ? '220%' : '0 BPM') : cn >= 5 ? 'v0.9' : cn >= 4 ? 'v0.8' : cn >= 3 ? 'v0.6' : cn >= 2 ? 'v0.4' : 'v0.2';
+    ctx.fillText(tabsVer, w - 58, 26);
+    for (let i = 0; i < 13; i++) {
       const bh = Math.round(5 + Math.abs(Math.sin(t * 9 + i * 0.6)) * (h * 0.36));
-      ctx.fillStyle = i % 3 === 0 ? '#ffe270' : '#58f0a4';
-      ctx.fillRect(14 + i * 9, h - 14 - bh, 6, bh);
+      ctx.fillStyle = isZap ? (i % 2 === 0 ? '#ff5232' : '#ffcf48') : i % 3 === 0 ? '#ffe270' : '#58f0a4';
+      ctx.fillRect(20 + i * 10, h - 14 - bh, 6, bh);
     }
+    if (isZap) drawCutInZapArcs(ctx, w, h, t);
     return;
   }
 
@@ -211,6 +213,15 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
     } else {
       ctx.fillStyle = Math.floor(t * 5) % 2 === 0 ? '#ff5c38' : '#5e1d14';
       ctx.fillRect(w - 13, 7, 6, 6);
+      if (gesture === 'clap') {
+        ctx.fillStyle = '#fff098';
+        for (let i = 0; i < 4; i++) {
+          const sx = Math.round(w * (0.2 + i * 0.19) + Math.sin(t * 11 + i) * 5);
+          const sy = Math.round(h * 0.28 + Math.cos(t * 9 + i * 2) * 8);
+          ctx.fillRect(sx - 3, sy, 7, 1.5);
+          ctx.fillRect(sx, sy - 3, 1.5, 7);
+        }
+      }
       ctx.fillStyle = '#ffd266';
       for (let i = 0; i < 9; i++) {
         const bh = Math.round(3 + Math.abs(Math.sin(t * 11 + i * 0.85)) * 13);
@@ -255,6 +266,14 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       mood: isZap ? 'cower' : meta.speaker === 'free' ? 'cheer' : 'stride',
     });
     if (isZap) drawCutInZapArcs(ctx, w, h, t);
+    if (gesture === 'gate_open' && t < 0.75) {
+      ctx.fillStyle = 'rgba(182, 255, 248, 0.92)';
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2;
+        const r = 12 + t * 110;
+        ctx.fillRect((w * 0.5 + Math.cos(ang) * r) | 0, (h * 0.5 + Math.sin(ang) * r) | 0, 5, 3);
+      }
+    }
     return;
   }
 
@@ -276,6 +295,14 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
       mood: isZap ? 'cower' : 'calm',
     });
     if (isZap) drawCutInZapArcs(ctx, w, h, t);
+    if (gesture === 'gate_open' && t < 0.75) {
+      ctx.fillStyle = 'rgba(182, 255, 248, 0.92)';
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * Math.PI * 2;
+        const r = 12 + t * 110;
+        ctx.fillRect((w * 0.5 + Math.cos(ang) * r) | 0, (h * 0.5 + Math.sin(ang) * r) | 0, 5, 3);
+      }
+    }
     ctx.fillStyle = 'rgba(144, 255, 224, 0.72)';
     for (let i = 0; i < 8; i++) {
       const sx = (i * 23 + Math.sin(t * 6 + i) * 10) % w;

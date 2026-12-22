@@ -479,25 +479,22 @@ export function buildBiomeGroundAndSkyline(arenaId, root, staticColliders) {
     b.torus('whiteSteel', 35.0, 3.8, 0, -0.28, 0, Math.PI * 0.5, 0, 0, 44);
     b.gtorus('domeGlow', 1.45, 35.0, 0.22, 0, 0.18, 0, Math.PI * 0.5, 0, 0, 44);
     b.torus('marbleWarm', 56.0, 2.8, 0, -0.2, 0, Math.PI * 0.5, 0, 0, 44);
-    for (let h = 0; h < 8; h++) {
-      const ha = (h / 8) * Math.PI * 2 + Math.PI * 0.125;
+    for (let i = 0; i < 4; i++) {
+      const ha = (i / 4) * Math.PI * 2;
       const hx = Math.cos(ha) * 61.5;
       const hz = Math.sin(ha) * 61.5;
       b.rbox('turfDark', 8.4, 1.35, 2.6, hx, 0.68, hz, 0.2, 0, -ha + Math.PI * 0.5, 0);
       b.rbox('turfBright', 7.4, 0.45, 2.0, hx, 1.48, hz, 0.2, 0, -ha + Math.PI * 0.5, 0);
-    }
-    for (let i = 0; i < 8; i++) {
-      const pa = (i / 8) * Math.PI * 2 + Math.PI * 0.125;
-      const px = Math.cos(pa) * 35.0;
-      const pz = Math.sin(pa) * 35.0;
+
+      const pa = ha + Math.PI * 0.25;
+      const px = Math.cos(pa) * 39.5;
+      const pz = Math.sin(pa) * 39.5;
       b.cyl('marbleWarm', 0.85, 1.05, 1.8, 8, px, 0.9, pz);
       b.flex(6.0);
       b.gball('lanternGold', 1.95, 0.68, 0, px, 2.2, pz);
       b.flex(0);
-      if (i % 2 === 0) {
-        // Cascading Class-10 Turquoise Terrace Waterfalls feeding the circular Aqua Moat!
-        b.box('riverAqua', 4.2, 0.16, 10.5, Math.cos(pa) * 29.5, 0.11, Math.sin(pa) * 29.5, 0, -pa + Math.PI * 0.5, 0);
-      }
+      // Cascading Class-10 Turquoise Terrace Waterfalls feeding the circular Aqua Moat!
+      b.box('riverAqua', 4.2, 0.16, 3.4, Math.cos(pa) * 24.8, 0.11, Math.sin(pa) * 24.8, 0, -pa + Math.PI * 0.5, 0);
     }
     // Sweeping Solarpunk Outer Conservatory Arch Ribs framing the sanctuary horizon (`r = 84u`)!
     for (let i = 0; i < 4; i++) {

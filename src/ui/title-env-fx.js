@@ -173,11 +173,16 @@ export class LivingEnvironmentFX {
     this.arenaId = 'downtown_bayfront';
     /** @type {string} */
     this.focusedTitan = 'sandwich_tortoise';
+    /** @type {string} */
+    this._sunGradMood = '';
+    /** @type {CanvasGradient | null} */
+    this._sunGrad = null;
 
     /** @type {Array<{ x: number, y: number, r: number, maxR: number, color: string }>} */
     this.ripples = [];
     /** @type {Array<{ x: number, y: number, vx: number, vy: number, ph: number, life: number }>} */
     this.birds = [];
+    this._birdRespawnT = 10;
     this.spawnStartledBirds(295, 168, 6);
 
     this.moodSprites = Array.from({ length: 20 }, (_, i) => ({
@@ -356,14 +361,20 @@ export class LivingEnvironmentFX {
    * @param {CanvasRenderingContext2D} stctx
    * @param {number} t
    */
-  _drawWetTitanReflections(stctx, t) {
+  /**
+   * Draw vertically mirrored puddle reflections beneath each Kaiju onto the street canvas.
+   * @param {CanvasRenderingContext2D} stctx
+   * @param {number} t
+   * @param {number} [mantisNormX=0]
+   */
+  _drawWetTitanReflections(stctx, t, mantisNormX = 0) {
     stctx.imageSmoothingEnabled = false;
-    /** @type {Array<{ cvs: HTMLCanvasElement, x: number, footY: number, w: number, reflH: number, alpha: number }>} */
+    /** @type {Array<{ id: string, cvs: HTMLCanvasElement, x: number, footY: number, w: number, reflH: number, alpha: number }>} */
     const placements = [
-      { cvs: this.titans.tortoise, x: 8, footY: 315, w: 170, reflH: 38, alpha: 0.19 },
-      { cvs: this.titans.hydra, x: 132, footY: 309, w: 162, reflH: 38, alpha: 0.19 },
-      { cvs: this.titans.mantis, x: 298, footY: 274, w: 122, reflH: 28, alpha: 0.11 },
-      { cvs: this.titans.yeti, x: 454, footY: 315, w: 176, reflH: 38, alpha: 0.19 },
+      { id: 'sandwich_tortoise', cvs: this.titans.tortoise, x: 8, footY: 315, w: 170, reflH: 38, alpha: 0.19 },
+      { id: 'boba_basilisk', cvs: this.titans.hydra, x: 132, footY: 309, w: 162, reflH: 38, alpha: 0.19 },
+      { id: 'melon_mint_mantis', cvs: this.titans.mantis, x: 298 + mantisNormX * 13, footY: 274, w: 122, reflH: 28, alpha: 0.11 },
+      { id: 'yogurt_yeti', cvs: this.titans.yeti, x: 454, footY: 315, w: 176, reflH: 38, alpha: 0.19 },
     ];
 
     const dryOrAsh =
@@ -383,6 +394,7 @@ export class LivingEnvironmentFX {
       const sliceOutH = pl.reflH / slices;
       const srcRegionH = ch * 0.58;
       const srcBottom = ch * 0.985;
+      const focusBoost = this.focusedTitan === pl.id ? 1.28 : 1.0;
 
       for (let s = 0; s < slices; s++) {
         const frac0 = s / slices;
@@ -393,8 +405,12 @@ export class LivingEnvironmentFX {
         const dh = Math.max(2, Math.ceil(sliceOutH));
         const rippleX = Math.round(Math.sin(t * 4.2 + s * 0.95 + p * 1.7) * (1.0 + frac0 * 3.0));
 
-        stctx.globalAlpha = pl.alpha * reflMul * (1 - frac0 * 0.9);
-        stctx.drawImage(pl.cvs, 0, sy, cw, sh, pl.x + rippleX, dy, pl.w, dh);
+        stctx.globalAlpha = pl.alpha * focusBoost * reflMul * (1 - frac0 * 0.9);
+        stctx.save();
+        stctx.translate(0, dy + dh);
+        stctx.scale(1, -1);
+        stctx.drawImage(pl.cvs, 0, sy, cw, sh, pl.x + rippleX, 0, pl.w, dh);
+        stctx.restore();
       }
     }
     // Soft water-rippled focused-Titan elemental puddle underglow on the wet boulevard!
@@ -419,8 +435,8 @@ export class LivingEnvironmentFX {
     stctx.globalAlpha = 1;
   }
 
-  /** @param {number} dt @param {number} t */
-  render(dt, t) {
+  /** @param {number} dt @param {number} t @param {number} [mantisNormX=0] */
+  render(dt, t, mantisNormX = 0) {
     const sctx = this.sctx;
     const cctx = this.cctx;
     const stctx = this.stctx;
@@ -435,11 +451,15 @@ export class LivingEnvironmentFX {
     fctx.clearRect(0, 0, FX_W, FX_H);
 
     // ---- 1. SKY CANVAS: Horizon Sunbloom Behind the Distant Bridge, Stars & Festival Lanterns ----
-    const sunGrad = sctx.createRadialGradient(320, 178, 8, 320, 178, 168);
-    sunGrad.addColorStop(0, mood.sunCore);
-    sunGrad.addColorStop(0.5, mood.sunHalo);
-    sunGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    sctx.fillStyle = sunGrad;
+    if (this._sunGradMood !== this.arenaId || !this._sunGrad) {
+      const sg = sctx.createRadialGradient(320, 178, 8, 320, 178, 168);
+      sg.addColorStop(0, mood.sunCore);
+      sg.addColorStop(0.5, mood.sunHalo);
+      sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      this._sunGrad = sg;
+      this._sunGradMood = this.arenaId;
+    }
+    sctx.fillStyle = this._sunGrad;
     sctx.fillRect(120, 32, 400, 210);
 
     if (mood.starsMul > 0.25) {
@@ -566,6 +586,19 @@ export class LivingEnvironmentFX {
     }
     cctx.restore();
 
+    if (this.birds.length === 0) {
+      this._birdRespawnT -= dt;
+      if (this._birdRespawnT <= 0) {
+        this._birdRespawnT = 14 + Math.random() * 8;
+        this.spawnStartledBirds(140 + Math.random() * 360, 154 + Math.random() * 26, 4);
+      }
+    }
+    const birdCol =
+      this.arenaId === 'subterranean_hatchery' || this.arenaId === 'eden_domes'
+        ? '#8ed6cc'
+        : this.arenaId === 'downtown_bayfront' || this.arenaId === 'harbor_pier' || this.arenaId === 'capital_processing_citadel' || this.arenaId === 'wasteland_ark_railyard'
+          ? '#d8a878'
+          : '#281a3b';
     for (let i = this.birds.length - 1; i >= 0; i--) {
       const b = this.birds[i];
       b.life += dt;
@@ -578,14 +611,14 @@ export class LivingEnvironmentFX {
       const bx = b.x | 0;
       const by = b.y | 0;
       const wingUp = Math.sin(t * 16 + b.ph) > 0;
-      cctx.fillStyle = '#281a3b';
+      cctx.fillStyle = birdCol;
       cctx.fillRect(bx, by, 2, 1);
       cctx.fillRect(bx - 1, wingUp ? by - 1 : by + 1, 1, 1);
       cctx.fillRect(bx + 2, wingUp ? by - 1 : by + 1, 1, 1);
     }
 
     // ---- 3. STREET CANVAS: Real Water-Mirrored Titan Reflections & Stomp Puddle Ripples ----
-    this._drawWetTitanReflections(stctx, t);
+    this._drawWetTitanReflections(stctx, t, mantisNormX);
 
     for (let i = this.ripples.length - 1; i >= 0; i--) {
       const rp = this.ripples[i];

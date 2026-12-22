@@ -333,7 +333,7 @@ export function buildYogurtYetiRig() {
           y: -1.08 + u * 2.12 - cleft * 0.6,
           z: sa * rz,
           color: lerpHex(PAL.compote, PAL.strawberry, clamp(u * 0.65 + Math.max(0, sa) * 0.35, 0, 1)),
-          flex: 2.24,
+          flex: 0,
         };
       },
       { tile: 11, matClass: 7 }

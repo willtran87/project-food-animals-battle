@@ -728,7 +728,7 @@ export class ComicActorRig {
    */
   drawCutInTitanPortrait(ctx, w, h, variant, gesture, bgKey, t, imgs) {
     const resolvedVariant =
-      variant === 'tortoise_collared' && gesture === 'zap' && Math.floor(t * 7) % 2 === 0
+      variant === 'tortoise_collared' && gesture === 'zap'
         ? 'tortoise_collared_zap'
         : variant;
     const cfg = resolveVariant(resolvedVariant);
@@ -759,8 +759,7 @@ export class ComicActorRig {
     ctx.restore();
 
     const [cx, cy, cw, ch] = meta.cutCrop;
-    const dw = Math.round(w * 1.04);
-    const dh = Math.round(h * 1.04);
+    const srcAsp = cw / Math.max(0.01, ch);
     let dropOffY = 0;
     let slamScaleY = 1;
     if (gesture === 'pod_drop') {
@@ -784,7 +783,8 @@ export class ComicActorRig {
         dropOffY = Math.round(b * 6);
       }
     }
-    const drawH = Math.round(dh * slamScaleY);
+    const drawH = Math.round(h * 1.08 * slamScaleY);
+    const dw = Math.round(h * 1.08 * srcAsp);
     ctx.drawImage(
       frameCv,
       Math.round(cx * CELL),

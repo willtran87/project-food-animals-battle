@@ -190,7 +190,7 @@ export function pushBotanicalLeaf(b, pal, o) {
         flex: u * flut,
       };
     },
-    { tile: 5, matClass: 5 }
+    { tile: 5, matClass: 4 }
   );
 
   if (o.dew && pal.mintDew !== undefined) {

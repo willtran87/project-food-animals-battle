@@ -28,8 +28,8 @@ export function sample3DStrikeImpactPoint(attacker, defender, mv, nx, nz, out) {
   const aAnch = attacker.rig?.anchors;
   const dAnch = defender.rig?.anchors;
   if (aAnch && dAnch && attacker.rig?.root && defender.rig?.root) {
-    attacker.rig.root.updateMatrixWorld(true);
-    defender.rig.root.updateMatrixWorld(true);
+    attacker.rig.root.updateMatrixWorld(false);
+    defender.rig.root.updateMatrixWorld(false);
     const id = attacker.spec.id;
     const isTail = (id === 'sandwich_tortoise' || id === 'boba_basilisk') && mv.id === 'heavy';
     const atkNode = isTail
@@ -307,6 +307,7 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       grapple.finisherStage = 1;
       actor.y = 0;
       victim.y = 0;
+      const preBld = R.city?.findNearestIntactBuilding?.(victim.x, victim.z, 12) || null;
       const body = { x: victim.x, z: victim.z, radius: victim.spec.radius, slot: actor.slot };
       R.city?.resolveBody(body, 3, 210, actor);
       victim.x = body.x;
@@ -323,7 +324,7 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       actor.boil = clamp(actor.boil + 22 * TUNE.boilMul, 0, 100);
       const cx = lerp(actor.x, victim.x, 0.6);
       const cz = lerp(actor.z, victim.z, 0.6);
-      const nearBld = R.city?.findNearestIntactBuilding?.(cx, cz, 12) || null;
+      const nearBld = R.city?.findNearestIntactBuilding?.(cx, cz, 12) || preBld;
       const nearKind = nearBld?.kind || 'concrete';
       const hitBays = R.city?.damageArea(cx, cz, 8.4, 3, 155, actor.slot) || 0;
       if (hitBays > 0) emitGrappleDemolitionFx(R, nearBld, actor, victim, cx, cz, 'SLAM-CRUSH!!', nearKind);
@@ -780,4 +781,31 @@ export function triggerHeavyWhiffQuake(resolver, attacker) {
   resolver.camera?.addKick?.(sinY * (isHeavy ? 0.48 : 0.24), cosY * (isHeavy ? 0.48 : 0.24), isHeavy ? -0.45 : -0.22, isHeavy ? 1.4 : 0.55);
   resolver.audio?.playImpact?.(isHeavy ? 0.74 : 0.44, 'braced');
   if (isHeavy) resolver.audio?.playSlabSlam?.(1, qx, qz, 'concrete');
+}
+
+/** Resolve slam collision body while remembering the nearest standing building BEFORE destruction wipes it.
+ * @param {any} R @param {number} x @param {number} z @param {number} rad @param {number} tier @param {number} dmg @param {any} actor */
+export function resolveSlamBodyAndFindBld(R, x, z, rad, tier, dmg, actor) {
+  const preB = R.city?.findNearestIntactBuilding?.(x, z, 12) || null;
+  const body = { x, z, radius: rad, slot: actor.slot };
+  R.city?.resolveBody(body, tier, dmg, actor);
+  return { x: body.x, z: body.z, nearB: R.city?.findNearestIntactBuilding?.(body.x, body.z, 12) || preB };
+}
+
+/** Emit grounded crater, scatter & seismic pulse on completion of a vault or lily-pad launch arc.
+ * @param {any} R @param {any} f */
+export function emitVaultTouchdownFx(R, f) {
+  const vh = /** @type {any} */ (f)._vaultLanded;
+  if (!(vh > 0)) return;
+  /** @type {any} */ (f)._vaultLanded = 0;
+  const s = clamp(vh / 4.5, 0.7, 1.35);
+  const sy = Math.sin(f.yaw);
+  const cz = Math.cos(f.yaw);
+  R.fx?.spawnScar?.(f.x, f.z, f.yaw, 5.4 * s, 'crater');
+  R.fx?.ring?.(f.x, f.z, 1.4, 9.2 * s, f.spec.themeColor, 0.42);
+  R.fx?.dustPlume?.(f.x, f.z, 7, 8.6 * s);
+  R.city?.crushStreetPropsAt?.(f.x, f.z, 5.2 * s, f, sy, cz);
+  R.city?.debris?.scatterAt?.(f.x, f.z, sy, cz, 7.8 * s, 0.9 * s);
+  R.audio?.playFootstep?.(1.18 * s, f.x, f.z);
+  R.camera?.addDestructionPulse?.(f.x, f.z, (f.slot === 0 ? 0.65 : 0.22) * s, 0.42 * s, 0.8 * s, 0.006 * s);
 }

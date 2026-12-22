@@ -122,7 +122,7 @@ export function runPass17Audits(ctx) {
   // ---- Pillar 4: Shaders, Ribbons, Weather, Title Diorama & Full-AABB World HUD ----
   const buildShadSrc = readFileSync('src/gfx/build-shaders.js', 'utf8');
   assert.ok(buildShadSrc.includes('float isBio = step(diffuseColor.r * 1.15 + 0.04, diffuseColor.g) * step(7.5, vFx.w);'), 'isBio must gate on flex >= 7.5 so Dragon Wok broth stays gold');
-  assert.ok(buildShadSrc.includes('vFx.xy * 4.0') && buildShadSrc.includes('if (kbWy <= 0.68)'), 'Office mullions must align 4x4 & frostGlint must gate below roofs');
+  assert.ok(buildShadSrc.includes('vFx.xy * 8.0') && buildShadSrc.includes('if (kbWy <= 0.68)'), 'Office mullions must align 8x8 & frostGlint must gate below roofs');
   const campArenasA = readFileSync('src/world/campaign-arenas-a.js', 'utf8');
   assert.ok(campArenasA.includes('b.flex(8.0);'), 'Hatchery jadeWater trenches must opt into flex(8.0) bio shader');
   const pixShadSrc = readFileSync('src/core/pixel-shaders.js', 'utf8');

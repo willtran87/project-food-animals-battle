@@ -13,8 +13,15 @@ import * as THREE from 'three';
 import { applyPlantedLegIK } from './ik.js';
 import { applyCoupledArmIK } from './arm-ik.js';
 import { TITAN_SCALE } from './defeat.js';
+import { resolveStaticColliderPush } from '../world/debris-physics.js';
 
 const _v = new THREE.Vector3();
+
+const BOSS_PROTECTED_KINDS = new Set([
+  'ark_umbilical_pylon', 'desalination_tower', 'cloning_vat', 'seawall_gate', 'nursery_pen',
+  'power_substation', 'proto_warframe_turret', 'radar_mast', 'mock_block', 'ark_train_loader',
+  'broiler_gantry', 'suspension_pylon',
+]);
 
 /**
  * @typedef {{ x: number, y: number, z: number, r: number, tag: string, isArm?: boolean }} VolumeSphere
@@ -74,7 +81,7 @@ export function sample3DBodySpheres(fighter, out = []) {
     return out;
   }
 
-  rig.root.updateMatrixWorld(true);
+  rig.root.updateMatrixWorld(false);
 
   setJointSphere(out, 0, J.pelvis, 0, 0.35, 0.05, 2.48, 'pelvis');
   setJointSphere(out, 1, J.hipL || J.pelvis, 0.15, -1.95, 0.15, 1.56, 'thighL');
@@ -155,7 +162,7 @@ export function enforce3DGroundFloor(fighter) {
   if (maxPen > 0.001) {
     const rigScale = fighter.rig.root.scale?.y || 1;
     J.pelvis.position.y += maxPen / rigScale;
-    fighter.rig.root.updateMatrixWorld(true);
+    fighter.rig.root.updateMatrixWorld(false);
     if ((fighter.y || 0) < 0.85 && fighter._gait) {
       applyPlantedLegIK(fighter);
     }
@@ -190,6 +197,11 @@ export function enforce3DPairClearance(a, b) {
     (b.y || 0) < 0.85 &&
     a.phase !== 'toppled' &&
     b.phase !== 'toppled';
+  if (neutralGrounded) {
+    const bdx = b.x - a.x;
+    const bdz = b.z - a.z;
+    if (bdx * bdx + bdz * bdz > 1764) return 0;
+  }
   const count = intentionalGrip || neutralGrounded ? 10 : 12;
 
   const maxIter = intentionalGrip || a.cinePose || b.cinePose ? 6 : 4;
@@ -268,7 +280,7 @@ export function enforce3DPairClearance(a, b) {
     for (const f of [a, b]) {
       if (!f.rig?.root) continue;
       f.rig.root.position.set(f.x, f.y || 0, f.z);
-      f.rig.root.updateMatrixWorld(true);
+      f.rig.root.updateMatrixWorld(false);
       enforce3DGroundFloor(f);
     }
   }
@@ -374,6 +386,7 @@ export function clipBeamRayAgainstTitans(origin, rawEnd, caster, fighters, outEn
  *   dirZ?: number,
  *   partner?: any,
  *   breakerSlot?: number,
+ *   skipBuilding?: any,
  *   onShift?: ((dx: number, dz: number) => void) | null,
  * }} [opts]
  */
@@ -385,6 +398,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   const forceTier = opts.forceTier ?? 0;
   const structDamage = opts.structDamage ?? 0;
   const breakerSlot = opts.breakerSlot ?? fighter.slot ?? -1;
+  const skipBuilding = opts.skipBuilding || null;
   const dirX = opts.dirX ?? Math.sin(fighter.yaw || 0);
   const dirZ = opts.dirZ ?? Math.cos(fighter.yaw || 0);
 
@@ -440,24 +454,15 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     const hitMap = new Map();
 
     for (const bld of city.buildings) {
+      if (skipBuilding && bld === skipBuilding) continue;
       if (!crushAll && !isFalling && (isNavMode ? forceTier < bld.tier : forceTier < bld.tier && structDamage <= 0)) continue;
       // Prevent campaign AI bosses from accidentally strafing through and self-sabotaging their own objective pylons/towers!
       if (
+        city.campaignMode !== false &&
         fighter.slot > 0 &&
         !isFalling &&
         !crushAll &&
-        (bld.kind === 'ark_umbilical_pylon' ||
-          bld.kind === 'desalination_tower' ||
-          bld.kind === 'cloning_vat' ||
-          bld.kind === 'seawall_gate' ||
-          bld.kind === 'nursery_pen' ||
-          bld.kind === 'power_substation' ||
-          bld.kind === 'proto_warframe_turret' ||
-          bld.kind === 'radar_mast' ||
-          bld.kind === 'mock_block' ||
-          bld.kind === 'ark_train_loader' ||
-          bld.kind === 'broiler_gantry' ||
-          bld.kind === 'suspension_pylon')
+        BOSS_PROTECTED_KINDS.has(bld.kind)
       ) {
         continue;
       }
@@ -618,6 +623,12 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
         }
       }
     }
+    if (totalShiftX !== 0 || totalShiftZ !== 0) {
+      for (let k = 0; k < 12; k++) {
+        _spCity[k].x += totalShiftX;
+        _spCity[k].z += totalShiftZ;
+      }
+    }
   } else {
     for (let iter = 0; iter < 2; iter++) {
       for (const bld of city.buildings) {
@@ -691,14 +702,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
   // Pinch-escape safety: if a long 17u hull is wedged simultaneously between two opposite walls in a narrow alley,
   // crunch the pinched compartment story rather than letting the 3D model clip inside intact building geometry!
   for (const bld of city.buildings) {
-    if (
-      fighter.slot > 0 &&
-      (bld.kind === 'ark_umbilical_pylon' ||
-        bld.kind === 'desalination_tower' ||
-        bld.kind === 'cloning_vat' ||
-        bld.kind === 'seawall_gate' ||
-        bld.kind === 'nursery_pen')
-    ) {
+    if (city.campaignMode !== false && fighter.slot > 0 && BOSS_PROTECTED_KINDS.has(bld.kind)) {
       continue;
     }
     if (
@@ -742,20 +746,12 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
   // Static landmark & perimeter colliders (checked across entire arena so bridges, gates & blast-doors are solid!)
   for (const sc of city.staticColliders || []) {
-    const cx = Math.max(sc.x - sc.hw, Math.min(sc.x + sc.hw, fighter.x));
-    const cz = Math.max(sc.z - sc.hd, Math.min(sc.z + sc.hd, fighter.z));
-    const dx = fighter.x - cx;
-    const dz = fighter.z - cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < baseR * baseR && d2 > 0.00001) {
-      const dist = Math.sqrt(d2);
-      const push = baseR - dist;
-      const px = (dx / dist) * push;
-      const pz = (dz / dist) * push;
-      fighter.x += px;
-      fighter.z += pz;
-      totalShiftX += px;
-      totalShiftZ += pz;
+    const p = resolveStaticColliderPush(fighter.x, fighter.z, baseR, sc);
+    if (p) {
+      fighter.x += p.px;
+      fighter.z += p.pz;
+      totalShiftX += p.px;
+      totalShiftZ += p.pz;
     }
   }
 
@@ -835,7 +831,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
       opts.partner.z += totalShiftZ;
       if (opts.partner.rig?.root) {
         opts.partner.rig.root.position.set(opts.partner.x, opts.partner.y || 0, opts.partner.z);
-        opts.partner.rig.root.updateMatrixWorld(true);
+        opts.partner.rig.root.updateMatrixWorld(false);
         if ((opts.partner.y || 0) < 0.85 && opts.partner._gait) applyPlantedLegIK(opts.partner);
       }
     }
@@ -843,7 +839,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
     if (fighter.rig?.root) {
       fighter.rig.root.position.set(fighter.x, fighter.y || 0, fighter.z);
-      fighter.rig.root.updateMatrixWorld(true);
+      fighter.rig.root.updateMatrixWorld(false);
       enforce3DGroundFloor(fighter);
       if ((fighter.y || 0) < 0.85 && fighter._gait) applyPlantedLegIK(fighter);
       applyCoupledArmIK(fighter);

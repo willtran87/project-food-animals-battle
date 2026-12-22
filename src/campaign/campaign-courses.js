@@ -232,7 +232,7 @@ export function stageCourseArenaAndActors(dir, num) {
   const g = dir.game;
   const meta = COURSE_STAGE_META[num] || COURSE_STAGE_META[1];
   const ar = ARENA_SPECS[meta.arenaId];
-  dir.comic?.layers?.ensureCutInsLoaded?.();
+  dir.comic?.layers?.ensureCutInsLoaded?.(num);
 
   g.battleMode = 'campaign';
   g.city.setArena(ar.id);
@@ -329,6 +329,7 @@ export function restoreCourseCheckpoint(dir) {
   stageCourseArenaAndActors(dir, num);
   dir.phaseTimer = 0;
   dir._startCutinShown = true;
+  /** @type {any} */ (dir)._barkStartDone = true;
   if (num === 1 && cp === 'specimen_boss') {
     dir.phase = 'specimen_boss';
     dir.allowSoloCombat = false;
@@ -342,6 +343,7 @@ export function restoreCourseCheckpoint(dir) {
     g.hazards.reset();
     deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
     dir.elMain.textContent = 'CHECKPOINT — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
+    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 98.1% (GAIN +12%)'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT // CAPTIVE SPECIMEN', 'Captive Boreal Glacier Parfait Ready (1v1)');
   } else if (num === 2 && cp === 'siege_core') {
     dir.phase = 'siege_core';
@@ -349,6 +351,7 @@ export function restoreCourseCheckpoint(dir) {
     dir.targetFacilities = 2;
     dir._halfCutinShown = true;
     /** @type {any} */ (dir)._c2RadioJamDone = true;
+    /** @type {any} */ (dir)._c2PipIntro = true;
     /** @type {any} */ (dir)._barkMidDone = true;
     const campSet = g.arenaEnv?.setpieces?.campSet;
     if (campSet) {
@@ -365,10 +368,11 @@ export function restoreCourseCheckpoint(dir) {
     deployCampaignBoss(g, g.yeti, { x: 0, z: -26.0, hpScale: 0.58, ringColor: 0x6af4ff });
     dir._waveMinions = spawnEnemyBroodWave(g, g.basilisk, [
       { id: 'yogurt_yeti', x: -13.0, z: -22.0 },
-      { id: 'boba_basilisk', x: 0.0, z: -25.0 },
+      { id: 'boba_basilisk', x: -6.5, z: -20.5 },
       { id: 'melon_mint_mantis', x: 13.0, z: -22.0 },
     ]);
     dir.elMain.textContent = 'CHECKPOINT — CRUSH TWIN TOWERS & PORT ENFORCER!';
+    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 95.8% (DISTRESS BAND MUTED)'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT // DESALINATION CORE', 'Crush Twin Cryo-Towers & Defeat Boreal Enforcer');
   } else if (num === 3 && cp === 'brood_wave2') {
     dir.phase = 'combat';
@@ -377,14 +381,16 @@ export function restoreCourseCheckpoint(dir) {
     /** @type {any} */ (dir)._barkMidDone = true;
     const vats = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'cloning_vat');
     for (let i = 0; i < Math.min(5, vats.length); i++) preClearCheckpointBuilding(g, dir, vats[i], 12.0, 520);
+    if (g.arenaEnv?.setpieces?.campSet) g.arenaEnv.setpieces.campSet.overpressurePhase = true;
     g.hazards.reset();
     for (const m of g.minions.pool) if (m.isAlive && m.campaignTeam === 'enemy') { m.hp = 0; m.phase = 'ko'; m.rig.root.visible = false; }
     dir._waveMinions = spawnEnemyBroodWave(g, g.yeti, [
       { id: 'melon_mint_mantis', x: 0.0, z: -28.0, hpScale: 3.2, scaleMul: 1.35, isEliteAlpha: true },
       { id: 'yogurt_yeti', x: -12.0, z: -16.0, hpScale: 1.25 },
-      { id: 'boba_basilisk', x: 12.0, z: -16.0, hpScale: 1.25 },
+      { id: 'boba_basilisk', x: 16.5, z: -13.5, hpScale: 1.25 },
     ]);
     dir.elMain.textContent = 'CHECKPOINT — ELITE BROOD ALPHA & LAST 3 VATS!';
+    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 81.0% (PATTERN DOUBT!)'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT // HATCHERY WAVE II', 'Defeat Elite Mint-Sprout Alpha & Shatter Remaining Vats!');
   } else if (num === 4 && cp === 'reaper_overdrive') {
     dir.phase = 'combat';
@@ -397,6 +403,7 @@ export function restoreCourseCheckpoint(dir) {
     dir.phase = 'specimen_boss';
     dir.allowSoloCombat = false;
     dir.destroyedFacilities = 4;
+    /** @type {any} */ (dir)._c5VanceEscalated = 2;
     for (const b of g.city.buildings) {
       if (b.kind === 'power_substation') preClearCheckpointBuilding(g, dir, b, 10.0, 520);
     }
@@ -415,10 +422,14 @@ export function restoreCourseCheckpoint(dir) {
   } else if (num === 7 && cp === 'hydra_unleashed') {
     dir.phase = 'combat';
     dir._umbilicalsSevered = 2;
+    /** @type {any} */ (dir)._c7FirstUmbBark = true;
+    /** @type {any} */ (dir)._barkMidDone = true;
+    if (g.basilisk) /** @type {any} */ (g.basilisk)._collarOverload = true;
     const umbs = g.city.buildings.filter((/** @type {any} */ b) => b.kind === 'ark_umbilical_pylon');
     for (const u of umbs) preClearCheckpointBuilding(g, dir, u, 15.0, 680);
+    if (g.arenaEnv?.setpieces?.campSet) g.arenaEnv.setpieces.campSet.lockdownFlashed = true;
     g.hazards.reset();
-    g.basilisk.hp = Math.round((g.basilisk._campaignMaxHp || g.basilisk.spec.maxHp) * 0.58);
+    g.basilisk.hp = Math.round((g.basilisk._campaignMaxHp || g.basilisk.spec.maxHp) * 0.68);
     dir.elMain.textContent = 'CHECKPOINT — SHATTER TARO HYDRA’S CROWN-COLLAR!';
     g.hud.showStandoffBanner('CHECKPOINT // UMBILICALS SEVERED', 'Shatter Taro Hydra’s Crown-Collar & Hold the Bulkhead!');
   } else {
@@ -525,7 +536,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         g.hud.showStandoffBanner('SEAWALL BREACHED // PORT ENFORCER!', 'Crush Twin Desalination Towers & Boreal Glacier Enforcer!');
         dir._waveMinions = spawnEnemyBroodWave(g, g.basilisk, [
           { id: 'yogurt_yeti', x: -13.0, z: -22.0 },
-          { id: 'boba_basilisk', x: 0.0, z: -25.0 },
+          { id: 'boba_basilisk', x: -6.5, z: -20.5 },
           { id: 'melon_mint_mantis', x: 13.0, z: -22.0 },
         ]);
       }
@@ -564,7 +575,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       const wave2 = spawnEnemyBroodWave(g, g.yeti, [
         { id: 'melon_mint_mantis', x: 0.0, z: -28.0, hpScale: 3.2, scaleMul: 1.35, isEliteAlpha: true },
         { id: 'yogurt_yeti', x: -12.0, z: -16.0, hpScale: 1.25 },
-        { id: 'boba_basilisk', x: 12.0, z: -16.0, hpScale: 1.25 },
+        { id: 'boba_basilisk', x: 16.5, z: -13.5, hpScale: 1.25 },
       ]);
       dir._waveMinions = Array.from(new Set(dir._waveMinions.filter((m) => m.isAlive).concat(wave2)));
       g.hud.showCallout('ELITE MINT-SPROUT ALPHA!', 'Oversized Hatchery Brood Leader Released — Smash All 8 Vats!', '#6effa4');
@@ -713,6 +724,18 @@ export function stepLiveCourseEncounter(dir, dt) {
         }
       }
       if ((dir._bulkheadHoldTime || 0) >= 3.5) {
+        for (const m of g.minions?.pool || []) {
+          if (m.owner === g.player && m.isAlive) {
+            const ma = /** @type {any} */ (m);
+            ma._escapingHatch = false;
+            ma._escapedHatch = true;
+          }
+        }
+        const dirAny = /** @type {any} */ (dir);
+        if (!dirAny._c7HydraBlessBark && g.basilisk) {
+          dirAny._c7HydraBlessBark = true;
+          g.hud.world?.spawnWorldBark?.(g.basilisk, '❖ THREE VOICES WATCH THE GATE—RUN FREE, SHELL.', 'ally', 3.4);
+        }
         dir.beginCourseVictory('NURSERY BAY BREACHED!', 'All Surface Herds Escaped Into the Snow — Opening Epilogue!');
         return;
       }

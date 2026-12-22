@@ -143,7 +143,7 @@ export class PowerMoveDirector {
     attacker._contactTarget = victim;
     victim._contactTarget = attacker;
 
-    for (let s = 0; s < 3; s++) {
+    for (let s = 0; s < 4; s++) {
       this.fx?.setBeam(s, false);
       this.fx?.setTelegraph?.(s, false, 0, 0, 0, 1, 'ring');
     }
@@ -701,13 +701,15 @@ export class PowerMoveDirector {
     if (this.landmark && this.city) {
       const sx = Math.sin(this.stageYaw);
       const sz = Math.cos(this.stageYaw);
-      this.city.damageBuilding(this.landmark, 9999, sx, sz, vic.x, vic.z, atk.slot);
+      /** @type {any} */ (this.landmark)._lastBreakerSlot = atk.slot;
+      if (this.city.cascadeCollapseBuilding) this.city.cascadeCollapseBuilding(this.landmark, sx, sz, 0.06);
+      else this.city.damageBuilding(this.landmark, 9999, sx, sz, vic.x, vic.z, atk.slot);
       this.city.ruinFx?.register?.(vic.x, vic.z, this.landmark.kind || 'concrete', 6.5);
       this.city.crushStreetPropsAt?.(vic.x, vic.z, 11.5, atk, sx, sz);
       this.city.debris?.scatterAt?.(vic.x, vic.z, sx, sz, 11.5, 1.3);
       this.city.debris?.spawnArchitecturalDebris?.(this.landmark.kind, vic.x, 7.5, vic.z, 4, 4, sx, sz, 10, 3);
-      this.audio?.playMaterialDestruction?.(this.landmark.kind || 'concrete', 1.0, vic.x, vic.z);
-      if (atk.slot === 0) this.hud?.world?.recordDemolitionEvent?.(1);
+      this.audio?.playObjectiveDemolished?.(this.landmark.kind || 'concrete', vic.x, vic.z);
+      if (atk.slot === 0) this.hud?.recordDemolitionEvent?.(1);
     }
     if (this.city) {
       this.city.damageArea(vic.x, vic.z, this.spec.trigger === 'apex' ? 7.2 : 5.6, 2, 58, atk.slot);
@@ -760,8 +762,8 @@ export class PowerMoveDirector {
       this.vic0.x += sx;
       this.vic0.z += sz;
     };
-    const rA = enforce3DCityClearance(this.attacker, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.victim, breakerSlot: this.attacker.slot, onShift });
-    const rV = enforce3DCityClearance(this.victim, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.attacker, breakerSlot: this.attacker.slot, onShift });
+    const rA = enforce3DCityClearance(this.attacker, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.victim, breakerSlot: this.attacker.slot, skipBuilding: this.landmark, onShift });
+    const rV = enforce3DCityClearance(this.victim, this.city, { crushAll: true, dirX: dx, dirZ: dz, partner: this.attacker, breakerSlot: this.attacker.slot, skipBuilding: this.landmark, onShift });
     if (rA.crushed + rV.crushed > 0 && this._crunchCd <= 0) {
       this._crunchCd = 0.14;
       const hitBld = rV.hitBuilding || rA.hitBuilding;
@@ -769,7 +771,7 @@ export class PowerMoveDirector {
       this.audio?.playMaterialDestruction?.(hitBld?.kind || 'concrete', 0.96, this.victim.x, this.victim.z);
       this.audio?.playCollapse?.(0.82, this.victim.x, this.victim.z);
       if (hitBld) this.fx?.dustPlume?.(this.victim.x, this.victim.z, 10, 12.5);
-      if (this.attacker.slot === 0) this.hud?.world?.recordDemolitionEvent?.(1);
+      if (this.attacker.slot === 0) this.hud?.recordDemolitionEvent?.(1);
     }
   }
 

@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { KEY_CLASS, KEY_TILE } from './atlas-patterns.js';
 import { FX_TIME, SHADE, FLUTTER_KEYS, createToonMaterial, WORLD_TOON, SHARED_GLOW, createOccGlowMaterial, setWindSway } from './build-shaders.js';
+import { ensureIndexedGeometry, getCachedUnitIcosahedron } from './geo-index.js';
 
 export { FX_TIME, SHADE, FLUTTER_KEYS, createToonMaterial, WORLD_TOON, SHARED_GLOW, createOccGlowMaterial, setWindSway };
 
@@ -37,6 +38,7 @@ export class Builder {
     /** @type {THREE.BufferGeometry[]} */
     this.glow = [];
     this.inlineGlow = false;
+    this.keepNonIndexed = false;
     this.subdiv = false;
     this.ao = 0.24;
     this.fk = 0;
@@ -88,8 +90,14 @@ export class Builder {
    * @param {number} rx @param {number} ry @param {number} rz
    */
   _push(geo, color, glowMul, x, y, z, rx, ry, rz) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    const g = this.keepNonIndexed
+      ? geo.index
+        ? geo.toNonIndexed()
+        : geo
+      : ensureIndexedGeometry(geo);
+    if (g !== geo) geo.dispose();
     g.deleteAttribute('uv');
+    if (!g.attributes.normal) g.computeVertexNormals();
     const pos = g.attributes.position;
     const n = pos.count;
 
@@ -233,29 +241,33 @@ export class Builder {
   }
 
   cyl(c, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(12, seg)), c, 0, x, y, z, rx, ry, rz);
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(8, seg)), c, 0, x, y, z, rx, ry, rz);
   }
 
   gcyl(c, glowMul, rTop, rBot, h, seg = 14, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
-    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(12, seg)), c, glowMul, x, y, z, rx, ry, rz);
+    return this._push(new THREE.CylinderGeometry(rTop, rBot, h, Math.max(8, seg)), c, glowMul, x, y, z, rx, ry, rz);
   }
 
   ball(c, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-    const det = Math.max(detail, r * Math.max(sx, sy, sz) > 0.32 ? 2 : 1);
-    const g = new THREE.IcosahedronGeometry(r, det);
+    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));
+    const det = Math.max(detail, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
+    const g = getCachedUnitIcosahedron(det);
     const pos = g.attributes.position;
     const nor = g.attributes.normal;
-    const invX2 = 1 / Math.max(1e-4, sx * sx);
-    const invY2 = 1 / Math.max(1e-4, sy * sy);
-    const invZ2 = 1 / Math.max(1e-4, sz * sz);
+    const rsx = r * sx;
+    const rsy = r * sy;
+    const rsz = r * sz;
+    const invX = 1 / (Math.abs(sx) > 1e-4 ? sx : 1e-4);
+    const invY = 1 / (Math.abs(sy) > 1e-4 ? sy : 1e-4);
+    const invZ = 1 / (Math.abs(sz) > 1e-4 ? sz : 1e-4);
     for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i) * sx;
-      const py = pos.getY(i) * sy;
-      const pz = pos.getZ(i) * sz;
-      pos.setXYZ(i, px, py, pz);
-      const nx = px * invX2;
-      const ny = py * invY2;
-      const nz = pz * invZ2;
+      const ux = pos.getX(i);
+      const uy = pos.getY(i);
+      const uz = pos.getZ(i);
+      pos.setXYZ(i, ux * rsx, uy * rsy, uz * rsz);
+      const nx = ux * invX;
+      const ny = uy * invY;
+      const nz = uz * invZ;
       const nl = Math.hypot(nx, ny, nz) || 1;
       nor.setXYZ(i, nx / nl, ny / nl, nz / nl);
     }
@@ -263,9 +275,28 @@ export class Builder {
   }
 
   gball(c, glowMul, r, detail = 1, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) {
-    const det = Math.max(detail, r * Math.max(sx, sy, sz) > 0.32 ? 2 : 1);
-    const g = new THREE.IcosahedronGeometry(r, det);
-    g.scale(sx, sy, sz);
+    const effR = Math.abs(r) * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz));
+    const det = Math.max(detail, effR > 1.35 ? 2 : effR > 0.35 ? 1 : 0);
+    const g = getCachedUnitIcosahedron(det);
+    const pos = g.attributes.position;
+    const nor = g.attributes.normal;
+    const rsx = r * sx;
+    const rsy = r * sy;
+    const rsz = r * sz;
+    const invX = 1 / (Math.abs(sx) > 1e-4 ? sx : 1e-4);
+    const invY = 1 / (Math.abs(sy) > 1e-4 ? sy : 1e-4);
+    const invZ = 1 / (Math.abs(sz) > 1e-4 ? sz : 1e-4);
+    for (let i = 0; i < pos.count; i++) {
+      const ux = pos.getX(i);
+      const uy = pos.getY(i);
+      const uz = pos.getZ(i);
+      pos.setXYZ(i, ux * rsx, uy * rsy, uz * rsz);
+      const nx = ux * invX;
+      const ny = uy * invY;
+      const nz = uz * invZ;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nor.setXYZ(i, nx / nl, ny / nl, nz / nl);
+    }
     return this._push(g, c, glowMul, x, y, z, 0, 0, 0);
   }
 
@@ -278,7 +309,7 @@ export class Builder {
   }
 
   torus(c, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 16) {
-    return this._push(new THREE.TorusGeometry(r, tube, 10, Math.max(14, seg)), c, 0, x, y, z, rx, ry, rz);
+    return this._push(new THREE.TorusGeometry(r, tube, 7, Math.max(12, seg)), c, 0, x, y, z, rx, ry, rz);
   }
 
   gtorus(c, glowMul, r, tube, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, seg = 14) {
@@ -295,7 +326,7 @@ export class Builder {
   /**
    * Merge accumulated geometries into a single draw-call Group (+ optional emissive glow mesh).
    * @param {THREE.Material} [mat]
-   * @param {{ shadow?: boolean, receiveShadow?: boolean, glowMat?: THREE.Material }} [opts]
+   * @param {{ shadow?: boolean, receiveShadow?: boolean, glowMat?: THREE.Material, staticFreeze?: boolean }} [opts]
    */
   build(mat = WORLD_TOON, opts = {}) {
     const shadow = opts.shadow !== false;
@@ -304,8 +335,9 @@ export class Builder {
     const group = new THREE.Group();
 
     // Auto-inline emissive glow geometry into the parent toon mesh (Class 9 HDR emissive) whenever solid geometry exists
-    // and no custom glow material is requested — eliminates ~85 extra glow draw calls across articulated rigs!
-    if (!opts.glowMat && this.solid.length > 0 && this.glow.length > 0) {
+    // and the target material runs our custom toon shader (`WORLD_TOON` or character shader).
+    const hasToonFx = mat === WORLD_TOON || Boolean(/** @type {any} */ (mat)?.userData?.charFlag);
+    if (!opts.glowMat && hasToonFx && this.solid.length > 0 && this.glow.length > 0) {
       for (const g of this.glow) {
         const fx = g.attributes.aFx;
         if (fx) {
@@ -321,15 +353,26 @@ export class Builder {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = shadow;
       mesh.receiveShadow = receive;
+      if (opts.staticFreeze) {
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate = false;
+      }
       group.add(mesh);
       group.userData.solid = mesh;
     }
     if (this.glow.length) {
       const geo = mergeGeometries(this.glow, false);
-      geo.deleteAttribute('normal');
       const mesh = new THREE.Mesh(geo, glowMat);
+      if (opts.staticFreeze) {
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate = false;
+      }
       group.add(mesh);
       group.userData.glow = mesh;
+    }
+    if (opts.staticFreeze) {
+      group.updateMatrix();
+      group.matrixAutoUpdate = false;
     }
     for (const g of this.solid) g.dispose();
     for (const g of this.glow) g.dispose();

@@ -25,6 +25,9 @@ import {
   playFireworkLaunchSfx,
   playCampaignVictoryStingSfx,
   playTapePlaybackSfx,
+  playSpatialFootstepSfx,
+  playBeamMaterialSizzleSfx,
+  playRuinAmbientTickSfx,
 } from './narrative-audio.js';
 import {
   computeSpatialMix,
@@ -124,43 +127,8 @@ export class KaijuAudio {
     this.score.update(dt, state);
   }
 
-  /** Sub-bass kaiju footstep thud + asphalt seismic tremor. @param {number} [weight=0.8] */
-  playFootstep(weight = 0.8) {
-    const ctx = this._ensure();
-    if (!ctx || !this.masterGain) return;
-    const t = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(64, t);
-    osc.frequency.exponentialRampToValueAtTime(20, t + 0.34);
-
-    gain.gain.setValueAtTime(0.38 * weight, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(t);
-    osc.stop(t + 0.38);
-
-    if (this._noiseBuf && weight >= 0.75) {
-      const noise = ctx.createBufferSource();
-      noise.buffer = this._noiseBuf;
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'lowpass';
-      filt.frequency.setValueAtTime(165, t);
-      filt.frequency.exponentialRampToValueAtTime(55, t + 0.24);
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.18 * weight, t);
-      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-      noise.connect(filt);
-      filt.connect(nGain);
-      nGain.connect(this.masterGain);
-      noise.start(t);
-      noise.stop(t + 0.28);
-    }
-  }
+  /** Sub-bass kaiju footstep thud + asphalt seismic tremor. @param {number} [weight=0.8] @param {number|null} [wx=null] @param {number|null} [wz=null] */
+  playFootstep(weight = 0.8, wx = null, wz = null) { playSpatialFootstepSfx(this, weight, wx, wz); }
 
   /**
    * Distinct biological kaiju roar!
@@ -353,7 +321,7 @@ export class KaijuAudio {
     g.connect(out);
     noise.start(t);
     noise.stop(t + 1.5);
-    playCollapseSubSfx(this, scale);
+    playCollapseSubSfx(this, scale, out);
   }
 
   /** @param {number} [intensity=0.85] @param {boolean | string} [kindOrGlass=true] @param {number | null} [wx=null] @param {number | null} [wz=null] */
@@ -907,7 +875,7 @@ export class KaijuAudio {
   playFoghorn() { this.score?.playFoghorn?.(); }
   /** @param {string} k @param {number} [v=0.85] @param {number|null} [x=null] @param {number|null} [z=null] */
   playMaterialDestruction(k, v = 0.85, x = null, z = null) { playMaterialDestructionSfx(this, k, v, x, z); }
-  /** @param {boolean | 'glass' | 'steel' | 'concrete'} [s=false] @param {number|null} [x=null] @param {number|null} [z=null] */
+  /** @param {boolean | string} [s=false] @param {number|null} [x=null] @param {number|null} [z=null] */
   playDebrisClatter(s = false, x = null, z = null) { playDebrisClatterSfx(this, s, x, z); }
   /** @param {number} [t=2] @param {number|null} [x=null] @param {number|null} [z=null] @param {string} [k='concrete'] */
   playStructuralGroan(t = 2, x = null, z = null, k = 'concrete') { playStructuralGroanSfx(this, t, x, z, k); }
@@ -919,6 +887,10 @@ export class KaijuAudio {
   playObjectiveDemolished(k, x = null, z = null) { playObjectiveDemolishedSfx(this, k, x, z); }
   /** @param {string} rk @param {number|null} [x=null] @param {number|null} [z=null] */
   playCulinaryReaction(rk, x = null, z = null) { playCulinaryReactionSfx(this, rk, x, z); }
-  /** @param {number} [c=2] */
-  playDemolitionChain(c = 2) { playDemolitionChainSfx(this, c); }
+  /** @param {number} [c=2] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playDemolitionChain(c = 2, x = null, z = null) { playDemolitionChainSfx(this, c, x, z); }
+  /** @param {string} [k='concrete'] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playBeamMaterialSizzle(k = 'concrete', x = null, z = null) { playBeamMaterialSizzleSfx(this, k, x, z); }
+  /** @param {string} [m='fire'] @param {number|null} [x=null] @param {number|null} [z=null] */
+  playRuinAmbientTick(m = 'fire', x = null, z = null) { playRuinAmbientTickSfx(this, m, x, z); }
 }

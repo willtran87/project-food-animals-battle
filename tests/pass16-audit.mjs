@@ -72,7 +72,8 @@ export function runPass16Audits(ctx) {
   const destFxSrc = readFileSync('src/world/destruction-fx.js', 'utf8');
   assert.ok(destFxSrc.includes('_volTime') && destFxSrc.includes("'test_bunker'"));
   const wpGeoSrc = readFileSync('src/combat/arena-weapon-geo.js', 'utf8');
-  assert.ok(wpGeoSrc.includes('chainDepth < 3') && wpGeoSrc.includes('stepStructureMilestones'));
+  const debPhysSrc = readFileSync('src/world/debris-physics.js', 'utf8');
+  assert.ok((wpGeoSrc.includes('chainDepth < 3') || debPhysSrc.includes('chainDepth < 3')) && wpGeoSrc.includes('stepStructureMilestones'));
   const citySrc = readFileSync('src/world/city.js', 'utf8');
   assert.ok(citySrc.includes("typeof punter === 'number'"), 'crushStreetPropsAt must resolve numeric punter indices cleanly');
   const setpSrc = readFileSync('src/world/campaign-setpieces.js', 'utf8');

@@ -203,7 +203,7 @@ export class ProceduralScoreEngine {
     this.stepAcc += dt;
     if (this.stepAcc >= effStep) {
       this.stepAcc -= effStep;
-      this._triggerStep(ctx, pat, this.stepIdx, state);
+      this._triggerStep(ctx, pat, this.stepIdx, state, effStep);
       this.stepIdx = (this.stepIdx + 1) % 32;
     }
 
@@ -275,8 +275,9 @@ export class ProceduralScoreEngine {
    * @param {typeof ERA_PATTERNS.skirmish} pat
    * @param {number} step32
    * @param {{ arenaId: string, era: keyof typeof ERA_PATTERNS, intensity: number, calm: boolean, bossPhase2?: boolean, beamClash?: boolean, collarSevered?: boolean, bulkheadHold?: boolean, cutInActive?: boolean, lowHp?: boolean, comicClimax?: boolean }} st
+   * @param {number} [stepSec]
    */
-  _triggerStep(ctx, pat, step32, st) {
+  _triggerStep(ctx, pat, step32, st, stepSec = pat.stepSec) {
     const out = this.audio.musicGain;
     if (!out) return;
     const t = ctx.currentTime;
@@ -297,7 +298,7 @@ export class ProceduralScoreEngine {
       pad.frequency.setValueAtTime(bassHz * 2.0 * (st.bulkheadHold ? 1.5 : 1.0), t);
       pf.type = 'lowpass';
       pf.frequency.value = pat.cut * 0.85 * brightLift;
-      const dur = pat.stepSec * 7.6;
+      const dur = stepSec * 7.6;
       pg.gain.setValueAtTime(0.001, t);
       pg.gain.exponentialRampToValueAtTime(st.calm ? 0.07 : 0.10, t + 0.25);
       pg.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -317,34 +318,35 @@ export class ProceduralScoreEngine {
       fifth.frequency.setValueAtTime(bassHz * 3.0, t);
       ff.type = 'lowpass';
       ff.frequency.setValueAtTime(1450, t);
-      ff.frequency.exponentialRampToValueAtTime(580, t + pat.stepSec * 1.85);
+      ff.frequency.exponentialRampToValueAtTime(580, t + stepSec * 1.85);
       fg.gain.setValueAtTime(0.001, t);
       fg.gain.exponentialRampToValueAtTime(0.068, t + 0.03);
-      fg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 1.85);
+      fg.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 1.85);
       fifth.connect(ff);
       ff.connect(fg);
       fg.connect(out);
       fifth.start(t);
-      fifth.stop(t + pat.stepSec * 1.9);
+      fifth.stop(t + stepSec * 1.9);
     }
 
     // Subtle 4-note "Herd / Pip" Leitmotif on Bar 4: tonic-anchored minor bell -> liberated major rise (octave lift)
     if (bar === 3 && idx % 2 === 0 && st.era !== 'skirmish') {
       const rootHz = (pat.lead[0] || 261.63) * barMul;
       const freeMotif = Boolean(st.collarSevered || st.bulkheadHold || st.era === 'dawn');
-      const ratios = freeMotif ? [1.0, 1.25, 1.5, 2.0] : [1.0, 1.189, 1.335, 1.498];
-      const hz = rootHz * ratios[(idx >> 1) & 3] * (st.calm ? 1.0 : 2.0);
+      const ratios = st.era === 'dawn' ? [1.0, 1.25, 1.5, 2.0] : freeMotif ? [1.0, 1.5, 1.782, 2.0] : [1.0, 1.189, 1.335, 1.498];
+      let hz = rootHz * ratios[(idx >> 1) & 3] * (st.calm ? 1.0 : 2.0);
+      if (!st.calm && hz > 1050) hz *= 0.5;
       const lo = ctx.createOscillator();
       const lg = ctx.createGain();
       lo.type = freeMotif ? 'triangle' : 'sine';
       lo.frequency.setValueAtTime(hz, t);
       lg.gain.setValueAtTime(0.001, t);
       lg.gain.exponentialRampToValueAtTime(st.calm ? 0.042 : 0.036, t + 0.02);
-      lg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 1.35);
+      lg.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 1.35);
       lo.connect(lg);
       lg.connect(out);
       lo.start(t);
-      lo.stop(t + pat.stepSec * 1.4);
+      lo.stop(t + stepSec * 1.4);
     }
 
     // Soft wind-chime harmonics over the sunlit Post-Human Dawn epilogue
@@ -355,11 +357,11 @@ export class ProceduralScoreEngine {
       ch.frequency.setValueAtTime(leadHz * 2.0, t);
       cg.gain.setValueAtTime(0.001, t);
       cg.gain.exponentialRampToValueAtTime(0.045, t + 0.02);
-      cg.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 2.2);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 2.2);
       ch.connect(cg);
       cg.connect(out);
       ch.start(t);
-      ch.stop(t + pat.stepSec * 2.25);
+      ch.stop(t + stepSec * 2.25);
     }
 
     if (bassHz > 0) {
@@ -372,12 +374,12 @@ export class ProceduralScoreEngine {
       filt.frequency.setValueAtTime(pat.cut * (0.65 + st.intensity * 0.55) * brightLift, t);
       g.gain.setValueAtTime(0.001, t);
       g.gain.exponentialRampToValueAtTime(st.calm ? 0.14 : 0.23, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 0.92);
+      g.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 0.92);
       osc.connect(filt);
       filt.connect(g);
       g.connect(out);
       osc.start(t);
-      osc.stop(t + pat.stepSec);
+      osc.stop(t + stepSec);
     }
 
     if (leadHz > 0 && (st.intensity > 0.3 || pat.stepSec >= 0.35 || idx % 2 === 0)) {
@@ -388,11 +390,29 @@ export class ProceduralScoreEngine {
       const amp = st.calm ? 0.075 : 0.095 + st.intensity * 0.085;
       g.gain.setValueAtTime(0.001, t);
       g.gain.exponentialRampToValueAtTime(amp, t + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.001, t + pat.stepSec * 0.94);
+      g.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 0.94);
       osc.connect(g);
       g.connect(out);
       osc.start(t);
-      osc.stop(t + pat.stepSec + 0.02);
+      osc.stop(t + stepSec + 0.02);
+    }
+
+    if (!st.calm && (st.bossPhase2 || st.beamClash) && leadHz > 0 && idx % 2 === 1) {
+      const tp = ctx.createOscillator();
+      const tf = ctx.createBiquadFilter();
+      const tg = ctx.createGain();
+      tp.type = st.arenaId === 'green_ark_blastgates' ? 'sawtooth' : 'triangle';
+      tp.frequency.setValueAtTime(leadHz * (st.arenaId === 'green_ark_blastgates' ? 1.5 : 1.498), t);
+      tf.type = 'lowpass';
+      tf.frequency.setValueAtTime(1650, t);
+      tg.gain.setValueAtTime(0.001, t);
+      tg.gain.exponentialRampToValueAtTime(st.bossPhase2 ? 0.055 : 0.042, t + 0.015);
+      tg.gain.exponentialRampToValueAtTime(0.001, t + stepSec * 0.85);
+      tp.connect(tf);
+      tf.connect(tg);
+      tg.connect(out);
+      tp.start(t);
+      tp.stop(t + stepSec * 0.9);
     }
 
     // Driving Toho taiko kick + 3-act percussion differentiation (Act I march rim, Act II mutiny drive, Act III solemn sub)
@@ -465,9 +485,10 @@ export class ProceduralScoreEngine {
     osc.stop(t + 2.6);
   }
 
-  /** @param {AudioContext} ctx */
-  _playFoghorn(ctx) {
-    if (!this.audio.ambientGain) return;
+  /** @param {AudioContext} ctx @param {boolean} [toMaster=false] */
+  _playFoghorn(ctx, toMaster = false) {
+    const dest = toMaster ? this.audio.masterGain : this.audio.ambientGain;
+    if (!dest) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const filt = ctx.createBiquadFilter();
@@ -478,30 +499,31 @@ export class ProceduralScoreEngine {
     filt.type = 'lowpass';
     filt.frequency.value = 260;
     g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.35);
+    g.gain.exponentialRampToValueAtTime(toMaster ? 0.15 : 0.22, t + 0.35);
     g.gain.exponentialRampToValueAtTime(0.001, t + 2.0);
     osc.connect(filt);
     filt.connect(g);
-    g.connect(this.audio.ambientGain);
+    g.connect(dest);
     osc.start(t);
     osc.stop(t + 2.1);
   }
 
   playThunderRoll() {
-    if (!this.audio.muted && this.audio.ctx && this.audio.ctx.state === 'running') {
-      this._playThunderRoll(this.audio.ctx);
-    }
+    if (this.audio.muted) return;
+    const ctx = this.audio._ensure();
+    if (ctx) this._playThunderRoll(ctx, true);
   }
 
   playFoghorn() {
-    if (!this.audio.muted && this.audio.ctx && this.audio.ctx.state === 'running') {
-      this._playFoghorn(this.audio.ctx);
-    }
+    if (this.audio.muted) return;
+    const ctx = this.audio._ensure();
+    if (ctx) this._playFoghorn(ctx, true);
   }
 
-  /** @param {AudioContext} ctx */
-  _playThunderRoll(ctx) {
-    if (!this.audio.ambientGain || !this.audio._noiseBuf) return;
+  /** @param {AudioContext} ctx @param {boolean} [toMaster=false] */
+  _playThunderRoll(ctx, toMaster = false) {
+    const dest = toMaster ? this.audio.masterGain : this.audio.ambientGain;
+    if (!dest || !this.audio._noiseBuf) return;
     const t = ctx.currentTime;
     const n = ctx.createBufferSource();
     n.buffer = this.audio._noiseBuf;
@@ -511,11 +533,11 @@ export class ProceduralScoreEngine {
     f.frequency.exponentialRampToValueAtTime(52, t + 2.1);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, t);
-    g.gain.exponentialRampToValueAtTime(0.32, t + 0.14);
+    g.gain.exponentialRampToValueAtTime(toMaster ? 0.18 : 0.32, t + 0.14);
     g.gain.exponentialRampToValueAtTime(0.001, t + 2.2);
     n.connect(f);
     f.connect(g);
-    g.connect(this.audio.ambientGain);
+    g.connect(dest);
     n.start(t);
     n.stop(t + 2.3);
   }

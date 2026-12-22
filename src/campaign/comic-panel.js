@@ -35,8 +35,8 @@ export class ComicBookOverlay {
     this._assetFlushQueued = false;
     this.isOpen = false;
     this._closing = false;
-    this.focusZoom = false;
     this.autoRead = false;
+    this.focusZoom = false;
     this._autoTimer = 0;
     this.maxRevealedIdx = 0;
     /** @type {{ ctaLabel?: string, badgeLabel?: string, onPrevSpread?: (() => void) | null, onExitArchive?: (() => void) | null } | null} */
@@ -120,12 +120,7 @@ export class ComicBookOverlay {
         } else if (!this._isPromptPending()) {
           this.advance();
         } else {
-          const pEl = panelEl.querySelector('.comic-interactive-prompt');
-          if (pEl) {
-            pEl.classList.remove('pulse-hint');
-            void /** @type {HTMLElement} */ (pEl).offsetWidth;
-            pEl.classList.add('pulse-hint');
-          }
+          this._pulsePrompt(panelEl);
           this._playStampSound(180, 140, 0.045);
         }
       }
@@ -148,12 +143,7 @@ export class ComicBookOverlay {
           e.stopImmediatePropagation();
           if (promptKey) {
             // Do NOT let Space/Enter bypass interactive [T]/[F] frame-shatter moments — pulse the prompt instead!
-            const pEl = this.panelEls[this.revealedIdx]?.querySelector('.comic-interactive-prompt');
-            if (pEl) {
-              pEl.classList.remove('pulse-hint');
-              void /** @type {HTMLElement} */ (pEl).offsetWidth;
-              pEl.classList.add('pulse-hint');
-            }
+            this._pulsePrompt(this.panelEls[this.revealedIdx]);
             this._playStampSound(180, 140, 0.045);
             return;
           }
@@ -167,12 +157,7 @@ export class ComicBookOverlay {
           e.preventDefault();
           e.stopImmediatePropagation();
           if (promptKey) {
-            const pEl = this.panelEls[this.revealedIdx]?.querySelector('.comic-interactive-prompt');
-            if (pEl) {
-              pEl.classList.remove('pulse-hint');
-              void /** @type {HTMLElement} */ (pEl).offsetWidth;
-              pEl.classList.add('pulse-hint');
-            }
+            this._pulsePrompt(this.panelEls[this.revealedIdx]);
             this._playStampSound(180, 140, 0.045);
             return;
           }
@@ -217,7 +202,9 @@ export class ComicBookOverlay {
     this._closing = false;
     this.focusZoom = false;
     this._autoTimer = 0;
+    this._gpPrev = null;
     this._panelTimers = spread.panels.map(() => 0);
+    this._shutterPlayed = spread.panels.map(() => false);
     this._frozenWorldFrames = spread.panels.map(() => null);
     this.isOpen = true;
 
@@ -242,6 +229,7 @@ export class ComicBookOverlay {
       const cv = this.canvases[i];
       const el = this.panelEls[i];
       if (!cv || !el) continue;
+      if (this.focusZoom && el.clientWidth === 0) continue;
       const rw = el.clientWidth;
       const rh = el.clientHeight;
       const fallbackAsp = isFinale && i === 3 && !this.focusZoom ? 3.45 : isTriptych && i === 2 && !this.focusZoom ? 3.55 : 2.05;
@@ -253,8 +241,19 @@ export class ComicBookOverlay {
       if (cv.width !== targetW || cv.height !== finalH) {
         cv.width = targetW;
         cv.height = finalH;
+        if (this._frozenWorldFrames) this._frozenWorldFrames[i] = null;
       }
     }
+  }
+
+  /** @param {HTMLElement | null | undefined} panelEl */
+  _pulsePrompt(panelEl) {
+    const pEl = /** @type {HTMLElement | null | undefined} */ (panelEl?.querySelector('.comic-interactive-prompt'));
+    if (!pEl) return;
+    pEl.classList.remove('pulse-hint');
+    void pEl.offsetWidth;
+    pEl.classList.add('pulse-hint');
+    pEl.addEventListener('animationend', () => pEl.classList.remove('pulse-hint'), { once: true });
   }
 
   /** @param {any} game */
@@ -283,14 +282,15 @@ export class ComicBookOverlay {
           : bMode === 'balloon-ai'
             ? `<span class="ai-led" aria-hidden="true"></span>`
             : '';
+        const isRev = Boolean(p.reply && p.speechAlign === 'right' && p.reply.align !== 'right');
         const speechHtml = p.speech
-          ? `<div class="comic-balloon ${bMode}${p.speechAlign === 'right' && !p.reply ? ' pos-right' : ''}${p.speaker ? ' has-speaker' : ''}">
+          ? `<div class="comic-balloon ${bMode}${p.speechAlign === 'right' && (!p.reply || isRev) ? ' pos-right' : ''}${p.speaker ? ' has-speaker' : ''}">
                ${p.speaker ? `<span class="comic-balloon-speaker">${speakerBadgeIcon}${p.speaker}</span>` : ''}
                <span class="comic-balloon-copy">&ldquo;${p.speech}&rdquo;</span>
              </div>`
           : '';
         const rSpk = p.reply?.speaker || '';
-        const rAlign = p.reply?.align === 'right' || p.reply ? ' pos-right' : '';
+        const rAlign = isRev || p.reply?.align === 'left' ? '' : ' pos-right';
         const rMode = classifyBalloonMode(/** @type {any} */ ({ speaker: rSpk, shot: p.shot }));
         const rIcon = rMode.includes('balloon-comms')
           ? `<span class="comms-eq" aria-hidden="true"><i></i><i></i><i></i></span>`
@@ -329,7 +329,7 @@ export class ComicBookOverlay {
             ${sfxHtml}
             ${promptHtml}
             <div class="comic-panel-bottom">
-              ${speechHtml && replyHtml ? `<div class="comic-dialogue-row${p.speechAlign === 'right' && p.reply?.align === 'left' ? ' dir-reverse' : ''}">${speechHtml}${replyHtml}</div>` : `${speechHtml}${replyHtml}`}
+              ${speechHtml && replyHtml ? `<div class="comic-dialogue-row${isRev ? ' dir-reverse' : ''}">${speechHtml}${replyHtml}</div>` : `${speechHtml}${replyHtml}`}
               ${telHtml}
             </div>
           </div>
@@ -431,7 +431,7 @@ export class ComicBookOverlay {
       if (snap) {
         this._frozenWorldFrames[idx] = snap;
         ctx.drawImage(snap, 0, 0);
-        this._game?.audio?.playComicShutter?.();
+        if (isFocal) this._game?.audio?.playComicShutter?.();
       }
     }
 
@@ -523,6 +523,7 @@ export class ComicBookOverlay {
     }
     this._playStampSound(260, 180, 0.05);
     this._syncRevealUi();
+    if (this.focusZoom) this._syncCanvasAspects();
     this._triggerPanelTremor(clamped);
     if (this._game) {
       this._renderAllVisible(this._game);
@@ -537,8 +538,11 @@ export class ComicBookOverlay {
     this.maxRevealedIdx = lastIdx;
     this.revealedIdx = lastIdx;
     for (let i = 0; i < this.spread.panels.length; i++) {
-      if (this.spread.panels[i]?.shot?.motionMode === 'tabs_cursor') {
+      const mMode = this.spread.panels[i]?.shot?.motionMode;
+      if (mMode === 'tabs_cursor') {
         this._panelTimers[i] = Math.max(this._panelTimers[i] || 0, 9.0);
+      } else if (mMode === 'freeze_recon') {
+        this._panelTimers[i] = Math.max(this._panelTimers[i] || 0, RECON_SHUTTER_TIME + 0.1);
       }
       const prompt = this.spread.panels[i]?.interactivePrompt;
       const el = this.panelEls[i];
@@ -547,8 +551,12 @@ export class ComicBookOverlay {
         if (prompt.keyCode === 'KeyF') el.classList.add('shattered-bulkhead');
       }
     }
+    this.focusZoom = false;
+    this.autoRead = false;
+    this._autoTimer = 0;
     this._playStampSound(240, 420, 0.065);
     this._syncRevealUi();
+    this._syncCanvasAspects();
     if (this._game) this._renderAllVisible(this._game);
   }
 
@@ -559,6 +567,7 @@ export class ComicBookOverlay {
     this._playStampSound(360, 240, 0.065);
     this.isOpen = false;
     this._closing = false;
+    this.autoRead = false;
     this.focusZoom = false;
     this.archiveOpts = null;
     this._onFinish = null;
@@ -632,6 +641,7 @@ export class ComicBookOverlay {
         this._panelTimers[this.revealedIdx] = 0;
       }
       this._syncRevealUi();
+      if (this.focusZoom) this._syncCanvasAspects();
       this._triggerPanelTremor(this.revealedIdx);
       if (isInteractive && this.panelEls[this.revealedIdx]) {
         const revEl = this.panelEls[this.revealedIdx];
@@ -657,6 +667,7 @@ export class ComicBookOverlay {
     const finalize = () => {
       this.isOpen = false;
       this._closing = false;
+      if (!this.archiveOpts) this.autoRead = false;
       this.focusZoom = false;
       this.archiveOpts = null;
       this.el.classList.remove('uncropping');
@@ -689,7 +700,9 @@ export class ComicBookOverlay {
       ? 'dawn'
       : this.spread.id === 'issue_5_intro' && this.revealedIdx < 3
         ? 'coldwar'
-        : this.spread.era;
+        : this.spread.id === 'issue_7_epilogue' && this.revealedIdx === 0
+          ? 'mutiny'
+          : this.spread.era;
     const panelArena = (curPanel?.shot?.bgKey && BG_TO_ARENA_AMBIENCE[curPanel.shot.bgKey]) || game.city?.arenaId || 'downtown_bayfront';
     const panelIntensity =
       curPanel?.shot?.shakeOnReveal || curPanel?.telemetryAlert || curPanel?.interactivePrompt
@@ -771,7 +784,11 @@ export class ComicBookOverlay {
         this.advance(false);
       }
     }
-    (/** @type {HTMLElement | null} */ (this.el.querySelector('#comic-btn-auto')))?.style.setProperty('--auto-frac', autoFrac.toFixed(3));
+    const autoBtn = /** @type {HTMLElement | null} */ (this.el.querySelector('#comic-btn-auto'));
+    if (autoBtn) {
+      autoBtn.style.setProperty('--auto-frac', autoFrac.toFixed(3));
+      autoBtn.classList.toggle('paused', this.autoRead && blockedPrompt);
+    }
     const prevT = this._panelTimers[this.revealedIdx] || 0;
     this.animT += stepDt;
 
@@ -809,8 +826,6 @@ export class ComicBookOverlay {
         this._siblingAcc = 0;
         for (let sibIdx = 0; sibIdx <= this.maxRevealedIdx; sibIdx++) {
           if (sibIdx === this.revealedIdx) continue;
-          const sibShot = this.spread.panels[sibIdx]?.shot;
-          if (sibShot?.motionMode === 'freeze_recon' && this._frozenWorldFrames[sibIdx]) continue;
           this._renderPanelFrame(game, sibIdx, false);
         }
       }

@@ -23,6 +23,10 @@ export class KaijuRivalAI {
     /** @type {import('./fighter.js').TitanFighter | null} */
     this.target = null;
     this.targetTimer = 0;
+    this._stuckT = 0;
+    this._lastX = 0;
+    this._lastZ = 0;
+    this._unstuckT = 0;
   }
 
   reset() {
@@ -31,6 +35,8 @@ export class KaijuRivalAI {
     this.clinchWait = 0;
     this.target = null;
     this.targetTimer = 0;
+    this._stuckT = 0;
+    this._unstuckT = 0;
   }
 
   /**
@@ -114,7 +120,7 @@ export class KaijuRivalAI {
    * @param {import('./fighter.js').TitanFighter[]} [peerRivals]
    */
   update(self, opponentsOrTarget, resolver, dt, tryTriggerExecution, peerRivals) {
-    if (!self.isAlive) {
+    if (!self.isAlive || (/** @type {any} */ (self)._c4GaleDashT || 0) > 0) {
       return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
     }
 
@@ -543,7 +549,7 @@ export class KaijuRivalAI {
         } else if (aidSk === 'capital_processing_citadel' && cs.cd <= 0 && cs.broilerSurgeTimer <= 0 && Math.hypot(foe.x, foe.z) < 28.0) {
           steerGoal = steerTo(0, 0, 8, 28);
         } else if (aidSk === 'wasteland_ark_railyard') {
-          if (cs.trainActive && Math.hypot(foe.x, foe.z - (cs.trainZ + 10)) < 24) steerGoal = steerTo((self.x >= 0 ? 1 : -1) * 10.8, cs.trainZ + 10, 8, 28);
+          if (cs.trainActive && Math.hypot(foe.x, foe.z - (cs.trainZ + 10)) < 24) steerGoal = steerTo((self.x >= 0 ? 1 : -1) * 9.5, cs.trainZ + 10, 4.5, 28);
           else if (!cs.trainActive && !cs.trainWarned && (cs.switchCd || 0) <= 0 && Math.abs(foe.x) < 11) steerGoal = steerTo(self.x < 0 ? -12.5 : 12.5, 0, 6, 24);
         } else if (aidSk === 'green_ark_blastgates' && (cs.valveCd || 0) <= 0 && Math.hypot(foe.x, foe.z + 14.0) < 18.0) steerGoal = steerTo(0, -14.0, 6, 26);
       }
@@ -568,15 +574,16 @@ export class KaijuRivalAI {
         }
       }
     }
-    if (aid === 'downtown_bayfront' && (sp?.reactorOverchargeT || 0) > 0 && Math.hypot(self.x, self.z) < 15.5) {
+    if (aid === 'downtown_bayfront' && (sp?.reactorOverchargeT || 0) > 0 && (sp?.reactorVentCd || 0) <= 0 && Math.hypot(self.x, self.z) < 15.5) {
       const d0 = Math.hypot(self.x, self.z) || 0.1;
       wishX += (self.x / d0) * 1.4;
       wishZ += (self.z / d0) * 1.4;
     } else if (aid === 'dmz_strait_bridge' && Math.abs(self.x) > 18.8) {
       wishX -= Math.sign(self.x) * 1.35;
     } else if (aid === 'harbor_pier') {
-      if (self.x > 23.5 && Math.abs(self.z) > 10.0) wishZ -= Math.sign(self.z) * 1.3;
-      if (self.z < -26.5 && Math.abs(self.x) < 21.0 && Math.abs(self.x) > 14.5) wishX -= Math.sign(self.x) * 1.3;
+      if (self.x > 18.8 && Math.abs(self.z) > 12.5) wishX -= 1.35;
+      if (self.x > 22.5 && Math.abs(self.z) > 10.5) wishZ -= Math.sign(self.z) * 1.35;
+      if (self.z < -21.5 && Math.abs(self.x) > 15.5) wishZ += 1.35;
       if (sp && !sp.craneCollapsed && Math.abs(sp.jibSpinVel || 0) > 1.25) {
         const bx = Math.sin(sp.jibYaw) * 14.8;
         const bz = Math.cos(sp.jibYaw) * 14.8;
@@ -682,6 +689,44 @@ export class KaijuRivalAI {
           }
         }
       }
+    }
+
+    for (const sc of resolver.city?.staticColliders || []) {
+      const hw = (sc.hw ?? sc.r ?? 4) + self.spec.radius + 2.2;
+      const hd = (sc.hd ?? sc.r ?? 4) + self.spec.radius + 2.2;
+      const dx = self.x - sc.x;
+      const dz = self.z - sc.z;
+      if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+        const px = hw - Math.abs(dx) < hd - Math.abs(dz);
+        const nx = px ? Math.sign(dx || 1) : 0;
+        const nz = px ? 0 : Math.sign(dz || 1);
+        if (wishX * nx + wishZ * nz < 0) {
+          wishX += -nz * 0.9 * this.strafeSign + nx * 0.6;
+          wishZ += nx * 0.9 * this.strafeSign + nz * 0.6;
+        }
+      }
+    }
+    if (this._unstuckT > 0) {
+      this._unstuckT = Math.max(0, this._unstuckT - dt);
+      const wx = wishX;
+      wishX += -wishZ * 0.75 * this.strafeSign;
+      wishZ += wx * 0.75 * this.strafeSign;
+    } else if (self.phase === 'idle' && Math.hypot(wishX, wishZ) > 0.35) {
+      this._stuckT += dt;
+      if (this._stuckT >= 0.65) {
+        const moved = Math.hypot(self.x - this._lastX, self.z - this._lastZ);
+        this._lastX = self.x;
+        this._lastZ = self.z;
+        this._stuckT = 0;
+        if (moved < 0.9) {
+          this.strafeSign *= -1;
+          this._unstuckT = 0.45;
+        }
+      }
+    } else {
+      this._stuckT = 0;
+      this._lastX = self.x;
+      this._lastZ = self.z;
     }
 
     return {

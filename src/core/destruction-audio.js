@@ -89,7 +89,7 @@ export function resolveAudioMaterialKind(kind = '') {
   if (kind === 'cryo' || kind === 'desalination_tower' || kind === 'cryo_warehouse' || kind === 'ark_train_loader') {
     return 'cryo';
   }
-  if (kind === 'electric' || kind === 'power_substation' || kind === 'ark_umbilical_pylon' || kind === 'radar_mast' || kind === 'skyrail_span') return 'electric';
+  if (kind === 'electric' || kind === 'power_substation' || kind === 'ark_umbilical_pylon' || kind === 'radar_mast' || kind === 'skyrail_span' || kind === 'proto_warframe_turret') return 'electric';
   if (kind === 'neon_diner') return 'glass';
   if (kind === 'timber' || kind === 'pagoda_tower' || kind === 'market_hall' || kind === 'tea_vat_pavilion' || kind === 'torii_gate' || kind === 'floating_teahouse' || kind === 'world_tree') return 'timber';
   if (
@@ -101,7 +101,6 @@ export function resolveAudioMaterialKind(kind = '') {
     kind === 'gantry_crane' ||
     kind === 'harbor_lighthouse' ||
     kind === 'suspension_pylon' ||
-    kind === 'proto_warframe_turret' ||
     kind === 'nursery_pen' ||
     kind === 'dragon_wok' ||
     kind === 'monorail_span' ||
@@ -112,11 +111,12 @@ export function resolveAudioMaterialKind(kind = '') {
   return 'concrete';
 }
 
-/** Resolve pooled debris slab bounce material class. @param {string} kind @param {boolean} isGlass @returns {'glass'|'cryo'|'timber'|'steel'|'concrete'} */
+/** Resolve pooled debris slab bounce material class. @param {string} kind @param {boolean} isGlass @returns {'glass'|'cryo'|'timber'|'steel'|'bio'|'electric'|'concrete'} */
 export function resolveDebrisClatterMat(kind = '', isGlass = false) {
   if (isGlass) return 'glass';
   const m = resolveAudioMaterialKind(kind);
-  return m === 'cryo' || m === 'timber' || m === 'steel' || m === 'glass' ? m : 'concrete';
+  if (m === 'bio_vat') return 'bio';
+  return m === 'cryo' || m === 'timber' || m === 'steel' || m === 'glass' || m === 'electric' ? m : 'concrete';
 }
 
 /**
@@ -509,7 +509,7 @@ export function playSlabSlamSfx(audio, tier = 2, wx = null, wz = null, kind = 'c
 }
 
 /** Brief clatter audio when falling slabs, glass, steel, timber or cryo shards bounce on the street.
- * @param {import('./audio.js').KaijuAudio} audio @param {boolean | 'glass' | 'steel' | 'timber' | 'cryo' | 'concrete'} kindOrSteel
+ * @param {import('./audio.js').KaijuAudio} audio @param {boolean | string} kindOrSteel
  * @param {number | null} [wx=null] @param {number | null} [wz=null] */
 export function playDebrisClatterSfx(audio, kindOrSteel = false, wx = null, wz = null) {
   const ctx = audio._ensure();
@@ -519,16 +519,21 @@ export function playDebrisClatterSfx(audio, kindOrSteel = false, wx = null, wz =
   _catCooldowns.clatter = t;
   const sp = computeSpatialMix(audio, wx, wz);
   const { input: out } = makeSpatialBus(ctx, audio.masterGain, sp);
-  const mode = kindOrSteel === true || kindOrSteel === 'steel' ? 'steel' : kindOrSteel === 'glass' || kindOrSteel === 'timber' || kindOrSteel === 'cryo' ? kindOrSteel : 'concrete';
+  const mode =
+    kindOrSteel === true || kindOrSteel === 'steel'
+      ? 'steel'
+      : kindOrSteel === 'glass' || kindOrSteel === 'timber' || kindOrSteel === 'cryo' || kindOrSteel === 'bio' || kindOrSteel === 'electric'
+        ? kindOrSteel
+        : 'concrete';
   const jit = 0.85 + Math.random() * 0.3;
-  if (mode === 'glass' || mode === 'cryo') {
-    const fBase = mode === 'cryo' ? [1800, 3100] : [2900, 4150];
+  if (mode === 'glass' || mode === 'cryo' || mode === 'electric') {
+    const fBase = mode === 'cryo' ? [1800, 3100] : mode === 'electric' ? [1480, 660] : [2900, 4150];
     for (let k = 0; k < 2; k++) {
       const gO = ctx.createOscillator();
       const gG = ctx.createGain();
-      gO.type = 'sine';
+      gO.type = mode === 'electric' ? 'triangle' : 'sine';
       gO.frequency.setValueAtTime(fBase[k] * jit, t + k * 0.018);
-      gG.gain.setValueAtTime(0.048, t + k * 0.018);
+      gG.gain.setValueAtTime(mode === 'electric' ? 0.044 : 0.048, t + k * 0.018);
       gG.gain.exponentialRampToValueAtTime(0.001, t + k * 0.018 + 0.068);
       gO.connect(gG);
       gG.connect(out);
@@ -540,8 +545,8 @@ export function playDebrisClatterSfx(audio, kindOrSteel = false, wx = null, wz =
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = mode === 'steel' || mode === 'timber' ? 'triangle' : 'sine';
-  o.frequency.setValueAtTime((mode === 'steel' ? 460 : mode === 'timber' ? 240 : 125) * jit, t);
-  o.frequency.exponentialRampToValueAtTime((mode === 'steel' ? 230 : mode === 'timber' ? 135 : 48) * jit, t + 0.085);
+  o.frequency.setValueAtTime((mode === 'steel' ? 460 : mode === 'timber' ? 240 : mode === 'bio' ? 185 : 125) * jit, t);
+  o.frequency.exponentialRampToValueAtTime((mode === 'steel' ? 230 : mode === 'timber' ? 135 : mode === 'bio' ? 92 : 48) * jit, t + 0.085);
   g.gain.setValueAtTime(mode === 'steel' ? 0.065 : 0.075, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.095);
   o.connect(g);
@@ -726,43 +731,49 @@ export function playObjectiveDemolishedSfx(audio, kind, wx = null, wz = null) {
     kind === 'desalination_tower' || kind === 'seawall_gate' ? [392.0, 587.33, 783.99] :
     kind === 'nursery_pen' ? [261.63, 392.0, 523.25] :
     kind === 'ark_umbilical_pylon' || kind === 'proto_warframe_turret' ? [220.0, 440.0, 659.25] :
+    kind === 'gantry_crane' || kind === 'suspension_pylon' || kind === 'ark_train_loader' ? [196.0, 293.66, 392.0] :
+    kind === 'world_tree' ? [293.66, 440.0, 587.33, 880.0] :
+    kind === 'dragon_wok' ? [261.63, 392.0, 523.25, 783.99] :
+    kind === 'broiler_gantry' || kind === 'radar_mast' ? [233.08, 349.23, 523.25] :
     [293.66, 440.0, 587.33];
   for (let idx = 0; idx < notes.length; idx++) {
     const hz = notes[idx];
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = kind === 'nursery_pen' ? 'sine' : 'triangle';
+    o.type = kind === 'nursery_pen' || kind === 'world_tree' ? 'sine' : kind === 'dragon_wok' ? 'sawtooth' : 'triangle';
     o.frequency.setValueAtTime(hz, t + idx * 0.045);
     g.gain.setValueAtTime(0.001, t + idx * 0.045);
-    g.gain.exponentialRampToValueAtTime(0.095, t + idx * 0.045 + 0.02);
+    g.gain.exponentialRampToValueAtTime(kind === 'dragon_wok' ? 0.072 : 0.095, t + idx * 0.045 + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.045 + 0.42);
     o.connect(g);
-    g.connect(audio.masterGain);
+    g.connect(out);
     o.start(t + idx * 0.045);
     o.stop(t + idx * 0.045 + 0.45);
   }
 }
 
 const CHAIN_SCALE = [293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
-/** Ascending pentatonic chime on multi-structure demolition chains.
- * @param {import('./audio.js').KaijuAudio} audio @param {number} [chainCount=2] */
-export function playDemolitionChainSfx(audio, chainCount = 2) {
+/** Spatialized ascending pentatonic chime on multi-structure demolition chains.
+ * @param {import('./audio.js').KaijuAudio} audio @param {number} [chainCount=2] @param {number|null} [wx=null] @param {number|null} [wz=null] */
+export function playDemolitionChainSfx(audio, chainCount = 2, wx = null, wz = null) {
   const ctx = audio._ensure();
   if (!ctx || !audio.masterGain) return;
   const t = ctx.currentTime;
+  const sp = computeSpatialMix(audio, wx, wz);
+  const { input: out } = makeSpatialBus(ctx, audio.masterGain, sp);
   const idx = Math.max(0, Math.min(CHAIN_SCALE.length - 1, (chainCount | 0) - 2));
   const hz = CHAIN_SCALE[idx];
   const o = ctx.createOscillator();
   const g = ctx.createGain();
   o.type = 'triangle';
   o.frequency.setValueAtTime(hz, t);
-  o.frequency.setValueAtTime(hz * 1.25, t + 0.055);
-  g.gain.setValueAtTime(0.08, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+  o.frequency.setValueAtTime(hz * 1.5, t + 0.055);
+  g.gain.setValueAtTime(0.085, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
   o.connect(g);
-  g.connect(audio.masterGain);
+  g.connect(out);
   o.start(t);
-  o.stop(t + 0.26);
+  o.stop(t + 0.27);
 }
 
 /**

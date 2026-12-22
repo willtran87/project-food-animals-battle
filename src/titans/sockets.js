@@ -33,8 +33,8 @@ export function addJointBulb(b, opts) {
 
   pushLoftedOrganism(
     b,
+    8,
     12,
-    18,
     (u, ang, ca, sa) => {
       const phi = (u - 0.5) * Math.PI;
       const ring = Math.cos(phi);
@@ -150,21 +150,32 @@ export function getContactShadowAlphaTex() {
   return tex;
 }
 
+/** @type {THREE.BufferGeometry | null} */
+let _footShadowGeo = null;
+
 /**
  * Create a Bayer-dithered twilight-indigo ground-contact shadow disc placed beneath planted feet.
  */
 export function createFootShadowMesh() {
-  const geo = new THREE.CircleGeometry(3.35, 16);
-  geo.rotateX(-Math.PI / 2);
+  if (!_footShadowGeo) {
+    _footShadowGeo = new THREE.CircleGeometry(3.35, 16);
+    _footShadowGeo.rotateX(-Math.PI / 2);
+  }
   const mat = new THREE.MeshBasicMaterial({
     color: 0x0d1226,
     alphaMap: getContactShadowAlphaTex(),
     transparent: true,
     opacity: 0.62,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     depthWrite: false,
     toneMapped: false,
   });
-  const mesh = new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(_footShadowGeo, mat);
   mesh.position.y = 0.06;
   return mesh;
 }
@@ -221,6 +232,12 @@ export function createPlayerGroundCompassMesh() {
     color: 0x8ef4ff,
     transparent: true,
     opacity: 0.64,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     depthWrite: false,
     toneMapped: false,
   });

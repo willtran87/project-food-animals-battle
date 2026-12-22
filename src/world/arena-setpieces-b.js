@@ -114,7 +114,7 @@ export function buildEdenSetpieces(mgr) {
     const r = 9.5 + (i % 3) * 4.2;
     ffb.gball(i % 2 === 0 ? 'nectarGold' : 'domeGlow', 2.0, 0.46, 0, Math.cos(a) * r, 5.5 + (i % 4) * 3.8, Math.sin(a) * r);
   }
-  mgr.fireflyHalo.add(ffb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+  mgr.fireflyHalo.add(ffb.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
   mgr.group.add(mgr.fireflyHalo);
 
   // Pre-allocate 3 Giant Bouncing Golden Nectar Melons
@@ -124,7 +124,7 @@ export function buildEdenSetpieces(mgr) {
     ob.gball('nectarGold', 1.95, 1.75, 1, 0, 1.8, 0, 1.0, 1.22, 1.0);
     ob.ball('leafLime', 0.75, 0, 0, 3.5, 0, 1.4, 0.42, 0.85);
     ob.gtorus('domeGlow', 1.7, 2.3, 0.14, 0, 0.25, 0, Math.PI * 0.5, 0, 0, 16);
-    const mesh = ob.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    const mesh = ob.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     mesh.visible = false;
     mgr.group.add(mesh);
     mgr.nectarOrbs.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mesh });
@@ -148,12 +148,12 @@ export function buildEdenSetpieces(mgr) {
     mgr.waterFloaters.push({ mesh: pad, x: lx, z: lz, r: 3.6, hp: 55, broken: false, baseY: 0.04, phase: lx * 0.3 + lz * 0.2 });
   }
 
-  // C. 4 Giant `7.8u` Articulated Carnivorous Venus Snap-Trap Flora Pods at `(±18.6, ±18.6)` (static bases merged into 1 draw call!)
+  // C. 4 Giant `7.8u` Articulated Carnivorous Venus Snap-Trap Flora Pods at `(±22.4, ±22.4)` (static bases merged into 1 draw call!)
   const podCoords = [
-    [18.6, 18.6],
-    [-18.6, 18.6],
-    [18.6, -18.6],
-    [-18.6, -18.6],
+    [22.4, 22.4],
+    [-22.4, 22.4],
+    [22.4, -22.4],
+    [-22.4, -22.4],
   ];
   const allBasesB = new Builder(SET_PAL);
   allBasesB.inlineGlow = true;
@@ -168,7 +168,7 @@ export function buildEdenSetpieces(mgr) {
     }
   }
   allBasesB.at(0, 0, 0, 0);
-  mgr.group.add(allBasesB.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
+  mgr.group.add(allBasesB.build(WORLD_TOON, { shadow: false, receiveShadow: true, staticFreeze: true }));
 
   for (const [px, pz] of podCoords) {
     const podRoot = new THREE.Group();
@@ -184,7 +184,7 @@ export function buildEdenSetpieces(mgr) {
       for (let t = -2; t <= 2; t++) {
         jb.cone('trapTooth', 0.38, 1.55, 5, side * 3.2, 4.55, t * 1.35, 0, 0, side * 0.88);
       }
-      jg.add(jb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+      jg.add(jb.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
       podRoot.add(jg);
       return jg;
     };
@@ -262,7 +262,7 @@ export function buildLanternSetpieces(mgr) {
   gb.cyl('goldBright', 3.6, 3.6, 0.75, 18, 0, -6.2, 0, Math.PI * 0.5, 0, 0);
   gb.gtorus('brothGlow', 1.8, 3.45, 0.24, 0, -6.2, 0, 0, 0, 0, 18);
   gb.gball('emberRed', 1.95, 1.05, 1, 0, -6.2, 0, 1.0, 1.0, 0.65);
-  mgr.gongPivot.add(gb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+  mgr.gongPivot.add(gb.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
   mgr.dragonWok.add(mgr.gongPivot);
   mgr.group.add(mgr.dragonWok);
 
@@ -300,7 +300,7 @@ export function buildLanternSetpieces(mgr) {
     lbAll.gball(i % 2 === 0 ? 'lanternGold' : 'lanternRed', 2.0, 0.68, 1, 0, 0.58, 0, 1.1, 0.9, 1.1);
   }
   lbAll.at(0, 0, 0, 0);
-  lotusGroup.add(lbAll.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+  lotusGroup.add(lbAll.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
   mgr.group.add(lotusGroup);
   mgr.waterFloaters.push({ mesh: lotusGroup, x: 0, z: 0, r: 0, hp: 9999, broken: false, baseY: -0.04, phase: 0.7 });
 
@@ -338,7 +338,7 @@ export function buildLanternSetpieces(mgr) {
     fb.cyl('pagodaRed', 0.38, 0.38, 2.2, 6, 0, 0, 0, Math.PI * 0.5, 0, 0);
     fb.cone('goldBright', 0.52, 1.05, 6, 0, 0, 1.45, Math.PI * 0.5, 0, 0);
     fb.gball('emberRed', 2.0, 0.52, 0, 0, 0, -1.2);
-    const mesh = fb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    const mesh = fb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     mesh.visible = false;
     mgr.group.add(mesh);
     mgr.rockets.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, ownerSlot: -1, mesh });
@@ -378,7 +378,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         if (!f.isAlive || Math.hypot(f.x - fl.x, f.z - fl.z) >= f.spec.radius + fl.r * 0.6) continue;
         const fa = /** @type {any} */ (f);
         const kSpd = Math.hypot(f.knockVx || 0, f.knockVz || 0);
-        if ((kSpd > 8 || f.phase === 'heave' || f.momentum > 0.35 || f.phase === 'active') && (f.y || 0) < 1.8 && (fa._padCd || 0) <= 0) {
+        if ((kSpd > 8 || f.phase === 'heave' || f.momentum > 0.35 || f.phase === 'active' || Math.hypot(f.vx, f.vz) > 9.5) && (f.y || 0) < 1.8 && (fa._padCd || 0) <= 0) {
           fa._padCd = 1.4;
           fa.padLaunchTimer = 0.52;
           fa.padLaunchDur = 0.52;
@@ -444,7 +444,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
     orb.mesh.rotation.y += dt * 2.8;
 
     for (const f of roster) {
-      if (!f.isAlive || orb.y > 10.0) continue;
+      if (!f.isAlive || orb.y > 7.5) continue;
       if (Math.hypot(f.x - orb.x, f.z - orb.z) < f.spec.radius + 2.8) {
         orb.active = false;
         orb.mesh.visible = false;
@@ -593,7 +593,9 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     fl.mesh.rotation.z = Math.sin(mgr.clock * 1.7 + fl.phase) * 0.055;
     if (fl.r > 0) {
       for (const f of roster) {
-        if (f.isAlive && Math.hypot(f.x - fl.x, f.z - fl.z) < f.spec.radius + fl.r * 0.55) {
+        if (!f.isAlive) continue;
+        const dFl = Math.hypot(f.x - fl.x, f.z - fl.z);
+        if (dFl < f.spec.radius + fl.r * 0.55 && (f.phase === 'active' || Math.hypot(f.knockVx, f.knockVz) > 7 || dFl < f.spec.radius * 0.7 + fl.r * 0.45)) {
           damageSetpieceFloater(mgr, fl, 95, f);
           break;
         }
@@ -785,21 +787,9 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
       const perp = Math.abs(v.x * dz - v.z * dx);
       if (along > 5.5 && along < 29.5 && perp < v.spec.radius + 3.8) {
         hitSet.add(v);
-        if (isFighterEvading(v)) {
-          rewardHazardEvade(mgr, v, 'Dragon Wok Spout', clockTime);
-          continue;
-        }
+        if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Dragon Wok Spout', clockTime); continue; }
         v.boil = clamp(v.boil + 18 * TUNE.boilMul, 0, 100);
-        v.receiveHit({
-          damage: 90,
-          armorDamage: 56,
-          balanceDamage: 28,
-          knockX: dx * 15,
-          knockZ: dz * 15,
-          attackerX: 0,
-          attackerZ: 0,
-          clockTime,
-        });
+        v.receiveHit({ damage: 90, armorDamage: 56, balanceDamage: 28, knockX: dx * 15, knockZ: dz * 15, attackerX: 0, attackerZ: 0, clockTime });
       }
     }
   }
@@ -808,33 +798,16 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
     const d = Math.hypot(v.x, v.z) || 1;
     if (d < 19.5) {
       hitSet.add(v);
-      if (isFighterEvading(v)) {
-        rewardHazardEvade(mgr, v, 'Emperor Gong', clockTime);
-        continue;
-      }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Emperor Gong', clockTime); continue; }
       v.boil = clamp(v.boil + 12 * TUNE.boilMul, 0, 100);
-      v.receiveHit({
-        damage: 48,
-        armorDamage: 36,
-        balanceDamage: 22,
-        knockX: (v.x / d) * 14,
-        knockZ: (v.z / d) * 14,
-        attackerX: 0,
-        attackerZ: 0,
-        clockTime,
-      });
+      v.receiveHit({ damage: 48, armorDamage: 36, balanceDamage: 22, knockX: (v.x / d) * 14, knockZ: (v.z / d) * 14, attackerX: 0, attackerZ: 0, clockTime });
     }
   }
 }
 
-/**
- * @param {import('./arena-setpieces.js').ArenaSetpieceManager} mgr
- * @param {{x:number, z:number, mesh:THREE.Object3D, cd:number}} rk
- * @param {import('../combat/fighter.js').TitanFighter} actor
- * @param {import('../combat/fighter.js').TitanFighter[]} roster
- */
+/** @param {any} mgr @param {any} rk @param {any} actor @param {any[]} roster */
 export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
-  if (!mgr.rockets.some((r) => !r.active)) return;
+  if (!mgr.rockets.some((r) => !r.active)) return false;
   rk.cd = 11.0;
   rk.mesh.scale.set(1, 0.55, 1);
   mgr.interactionsCount++;
@@ -867,8 +840,5 @@ export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
     r.mesh.visible = true;
     if (++spawned >= 4) break;
   }
+  return spawned > 0;
 }
-
-
-
-

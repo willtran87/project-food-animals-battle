@@ -126,6 +126,9 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
       const boilReady = fighter.boil >= 99.5;
       const toppledTele = fighter.phase === 'toppled';
       const commitTele = fighter.phase === 'commit' && Boolean(fighter.currentMove);
+      const tellTele = fighter.phase === 'tell' && Boolean(fighter.currentMove);
+      const mvK = fighter.currentMove?.kind;
+      const teleCol = mvK === 'clinch_attempt' ? 0xff4238 : mvK === 'breath' ? 0x54f0ff : 0xffcb52;
       rig.mat.userData.rim.value = collarShock
         ? 0.78
         : overclock
@@ -135,26 +138,29 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
             : parryGlow
               ? 0.70
               : commitTele
-                ? 0.64
+                ? 0.68
                 : cryoGlow
                   ? 0.66
                   : glazeGlow
                     ? 0.64
-                    : boilReady
-                      ? 0.66
-                      : brineGlow
-                        ? 0.62
-                        : 0.40;
+                    : brineGlow
+                      ? 0.64
+                      : tellTele
+                        ? 0.54
+                        : boilReady
+                          ? 0.66
+                          : 0.40;
       if (rig.mat.userData.rimColor) {
         if (collarShock) rig.mat.userData.rimColor.value.setHex(0x64f4ff);
         else if (overclock) rig.mat.userData.rimColor.value.setHex(0xff5a2a);
         else if (toppledTele) rig.mat.userData.rimColor.value.setHex(0xffd258);
         else if (parryGlow) rig.mat.userData.rimColor.value.setHex(0xffe066);
-        else if (commitTele) rig.mat.userData.rimColor.value.setHex(0xffcb52);
+        else if (commitTele) rig.mat.userData.rimColor.value.setHex(teleCol);
         else if (cryoGlow) rig.mat.userData.rimColor.value.setHex(0x6ef4ff);
         else if (glazeGlow) rig.mat.userData.rimColor.value.setHex(0xc87eff);
-        else if (boilReady) rig.mat.userData.rimColor.value.setHex(fighter.spec.boilColor || 0xffb838);
         else if (brineGlow) rig.mat.userData.rimColor.value.setHex(0x62ff9a);
+        else if (tellTele) rig.mat.userData.rimColor.value.setHex(teleCol);
+        else if (boilReady) rig.mat.userData.rimColor.value.setHex(fighter.spec.boilColor || 0xffb838);
         else rig.mat.userData.rimColor.value.setRGB(1.0, 0.94, 0.84);
       }
     }

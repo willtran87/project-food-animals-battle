@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { getDebrisPalette } from '../gfx/fx-geo.js';
 import { emitStoryCollapseFx, getBuildingMatFx } from './ruin-fx.js';
-import { writeStandingBayVertexData } from './destruction-fx.js';
+import { buildCollapseTierIndex, resetCollapseTierCache, updateCollapseGeometryTiered } from './collapse-tiers.js';
 import { resolveDebrisClatterMat } from '../core/destruction-audio.js';
+import { advanceDebrisPhysicsClock, stepDebrisBounceAndSettle } from './debris-physics.js';
 import { clamp } from '../core/util.js';
 
 const TAU = Math.PI * 2;
@@ -57,6 +58,9 @@ export class CityDebrisManager {
     this.slabInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.slabInst.receiveShadow = true;
     this.slabInst.frustumCulled = false;
+    this.slabInst.matrixAutoUpdate = false;
+    this.slabInst.count = 0;
+    this.slabInst.visible = false;
 
     // 2. Buckled / kinked structural steel I-beam girder & cross-truss geometry (1 draw call with WORLD_TOON)
     const gb = new Builder({ steel: 0xffffff, dark: 0xb8beca });
@@ -73,6 +77,9 @@ export class CityDebrisManager {
     this.girderInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.girderInst.receiveShadow = true;
     this.girderInst.frustumCulled = false;
+    this.girderInst.matrixAutoUpdate = false;
+    this.girderInst.count = 0;
+    this.girderInst.visible = false;
 
     /** @type {Array<{active:boolean, settled:boolean, x:number, y:number, z:number, vx:number, vy:number, vz:number, rx:number, ry:number, rz:number, wx:number, wy:number, wz:number, sx:number, sy:number, sz:number, restY:number, restTilt:number, drag:number, bounces:number, mat:string}>} */
     this.slabs = [];
@@ -98,27 +105,54 @@ export class CityDebrisManager {
     root.add(this.girderInst);
     this._slabHead = 0;
     this._girderHead = 0;
+    this._slabHighWater = 0;
+    this._girderHighWater = 0;
     this._movingSlabs = 0;
     this._movingGirders = 0;
+    /** @type {((x: number, z: number) => boolean) | null} */
+    this.isWaterAt = null;
+  }
+
+  /** @param {boolean} on */
+  setWarmVisibility(on) {
+    if (on) {
+      this.slabInst.count = Math.max(1, this._slabHighWater);
+      this.slabInst.visible = true;
+      this.girderInst.count = Math.max(1, this._girderHighWater);
+      this.girderInst.visible = true;
+    } else {
+      this.slabInst.count = this._slabHighWater;
+      this.slabInst.visible = this._slabHighWater > 0;
+      this.girderInst.count = this._girderHighWater;
+      this.girderInst.visible = this._girderHighWater > 0;
+    }
   }
 
   reset() {
-    for (let i = 0; i < SLAB_POOL; i++) {
+    for (let i = 0; i < this._slabHighWater; i++) {
       this.slabs[i].active = false;
       this.slabs[i].settled = true;
       this.slabInst.setMatrixAt(i, _zeroM);
     }
-    for (let i = 0; i < GIRDER_POOL; i++) {
+    for (let i = 0; i < this._girderHighWater; i++) {
       this.girders[i].active = false;
       this.girders[i].settled = true;
       this.girderInst.setMatrixAt(i, _zeroM);
     }
-    this.slabInst.instanceMatrix.needsUpdate = true;
-    this.girderInst.instanceMatrix.needsUpdate = true;
+    if (this._slabHighWater > 0) this.slabInst.instanceMatrix.needsUpdate = true;
+    if (this._girderHighWater > 0) this.girderInst.instanceMatrix.needsUpdate = true;
     this._slabHead = 0;
     this._girderHead = 0;
+    this._slabHighWater = 0;
+    this._girderHighWater = 0;
+    this.slabInst.count = 0;
+    this.slabInst.visible = false;
+    this.girderInst.count = 0;
+    this.girderInst.visible = false;
     this._movingSlabs = 0;
     this._movingGirders = 0;
+    /** @type {((x: number, z: number) => boolean) | null} */
+    this.isWaterAt = null;
   }
 
   /**
@@ -174,6 +208,7 @@ export class CityDebrisManager {
       _s.set(ch.sx, ch.sy, ch.sz);
       _m.compose(_p.set(ch.x, ch.y, ch.z), _q, _s);
       this.slabInst.setMatrixAt(idx, _m);
+      if (idx + 1 > this._slabHighWater) this._slabHighWater = idx + 1;
       this._movingSlabs++;
     }
 
@@ -223,14 +258,19 @@ export class CityDebrisManager {
       _s.set(gd.sx, gd.sy, gd.sz);
       _m.compose(_p.set(gd.x, gd.y, gd.z), _q, _s);
       this.girderInst.setMatrixAt(idx, _m);
+      if (idx + 1 > this._girderHighWater) this._girderHighWater = idx + 1;
       this._movingGirders++;
     }
 
     if (slabCount > 0) {
+      this.slabInst.count = this._slabHighWater;
+      this.slabInst.visible = this._slabHighWater > 0;
       this.slabInst.instanceMatrix.needsUpdate = true;
       if (this.slabInst.instanceColor) this.slabInst.instanceColor.needsUpdate = true;
     }
     if (girderCount > 0) {
+      this.girderInst.count = this._girderHighWater;
+      this.girderInst.visible = this._girderHighWater > 0;
       this.girderInst.instanceMatrix.needsUpdate = true;
       if (this.girderInst.instanceColor) this.girderInst.instanceColor.needsUpdate = true;
     }
@@ -243,9 +283,12 @@ export class CityDebrisManager {
    * @param {number} radius @param {number} [force=1.0]
    */
   scatterAt(x, z, dirX, dirZ, radius, force = 1.0) {
+    if (this._slabHighWater === 0 && this._girderHighWater === 0) return;
     const r2 = radius * radius;
     let wokeSlabs = 0;
-    for (let i = 0; i < SLAB_POOL; i++) {
+    let wokeGirders = 0;
+    let sampleMat = 'concrete';
+    for (let i = 0; i < this._slabHighWater; i++) {
       const ch = this.slabs[i];
       if (!ch.active || !ch.settled) continue;
       const dx = ch.x - x;
@@ -255,7 +298,8 @@ export class CityDebrisManager {
       const d = Math.sqrt(d2) || 0.5;
       const k = (1 - d / radius) * force;
       ch.settled = false;
-      ch.bounces = k > 0.35 ? 0 : 1;
+      ch.bounces = 0;
+      /** @type {any} */ (ch)._kicked = true;
       ch.restY = 0.14 * ch.sy;
       ch.restTilt = 0.26;
       ch.vx = (dx / d) * (5.5 + 7.5 * k) + dirX * 5.0 * force;
@@ -265,10 +309,11 @@ export class CityDebrisManager {
       ch.wy = (Math.random() - 0.5) * 7.5;
       ch.wz = (Math.random() - 0.5) * 7.5;
       this._movingSlabs++;
+      sampleMat = ch.mat || sampleMat;
       wokeSlabs++;
     }
 
-    for (let i = 0; i < GIRDER_POOL; i++) {
+    for (let i = 0; i < this._girderHighWater; i++) {
       const gd = this.girders[i];
       if (!gd.active || !gd.settled) continue;
       const dx = gd.x - x;
@@ -278,7 +323,8 @@ export class CityDebrisManager {
       const d = Math.sqrt(d2) || 0.5;
       const k = (1 - d / radius) * force;
       gd.settled = false;
-      gd.bounces = k > 0.35 ? 0 : 1;
+      gd.bounces = 0;
+      /** @type {any} */ (gd)._kicked = true;
       gd.restY = 0.16 * gd.sy;
       gd.restTilt = 0.22;
       gd.vx = (dx / d) * (4.5 + 6.5 * k) + dirX * 4.5 * force;
@@ -288,65 +334,38 @@ export class CityDebrisManager {
       gd.wy = (Math.random() - 0.5) * 5.5;
       gd.wz = (Math.random() - 0.5) * 5.5;
       this._movingGirders++;
+      sampleMat = 'steel';
+      wokeGirders++;
     }
 
     if (wokeSlabs > 2 && Math.random() < 0.45) {
       this.fx.dustPlume(x, z, 2, 4.2);
     }
+    if (wokeSlabs + wokeGirders >= 3 && Math.random() < 0.35) {
+      this._lastAudio?.playDebrisClatter?.(sampleMat, x, z);
+    }
   }
 
   /** @param {number} dt @param {any} [audio=null] */
   update(dt, audio = null) {
+    if (audio) this._lastAudio = audio;
+    advanceDebrisPhysicsClock(dt);
     if (this._movingSlabs > 0) {
       let moving = 0;
-      for (let i = 0; i < SLAB_POOL; i++) {
+      for (let i = 0; i < this._slabHighWater; i++) {
         const ch = this.slabs[i];
         if (!ch.active || ch.settled) continue;
-        const dampH = Math.max(0, 1 - ch.drag * dt);
-        ch.vx *= dampH;
-        ch.vz *= dampH;
-        ch.vy -= 24.5 * dt;
-        ch.x += ch.vx * dt;
-        ch.y += ch.vy * dt;
-        ch.z += ch.vz * dt;
-        ch.rx += ch.wx * dt;
-        ch.ry += ch.wy * dt;
-        ch.rz += ch.wz * dt;
-
-        if (ch.y <= ch.restY) {
-          ch.y = ch.restY;
-          if (ch.bounces < 2 && Math.abs(ch.vy) > 3.0) {
-            if (ch.bounces === 0 && (ch.mat === 'glass' || ch.sx > 0.95)) {
-              audio?.playDebrisClatter?.(ch.mat, ch.x, ch.z);
-              if (Math.random() < 0.35) this.fx.dustPlume(ch.x, ch.z, 2, 3.8);
-            }
-            ch.vy = -ch.vy * 0.25;
-            ch.vx *= 0.55;
-            ch.vz *= 0.55;
-            ch.wx *= 0.48;
-            ch.wy *= 0.58;
-            ch.wz *= 0.48;
-            ch.bounces++;
-            moving++;
-          } else {
-            ch.vy = 0;
-            ch.vx = 0;
-            ch.vz = 0;
-            // Preserve authentic 3D angled rubble tilt instead of snapping flat!
-            const tLim = ch.restTilt;
-            ch.rx = clamp((((ch.rx % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
-            ch.rz = clamp((((ch.rz % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
-            ch.settled = true;
-          }
+        const done = stepDebrisBounceAndSettle(ch, false, dt, this.isWaterAt, this.fx, audio);
+        if (!done) moving++;
+        if (!ch.active) {
+          this.slabInst.setMatrixAt(i, _zeroM);
         } else {
-          moving++;
+          _e.set(ch.rx, ch.ry, ch.rz);
+          _q.setFromEuler(_e);
+          _s.set(ch.sx, ch.sy, ch.sz);
+          _m.compose(_p.set(ch.x, ch.y, ch.z), _q, _s);
+          this.slabInst.setMatrixAt(i, _m);
         }
-
-        _e.set(ch.rx, ch.ry, ch.rz);
-        _q.setFromEuler(_e);
-        _s.set(ch.sx, ch.sy, ch.sz);
-        _m.compose(_p.set(ch.x, ch.y, ch.z), _q, _s);
-        this.slabInst.setMatrixAt(i, _m);
       }
       this._movingSlabs = moving;
       this.slabInst.instanceMatrix.needsUpdate = true;
@@ -354,52 +373,20 @@ export class CityDebrisManager {
 
     if (this._movingGirders > 0) {
       let moving = 0;
-      for (let i = 0; i < GIRDER_POOL; i++) {
+      for (let i = 0; i < this._girderHighWater; i++) {
         const gd = this.girders[i];
         if (!gd.active || gd.settled) continue;
-        gd.vx *= Math.max(0, 1 - 0.15 * dt);
-        gd.vz *= Math.max(0, 1 - 0.15 * dt);
-        gd.vy -= 25.5 * dt;
-        gd.x += gd.vx * dt;
-        gd.y += gd.vy * dt;
-        gd.z += gd.vz * dt;
-        gd.rx += gd.wx * dt;
-        gd.ry += gd.wy * dt;
-        gd.rz += gd.wz * dt;
-
-        if (gd.y <= gd.restY) {
-          gd.y = gd.restY;
-          if (gd.bounces === 0 && gd.sx > 1.25) {
-            audio?.playDebrisClatter?.(gd.mat, gd.x, gd.z);
-            this.fx?.burst?.(gd.x, gd.restY + 0.35, gd.z, { count: 3, colors: [0x9a968e, 0xd4cfc4, 0x5c5852], speed: 6.5, size: 0.38, life: 0.34 });
-          }
-          if (gd.bounces < 2 && Math.abs(gd.vy) > 2.8) {
-            gd.vy = -gd.vy * 0.22;
-            gd.vx *= 0.54;
-            gd.vz *= 0.54;
-            gd.wx *= 0.42;
-            gd.wy *= 0.52;
-            gd.wz *= 0.42;
-            gd.bounces++;
-            moving++;
-          } else {
-            gd.vy = 0;
-            gd.vx = 0;
-            gd.vz = 0;
-            const tLim = gd.restTilt;
-            gd.rx = clamp((((gd.rx % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
-            gd.rz = clamp((((gd.rz % TAU) + TAU + Math.PI) % TAU) - Math.PI, -tLim, tLim);
-            gd.settled = true;
-          }
+        const done = stepDebrisBounceAndSettle(gd, true, dt, this.isWaterAt, this.fx, audio);
+        if (!done) moving++;
+        if (!gd.active) {
+          this.girderInst.setMatrixAt(i, _zeroM);
         } else {
-          moving++;
+          _e.set(gd.rx, gd.ry, gd.rz);
+          _q.setFromEuler(_e);
+          _s.set(gd.sx, gd.sy, gd.sz);
+          _m.compose(_p.set(gd.x, gd.y, gd.z), _q, _s);
+          this.girderInst.setMatrixAt(i, _m);
         }
-
-        _e.set(gd.rx, gd.ry, gd.rz);
-        _q.setFromEuler(_e);
-        _s.set(gd.sx, gd.sy, gd.sz);
-        _m.compose(_p.set(gd.x, gd.y, gd.z), _q, _s);
-        this.girderInst.setMatrixAt(i, _m);
       }
       this._movingGirders = moving;
       this.girderInst.instanceMatrix.needsUpdate = true;
@@ -500,6 +487,7 @@ export function initBuildingCompartments(bld) {
     triStory,
     triEmissive,
     triHash,
+    tiers: buildCollapseTierIndex(triCell, triStory, cells.length, bld.kind),
   };
 }
 
@@ -520,6 +508,7 @@ export function resetBuildingCompartments(bld) {
       for (let v = 0; v < f.origFxW.length; v++) fxArr[v * 4 + 3] = f.origFxW[v];
       fxAttr.needsUpdate = true;
     }
+    resetCollapseTierCache(/** @type {any} */ (f).tiers);
   }
   bld.damaged = false;
   bld.activeCollapse = false;
@@ -654,6 +643,10 @@ export function crushCompartmentAtY(bld, cell, yCrush, dirX, dirZ, debris, fx) {
   }
 
   if (drove) {
+    if (newlyBroken) {
+      cell.hp = Math.min(cell.hp, cell.stage >= 3 ? 0 : cell.maxHp * (s0 / 4));
+      if (bld.cells?.length) bld.hp = Math.max(0, bld.cells.reduce((acc, ce) => acc + Math.max(0, ce.hp || 0), 0));
+    }
     bld.damaged = true;
     bld.activeCollapse = true;
     syncBuildingStandingState(bld);
@@ -812,90 +805,9 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
   const pArr = /** @type {Float32Array} */ (pos.array);
   const cArr = /** @type {Float32Array} */ (col.array);
   const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
-  const oPos = f.origPos;
-  const oCol = f.origCol;
-  const triCount = f.triCell.length;
-  let fxDirty = false;
-
-  for (let t = 0; t < triCount; t++) {
-    const c = cells[f.triCell[t]];
-    const s = f.triStory[t];
-    const st = c.tiers[s];
-    const base = t * 9;
-
-    if (!st.falling || st.delay > 0) {
-      if (writeStandingBayVertexData(f, t, c, s, st, oPos, oCol, pArr, cArr, fxArr, bld.kind)) fxDirty = true;
-      continue;
-    }
-
-    const p = st.p;
-    const h = f.triHash[t];
-    const isNeon = f.triEmissive[t] === 1;
-
-    // Phase 1 (p < 0.24): structural crack, 18 Hz shudder & slow initial hinge lean (0 -> 10 deg)
-    // Phase 2 (p >= 0.24): rigid-panel outward rotation (up to 55 deg) & parabolic gravity fall to tilted 3D rubble pile!
-    const shudder = p < 0.26 ? Math.sin(p * 135 + h * 14) * 0.16 * (p / 0.26) : 0;
-    const fallT = p <= 0.22 ? 0 : (p - 0.22) / 0.78;
-    const drop = Math.pow(fallT, 1.92);
-    const spill = (p * 0.35 + Math.pow(fallT, 1.08) * 0.95) * (1.25 + s * 0.78 + h * 1.65);
-    const rubbleH = 0.24 + h * 1.65 + (s & 1) * 0.38;
-
-    // Rigid 3D panel rotation angle around horizontal axis perpendicular to `(c.leanX, c.leanZ)`
-    // Keeps panels solid & un-squished while falling in mid-air, only settling to tilted slab angle on ground contact!
-    const airAngle = p < 0.22 ? (p / 0.22) * 0.16 : 0.16 + fallT * (0.75 + h * 0.55);
-    const cosA = Math.cos(airAngle);
-    const sinA = Math.sin(airAngle);
-    const groundContact = smoothStep01((drop - 0.78) / 0.22);
-    const vertFlatten = 1 - groundContact * 0.52;
-    const horizShrink = 1 - groundContact * 0.26;
-    const shade = isNeon ? (p >= 0.45 ? 0.14 : Math.max(0.14, 1 - p * 3.5)) : 1 - Math.min(0.40, p * (0.22 + h * 0.26));
-    if (fxArr && isNeon && p >= 0.45) {
-      const i0 = t * 3;
-      if (fxArr[i0 * 4 + 3] !== 0) {
-        fxArr[i0 * 4 + 3] = fxArr[(i0 + 1) * 4 + 3] = fxArr[(i0 + 2) * 4 + 3] = 0;
-        fxDirty = true;
-      }
-    }
-
-    const cx = (oPos[base] + oPos[base + 3] + oPos[base + 6]) / 3;
-    const cy = (oPos[base + 1] + oPos[base + 4] + oPos[base + 7]) / 3;
-    const cz = (oPos[base + 2] + oPos[base + 5] + oPos[base + 8]) / 3;
-
-    const targetY = cy * (1 - drop) + rubbleH * drop;
-    const shiftX = c.leanX * spill + shudder + (h - 0.5) * drop * 1.25;
-    const shiftZ = c.leanZ * spill - shudder * 0.7 + (0.5 - h) * drop * 1.25;
-
-    for (let v = 0; v < 3; v++) {
-      const vi = base + v * 3;
-      const dx = (oPos[vi] - cx) * horizShrink;
-      const dy = (oPos[vi + 1] - cy) * vertFlatten;
-      const dz = (oPos[vi + 2] - cz) * horizShrink;
-
-      // Project local offset onto `(leanX, leanZ)` radial plane and rotate rigidly by `airAngle`!
-      const rad = dx * c.leanX + dz * c.leanZ;
-      const perpX = dx - rad * c.leanX;
-      const perpZ = dz - rad * c.leanZ;
-      const rotRad = rad * cosA + dy * sinA;
-      const rotY = -rad * sinA + dy * cosA;
-
-      pArr[vi] = cx + shiftX + perpX + rotRad * c.leanX;
-      pArr[vi + 1] = Math.max(0.10, targetY + rotY);
-      pArr[vi + 2] = cz + shiftZ + perpZ + rotRad * c.leanZ;
-
-      cArr[vi] = oCol[vi] * shade;
-      cArr[vi + 1] = oCol[vi + 1] * shade;
-      cArr[vi + 2] = oCol[vi + 2] * shade;
-    }
-  }
-
-  pos.needsUpdate = true;
-  col.needsUpdate = true;
-  if (fxDirty && fxAttr) fxAttr.needsUpdate = true;
+  const res = updateCollapseGeometryTiered(bld, f, pArr, cArr, fxArr);
+  if (res.posDirty) pos.needsUpdate = true;
+  if (res.colDirty) col.needsUpdate = true;
+  if (res.fxDirty && fxAttr) fxAttr.needsUpdate = true;
   bld.activeCollapse = anyActive;
-}
-
-/** @param {number} x */
-function smoothStep01(x) {
-  const t = clamp(x, 0, 1);
-  return t * t * (3 - 2 * t);
 }

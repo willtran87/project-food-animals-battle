@@ -136,7 +136,7 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   /** @type {any} */ (t0)._collarShockT = 0;
   t0.boil = 0;
   const wthSrc = readFileSync('src/gfx/weather.js', 'utf8');
-  assert.ok(wthSrc.includes('Math.sin(cyc * Math.PI) * 0.35') && wthSrc.includes('sx: 0.24'));
+  assert.ok((wthSrc.includes('Math.sin(cyc * Math.PI) * 0.35') || wthSrc.includes('dd._cycId !== cycId')) && wthSrc.includes('sx: 0.24'));
 
   // 7. HUD Overlap Repulsion, Title Env Rain & CSS Guard
   const fakeEl = () => /** @type {any} */ ({ style: { transform: '' } });

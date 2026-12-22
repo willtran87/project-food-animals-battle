@@ -145,9 +145,13 @@ export function renderCampaignRoadModal(dir) {
           ? '“No muzzle. No ledger. Walk into the snow.”'
           : c >= 5
             ? '“Stay behind my shell—out of the pit.”'
-            : c === 0
-              ? '“Await crater range telemetry.”'
-              : '“0.9s hesitation logged at Test Crater 01.”',
+            : c === 4
+              ? '“Leash cracked at 61.5%—Vance locked Pip inside Pen 04.”'
+              : c === 3
+                ? '“Collar gain spiking at 81.0%—he recognized the Hatchery young.”'
+                : c === 0
+                  ? '“Await crater range telemetry.”'
+                  : '“0.9s hesitation logged at Test Crater 01.”',
     },
     pip: {
       title: 'BUTTERBACK-07 (“PIP”) // JUVENILE HERD CUB',
@@ -161,7 +165,16 @@ export function renderCampaignRoadModal(dir) {
               : c === 3
                 ? 'Flagged by Ministry auditors after Banquet’s hesitation anomaly in Hatchery 09; Sato is quietly masking his pen log.'
                 : 'Small butter-carapace juvenile imprinting on Banquet’s footsteps and cheering every parry.',
-      quote: c >= 7 ? '“★ We made it to the snow!”' : c >= 5 ? '“★ Stay with us, Banquet!”' : '“*Yip!!* Iron shell!”',
+      quote:
+        c >= 7
+          ? '“★ We made it to the snow!”'
+          : c >= 5
+            ? '“★ Stay with us, Banquet!”'
+            : c === 4
+              ? '“*Whimper...* Banquet? The grate bars came down...”'
+              : c === 3
+                ? '“*Chirp...* They’re like us?”'
+                : '“*Yip!!* Iron shell!”',
     },
     glacier: {
       title: c < 2 ? 'SPECIMEN GLACIER-04 // EYES ONLY' : 'SPECIMEN GLACIER-04 // BOREAL YOGURT YETI',
@@ -180,12 +193,14 @@ export function renderCampaignRoadModal(dir) {
           ? '“[SIGNAL ENCRYPTED — CLEAR ISSUE #02 TO DECLASSIFY]”'
           : c >= 7
             ? '“Nobody touches these cubs!”'
-            : c >= 5
-              ? '“...It’s off. Run—we’ll meet again north!”'
-              : '“They drink from these towers—stay back!”',
+            : c === 6
+              ? '“Free at last—head for the snow!”'
+              : c >= 5
+                ? '“...It’s off. Run—we’ll meet again north!”'
+                : '“They drink from these towers—stay back!”',
     },
     reaper: {
-      title: c < 3 ? 'SPECIMEN REAPER-02 // EYES ONLY' : 'SPECIMEN REAPER-02 // EDEN MELON-MINT MANTIS',
+      title: c < 3 ? 'SPECIMEN REAPER-02 // EYES ONLY' : c === 5 ? 'SPECIMEN REAPER-02 // RECAPTURED' : 'SPECIMEN REAPER-02 // EDEN MELON-MINT MANTIS',
       bio:
         c < 3
           ? 'Eden Bio-Corp flagship guarding overseas grain corridors — declassifies after Issue #03.'
@@ -193,7 +208,9 @@ export function renderCampaignRoadModal(dir) {
             ? 'Cleared the Proto-Warframe line at Project Green Ark’s gates after shattering her Coalition pain-muzzle at the Ash Railyard.'
             : c === 6
               ? 'Liberated at the Ash Railyard after Banquet shattered her Coalition pain-muzzle; vanished north up the snow ridge ahead of the Ark tracks.'
-              : 'Bio-Engineered Eden flagship deployed over the DMZ Strait Bridge as culinary spores choked half the global wheat belt.',
+              : c === 5
+                ? 'Disabled along the strait by Coalition interception crews and bolted into a twin-muzzle haulage frame bound north up the Ash Railyard tracks.'
+                : 'Bio-Engineered Eden flagship deployed over the DMZ Strait Bridge as culinary spores choked half the global wheat belt.',
       quote:
         c < 3
           ? '“[RECON LOCKED — CLEAR ISSUE #03 TO DECLASSIFY]”'
@@ -201,9 +218,11 @@ export function renderCampaignRoadModal(dir) {
             ? '“Debt paid, Banquet—take the gates!”'
             : c === 6
               ? '“Even score, tortoise—see you at the Ark!”'
-              : c === 3
-                ? '“[RECON SIGNAL: HATCHERY SURVIVOR AIRLIFTED TO DMZ SPAN]”'
-                : '“You burned our hatchery—cross this span!”',
+              : c === 5
+                ? '“Ghhk—Atlantic iron on my thorax... don’t let them weld my crest shut!”'
+                : c === 3
+                  ? '“[RECON SIGNAL: HATCHERY SURVIVOR AIRLIFTED TO DMZ SPAN]”'
+                  : '“You burned our hatchery—cross this span!”',
     },
     sato: {
       title:
@@ -211,17 +230,27 @@ export function renderCampaignRoadModal(dir) {
           ? 'CHIEF HANDLER E. SATO // T.A.B.S. v1.0 ARCHIVE'
           : c === 6
             ? 'CHIEF HANDLER E. SATO // NURSERY DECK'
-            : c >= 4
-              ? 'CHIEF HANDLER E. SATO // FIELD HANDLER'
-              : 'TELEMETRY LEAD E. SATO // OPS LOG',
+            : c === 5
+              ? 'CHIEF HANDLER E. SATO // ASH RAILYARD UPLINK'
+              : c >= 4
+                ? 'CHIEF HANDLER E. SATO // FIELD HANDLER'
+                : c >= 2
+                  ? 'TELEMETRY LEAD E. SATO // QUIET DISSENT'
+                  : 'TELEMETRY LEAD E. SATO // OPS LOG',
       bio:
         c >= 7
           ? 'Spore-fever claimed Dr. Sato inside Sealed Vault 01 (0 BPM)—not before her final override wedged open Exterior Nursery Hatch East.'
           : c === 6
             ? 'Quarantined aboard the Nursery Deck bound north for Project Green Ark; her last static whisper urges Banquet up the tracks.'
-            : c >= 4
-              ? 'Built the obedience logs and quietly copied Pen 04’s override keys behind Vance’s back.'
-              : 'Lead telemetry handler for Asset Banquet-01; logs acoustic sensitivity anomalies while concealing Butterback-07’s bond.',
+            : c === 5
+              ? 'Pulled Pen 04’s manual latch through Slaughterhouse grate static, fighting Hatchery spore-fever while vowing to wedge Green Ark’s East Nursery Hatch.'
+              : c >= 4
+                ? 'Built the obedience logs and quietly copied Pen 04’s override keys behind Vance’s back.'
+                : c === 3
+                  ? 'Logged anomalous protective resonance between Banquet-01 and subterranean nursery pods—suppressing Vance’s escalation memo.'
+                  : c === 2
+                    ? 'Quietly rerouted harbor hospital-band telemetry after Port Novaya’s evacuation sirens stalled on her deck monitor.'
+                    : 'Lead telemetry handler for Asset Banquet-01; logs acoustic sensitivity anomalies while concealing Butterback-07’s bond.',
       quote:
         bonusCount >= 7
           ? '“If the hatch holds, tell the little one the snow is free.”'
@@ -229,9 +258,15 @@ export function renderCampaignRoadModal(dir) {
             ? '“[ARCHIVE SEALED — RECOVER 7 ★ INTEL DIRECTIVES TO DECRYPT FINAL LOG]”'
             : c === 6
               ? '“Up the tracks, Banquet... get the cubs to Green Ark.”'
-              : c >= 4
-                ? '“Pen 04’s override keys are copied. Hold on—for Pip.”'
-                : '“Telemetry steady. Keep Banquet-01 inside the crater perimeter.”',
+              : c === 5
+                ? '“I pulled Pen 04’s manual latch—run through the grate for Green Ark’s East Hatch!”'
+                : c === 4
+                  ? '“Pen 04’s override keys are copied. Hold on—for Pip.”'
+                  : c === 3
+                    ? '“He isn’t malfunctioning... he’s recognizing them.”'
+                    : c === 2
+                      ? '“Hospital sirens died on our deck feed... hold your breath, Asset 01.”'
+                      : '“Telemetry steady. Keep Banquet-01 inside the crater perimeter.”',
     },
   };
   const detailInfo = selCast ? CAST_DOSSIER[selCast] : null;

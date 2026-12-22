@@ -296,7 +296,7 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
     rig.root.scale.setScalar(modelScale);
   }
 
-  m.y = leapY;
+  m.y = leapY + (/** @type {any} */ (m)._leapArcY || 0);
   rig.root.position.set(m.x, m.y, m.z);
   rig.root.rotation.set(0, m.yaw, 0);
 
@@ -429,7 +429,9 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   if (rig.shadowMesh) {
     rig.shadowMesh.position.y = 0.05 - m.y;
     const sScale = clamp(1 - m.y * 0.14, 0.45, 1);
-    rig.shadowMesh.scale.set(sScale, 1, sScale);
+    const baseRx = rig.shadowMesh.userData.baseRx || 1;
+    const baseRz = rig.shadowMesh.userData.baseRz || 1;
+    rig.shadowMesh.scale.set(sScale * baseRx, 1, sScale * baseRz);
   }
   updateMinionOrgansAndMuscles(m, safeDt);
 }

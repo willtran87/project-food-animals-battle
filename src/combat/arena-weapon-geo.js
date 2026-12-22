@@ -9,7 +9,9 @@ import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { ARENA_PAL } from '../world/arena-arch.js';
+import { stepFlyingPropImpactsAndDomino } from '../world/debris-physics.js';
 import { getBuildingIntegrity, getBuildingMatFx, getMaterialComicStamp, queueNeighborDominoChain, triggerBuildingRecoil } from '../world/ruin-fx.js';
+export { stepFlyingPropImpactsAndDomino };
 
 const _avPt = new THREE.Vector3();
 
@@ -194,11 +196,23 @@ export function getPropWeaponMeta(kind = '', label = '') {
 export function findRipPromptTarget(city, player, grappleKey) {
   if (!city || !player) return null;
   const aid = city.arenaId;
-  const mono = aid === 'downtown_bayfront'
-    ? city.buildings?.find((/** @type {any} */ b) => (b.kind === 'monorail_span' || b.kind === 'monorail_long' || b.kind === 'skyrail_span') && Math.hypot(b.x - player.x, b.z - player.z) < 28)
-    : null;
+  let mono = null;
+  let bestMonoD = 28;
+  if (aid === 'downtown_bayfront') {
+    for (const b of city.buildings || []) {
+      if (b.destroyed || (b.kind !== 'monorail_span' && b.kind !== 'monorail_long' && b.kind !== 'skyrail_span')) continue;
+      const d = Math.hypot(b.x - player.x, b.z - player.z);
+      if (d < bestMonoD) { bestMonoD = d; mono = b; }
+    }
+  }
   if (mono) return { x: mono.x, y: 12.0, z: mono.z, label: `[${grappleKey}] RIP MONORAIL CAR` };
-  const car = city.streetProps?.find((/** @type {any} */ p) => !p.crushed && p.kind === 'car' && Math.hypot(p.x - player.x, p.z - player.z) < 16);
+  let car = null;
+  let bestCarD = 16;
+  for (const p of city.streetProps || []) {
+    if (p.crushed || p.kind !== 'car') continue;
+    const d = Math.hypot(p.x - player.x, p.z - player.z);
+    if (d < bestCarD) { bestCarD = d; car = p; }
+  }
   if (car) {
     const tag = aid === 'harbor_pier' || aid === 'coastal_agro_port' ? 'CONTAINER (FROST)'
       : aid === 'eden_domes' || aid === 'subterranean_hatchery' ? 'BIO-POD (ACID)'
@@ -206,7 +220,13 @@ export function findRipPromptTarget(city, player, grappleKey) {
       : 'VEHICLE / POD';
     return { x: car.x, y: 4.5, z: car.z, label: `[${grappleKey}] RIP ${tag}` };
   }
-  const bld = city.buildings?.find((/** @type {any} */ b) => !b.destroyed && Math.hypot(b.x - player.x, b.z - player.z) <= Math.max(b.w, b.d) * 0.5 + 14.5);
+  let bld = null;
+  let bestBldD = Infinity;
+  for (const b of city.buildings || []) {
+    if (b.destroyed) continue;
+    const d = Math.hypot(b.x - player.x, b.z - player.z);
+    if (d <= Math.max(b.w, b.d) * 0.5 + 14.5 && d < bestBldD) { bestBldD = d; bld = b; }
+  }
   if (bld) {
     const pw = resolveBuildingPropWeapon(bld.kind);
     return { x: bld.x, y: 8.5, z: bld.z, label: pw ? `[${grappleKey}] RIP ${pw.label} ${pw.tag}` : `[${grappleKey}] RIP CONCRETE SLAB` };
@@ -214,9 +234,11 @@ export function findRipPromptTarget(city, player, grappleKey) {
   return null;
 }
 
-/** Map held architectural weapon kind to its destruction SFX material kind.
- * @param {string} [kind=''] @returns {string} */
-export function resolvePropAudioMaterial(kind = '') {
+/** Map held architectural weapon kind (+ optional label) to its destruction SFX material kind.
+ * @param {string} [kind=''] @param {string} [label=''] @returns {string} */
+export function resolvePropAudioMaterial(kind = '', label = '') {
+  if (kind === 'shipping_container' && label.includes('CRYO')) return 'cryo_warehouse';
+  if (kind === 'boba_vat' && label.includes('GREASE')) return 'broiler_gantry';
   if (kind === 'bio_pod') return 'bio_vat';
   if (kind === 'military_truck' || kind === 'shipping_container') return 'steel';
   if (kind === 'monorail_car') return 'skyrail_span';
@@ -231,7 +253,7 @@ export function stepSkyscraperAvalanches(ctrl, resolver, fighters, titanScale = 
   if (!resolver.city?.buildings) return;
   for (const bld of resolver.city.buildings) {
     const bldAny = /** @type {any} */ (bld);
-    if (bld.tier < 2 || bldAny._brokenByWalk) continue;
+    if (bld.tier < 2 || (bldAny._brokenByWalk && !bldAny._combatDamaged)) continue;
     const crushRad = Math.max(bld.w, bld.d) * 0.65 + 7.5 * titanScale;
     if (!bld.destroyed) {
       if (bld.damaged && bld.cells?.some((/** @type {any} */ c) => c.stage >= 2)) {
@@ -319,117 +341,6 @@ export function stepSkyscraperAvalanches(ctrl, resolver, fighters, titanScale = 
   }
 }
 
-/** @param {string} aid @param {number} tier */
-function propSmashTag(aid, tier) {
-  if (tier === 0) return 'CAR PUNT!!';
-  if (aid === 'eden_domes' || aid === 'subterranean_hatchery') return 'POD PUNT!!';
-  if (aid === 'lantern_market') return 'CART SLAM!!';
-  return 'BARREL BLAST!!';
-}
-
-/**
- * Prop-vs-building ricochets, fighter/minion hits, and street-bowling prop domino chains.
- * @param {any[]} streetProps @param {any} p @param {any} ctx @param {Function} launchFn
- */
-export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
-  if (!ctx) return;
-  const spd = Math.hypot(p._vx, p._vz);
-  if (!p._ricHit && ctx.city && p._y > 0.8 && spd >= 12) {
-    const getTopY = ctx.city.getCellStandingTopY;
-    const hitB = ctx.city.buildings?.find(
-      (/** @type {any} */ b) =>
-        !b.destroyed &&
-        p._y < b.h &&
-        Math.abs(p.x - b.x) <= b.w * 0.5 + 1.4 &&
-        Math.abs(p.z - b.z) <= b.d * 0.5 + 1.4 &&
-        (!b.cells?.length ||
-          b.cells.some(
-            (/** @type {any} */ c) =>
-              c.stage < 3 &&
-              (!getTopY || p._y <= getTopY.call(ctx.city, b, c) + 0.8) &&
-              Math.abs(p.x - c.x) <= c.hw + 1.4 &&
-              Math.abs(p.z - c.z) <= c.hd + 1.4
-          ))
-    );
-    if (hitB) {
-      p._ricHit = true;
-      const vMag = spd || 1;
-      const ndx = p._vx / vMag;
-      const ndz = p._vz / vMag;
-      p._vx *= -0.45;
-      p._vz *= -0.45;
-      const aid = ctx.arenaId || 'downtown_bayfront';
-      const punterObj = p._punter && typeof p._punter === 'object' ? p._punter : null;
-      const isFuel = p.tier === 2 && (aid === 'capital_processing_citadel' || aid === 'wasteland_ark_railyard');
-      const bonusDmg = isFuel ? 18 : 0;
-      ctx.fx?.burst?.(p.x, p._y + 0.5, p.z, { count: isFuel ? 13 : 9, colors: isFuel ? [0xff7228, 0xffe488, 0xffffff] : [0xffe066, 0xff9438, 0xffffff], speed: isFuel ? 18 : 15, size: 0.48, life: 0.44 });
-      if (isFuel) {
-        ctx.fx?.spawnScar?.(p.x, p.z, 0, 3.2, 'scorch');
-        ctx.pixel?.pulseWorldLight?.(p.x, 3.0, p.z, 0xff7828, 1.8);
-      }
-      ctx.audio?.playStreetPropCrunch?.(aid, p.tier, p.x, p.z);
-      triggerBuildingRecoil(hitB, ndx, ndz, isFuel ? 0.65 : 0.45);
-      if (punterObj?.slot === 0) {
-        ctx.camera?.addShake?.(isFuel ? 0.28 : 0.18);
-        ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.6, p.z, isFuel ? 'FUEL BLAST!!' : propSmashTag(aid, p.tier), isFuel ? 0xff9238 : 0xffe066);
-      }
-      ctx.city.damageBuilding?.(hitB, 48 + bonusDmg, ndx, ndz, p.x, p.z, punterObj?.slot ?? -1);
-      return;
-    }
-  }
-  if (!p._ricHit && p.tier <= 2 && spd >= 13.5 && p._y > 0.3 && p._y < 11.5) {
-    const punterObj = p._punter && typeof p._punter === 'object' ? p._punter : null;
-    const pSlot = typeof punterObj?.slot === 'number' ? punterObj.slot : -1;
-    const target = (ctx.roster || []).find((/** @type {any} */ f) => f?.isAlive && f !== punterObj && f.slot !== pSlot && Math.hypot(f.x - p.x, f.z - p.z) <= f.spec.radius + 1.4);
-    const minTarget = !target ? (ctx.minions || []).find((/** @type {any} */ m) => m?.isAlive && m.owner !== punterObj && Math.hypot(m.x - p.x, m.z - p.z) <= (m.spec?.radius || 1.8) + 1.5) : null;
-    const aid = ctx.arenaId || 'downtown_bayfront';
-    const isCryoProp = p.tier === 2 && (aid === 'harbor_pier' || aid === 'green_ark_blastgates' || aid === 'coastal_agro_port');
-    const isBioProp = (p.tier === 1 || p.tier === 2) && (aid === 'eden_domes' || aid === 'subterranean_hatchery');
-    if (target) {
-      p._ricHit = true; p._vx *= -0.35; p._vz *= -0.35; p._vy = Math.max(p._vy, 4.5);
-      target.receiveHit?.({ damage: isBioProp ? 32 : 18, armorDamage: 10, balanceDamage: 0, knockX: Math.sign(p._vx) * -4.5, knockZ: Math.sign(p._vz) * -4.5, attackerX: p.x, attackerZ: p.z, clockTime: 0, minorChip: !isBioProp });
-      if (isCryoProp) {
-        target.cryoSlowTimer = Math.max(target.cryoSlowTimer || 0, 1.2);
-        ctx.fx?.spawnScar?.(p.x, p.z, 0, 2.8, 'frost_crater');
-      } else if (isBioProp) {
-        ctx.fx?.spawnScar?.(p.x, p.z, 0, 2.8, 'acid_burn');
-      }
-      if (punterObj?.isAlive) {
-        punterObj.boil = Math.min(100, (punterObj.boil || 0) + 2);
-        if (punterObj.slot === 0) ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.5, p.z, isCryoProp ? 'CRYO DRUM!' : isBioProp ? 'ACID VAT!' : propSmashTag(aid, p.tier), isCryoProp ? 0x8ef4ff : isBioProp ? 0x66ff9e : 0xffe066);
-      }
-      ctx.fx?.burst?.(p.x, p._y + 0.5, p.z, { count: 7, colors: isCryoProp ? [0x8ef4ff, 0xffffff] : isBioProp ? [0x66ff9e, 0xd8ff96] : [0xffe066, 0xff9438, 0xffffff], speed: 15, size: 0.45, life: 0.42 });
-      ctx.audio?.playStreetPropCrunch?.(aid, p.tier, p.x, p.z);
-      return;
-    }
-    if (minTarget) {
-      p._ricHit = true; p._vx *= -0.35; p._vz *= -0.35; p._vy = Math.max(p._vy, 4.5);
-      minTarget.receiveHit?.({ damage: 55, knockX: Math.sign(p._vx) * -8, knockZ: Math.sign(p._vz) * -8, attackerTitan: punterObj });
-      ctx.fx?.burst?.(p.x, p._y + 0.5, p.z, { count: 6, colors: [0xffe066, 0xffffff], speed: 13, size: 0.4, life: 0.36 });
-      ctx.audio?.playStreetPropCrunch?.(aid, p.tier, p.x, p.z);
-      return;
-    }
-  }
-  const chainDepth = p._chainDepth || 0;
-  if (chainDepth < 3 && spd >= 13.5 && p._y < 2.2) {
-    const chain = streetProps.find((sp) => !sp.crushed && sp !== p && Math.hypot(sp.x - p.x, sp.z - p.z) <= sp.r + 1.7);
-    if (chain) {
-      chain.crushed = true;
-      chain._chainDepth = chainDepth + 1;
-      p._chainDepth = 3;
-      launchFn(chain, p.x, p.z, p._punter || null, p._vx * 0.78, p._vz * 0.78);
-      chain._vx = p._vx * 0.78;
-      chain._vz = p._vz * 0.78;
-      const punterObj = p._punter && typeof p._punter === 'object' ? p._punter : null;
-      if (punterObj?.slot === 0 && chain._chainDepth >= 2) {
-        ctx.hud?.world?.spawnStructPopup?.(chain.x, 2.4, chain.z, `STREET STRIKE x${chain._chainDepth}!`, 0xffe066);
-      }
-      ctx.audio?.playStreetPropCrunch?.(ctx.arenaId || 'downtown_bayfront', chain.tier, chain.x, chain.z);
-      ctx.fx?.burst?.(chain.x, 1.0, chain.z, { count: 6, colors: [0xffe066, 0xffa83e], speed: 12, size: 0.42, life: 0.36 });
-    }
-  }
-}
-
 /**
  * Emit ground decal residue when a flying street prop settles on pavement.
  * @param {any} p @param {any} ctx
@@ -462,25 +373,27 @@ export function emitCrushedPropLandingResidue(p, ctx) {
  */
 export function stepStructureMilestones(city) {
   if (!city?.buildings) return;
+  const cam = city._camera?.look;
   for (const bld of city.buildings) {
     if (bld.destroyed || (!bld.damaged && !bld.activeCollapse)) continue;
     if (!bld.isObjective && (bld.tier || 0) < 3) continue;
     const integ = getBuildingIntegrity(bld);
     if (integ <= 0) continue;
+    const nearCam = !cam || Math.hypot(bld.x - cam.x, bld.z - cam.z) <= 68;
     if (integ <= 0.50 && !bld._mile50) {
       bld._mile50 = true;
       const fx = getBuildingMatFx(bld.kind);
-      city._audio?.playStructuralGroan?.(bld.tier || 2, bld.x, bld.z, bld.kind);
+      if (nearCam) city._audio?.playStructuralGroan?.(bld.tier || 2, bld.x, bld.z, bld.kind);
       city.debris?.spawnArchitecturalDebris?.(bld.kind, bld.x, Math.max(3, bld.h * 0.38), bld.z, bld.w * 0.4, bld.d * 0.4, 0, 1, 3, 1);
       triggerBuildingRecoil(bld, 0.7, 0.7, 0.5);
-      city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.62, bld.z, 'CRACKING! 50%', fx.lightHex);
+      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.62, bld.z, 'CRACKING! 50%', fx.lightHex);
     }
     if (integ <= 0.25 && !bld._mile25) {
       bld._mile25 = true;
-      city._audio?.playStructuralGroan?.(3, bld.x, bld.z, bld.kind);
+      if (nearCam) city._audio?.playStructuralGroan?.(3, bld.x, bld.z, bld.kind);
       city.debris?.spawnArchitecturalDebris?.(bld.kind, bld.x, Math.max(3, bld.h * 0.46), bld.z, bld.w * 0.45, bld.d * 0.45, 0, -1, 4, 1);
       triggerBuildingRecoil(bld, -0.8, 0.6, 0.75);
-      city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.74, bld.z, 'CRITICAL! 25%', 0xff7040);
+      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.74, bld.z, 'CRITICAL! 25%', 0xff7040);
     }
   }
 }
@@ -525,6 +438,21 @@ export function checkHurledPropSetpieceHit(resolver, p) {
   } else if (aid === 'lantern_market') {
     if (!sp.wokCollapsed && Math.hypot(p.x, p.z) <= 8.2) return true;
     for (const r of sp.fireworkRacks || []) if (r.cd <= 0 && Math.hypot(r.x - p.x, r.z - p.z) <= 3.4) return true;
+  } else if (sp.campSet) {
+    const cs = sp.campSet;
+    if (aid === 'atoll_proving_ground' && Math.hypot(p.x, p.z) <= 7.2) return true;
+    if (aid === 'coastal_agro_port' && cs.seawallOpen && (Math.hypot(p.x + 16.5, p.z - 3.5) <= 5.0 || Math.hypot(p.x - 16.5, p.z - 3.5) <= 5.0)) return true;
+    if (aid === 'subterranean_hatchery' && Math.hypot(p.x, p.z) <= 6.8) return true;
+    if (aid === 'dmz_strait_bridge') {
+      for (const c of cs.cables || []) if (!c.snapped && Math.abs(p.x - c.x) <= 5.5 && Math.abs(p.z) <= 32.0) return true;
+      for (const fx of [-6.2, 6.2]) for (const fz of [-11.5, 11.5]) if (Math.hypot(p.x - fx, p.z - fz) <= 4.5) return true;
+    }
+    if (aid === 'wasteland_ark_railyard') {
+      if (!cs.trainActive && (Math.hypot(p.x + 12.5, p.z) <= 4.8 || Math.hypot(p.x - 12.5, p.z) <= 4.8)) return true;
+      if (cs.trainActive && Math.abs(p.x) <= 6.5 && p.z >= cs.trainZ - 8 && p.z <= cs.trainZ + 28) return true;
+    }
+    if (aid === 'capital_processing_citadel' && Math.hypot(p.x, p.z) <= 7.5) return true;
+    if (aid === 'green_ark_blastgates' && Math.hypot(p.x, p.z + 14.0) <= 5.0) return true;
   }
   return false;
 }
@@ -550,6 +478,14 @@ export function emitProjectileGlanceFx(resolver, x, y, z, dx, dz, matKind) {
   resolver.fx?.burst?.(x, my, z, { count: 7, colors: [...matFx.sparkCols, 0xffffff], speed: 13, size: 0.44, life: 0.36 });
   resolver.pixel?.pulseWorldLight?.(x, Math.max(3, y), z, matFx.lightHex, 0.55);
   resolver.camera?.addKick?.(dx * 0.2, dz * 0.2, -0.1, 0.32);
+}
+
+/** Emit water splashdown rings, cyan plume, & audio when hurled props or mortars strike open water.
+ * @param {any} resolver @param {number} x @param {number} z @param {number} [r=10] @param {number} [vol=0.72] */
+export function emitWaterImpactSplash(resolver, x, z, r = 10, vol = 0.72) {
+  resolver.fx?.ring?.(x, z, 1.4, r, 0x8ef4ff, 0.48);
+  resolver.fx?.burst?.(x, 1.4, z, { count: 14, colors: [0x8ef4ff, 0xffffff], speed: 17, size: 0.62, life: 0.5 });
+  resolver.audio?.playWaterSplash?.(vol, x, z);
 }
 
 /**

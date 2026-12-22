@@ -12,6 +12,7 @@ import {
   emitEnvImpactFx,
   getC6SwitchLabel,
   isCampBldDown,
+  radialKnock,
   resolveSkirmishPenBeneficiary,
   rewardHazardEvade,
   stepC4CableCheck,
@@ -57,7 +58,13 @@ export function triggerBridgeCableSnap(mgr, c, actor, roster, clockTime) {
 /** @param {any} mgr @param {any} actor @param {any[]} roster */
 export function triggerBridgeFlare(mgr, actor, roster) {
   const st = mgr.campSet;
-  const target = roster.find((f) => f?.isAlive && f !== actor) || actor;
+  const pref = actor?._preferredTarget;
+  const target =
+    pref?.isAlive && pref !== actor
+      ? pref
+      : roster
+          .filter((f) => f?.isAlive && f !== actor)
+          .sort((a, b) => Math.hypot(a.x - actor.x, a.z - actor.z) - Math.hypot(b.x - actor.x, b.z - actor.z))[0] || actor;
   st.flareCd = 11.5;
   st.flareWarnT = 1.2;
   st.flareTx = target.x;
@@ -161,9 +168,10 @@ export function triggerC7SurgeValve(mgr, st, actor, roster, clockTime) {
       rewardHazardEvade(mgr, v, 'Geothermal Surge', clockTime);
       continue;
     }
-    const isHydra = v.spec.id === 'boba_basilisk';
+    const isHydra = mgr.city?.campaignMode !== false && v.spec.id === 'boba_basilisk';
     if (isHydra) v._tetherShockT = 3.5;
-    v.receiveHit({ damage: isHydra ? 82 : 68, armorDamage: 46, balanceDamage: isHydra ? 35 : 24, knockX: v.x * 0.4, knockZ: -10, attackerX: 0, attackerZ: -14.0, clockTime });
+    const rk = radialKnock(v.x, v.z, 0, -14.0, 12);
+    v.receiveHit({ damage: isHydra ? 82 : 68, armorDamage: 46, balanceDamage: isHydra ? 35 : 24, knockX: rk.x, knockZ: rk.z, attackerX: 0, attackerZ: -14.0, clockTime });
   }
 }
 
@@ -180,7 +188,9 @@ export function stepC4Bridge(mgr, st, dt, roster, player, clockTime) {
     mgr.fx.burst(sx, 2.0, sz, { count: 10, colors: [0xffb84d, 0x9ef6ff, 0xffffff], speed: 16, size: 0.6, life: 0.45 });
   }
   if (st.flareWarnT > 0) {
+    const prevFW = st.flareWarnT;
     st.flareWarnT -= dt;
+    if (prevFW > 0.55 && st.flareWarnT <= 0.55) mgr.fx.ring(st.flareTx, st.flareTz, 1.4, 13.5, 0xff5a36, 0.55);
     if (st.flareWarnT <= 0) {
       mgr.fx.ring(st.flareTx, st.flareTz, 2.0, 16.5, 0xff7854, 0.58);
       mgr.fx.burst(st.flareTx, 4.0, st.flareTz, { count: 22, colors: [0xff9854, 0xffe266, 0xffffff], speed: 22, size: 0.75, life: 0.55 });
@@ -214,7 +224,7 @@ export function stepC4Bridge(mgr, st, dt, roster, player, clockTime) {
       f.receiveHit({ damage: 55, armorDamage: 28, balanceDamage: 28, knockX: -Math.sign(f.x) * 11, knockZ: 0, attackerX: Math.sign(f.x) * 24, attackerZ: f.z, clockTime });
       mgr.fx.ring(Math.sign(f.x) * 22.0, f.z, 1.4, 11.5, 0x8ef6ff, 0.48);
       mgr.fx.burst(Math.sign(f.x) * 24.0, 2.4, f.z, { count: 16, colors: [0x9ef6ff, 0xffffff, 0x3b8ec4], speed: 20, size: 0.72, life: 0.54 });
-      mgr.audio?.playWaterSplash?.(0.88);
+      mgr.audio?.playWaterSplash?.(0.88, Math.sign(f.x) * 24.0, f.z);
       const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
       if (pusher) pusher.boil = clamp((pusher.boil || 0) + 14, 0, 100);
       mgr.onCallout?.('STRAIT RAIL SLAM!', `${f.spec.name} crashed into the DMZ bridge guardrail!`, '#8ef6ff');
@@ -448,27 +458,31 @@ export function stepC7GreenArk(mgr, st, dt, roster, minions, player, clockTime, 
   if (st.turretWarnTimer > 0) {
     st.turretWarnTimer -= dt;
     if (st.turretWarnTimer <= 0) {
-      if (st.turretSrcX !== undefined) {
-        for (let k = 1; k <= 5; k++) {
-          const tk = k / 6;
-          mgr.fx.burst(st.turretSrcX + (st.turretTx - st.turretSrcX) * tk, 8.5 * (1 - tk) + 2.2 * tk, st.turretSrcZ + (st.turretTz - st.turretSrcZ) * tk, {
-            count: 3, colors: [0x5ef8ff, 0xffffff], speed: 8, size: 0.48, life: 0.28,
-          });
+      const intactT = st.turretTarget && !isCampBldDown(st.turretTarget);
+      st.turretTarget = null;
+      if (intactT) {
+        if (st.turretSrcX !== undefined) {
+          for (let k = 1; k <= 5; k++) {
+            const tk = k / 6;
+            mgr.fx.burst(st.turretSrcX + (st.turretTx - st.turretSrcX) * tk, 8.5 * (1 - tk) + 2.2 * tk, st.turretSrcZ + (st.turretTz - st.turretSrcZ) * tk, {
+              count: 3, colors: [0x5ef8ff, 0xffffff], speed: 8, size: 0.48, life: 0.28,
+            });
+          }
         }
-      }
-      mgr.fx.ring(st.turretTx, st.turretTz, 1.0, 7.6, 0x5ef8ff, 0.45);
-      mgr.fx.burst(st.turretTx, 2.5, st.turretTz, { count: 14, colors: [0x5ef8ff, 0xffffff, 0xd488ff], speed: 18, size: 0.58, life: 0.45 });
-      emitEnvImpactFx(mgr, st.turretTx, st.turretTz, { hex: 0x5ef8ff, scar: 'frost_crater', scarR: 4.2, pulse: 0.58, sw: 0.022, dmgR: 6.5, dmgTier: 2, dmgAmt: 55, propR: 7.0 });
-      mgr.audio?.playTeslaArc?.(0.75, st.turretTx, st.turretTz);
-      for (const f of roster) {
-        if (!f?.isAlive || Math.hypot(f.x - st.turretTx, f.z - st.turretTz) >= (f === hydra ? 8.4 : 6.4)) continue;
-        if (isFighterEvading(f)) { rewardHazardEvade(mgr, f, 'Ark Turret Laser', clockTime); continue; }
-        const isBossFriendly = !isSk7 && f === hydra;
-        const dmgL = isSk7 ? 48 : isBossFriendly ? 112 : 28;
-        f.receiveHit({ damage: dmgL, armorDamage: isBossFriendly ? 64 : 24, balanceDamage: isBossFriendly ? 42 : 18, knockX: 0, knockZ: isBossFriendly ? -10 : 6, attackerX: st.turretTx, attackerZ: st.turretTz, clockTime });
-        if (isBossFriendly) {
-          mgr.camera?.addShake?.(0.85);
-          mgr.onCallout?.('FRIENDLY FIRE LASER!', 'Baited Ark Proto-Turret Scorched Taro Hydra!', '#6ef8ff');
+        mgr.fx.ring(st.turretTx, st.turretTz, 1.0, 7.6, 0x5ef8ff, 0.45);
+        mgr.fx.burst(st.turretTx, 2.5, st.turretTz, { count: 14, colors: [0x5ef8ff, 0xffffff, 0xd488ff], speed: 18, size: 0.58, life: 0.45 });
+        emitEnvImpactFx(mgr, st.turretTx, st.turretTz, { hex: 0x5ef8ff, scar: 'frost_crater', scarR: 4.2, pulse: 0.58, sw: 0.022, dmgR: 6.5, dmgTier: 2, dmgAmt: 55, propR: 7.0 });
+        mgr.audio?.playTeslaArc?.(0.75, st.turretTx, st.turretTz);
+        for (const f of roster) {
+          if (!f?.isAlive || Math.hypot(f.x - st.turretTx, f.z - st.turretTz) >= (f === hydra ? 8.4 : 6.4)) continue;
+          if (isFighterEvading(f)) { rewardHazardEvade(mgr, f, 'Ark Turret Laser', clockTime); continue; }
+          const isBossFriendly = !isSk7 && f === hydra;
+          const dmgL = isSk7 ? 48 : isBossFriendly ? 112 : 28;
+          f.receiveHit({ damage: dmgL, armorDamage: isBossFriendly ? 64 : 24, balanceDamage: isBossFriendly ? 42 : 18, knockX: 0, knockZ: isBossFriendly ? -10 : 6, attackerX: st.turretTx, attackerZ: st.turretTz, clockTime });
+          if (isBossFriendly) {
+            mgr.camera?.addShake?.(0.85);
+            mgr.onCallout?.('FRIENDLY FIRE LASER!', 'Baited Ark Proto-Turret Scorched Taro Hydra!', '#6ef8ff');
+          }
         }
       }
     }
@@ -478,6 +492,7 @@ export function stepC7GreenArk(mgr, st, dt, roster, minions, player, clockTime, 
     if (lTgt?.isAlive) {
       st.pulseTimer = 0;
       const t = turrets[Math.floor(mgr.clock) % turrets.length];
+      st.turretTarget = t;
       st.turretWarnTimer = 1.25;
       st.turretSrcX = t.x;
       st.turretSrcZ = t.z;
@@ -618,7 +633,7 @@ export function collectCampaignSetpiecePrompts(mgr, player, add) {
       const d = Math.abs(player.x - x.x);
       if (d < 18 && d < bestCD) { bestCD = d; nearC = x; }
     }
-    if (nearC) add(nearC.x, 16.0, clamp(player.z, -22, 22), '[F / HIT] SNAP BRIDGE CABLE', '#ffd258', 30, 13.5);
+    if (nearC && Math.abs(player.z) < 32.0) add(nearC.x, 16.0, clamp(player.z, -22, 22), '[F / HIT] SNAP BRIDGE CABLE', '#ffd258', 30, 13.5);
     let nearF = C4_FLARE_POSITIONS[0];
     let bestFD = Infinity;
     for (const fc of C4_FLARE_POSITIONS) {
@@ -635,7 +650,8 @@ export function collectCampaignSetpiecePrompts(mgr, player, add) {
       else if (st.cd > 0) add(0, 5.5, 0, `⏳ RECHARGING ${Math.ceil(st.cd)}s`, '#9ab0c8', 18, 0);
     }
   } else if (aid === 'wasteland_ark_railyard') {
-    if (st.trainActive && st.trainZ > -58) add(0, 7.5, clamp(st.trainZ + 10.5, -45, 45), '[F / HIT] DERAIL ARK SHUTTLE', '#72f5c0', 34, 24.0);
+    const inTrainBox = Math.abs(player.x) < 16.0 && player.z >= st.trainZ - 12.0 && player.z <= st.trainZ + 32.0;
+    if (st.trainActive && st.trainZ > -58) add(0, 7.5, clamp(st.trainZ + 10.5, -45, 45), inTrainBox ? '[F / HIT] DERAIL ARK SHUTTLE' : 'ARK SHUTTLE ON RAILS', '#72f5c0', 34, inTrainBox ? 16.0 : 0);
     else if (!st.trainActive) add(player.x < 0 ? -12.5 : 12.5, 5.2, 0, getC6SwitchLabel(st), st.trainWarned ? '#ff9854' : !st.trainWarned && (st.switchCd || 0) <= 0 ? '#ffd866' : '#9ab0c8', 24, !st.trainWarned && (st.switchCd || 0) <= 0 ? 12.0 : 0);
     if (st.rationActive) add(st.rationX, 4.4, st.rationZ, '★ ARK RATION (+120 HP)', '#6effa6', 44, 44);
   } else if (aid === 'green_ark_blastgates') {

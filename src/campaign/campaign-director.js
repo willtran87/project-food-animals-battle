@@ -9,6 +9,7 @@
  *  - Persistent `localStorage` chapter unlocks + clickable Strategic Escalation Dossier / Chapter Select
  */
 import { clamp } from '../core/util.js';
+import { updateTitanAnimation } from '../titans/anim.js';
 import { resolveHeroCameraYaw } from '../combat/commands.js';
 import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
@@ -76,7 +77,6 @@ export class CampaignDirector {
     this._resetArmed = false;
     /** @type {string | null} */
     this._selectedCastKey = null;
-    this._leashBonusNote = '';
     /** @type {import('../combat/minions.js').MinionFighter[]} */
     this._waveMinions = [];
 
@@ -159,6 +159,7 @@ export class CampaignDirector {
   _stopDossierTape() {
     clearTimeout(this._tapeTimer);
     cancelNarrativeAudioTimers();
+    if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = 0;
     this.roadModal?.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
       el.classList.remove('playing');
       el.textContent = '\u25B6 PLAY LOG';
@@ -222,12 +223,9 @@ export class CampaignDirector {
     showAt(0);
   }
 
-  /**
-   * Clear persistent Campaign run progress and optionally launch a brand-new run from Issue #1 immediately.
-   * @param {boolean} [startNewRun=false]
-   * @param {boolean} [returnToTitle=false]
-   */
+  /** Clear progress and optionally start a new Issue #1 run. @param {boolean} [startNewRun=false] @param {boolean} [returnToTitle=false] */
   clearProgressAndRestart(startNewRun = false, returnToTitle = false) {
+    this._stopDossierTape();
     this.progress = resetCampaignProgress();
     this._resetArmed = false;
     this.courseNum = 1;
@@ -301,15 +299,10 @@ export class CampaignDirector {
       const tapeBtn = /** @type {HTMLElement | null} */ (target.closest('[data-play-tape]'));
       if (tapeBtn && tapeBtn.dataset.playTape) {
         const wasPlaying = tapeBtn.classList.contains('playing');
-        this.roadModal.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
-          el.classList.remove('playing');
-          el.textContent = '\u25B6 PLAY LOG';
-        });
-        clearTimeout(this._tapeTimer);
-        cancelNarrativeAudioTimers();
+        this._stopDossierTape();
         if (wasPlaying) return;
         const tKind = tapeBtn.dataset.playTape;
-        const durMap = { c1: 1800, c2: 1900, c3: 2100, c4: 2200, c5: 2600, c6: 2200, c7: 2500, blackbox: 3200 };
+        const durMap = { c1: 1800, c2: 1900, c3: 2100, c4: 2200, c5: 2600, c6: 2200, c7: 3250, blackbox: 3200 };
         const durMs = durMap[/** @type {keyof typeof durMap} */ (tKind)] || 2200;
         if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = durMs / 1000;
         this.game.audio?.playTapePlayback?.(tKind);
@@ -416,8 +409,16 @@ export class CampaignDirector {
     if (newCard) newCard.scrollTop = prevCardScroll;
   }
 
-  /** Exit Campaign Mode cleanly when switching back to Skirmish (`duel_1v1` or `four_way_ffa`). */
+  _clearCampaignFx() {
+    for (const s of [2, 3]) {
+      this.game.fx?.setBeam?.(s, false);
+      this.game.fx?.setTelegraph?.(s, false, 0, 0, 0, 0, 'ring', 0, 0);
+    }
+  }
+
+  /** Exit Campaign Mode cleanly when switching back to Skirmish. */
   stopCampaign() {
+    this._stopDossierTape();
     this.active = false;
     this.phase = 'inactive';
     this.allowSoloCombat = false;
@@ -438,18 +439,13 @@ export class CampaignDirector {
       f._campaignSurviveKo = false;
     }
     this.cutIn.clear();
-    this.game.fx?.setBeam?.(2, false);
-    this.game.fx?.setBeam?.(3, false);
-    this.game.fx?.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
+    this._clearCampaignFx();
   }
 
-  /**
-   * Intercept Skirmish-only hotkeys (`1..4`, `B`, `N`, `V`) during Campaign mode so players cannot accidentally spawn a 4-way FFA.
-   * @param {string} code
-   * @returns {boolean} `true` if handled/blocked by Campaign mode.
-   */
+  /** Intercept Skirmish hotkeys during Campaign. @param {string} code */
   handleSpecialKey(code) {
     if (!this.active || this.game.userPaused || this.game.powerDirector?.active) return false;
+    if (this.isModalOverlayOpen()) return code !== 'KeyM';
     if (this.phase === 'failed') {
       if (code === 'Enter') {
         this.retryCheckpointOrCourse();
@@ -528,7 +524,7 @@ export class CampaignDirector {
       4: 'VANCE PA: “Reaper’s taking the strait! Remember Butterback-07’s cell lock—get back on that bridge!”',
       5: 'SATO (STATIC): “Pip dragged under the conveyor! Hold the grate—you’re not back on their menu tonight!”',
       6: 'SATO (WEAK): “Railhead snow’s piling over your tracks... Break through the Coalition hounds and follow north!”',
-      7: 'VAULT 01 ARCHIVE: “Hydraulic door settling over Nursery East. Surface heartbeat faint—rise once more, Banquet.”',
+      7: 'T.A.B.S. v1.0: “Exterior quarantine holding. Surface specimen Banquet-01 vitals failing—sealing Nursery Hatch East.”',
     };
     const hints = {
       1: 'TIP: Smash Mock Blocks for +Boil, then release [E] Broiler Beam.',
@@ -567,6 +563,7 @@ export class CampaignDirector {
    */
   startCourse(courseNum = 1, skipIntro = false) {
     this._stopDossierTape();
+    this.game.ensureShadersWarmed?.();
     this._archiveOrigin = 'campaign';
     this._resetArmed = false;
     const resolved = courseNum >= 1 && courseNum <= 7 ? Math.floor(courseNum) : this.getContinueCourse();
@@ -676,7 +673,7 @@ export class CampaignDirector {
   beginCourseVictory(calloutTitle, calloutSub) {
     if (this.phase === 'outro_wait' || this.phase === 'outro_comic' || this.phase === 'dossier') return;
     this.phase = 'outro_wait';
-    this._outroDelay = this.courseNum === 5 ? 6.6 : this.courseNum === 7 ? 4.0 : this.courseNum === 6 ? 3.2 : 2.15;
+    this._outroDelay = this.courseNum === 5 ? 6.6 : this.courseNum === 7 ? 4.0 : this.courseNum === 6 ? 3.2 : this.courseNum === 1 ? 3.1 : 2.15;
     if (this.courseNum === 5 && !this._satoFarewellDone) {
       this._satoFarewellPending = true;
       this._satoFarewellDelay = 0.85;
@@ -748,8 +745,11 @@ export class CampaignDirector {
       });
       const dossierCourse = this._archiveOrigin === 'campaign' ? this.courseNum : (this.progress?.unlockedCourse || 1);
       const allCleared = (this.progress?.clearedCourses?.length || 0) >= 7;
-      const dossierEra = allCleared ? 'dawn' : dossierCourse >= 6 ? 'terminal' : dossierCourse >= 5 ? 'mutiny' : dossierCourse >= 3 ? 'coldwar' : 'propaganda';
-      const dossierArena = allCleared ? 'eden_domes' : this.game.city?.arenaId || 'downtown_bayfront';
+      const isC12Post = this._archiveOrigin === 'campaign' && (this.courseNum === 1 || this.courseNum === 2);
+      const isC6Post = this._archiveOrigin === 'campaign' && this.courseNum === 6;
+      const dossierEra = allCleared ? 'dawn' : (dossierCourse >= 7 || isC6Post) ? 'terminal' : dossierCourse >= 5 ? 'mutiny' : (dossierCourse >= 3 || isC12Post) ? 'coldwar' : 'propaganda';
+      const D_ARENA = /** @type {Record<number, string>} */ ({ 1: 'atoll_proving_ground', 2: 'coastal_agro_port', 3: 'subterranean_hatchery', 4: 'dmz_strait_bridge', 5: 'capital_processing_citadel', 6: 'wasteland_ark_railyard', 7: 'green_ark_blastgates' });
+      const dossierArena = allCleared ? 'eden_domes' : this._archiveOrigin === 'title' ? D_ARENA[dossierCourse] || 'atoll_proving_ground' : this.game.city?.arenaId || 'downtown_bayfront';
       this.game.audio?.updateScore?.(dt, {
         arenaId: dossierArena,
         era: dossierEra,
@@ -770,6 +770,7 @@ export class CampaignDirector {
     if (g.player) g.player._campaignSolo = Boolean(this.allowSoloCombat);
     if (!g.player.isAlive && this.phase !== 'failed') {
       this.phase = 'failed';
+      this._clearCampaignFx();
       this.elMain.textContent = `COURSE ${this.courseNum} FAILED`;
       this.elLeash.textContent = this.collarSevered ? 'ALPHA DOWN' : 'SIGNAL LOST';
       this.elLeash.classList.add('warn');
@@ -794,6 +795,12 @@ export class CampaignDirector {
     this._modalGpPrev = null;
 
     if (this.phase === 'outro_wait') {
+      if (this.courseNum === 7) {
+        g.fx?.setBeam?.(2, false);
+        for (const r of [g.yeti, g.mantis]) {
+          if (r?.rig?.root?.visible) updateTitanAnimation(r, dt, null);
+        }
+      }
       if (this._satoFarewellPending) {
         this._satoFarewellDelay = (this._satoFarewellDelay || 0) - dt;
         if (this._satoFarewellDelay <= 0) {

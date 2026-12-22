@@ -50,7 +50,7 @@ export function hasHydraTripleMuzzles(f) {
  */
 export function getHydraMuzzleWorlds(f, outC, outL, outR) {
   if (hasHydraTripleMuzzles(f)) {
-    f.rig.root.updateMatrixWorld(true);
+    f.rig.root.updateMatrixWorld(false);
     f.rig.muzzleAnchor.getWorldPosition(outC);
     f.rig.muzzleAnchorL.getWorldPosition(outL);
     f.rig.muzzleAnchorR.getWorldPosition(outR);
@@ -136,7 +136,7 @@ export function syncHydraTargetedMouthBeams(fx, slot, caster, target, opponents,
   getHydraMuzzleWorlds(caster, _muzC, _muzL, _muzR);
 
   if (target.rig?.anchors?.chest) {
-    target.rig.root.updateMatrixWorld(true);
+    target.rig.root.updateMatrixWorld(false);
     target.rig.anchors.chest.getWorldPosition(_aimBase);
     const upperAnchor = target.rig.anchors.chin || target.rig.muzzleAnchor;
     if (opts.aimAtMouth && upperAnchor) {

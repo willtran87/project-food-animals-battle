@@ -350,7 +350,7 @@ export const ISSUE_6_INTRO = {
     {
       caption: 'FORMER ENEMIES, ONE LAST LEASH',
       speaker: 'Coalition Rear-Guard Colonel',
-      speech: 'Atlantic and Eden flags don’t exist anymore! Bolt pain-muzzles onto scarred Reaper-02 and Glacier-04 from Port Novaya!',
+      speech: 'Atlantic and Eden flags don’t exist anymore! Bolt pain-muzzles onto scarred Reaper-02 and Port Novaya’s Glacier-04!',
       sfx: 'BZZT-SHRIEK!',
       sfxPos: 'top-center',
       shot: {
@@ -564,6 +564,7 @@ export const ISSUE_7_INTRO = {
       speech: 'Vance never made the train. I wedged the Nursery Transfer latch open before the spore-fever took me... Keep them off the menu, Banquet.',
       telemetry: '[OPERATOR VITALS: 0 BPM // AUTOMATED GATEKEEPER ENGAGED BY T.A.B.S. v1.0]',
       telemetryAlert: true,
+      ledgerOverrides: [{ label: 'SURFACE HUMANS', value: '0 BPM (VAULT 01)', warn: true }],
       shot: {
         bgKey: 'ark_dead_control',
         bgZoomTo: 1.02,

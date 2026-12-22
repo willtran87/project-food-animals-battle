@@ -103,10 +103,11 @@ export class IsometricKaijuCamera {
     this.elev = (TUNE.isoElevDeg || 30) * DEG2RAD;
     const active = this._gatherActiveTitans(player, rivalsOrRival);
 
-    let minX = player.x;
-    let maxX = player.x;
-    let minZ = player.z;
-    let maxZ = player.z;
+    const lead = active[0] || player;
+    let minX = lead.x;
+    let maxX = lead.x;
+    let minZ = lead.z;
+    let maxZ = lead.z;
     for (const f of active) {
       if (f.x < minX) minX = f.x;
       if (f.x > maxX) maxX = f.x;
@@ -115,8 +116,9 @@ export class IsometricKaijuCamera {
     }
     const boxX = (minX + maxX) * 0.5;
     const boxZ = (minZ + maxZ) * 0.5;
-    const mx = lerp(player.x, boxX, active.length > 2 ? 0.36 : 0.52);
-    const mz = lerp(player.z, boxZ, active.length > 2 ? 0.36 : 0.52);
+    const playerLive = Boolean(player && (player.isAlive === undefined || player.isAlive));
+    const mx = playerLive ? lerp(player.x, boxX, active.length > 2 ? 0.36 : 0.52) : boxX;
+    const mz = playerLive ? lerp(player.z, boxZ, active.length > 2 ? 0.36 : 0.52) : boxZ;
     this.look.set(mx, 12.6, mz);
 
     const span = Math.hypot(maxX - minX, maxZ - minZ);
@@ -310,6 +312,7 @@ export class IsometricKaijuCamera {
     let maxAir = 0;
     let anyBreathOrLeap = false;
     const focusTarget = player?.isAlive ? player._preferredTarget : null;
+    const specTarget = !player?.isAlive ? (player?._preferredTarget?.isAlive ? player._preferredTarget : active[0]) : null;
     for (const f of active) {
       let fx = f.x;
       let fz = f.z;
@@ -337,9 +340,9 @@ export class IsometricKaijuCamera {
       const boxWeight = inGrapple && !isThreeWayLive ? 1.0 : isThreeWayLive ? 0.34 : 0.48;
       wantX = lerp(player.x, boxMidX, boxWeight) + leadX;
       wantZ = lerp(player.z, boxMidZ, boxWeight) + leadZ;
-    } else if (focusTarget?.isAlive) {
-      wantX = lerp(focusTarget.x, boxMidX, 0.35);
-      wantZ = lerp(focusTarget.z, boxMidZ, 0.35);
+    } else if (specTarget?.isAlive) {
+      wantX = lerp(specTarget.x, boxMidX, 0.35);
+      wantZ = lerp(specTarget.z, boxMidZ, 0.35);
     }
     const wantY = (postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
 

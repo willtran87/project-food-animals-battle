@@ -98,9 +98,8 @@ export function runInitialBootSequence(game, opts) {
     if (statusEl) statusEl.textContent = label;
   };
 
-  const startedAt = performance.now();
-  const MAX_WAIT_MS = isWebDriver ? 1400 : 2800;
-  let stage = 0;
+  const MAX_WAIT_MS = isWebDriver ? 1400 : 6000;
+  let dioramaWaitStart = performance.now();
 
   const tick = () => {
     // If user or test already launched out of Title Menu early, finish immediately
@@ -110,36 +109,32 @@ export function runInitialBootSequence(game, opts) {
       return;
     }
 
-    if (stage === 0) {
-      setProgress(26, 'Warming 3D Shaders...');
-      stage = 1;
-      requestAnimationFrame(tick);
-      return;
-    }
-
-    if (stage === 1) {
-      game.ensureShadersWarmed();
-      game._syncActiveRoster();
-      stage = 2;
-      requestAnimationFrame(tick);
-      return;
-    }
-
     const prog = game.titleMenu.scene.getLoadProgress();
-    const ratio = prog.total > 0 ? prog.loaded / prog.total : 1;
-    const pct = 34 + ratio * 66;
+    const dioramaRatio = prog.total > 0 ? prog.loaded / prog.total : 1;
+    const pct = 18 + dioramaRatio * 82;
     setProgress(pct, prog.ready ? 'Ready' : `Staging Kaiju Diorama (${prog.loaded}/${prog.total})...`);
 
-    const timedOut = performance.now() - startedAt >= MAX_WAIT_MS;
+    const timedOut = performance.now() - dioramaWaitStart >= MAX_WAIT_MS;
     if (!prog.ready && !timedOut) {
       requestAnimationFrame(tick);
       return;
     }
 
     setProgress(100, 'Ready');
+    game._syncActiveRoster();
     game.titleMenu.scene.update(1 / 60);
     game.titleMenu.el.classList.remove('no-intro-fade');
     dismissBootCurtain(isWebDriver);
+
+    // Kick off non-blocking background WebGL shader warm-up AFTER Title Diorama's WebGL context settles
+    // (avoids synchronous GPU-process IPC contention during Title boot while warming battle shaders before Play)
+    if (typeof game.warmShadersAsync === 'function' && !game._shadersWarmed) {
+      requestAnimationFrame(() => {
+        if (game.titleMenu?.isOpen && !game._shadersWarmed) {
+          game.warmShadersAsync();
+        }
+      });
+    }
   };
 
   requestAnimationFrame(tick);

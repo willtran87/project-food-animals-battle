@@ -10,9 +10,8 @@
   justify-content: center;
   padding: clamp(4px, 0.8vh, 12px) clamp(6px, 1vw, 16px);
   background:
-    radial-gradient(circle at 50% 42%, rgba(30, 23, 17, 0.82), rgba(7, 6, 10, 0.96)),
+    radial-gradient(circle at 50% 42%, rgba(30, 23, 17, 0.9), rgba(7, 6, 10, 0.98)),
     repeating-radial-gradient(circle at 0 0, rgba(255, 224, 150, 0.035) 0 1px, transparent 1px 6px);
-  backdrop-filter: blur(6px);
   pointer-events: auto;
   user-select: none;
   font-family: 'Pixelify Sans', system-ui, sans-serif;
@@ -225,6 +224,12 @@
 @keyframes ledgerChipIn {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ledgerChipFlip {
+  0% { opacity: 0.72; transform: scaleY(0.25); }
+  60% { opacity: 1; transform: scaleY(1.08); }
+  100% { opacity: 1; transform: scaleY(1); }
 }
 
 .comic-ledger-chip b {
@@ -1849,6 +1854,12 @@
 }
 .comic-cutin.speaker-tabs .comic-cutin-text { color: #d4ffe9; }
 .comic-cutin.speaker-tabs .comic-cutin-sub { color: #7ae2b2; }
+.comic-cutin.style-alert.speaker-tabs {
+  background: linear-gradient(180deg, #0b241a 0%, #05130d 100%);
+  border-color: #52f0a4;
+  border-left: 8px solid #ffd258;
+  box-shadow: inset 0 0 0 1px rgba(110, 255, 184, 0.28), 6px 6px 0 #04100b, 0 0 22px rgba(72, 236, 156, 0.36);
+}
 .comic-cutin.speaker-free {
   background: linear-gradient(180deg, #271b0e 0%, #170f08 100%);
   border-color: #ffbd4d;
@@ -1861,6 +1872,9 @@
 }
 .comic-cutin.speaker-free .comic-cutin-text { color: #fff7e2; }
 .comic-cutin.speaker-free .comic-cutin-sub { color: #ffd478; }
+.comic-cutin.speaker-sato .comic-cutin-sfx { background: rgba(15, 84, 70, 0.94); color: #dcfff4; }
+.comic-cutin.speaker-tabs .comic-cutin-sfx { background: rgba(12, 59, 39, 0.94); color: #8effc8; border-color: #4be39a; }
+.comic-cutin.speaker-free .comic-cutin-sfx { background: rgba(184, 74, 20, 0.94); color: #ffe87a; }
 
 /* 7/7 Post-Human Dawn Campaign Finale Chronicle Celebration Banner */
 .campaign-road-card.all-cleared {
@@ -2291,6 +2305,10 @@
   max-width: min(56%, 360px);
   font-size: 92%;
 }
+.comic-dialogue-row .comic-balloon.comic-reply-balloon {
+  max-width: 49%;
+  margin-top: 8px;
+}
 .comic-panel:not(.revealed) .comic-reply-balloon {
   opacity: 0;
   transform: translateY(8px);
@@ -2311,7 +2329,7 @@
   100% { transform: scale(1); opacity: 1; }
 }
 .comic-ledger-chip.ledger-flip {
-  animation: ledgerChipIn 0.34s ease-out;
+  animation: ledgerChipFlip 0.34s ease-out;
 }
 #comic-btn-auto {
   position: relative;
@@ -2332,6 +2350,15 @@
   background: linear-gradient(180deg, #ffe274, #e5a928);
   color: #161006;
   border-color: #161006;
+}
+#comic-btn-auto.paused {
+  background: linear-gradient(180deg, #2b2110, #191309);
+  color: #ffe274;
+  border: 2px dashed #ffbe4d;
+}
+#comic-btn-auto.paused::after {
+  background: #ff9c3a;
+  opacity: 0.65;
 }
 .dcs-badge.interactive {
   cursor: pointer;

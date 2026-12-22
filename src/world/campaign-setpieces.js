@@ -11,6 +11,12 @@
  *  - Course 7 (`green_ark_blastgates`): Live 3D Geothermal Umbilical Tether Beams to Taro Hydra + Proto-Frame Turret Lasers + Nursery Bulkhead Beacon!
  */
 import * as THREE from 'three';
+
+const SK_OBJ_KINDS = new Set([
+  'mock_block', 'radar_mast', 'power_substation', 'suspension_pylon', 'desalination_tower', 'seawall_gate',
+  'cloning_vat', 'ark_umbilical_pylon', 'proto_warframe_turret', 'broiler_gantry',
+  'ark_train_loader', 'test_bunker', 'cryo_warehouse',
+]);
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { isFighterEvading } from '../combat/tactics.js';
@@ -20,7 +26,9 @@ import {
   emitEnvImpactFx,
   isCampBldDown,
   onC2SeawallBreach,
+  radialKnock,
   rewardHazardEvade,
+  triggerCryoManifoldVent,
 } from './campaign-setpieces-geo.js';
 import {
   C4_FLARE_POSITIONS,
@@ -157,11 +165,6 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
         st._seawallFallT = 0.42;
         const idx = mgr.city.staticColliders.indexOf(st.seawallCollider);
         if (idx >= 0) mgr.city.staticColliders.splice(idx, 1);
-        mgr.fx.ring(0, 14.5, 2.0, 19.0, 0x6ef4ff, 0.58);
-        mgr.fx.burst(0, 4.5, 14.5, { count: 24, colors: [0x7ef6ff, 0xffffff, 0xffd258], speed: 22, size: 0.72, life: 0.55 });
-        mgr.city?.debris?.spawnArchitecturalDebris?.('seawall_gate', 0, 5.0, 14.5, 34.0, 2.0, 0, 1, 10, 4);
-        mgr.pixel?.pulseWorldLight?.(0, 5.5, 14.5, 0x6ef4ff, 1.45);
-        mgr.camera?.addDestructionPulse?.(0, 14.5, 1.1, 1.0, 1.6, 0.012);
         mgr.audio?.playCollapse?.(0.92, 0, 14.5);
         onC2SeawallBreach(mgr, st, clockTime);
       }
@@ -243,7 +246,8 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
     }
     if (st.seawallOpen && st.cd <= 0) {
       let triggered = false;
-      for (const f of roster) {
+      const manifoldActors = isSk ? roster : player ? [player] : [];
+      for (const f of manifoldActors) {
         if (!f?.isAlive || f.phase !== 'active') continue;
         for (const vx of [-16.5, 16.5]) {
           if (Math.hypot(f.x - vx, f.z - 3.5) < 9.2) {
@@ -274,9 +278,11 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
     for (const mb of mgr.city.buildings) {
       if (mb.kind === 'hatchery_manifold' && !st.brokenManifolds.has(mb) && isCampBldDown(mb)) {
         st.brokenManifolds.add(mb);
+        /** @type {any} */ (mb)._objDone = true;
         const mSlot = typeof mb._lastBreakerSlot === 'number' && mb._lastBreakerSlot >= 0 ? mb._lastBreakerSlot : -1;
         mgr.hazards.spawn('frost', mb.x, mb.z, 5.2, 8.0, mSlot);
         emitSetpieceBreakFx(mgr, mb.x, mb.z, 5.5, 'hatchery_manifold', 0x62ffda, 'COOLANT-BLOW!!', { shake: 0.85, rumble: 0.7, breakerSlot: mSlot });
+        mgr.audio?.playObjectiveDemolished?.('hatchery_manifold', mb.x, mb.z);
         mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.92, mb.x, mb.z);
         st.pulseTimer = Math.max(-4, st.pulseTimer - 2.5);
         const nearVat = mgr.city.buildings.filter((/** @type {any} */ v) => v.kind === 'cloning_vat' && !isCampBldDown(v))
@@ -299,9 +305,10 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
     if ((st.vatWarnT || 0) > 0) {
       st.vatWarnT -= dt;
       if (st.vatWarnT <= 0 && intactVats.length > 0) {
-        const v0 = intactVats[Math.floor(mgr.clock) % intactVats.length];
+        const warnedList = (st._warnedVats || []).filter((/** @type {any} */ v) => !isCampBldDown(v));
+        const v0 = warnedList[0] || intactVats[0];
         mgr.hazards.spawn('mint_acid', v0.x * 0.72, v0.z * 0.72, 5.2, 7.5, -1);
-        for (const v of intactVats.slice(0, 3)) {
+        for (const v of (warnedList.length ? warnedList : intactVats.slice(0, 3))) {
           mgr.fx.ring(v.x, v.z, 1.2, 9.2, 0x56f598, 0.52);
           if (st.overpressurePhase) {
             for (const f of roster) {
@@ -323,7 +330,8 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
       st.pulseTimer = 0;
       if (intactVats.length > 0) {
         st.vatWarnT = 0.85;
-        for (const v of intactVats.slice(0, 3)) mgr.fx.ring(v.x, v.z, 1.4, 10.2, 0x9cffba, 0.85);
+        st._warnedVats = intactVats.slice(0, 3);
+        for (const v of st._warnedVats) mgr.fx.ring(v.x, v.z, 1.4, 10.2, 0x9cffba, 0.85);
       }
     }
   } else if (aid === 'dmz_strait_bridge') {
@@ -338,11 +346,18 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
   if (mgr.city?.campaignMode === false) {
     st._skBreaks ||= new Set();
     for (const b of mgr.city.buildings || []) {
-      if ((b.kind === 'mock_block' || b.kind === 'radar_mast' || b.kind === 'suspension_pylon') && isCampBldDown(b) && !st._skBreaks.has(b)) {
+      if (SK_OBJ_KINDS.has(b.kind) && isCampBldDown(b) && !st._skBreaks.has(b)) {
         st._skBreaks.add(b);
         const bs = typeof /** @type {any} */ (b)._lastBreakerSlot === 'number' ? /** @type {any} */ (b)._lastBreakerSlot : -1;
-        emitSetpieceBreakFx(mgr, b.x, b.z, 7.0, b.kind, b.kind === 'radar_mast' ? 0x72f8ff : 0xffb848, b.kind === 'radar_mast' ? 'KA-ZAP!!' : 'BREACHED!', { shake: 1.0, rumble: 0.9, breakerSlot: bs });
-        mgr.audio?.playMaterialDestruction?.(b.kind, 0.95, b.x, b.z);
+        const hex = b.kind === 'cloning_vat' ? 0x6effa4 : b.kind === 'ark_umbilical_pylon' ? 0xc874ff : b.kind === 'radar_mast' || b.kind === 'power_substation' ? 0x72f8ff : 0xffb848;
+        const pop = b.kind === 'radar_mast' ? 'KA-ZAP!!' : b.kind === 'cloning_vat' ? 'VAT BREACH!' : 'BREACHED!';
+        emitSetpieceBreakFx(mgr, b.x, b.z, 7.0, b.kind, hex, pop, { shake: 1.0, rumble: 0.9, breakerSlot: bs });
+        mgr.audio?.playObjectiveDemolished?.(b.kind, b.x, b.z);
+        if (!b.destroyed) mgr.city.cascadeCollapseBuilding?.(b, 0, 1, 0.08);
+        if (mgr.city?._resolver) {
+          mgr.city._resolver.hitSlowTimer = Math.max(mgr.city._resolver.hitSlowTimer || 0, 0.12);
+          mgr.city._resolver.hitSlowDur = 0.12;
+        }
       }
     }
   }
@@ -380,22 +395,29 @@ export function tryCampaignSetpieceInteract(mgr, actor, roster, minions, clockTi
     let bestC = null;
     let bestCD = Infinity;
     for (const c of st.cables) {
-      if (!c.snapped && Math.abs(actor.x - c.x) < 12.0 && Math.abs(actor.z) < 30.0) {
+      if (!c.snapped && Math.abs(actor.x - c.x) < 13.5 && Math.abs(actor.z) < 32.0) {
         const d = Math.abs(actor.x - c.x);
         if (d < bestCD) { bestCD = d; bestC = c; }
       }
     }
-    if (bestC) {
+    let bestFD = Infinity;
+    if ((st.flareCd || 0) <= 0) {
+      for (const [fx, fz] of C4_FLARE_POSITIONS) {
+        const d = Math.hypot(actor.x - fx, actor.z - fz);
+        if (d < 12.5 && d < bestFD) bestFD = d;
+      }
+    }
+    if (bestC && bestCD <= bestFD) {
       triggerBridgeCableSnap(mgr, bestC, actor, roster, clockTime);
       return true;
     }
-    if ((st.flareCd || 0) <= 0 && C4_FLARE_POSITIONS.some(([fx, fz]) => Math.hypot(actor.x - fx, actor.z - fz) < 12.5)) {
+    if (bestFD < 12.5) {
       triggerBridgeFlare(mgr, actor, roster);
       return true;
     }
   }
   if (aid === 'wasteland_ark_railyard') {
-    if (st.trainActive && st.trainZ > -58 && Math.abs(actor.x) < 14.5 && actor.z >= st.trainZ - 12.0 && actor.z <= st.trainZ + 32.0) {
+    if (st.trainActive && st.trainZ > -58 && Math.abs(actor.x) < 16.0 && actor.z >= st.trainZ - 12.0 && actor.z <= st.trainZ + 32.0) {
       triggerArkTrainDerail(mgr, actor, roster, clockTime);
       return true;
     }
@@ -444,15 +466,19 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
         break;
       }
     }
-    if (!targetHit && C4_FLARE_POSITIONS.some(([fx, fz]) => Math.hypot(x - fx, z - fz) <= radius + 4.5)) {
-      targetHit = true;
-      cooling = st.flareCd > 0;
-      matKind = 'suspension_pylon';
+    if (!targetHit && (st.flareCd || 0) <= 0) {
+      for (const [fx, fz] of C4_FLARE_POSITIONS) {
+        if (Math.hypot(x - fx, z - fz) <= radius + 4.5) {
+          targetHit = true;
+          matKind = 'steel';
+          break;
+        }
+      }
     }
   } else if (aid === 'wasteland_ark_railyard') {
     if (!st.trainActive && (Math.hypot(x + 12.5, z) <= radius + 4.5 || Math.hypot(x - 12.5, z) <= radius + 4.5)) {
       targetHit = true;
-      cooling = (st.switchCd || 0) > 0;
+      cooling = (st.switchCd || 0) > 0 || Boolean(st.trainWarned);
       matKind = 'ark_train_loader';
     } else if (st.trainActive && Math.abs(x) <= radius + 6.5 && z >= st.trainZ - radius - 8 && z <= st.trainZ + radius + 28) {
       targetHit = true;
@@ -460,7 +486,7 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
     }
   } else if (aid === 'capital_processing_citadel' && Math.hypot(x, z) <= radius + 6.0) {
     const pylonsLeft = mgr.city.buildings.some((/** @type {any} */ b) => b.kind === 'power_substation' && !isCampBldDown(b));
-    if (!pylonsLeft) {
+    if (!pylonsLeft || mgr.city?.campaignMode === false) {
       targetHit = true;
       cooling = st.cd > 0 || st.broilerSurgeTimer > 0;
       matKind = 'broiler_gantry';
@@ -472,12 +498,22 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
   }
   if (!targetHit) return { hits: 0, broke: 0, matKind };
   if (cooling) {
-    mgr.fx?.burst?.(x, 4.2, z, { count: 4, colors: [0x92f6ff, 0xffe490], speed: 8, size: 0.36, life: 0.25 });
-    return { hits: 0, broke: 0, matKind };
+    if (mgr.clock - (st._beamFxT || -9) >= 0.14) {
+      st._beamFxT = mgr.clock;
+      mgr.fx?.burst?.(x, 4.2, z, { count: 4, colors: [0x92f6ff, 0xffe490], speed: 8, size: 0.36, life: 0.25 });
+      mgr.audio?.playDebrisClatter?.('steel', x, z);
+    }
+    return { hits: 1, broke: 0, matKind };
   }
   if (dmg < 24) {
     st.beamAcc = (st.beamAcc || 0) + dmg;
-    if (st.beamAcc < 24) return { hits: 0, broke: 0, matKind };
+    if (st.beamAcc < 24) {
+      if (mgr.clock - (st._beamFxT || -9) >= 0.12) {
+        st._beamFxT = mgr.clock;
+        mgr.fx?.burst?.(x, 4.2, z, { count: 4, colors: [0x92f6ff, 0xffffff], speed: 9, size: 0.34, life: 0.24 });
+      }
+      return { hits: 1, broke: 0, matKind };
+    }
   }
   st.beamAcc = 0;
   const roster = mgr._lastRoster || [];
@@ -491,11 +527,13 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
     }
   }
   const minions = mgr._lastMinions || [];
+  const isSk = mgr.city?.campaignMode === false;
   if (aid === 'atoll_proving_ground' && actor) {
     triggerAtollRelayEmp(mgr, actor, roster, minions, mgr.clock || 0);
     return { hits: 1, broke: 1, matKind };
   }
   if (aid === 'coastal_agro_port' && actor) {
+    if (!isSk && actor.slot > 0) return { hits: 1, broke: 0, matKind };
     const vx = x < 0 ? -16.5 : 16.5;
     triggerCryoManifoldVent(mgr, vx, actor, roster, minions, mgr.clock || 0);
     return { hits: 1, broke: 1, matKind };
@@ -531,6 +569,7 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
     return { hits: 1, broke: 1, matKind };
   }
   if (aid === 'green_ark_blastgates' && actor) {
+    if (!isSk && actor.slot > 0) return { hits: 1, broke: 0, matKind };
     triggerC7SurgeValve(mgr, st, actor, roster, mgr.clock || 0);
     return { hits: 1, broke: 1, matKind };
   }
@@ -540,13 +579,25 @@ export function damageCampaignSetpieceAt(mgr, x, z, radius, dmg, actorArg = null
 /** @param {any} mgr @param {any} st @param {number} dt @param {any[]} roster @param {any} player @param {number} clockTime */
 function stepC1TelemetryCruiser(mgr, st, dt, roster, player, clockTime) {
   const mastsUpCount = mgr.city.buildings.filter((/** @type {any} */ b) => b.kind === 'radar_mast' && !isCampBldDown(b)).length;
-  if (mastsUpCount <= 0) return;
+  const useSlot3 = roster.length < 4;
+  if (mastsUpCount <= 0) {
+    if ((st.cruiserWarnT || 0) > 0) {
+      st.cruiserWarnT = 0;
+      if (useSlot3) mgr.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'target', 0, 0);
+    }
+    return;
+  }
   const isSkirmish = mgr.city?.campaignMode === false;
   const tgt = isSkirmish ? roster.find((f) => f?.isAlive) : player;
-  if (!tgt?.isAlive) return;
+  if (!tgt?.isAlive) {
+    if ((st.cruiserWarnT || 0) > 0) {
+      st.cruiserWarnT = 0;
+      if (useSlot3) mgr.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'target', 0, 0);
+    }
+    return;
+  }
   if (st.cruiserWarnT > 0) {
     st.cruiserWarnT -= dt;
-    const useSlot3 = roster.length < 4;
     if (useSlot3) mgr.fx.setTelegraph?.(3, true, st.cruiserTx, st.cruiserTz, 0, 8.6, 'target', 1 - Math.max(0, st.cruiserWarnT) / 1.35, Math.PI * 2);
     else if (Math.floor((st.cruiserWarnT + dt) / 0.28) > Math.floor(st.cruiserWarnT / 0.28)) {
       mgr.fx.ring(st.cruiserTx, st.cruiserTz, 2.0, 8.6, 0xffaa44, 0.28);
@@ -614,47 +665,13 @@ function triggerAtollRelayEmp(mgr, actor, roster, minions, clockTime) {
     if (Math.hypot(v.x, v.z) < 23.0) {
       if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Collar Relay EMP', clockTime); continue; }
       v.balance = clamp(v.balance + 38, 0, v.spec.maxBalance);
-      v.receiveHit({ damage: 64, armorDamage: 40, balanceDamage: 0, knockX: v.x * 0.4, knockZ: v.z * 0.4, attackerX: 0, attackerZ: 0, clockTime });
+      const rk = radialKnock(v.x, v.z, 0, 0, 13);
+      v.receiveHit({ damage: 64, armorDamage: 40, balanceDamage: 0, knockX: rk.x, knockZ: rk.z, attackerX: 0, attackerZ: 0, clockTime });
     }
   }
   for (const m of minions) {
     if (m.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 23.0) {
       m.receiveHit({ damage: 95, knockX: 0, knockZ: 0, attackerTitan: actor });
-    }
-  }
-}
-
-/** @param {any} mgr @param {number} vx @param {any} actor @param {any[]} roster @param {any[]} minions @param {number} clockTime */
-function triggerCryoManifoldVent(mgr, vx, actor, roster, minions, clockTime) {
-  const st = mgr.campSet;
-  st.cd = 9.0;
-  if (mgr.city?.campaignMode === false || actor?.slot === 0) st.valveUsed = true;
-  mgr.interactionsCount++;
-  if (actor?.isAlive) actor.boil = clamp(actor.boil + 16 * TUNE.boilMul, 0, 100);
-  mgr.city?.damageArea?.(vx, -34.0, 16.5, 3, 185, actor ? actor.slot : -1);
-  mgr.hazards?.spawn?.('frost', vx, -16.0, 6.2, 10.0, actor?.slot ?? -1);
-  mgr.fx.ring(vx, 3.5, 1.6, 16.5, 0x7ef6ff, 0.52);
-  mgr.fx.ring(vx, -28.0, 2.0, 19.0, 0x8ef8ff, 0.58);
-  for (const pz of [-4, -14, -24, -34]) {
-    mgr.fx.burst(vx, 4.5, pz, { count: 8, colors: [0x8ef8ff, 0xffffff, 0x56d4ff], speed: 20, size: 0.66, life: 0.5 });
-  }
-  mgr.pixel?.pulseWorldLight?.(vx, 7.5, -24.0, 0x7ef6ff, 1.5);
-  mgr.pixel?.triggerShockwave?.(mgr._swPos?.set?.(vx, 3.0, -14.0) || { x: vx, y: 3.0, z: -14.0 }, 0.032);
-  mgr.fx.spawnScar?.(vx, -16.0, 0, 7.5, 'frost_crater');
-  mgr.camera?.addDestructionPulse?.(vx, -16.0, 1.05, 0.95, 1.4, 0.011);
-  mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.92, vx, -16.0);
-  mgr.onCallout?.('CRYO-MANIFOLD VENTED!', 'Pressurized Brine-Steam Blasts North Into the Desalination Core (+16 Boil)!', '#8ef8ff');
-  for (const v of roster) {
-    if (!v?.isAlive || v === actor) continue;
-    if (Math.abs(v.x - vx) < 11.5 && v.z >= -40.0 && v.z <= 8.0) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Cryo-Manifold Jet', clockTime); continue; }
-      v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.6);
-      v.receiveHit({ damage: 78, armorDamage: 46, balanceDamage: 34, knockX: 0, knockZ: -12, attackerX: vx, attackerZ: 3.5, clockTime });
-    }
-  }
-  for (const m of minions) {
-    if (m.isAlive && m.owner !== actor && Math.abs(m.x - vx) < 11.5 && m.z >= -40.0 && m.z <= 8.0) {
-      m.receiveHit({ damage: 95, knockX: 0, knockZ: -10, attackerTitan: actor });
     }
   }
 }
@@ -682,7 +699,10 @@ function triggerHatcherySumpVent(mgr, actor, roster, minions, clockTime) {
   for (const v of roster) {
     if (!v?.isAlive || v === actor || Math.hypot(v.x, v.z) >= 20.0) continue;
     if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Bio-Sump Steam', clockTime);
-    else v.receiveHit({ damage: 52, armorDamage: 28, balanceDamage: 24, knockX: v.x * 0.4, knockZ: v.z * 0.4, attackerX: 0, attackerZ: 0, clockTime });
+    else {
+      const rk = radialKnock(v.x, v.z, 0, 0, 12);
+      v.receiveHit({ damage: 52, armorDamage: 28, balanceDamage: 24, knockX: rk.x, knockZ: rk.z, attackerX: 0, attackerZ: 0, clockTime });
+    }
   }
   for (const m of minions) {
     if (m.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 34.0) {

@@ -45,6 +45,7 @@ function makeRibbonAlphaMap() {
   const tex = new THREE.CanvasTexture(cv);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   tex.flipY = false;
   tex.needsUpdate = true;
   RIBBON_ALPHA_TEX = tex;
@@ -60,7 +61,7 @@ function makeRimAlphaMap() {
   const ctx = cv.getContext('2d');
   if (ctx) {
     for (let x = 0; x < 64; x++) {
-      const s = 0.55 + 0.45 * Math.sin((x / 63) * Math.PI * 16);
+      const s = 0.55 + 0.45 * Math.sin((x / 64) * Math.PI * 16);
       for (let y = 0; y < 16; y++) {
         const v = y / 15;
         const a = Math.round(255 * Math.min(1, s * (0.35 + 0.65 * Math.sin(v * Math.PI))));
@@ -72,6 +73,8 @@ function makeRimAlphaMap() {
   const tex = new THREE.CanvasTexture(cv);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.wrapS = THREE.RepeatWrapping;
   tex.flipY = false;
   tex.needsUpdate = true;
   RIM_ALPHA_TEX = tex;
@@ -333,14 +336,14 @@ function sampleWeaponChannelWorld(fighter, channel, outTip, outBase) {
     return true;
   }
   if (channel === 'L') {
-    const tipNode = A?.clawTipL || J.clawL || J.handL;
+    const tipNode = A?.scytheTipL || A?.clawTipL || J.clawL || J.handL;
     const baseNode = J.forearmL || J.armL;
     if (!tipNode || !baseNode) return false;
     tipNode.getWorldPosition(outTip);
     baseNode.getWorldPosition(outBase);
     return true;
   }
-  const tipNode = A?.clawTipR || J.clawR || J.handR;
+  const tipNode = A?.scytheTipR || A?.clawTipR || J.clawR || J.handR;
   const baseNode = J.forearmR || J.armR;
   if (!tipNode || !baseNode) return false;
   tipNode.getWorldPosition(outTip);
@@ -417,7 +420,7 @@ export function stepWeaponRibbonPool(pool, fighters) {
       continue;
     }
 
-    f.rig.root.updateMatrixWorld(true);
+    f.rig.root.updateMatrixWorld(false);
     const channels = getMoveRibbonChannels(f, mv);
     const swingKey = `${f.slot}:${mv.id}`;
 
@@ -509,7 +512,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
   J.torso.add(group);
 
   const collarGeo = new THREE.TorusGeometry(0.92, 0.24, 7, 14);
-  const collarMat = new THREE.MeshBasicMaterial({ color: 0x2c160a });
+  const collarMat = rig.mat || new THREE.MeshBasicMaterial({ color: 0x2c160a });
 
   // Cone points along `+Y` by default in Three.js; shift geometry so base sits at `(0, 0, 0)` and tip blasts toward `+Y`!
   const outerConeGeo = new THREE.ConeGeometry(0.96, 5.4, 9, 1, true);
@@ -561,14 +564,14 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
   for (let i = 0; i < 4; i++) {
     const [px, py, pz] = portCoords[i];
     const radialAng = Math.atan2(py - cy, px);
-    const thrustAng = radialAng - 0.55;
+    const thrustAng = radialAng + 0.55;
 
     const cg = collarGeo.clone();
     _e.set(0.22, radialAng * 0.35, radialAng);
     _q.setFromEuler(_e);
     _p.set(px * 0.94 - cx, lerp(cy, py, 0.92) - cy, pz + 0.15 - cz);
     cg.applyMatrix4(_m.compose(_p, _q, _s));
-    collarGeos.push(cg.index ? cg.toNonIndexed() : cg);
+    collarGeos.push(cg);
 
     _e.set(-0.08, 0, thrustAng - Math.PI * 0.5);
     _q.setFromEuler(_e);
@@ -577,17 +580,28 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
 
     const og = outerConeGeo.clone();
     og.applyMatrix4(_m);
-    outerGeos.push(og.index ? og.toNonIndexed() : og);
+    outerGeos.push(og);
 
     const kg = coreConeGeo.clone();
     kg.applyMatrix4(_m);
-    coreGeos.push(kg.index ? kg.toNonIndexed() : kg);
+    coreGeos.push(kg);
   }
   collarGeo.dispose();
   outerConeGeo.dispose();
   coreConeGeo.dispose();
 
-  const collarMesh = new THREE.Mesh(mergeGeometries(collarGeos, false), collarMat);
+  const mergedCollarGeo = mergeGeometries(collarGeos, false);
+  const colPosCnt = mergedCollarGeo.attributes.position.count;
+  const cc = new THREE.Color(0x2c160a);
+  const cArr = new Float32Array(colPosCnt * 3);
+  for (let vi = 0; vi < colPosCnt; vi++) {
+    cArr[vi * 3] = cc.r;
+    cArr[vi * 3 + 1] = cc.g;
+    cArr[vi * 3 + 2] = cc.b;
+  }
+  mergedCollarGeo.setAttribute('color', new THREE.BufferAttribute(cArr, 3));
+  mergedCollarGeo.setAttribute('aFx', new THREE.BufferAttribute(new Float32Array(colPosCnt * 4), 4));
+  const collarMesh = new THREE.Mesh(mergedCollarGeo, collarMat);
   const outerMesh = new THREE.Mesh(mergeGeometries(outerGeos, false), outerFlameMat);
   const coreMesh = new THREE.Mesh(mergeGeometries(coreGeos, false), coreFlameMat);
   for (const g of [...collarGeos, ...outerGeos, ...coreGeos]) g.dispose();
@@ -614,7 +628,15 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     depthWrite: false,
     toneMapped: false,
   });
-  const rimOuter = new THREE.Mesh(new THREE.RingGeometry(4.45, 6.25, 24), rimMat);
+  const rimOuterGeo = new THREE.RingGeometry(4.45, 6.25, 24);
+  const ruv = rimOuterGeo.attributes.uv;
+  for (let i = 0; i < ruv.count; i++) {
+    const seg = i % 25;
+    const ring = Math.floor(i / 25);
+    ruv.setXY(i, seg / 24, ring);
+  }
+  ruv.needsUpdate = true;
+  const rimOuter = new THREE.Mesh(rimOuterGeo, rimMat);
   rimOuter.scale.set(1.0, 1.14, 1.0);
   rimOuter.frustumCulled = false;
   rimOuter.renderOrder = 6;
@@ -628,7 +650,7 @@ export function ensureTortoiseShellJetMeshes(rig, J) {
     tg.translate(0, 1.12, 0);
     tg.rotateZ(a - Math.PI * 0.82);
     tg.translate(Math.cos(a) * 5.25, Math.sin(a) * 5.95, 0);
-    toothGeos.push(tg.index ? tg.toNonIndexed() : tg);
+    toothGeos.push(tg);
   }
   const teethMesh = new THREE.Mesh(mergeGeometries(toothGeos, false), coreFlameMat);
   for (const tg of toothGeos) tg.dispose();
@@ -686,6 +708,8 @@ export function updateTortoiseShellJetMeshes(fighter, J, tuck, dt) {
     const radial = Math.min(1.22, thrustW * (0.86 + thrustW * 0.34) * pulse);
     jet.outerMesh.scale.set(radial, radial, 0.85 + 0.15 * pulse);
     jet.coreMesh.scale.set(radial * 0.96, radial * 0.96, 0.85 + 0.15 * pulse);
+    jet.outerFlameMat.opacity = 0.28 + 0.62 * thrustW;
+    jet.coreFlameMat.opacity = 0.32 + 0.66 * thrustW;
   }
 
   jet.sawPivot.visible = thrustW > 0.22;

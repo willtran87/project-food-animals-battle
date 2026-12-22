@@ -49,10 +49,27 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
   }
   const st = fighter._organState;
 
+  const isAliveFree = Boolean(fighter._campaignLiberateKo || fighter._campaignSurviveKo);
   if (!fighter.isAlive) {
     if (ud?.muscleFlex) ud.muscleFlex.value = damp(ud.muscleFlex.value, 0, 6, dt);
-    if (ud?.organPulse) ud.organPulse.value.set(0, st.respPhase);
+    if (ud?.organPulse) ud.organPulse.value.set(isAliveFree ? 0.18 : 0, st.respPhase);
     if (ud?.peristalsis) ud.peristalsis.value.set(0, -1);
+    if (J.brow && !fighter.cinePose) J.brow.rotation.x = damp(J.brow.rotation.x, isAliveFree ? 0.08 : 0.34, 14, dt);
+    const closeEye = (/** @type {any} */ eL, /** @type {any} */ eR) => {
+      if (!eL || !eR) return;
+      eL.rotation.y = damp(eL.rotation.y, eL.userData.restYaw ?? 0.25, 12, dt);
+      eR.rotation.y = damp(eR.rotation.y, eR.userData.restYaw ?? -0.25, 12, dt);
+      eL.rotation.x = damp(eL.rotation.x, isAliveFree ? 0.04 : 0.14, 12, dt);
+      eR.rotation.x = damp(eR.rotation.x, isAliveFree ? 0.04 : 0.14, 12, dt);
+      const sx = isAliveFree ? 1.0 : 1.08;
+      const sy = isAliveFree ? 0.88 : 0.12;
+      eL.scale.set(damp(eL.scale.x, sx, 12, dt), damp(eL.scale.y, sy, 16, dt), damp(eL.scale.z, 1.0, 12, dt));
+      eR.scale.set(damp(eR.scale.x, sx, 12, dt), damp(eR.scale.y, sy, 16, dt), damp(eR.scale.z, 1.0, 12, dt));
+    };
+    closeEye(O.eyeL, O.eyeR);
+    if (O.extraEyes) {
+      for (let i = 0; i < O.extraEyes.length; i++) closeEye(O.extraEyes[i][0], O.extraEyes[i][1]);
+    }
     return;
   }
 
@@ -172,13 +189,16 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
 
   let lookYaw = 0;
   let lookPitch = 0;
+  let bodyRelYaw = 0;
+  let hasTarget = false;
   if (typeof fighter.rivalX === 'number' && typeof fighter.rivalZ === 'number') {
     const dx = fighter.rivalX - fighter.x;
     const dz = fighter.rivalZ - fighter.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 0.5) {
+      hasTarget = true;
       const worldBearing = Math.atan2(dx, dz);
-      const bodyRelYaw = angleDiff(fighter.yaw || 0, worldBearing);
+      bodyRelYaw = angleDiff(fighter.yaw || 0, worldBearing);
       const headChainYaw =
         (J.torso?.rotation.y || 0) +
         (J.neck1?.rotation.y || 0) +
@@ -219,11 +239,18 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
     };
     const applyEyePair = (/** @type {any} */ eL, /** @type {any} */ eR, /** @type {number} */ headIdx) => {
       if (!eL || !eR) return;
-      const blinkAmt = evalBlink(headIdx);
+      const blinkAmt = headIdx === 0 && O.eyelidL && O.eyelidR ? 0 : evalBlink(headIdx);
       const targetY = Math.max(0.14, baseEyeY * (1 - blinkAmt * 0.88));
       const rL = eL.userData.restYaw ?? 0.25;
       const rR = eR.userData.restYaw ?? -0.25;
-      const effYaw = lookYaw + saccade * (headIdx === 1 ? -0.8 : 1);
+      const headChainYaw =
+        headIdx === 1
+          ? (J.torso?.rotation.y || 0) + (J.neckL1?.rotation.y || 0) + (J.neckL2?.rotation.y || 0) + (J.headL?.rotation.y || 0)
+          : headIdx === 2
+            ? (J.torso?.rotation.y || 0) + (J.neckR1?.rotation.y || 0) + (J.neckR2?.rotation.y || 0) + (J.headR?.rotation.y || 0)
+            : (J.torso?.rotation.y || 0) + (J.neck1?.rotation.y || 0) + (J.neck2?.rotation.y || 0) + (J.head?.rotation.y || 0);
+      const headLookYaw = hasTarget ? clamp(bodyRelYaw - headChainYaw, -0.28, 0.28) : 0;
+      const effYaw = headLookYaw + saccade * (headIdx === 1 ? -0.8 : 1);
       eL.rotation.y = damp(eL.rotation.y, rL + effYaw, 24, dt);
       eR.rotation.y = damp(eR.rotation.y, rR + effYaw, 24, dt);
       eL.rotation.x = damp(eL.rotation.x, lookPitch + saccade * 0.35, 24, dt);
@@ -467,7 +494,10 @@ export function updateTitanOrgansAndMuscles(fighter, dt, inHitstop = false) {
       const seg = O.gasterSegs[i];
       if (!seg) continue;
       const wave = Math.sin(st.respPhase - i * 0.55);
-      seg.rotation.x += wave * (0.025 + boil * 0.02 + fatigue * 0.015);
+      const prevOff = seg.userData._gOff || 0;
+      const newOff = wave * (0.048 + boil * 0.032 + fatigue * 0.022);
+      seg.rotation.x += newOff - prevOff;
+      seg.userData._gOff = newOff;
     }
   }
   if (O.seedOvules) {

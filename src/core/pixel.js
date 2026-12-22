@@ -1,24 +1,20 @@
 // @ts-check
 /**
- * Painterly Orthographic Isometric 3D-to-Pixel-Art Renderer (`src/core/pixel.js`).
- *  - Orthographic isometric camera (`30°` elevation, `45°` diamond yaw) snapped to exact art-texel increments
- *    with fractional sub-texel remainder `frac` applied in `FINAL_FRAG`.
- *  - World-anchored 5-tap 4x4 Bayer dithered shadow edges (`shadowmap_pars_fragment`) so cast shadows dissolve
- *    into crisp 1–2px pixel-art checker stippling instead of jagged shadow-map staircases.
- *  - World-anchored diagonal twilight sun-shafts (`camOff`), Golden-Dusk / Indigo-Twilight split-tone grading,
- *    Laplacian inner part-separation creases, and subtle warm character silhouette contrast rim.
+ * Orthographic Isometric 3D-to-Pixel-Art Renderer (`src/core/pixel.js`).
+ * Texel-snapped ortho camera, 5-tap Bayer dithered shadows, MRT normal/depth outlines & bloom.
  */
 import * as THREE from 'three';
 import './three-patches.js';
 import { FX_TIME, SHADE } from '../gfx/build.js';
 import { TUNE } from './tune.js';
 import { BLUR_FRAG, BRIGHT_FRAG, COMPOSE_FRAG, FINAL_FRAG, QUAD_VERT } from './pixel-shaders.js';
+import { runWarmUpAsync, runWarmUpSync } from './shader-warmup.js';
 
 const N_DECL = `\nlayout(location = 1) out highp vec4 kbNormalOut;\n`;
 const N_SKIP = `#ifdef OPAQUE\n kbNormalOut = vec4(0.5, 0.5, 1.0, 1.0);\n#else\n kbNormalOut = vec4(1.0, 1.0, 1.0, 0.0);\n#endif\n`;
 const N_LIT = `#ifdef OPAQUE\n kbNormalOut = vec4(normalize(normal) * 0.5 + 0.5, 1.0);\n#else\n kbNormalOut = vec4(1.0, 1.0, 1.0, 0.0);\n#endif\n`;
 const N_VARY = `#ifdef OPAQUE\n kbNormalOut = vec4(normalize(vKbN) * 0.5 + 0.5, 1.0);\n#else\n kbNormalOut = vec4(1.0, 1.0, 1.0, 0.0);\n#endif\n`;
-const N_VERT = `\nvKbN = normalize(normalMatrix * normal);\n`;
+const N_VERT = `\n#ifdef USE_INSTANCING\nvKbN = normalize(normalMatrix * mat3(instanceMatrix) * normal);\n#else\nvKbN = normalize(normalMatrix * normal);\n#endif\n`;
 
 /** @param {string} src @param {string} code */
 const endMain = (src, code) => {
@@ -113,6 +109,7 @@ export class PixelRenderer {
       stencil: false,
     }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace;
+    r.debug.checkShaderErrors = Boolean(/** @type {any} */ (import.meta).env?.DEV);
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.BasicShadowMap;
     r.shadowMap.autoUpdate = false;
@@ -302,9 +299,20 @@ export class PixelRenderer {
     this._heroLightBase = 1.65;
     this._heroLightFlicker = false;
     this._overboilTarget = 0;
+    /** @type {(() => void) | null} */
+    this._activeWarmAbort = null;
+    this.lastWarmStats = null;
 
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    this._onResize = () => this.resize();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  dispose() {
+    if (typeof window !== 'undefined' && this._onResize) window.removeEventListener('resize', this._onResize);
+    for (const rt of [this.rtColor, this.rtOcc, this.rtComp, this.rtB1, this.rtB2]) rt?.dispose();
+    for (const m of [this.brightMat, this.blurMat, this.composeMat, this.finalMat]) m?.dispose();
+    this.fsQuad?.geometry?.dispose();
   }
 
   get ppu() {
@@ -428,14 +436,13 @@ export class PixelRenderer {
     const fogLuma = theme.fogRgb[0] * 0.3 + theme.fogRgb[1] * 0.59 + theme.fogRgb[2] * 0.11;
     const darkT = Math.max(0, Math.min(1, (0.30 - fogLuma) / 0.18));
     SHADE.dark.value = darkT;
+    SHADE.sunDir.value.set(theme.sunPos[0], theme.sunPos[1], theme.sunPos[2]).normalize();
     cu.shaftColor.value.setRGB(
-      Math.min(1, sunCol.r * 0.72 + theme.fogRgb[0] * 0.55),
-      Math.min(1, sunCol.g * 0.72 + theme.fogRgb[1] * 0.55),
-      Math.min(1, sunCol.b * 0.72 + theme.fogRgb[2] * 0.55)
+      Math.min(1, Math.sqrt(Math.max(0, sunCol.r)) * 0.72 + theme.fogRgb[0] * 0.55),
+      Math.min(1, Math.sqrt(Math.max(0, sunCol.g)) * 0.72 + theme.fogRgb[1] * 0.55),
+      Math.min(1, Math.sqrt(Math.max(0, sunCol.b)) * 0.72 + theme.fogRgb[2] * 0.55)
     );
     cu.shaftStrength.value = (this._arenaId && ARENA_SHAFTS[this._arenaId]) || (darkT > 0.5 ? 0.052 : 0.082);
-    const sLen = Math.hypot(theme.sunPos[0], theme.sunPos[2]) || 1;
-    cu.shaftDir.value.set((theme.sunPos[0] / sLen) * 0.062, -(theme.sunPos[2] / sLen) * 0.048);
     cu.splitCool.value.setRGB(
       0.80 + theme.coolRgb[0] * 0.22,
       0.80 + theme.coolRgb[1] * 0.22,
@@ -532,8 +539,10 @@ export class PixelRenderer {
     this.composeMat.uniforms.camOff.value.set(sx, sy);
     this.composeMat.uniforms.ppuV.value = ppu;
     const so = this._sunOffset;
-    const sl = Math.hypot(so.x, so.y, so.z) || 1;
-    this.composeMat.uniforms.shaftDir.value.set((so.dot(this.right) / sl) * 0.075, (so.dot(this.up) / sl) * 0.075);
+    const sr = so.dot(this.right);
+    const su = so.dot(this.up);
+    const s2 = Math.hypot(sr, su) || 1;
+    this.composeMat.uniforms.shaftDir.value.set((su / s2) * 0.068, (-sr / s2) * 0.068);
     SHADE.off.value.set(pox, poy);
     // Encode world-anchored dither offset into sun.shadow.radius for 5-tap dithered shadow fringes!
     this.sun.shadow.radius = 16 + pox + poy * 4;
@@ -654,32 +663,20 @@ export class PixelRenderer {
    * @param {THREE.Scene} scene
    * @param {() => void} showHidden
    * @param {() => void} restoreHidden
+   * @param {Array<THREE.Texture | null | undefined>} [extraTextures]
    */
-  warmUp(scene, showHidden, restoreHidden) {
-    /** @type {Array<[THREE.Object3D, boolean]>} */
-    const savedCull = [];
-    showHidden();
-    scene.traverse((o) => {
-      savedCull.push([o, o.frustumCulled]);
-      o.frustumCulled = false;
-    });
-    this.clashLight.intensity = 1.0;
-    this.beamLight.intensity = 1.0;
-    scene.updateMatrixWorld(true);
-    this.renderer.shadowMap.needsUpdate = true;
-    this.camera.layers.enable(1);
-    this.renderer.compile(scene, this.camera);
-    this.camera.layers.set(0);
-    this.render(scene, 1 / 60);
+  warmUp(scene, showHidden, restoreHidden, extraTextures = []) {
+    runWarmUpSync(this, scene, showHidden, restoreHidden, extraTextures);
+  }
 
-    for (let i = 0; i < savedCull.length; i++) {
-      savedCull[i][0].frustumCulled = savedCull[i][1];
-    }
-    this.clashLight.intensity = 0;
-    this.beamLight.intensity = 0;
-    restoreHidden();
-    scene.updateMatrixWorld(true);
-    this.renderer.shadowMap.needsUpdate = true;
+  /**
+   * @param {THREE.Scene} scene
+   * @param {() => void} showHidden
+   * @param {() => void} restoreHidden
+   * @param {{ extraTextures?: Array<THREE.Texture | null | undefined>, onProgress?: (ratio: number) => void, batchBudgetMs?: number }} [opts]
+   */
+  warmUpAsync(scene, showHidden, restoreHidden, opts = {}) {
+    return runWarmUpAsync(this, scene, showHidden, restoreHidden, opts);
   }
 
   resetEffects() {
@@ -743,7 +740,6 @@ export class PixelRenderer {
     const w = this.iw + 2;
     const h = this.ih + 2;
     this.rtColor.setSize(w, h);
-    this.rtOcc.setSize(w, h);
     this.rtComp.setSize(w, h);
 
     const bw = Math.max(2, w >> 1);
@@ -821,6 +817,9 @@ export class PixelRenderer {
     r.render(scene, this.camera);
 
     if (hasOcc) {
+      const rw = this.rtColor.width;
+      const rh = this.rtColor.height;
+      if (this.rtOcc.width !== rw || this.rtOcc.height !== rh) this.rtOcc.setSize(rw, rh);
       r.setRenderTarget(this.rtOcc);
       r.setClearColor(0x000000, 0);
       r.clear(true, true, false);

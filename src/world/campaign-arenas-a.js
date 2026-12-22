@@ -129,8 +129,8 @@ export const COASTAL_PORT_SPEC = {
     { x: 26.0, z: 3.5, w: 12.2, d: 10.4, h: 12.2, tier: 2, kind: 'cryo_warehouse', shadow: true, volatileKind: 'frost' },
     { x: -44.0, z: 26.0, w: 9.8, d: 8.8, h: 9.4, tier: 1, kind: 'container_stack' },
     { x: 44.0, z: 26.0, w: 9.8, d: 8.8, h: 9.4, tier: 1, kind: 'container_stack' },
-    { x: -12.5, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
-    { x: 12.5, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
+    { x: -10.2, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
+    { x: 10.2, z: -5.0, w: 10.2, d: 9.2, h: 9.8, tier: 1, kind: 'container_stack' },
     { x: -38.5, z: -8.5, w: 10.6, d: 10.6, h: 22.0, tier: 2, kind: 'gantry_crane', shadow: true },
     { x: 38.5, z: -8.5, w: 10.6, d: 10.6, h: 22.0, tier: 2, kind: 'gantry_crane', shadow: true },
     { x: -22.0, z: -15.5, w: 9.6, d: 8.8, h: 8.6, tier: 1, kind: 'transit_shed' },
@@ -299,7 +299,7 @@ export function buildCampaignTerrainA(arenaId, root, staticColliders) {
       b.cyl('cryoWhite', 0.54, 0.54, 0.24, 8, bx, 1.42, 35.6);
       b.box('craneYellow', 1.1, 0.08, 2.4, bx, 0.09, 28.5);
     }
-    for (const [sx, sz, sw] of [[-46, 14, 12], [46, 14, 12], [-44, -22, 14], [44, -22, 14]]) {
+    for (const [sx, sz, sw] of [[-42, 10, 9], [42, 10, 9], [-44, -20, 9], [44, -20, 9]]) {
       b.tbox('cryoWhite', sw, 1.8, sw * 0.75, 0.35, 0.45, sx, 0.85, sz);
     }
     // Frosted Cryo-Pipelines running North-South from the Twin Desalination Towers

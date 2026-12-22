@@ -370,7 +370,7 @@ export function buildBobaBasiliskRig() {
   cauldronPivot.rotation.x = -0.58;
   cauldronPivot.scale.set(1.3, 1.36, 1.3);
   torso.add(cauldronPivot);
-  const { cauldron, cauldronFoam, strawOrgan, cauldronPearls } = buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL);
+  const { cauldron, cauldronFoam, strawOrgan, cauldronPearls } = buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL, mat.userData);
 
   // 6. LEANER, AGILE DRACONIC FORELIMBS (clean silhouette leaving cream chest plates visible!)
   const shoulderSocketL = measureSurfaceSocket(torso, [0, 5.65, 0.45], [1, 0.08, 0.1], 0.65, 0.88);

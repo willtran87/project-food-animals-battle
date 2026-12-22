@@ -9,7 +9,7 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../ti
 import { updateMinionFullAnimation } from '../titans/organ-anim.js';
 import { getMuzzleWorld } from './projectiles.js';
 import { stepSoloMinionSiege } from '../world/ruin-fx.js';
-import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
+import { emitMinionFacilityRamFx, isCampBldDown, resolveMinionCenterpieceAndSlide, stepMinionPounceChase, strikeMinionCityTarget } from '../world/campaign-setpieces-geo.js';
 import { MINION_SPECS } from '../titans/minion-specs.js';
 export { MINION_SPECS };
 
@@ -74,6 +74,9 @@ export class MinionFighter {
     this._syncPounceActive = false;
     this._pounceChaseT = 0;
     /** @type {any} */ (this)._escapingHatch = false;
+    /** @type {any} */ (this)._escWp1 = false;
+    /** @type {any} */ (this)._escWp2 = false;
+    /** @type {any} */ (this)._escapedHatch = false;
     /** @type {any} */ (this)._hesitateTimer = 0;
     /** @type {any} */
     this._pounceTarget = null;
@@ -117,6 +120,9 @@ export class MinionFighter {
     this._syncPounceActive = false;
     this._pounceChaseT = 0;
     /** @type {any} */ (this)._escapingHatch = false;
+    /** @type {any} */ (this)._escWp1 = false;
+    /** @type {any} */ (this)._escWp2 = false;
+    /** @type {any} */ (this)._escapedHatch = false;
     /** @type {any} */ (this)._hesitateTimer = 0;
     this._pounceTarget = null;
     this._assistCd = 0;
@@ -357,11 +363,15 @@ export class MinionManager {
     if (!tgt) return '';
     const dx = tgt.x - m.x, dz = tgt.z - m.z, dist = Math.hypot(dx, dz) || 1;
     m.yaw = Math.atan2(dx, dz); m._syncPounceActive = true; m.strikeDealt = false; m.slashSpawned = false; m.attackCooldown = 0; m._assistCd = 6;
+    /** @type {any} */ (m)._pounceDemolish = Boolean(tgt.bld);
     if (dist > 13.5 && (tgt.ref || tgt.bld)) { m._pounceChaseT = 0.78; m._pounceTarget = tgt.ref || tgt.bld; m.phase = 'idle'; m.phaseTime = 0; }
     else { m._pounceChaseT = 0; m._pounceTarget = null; m.vx = (dx / dist) * 34; m.vz = (dz / dist) * 34; m.phase = 'active'; m.phaseTime = 0; m.phaseDur = m.spec.activeDur * 1.45; }
     this.fx.ring(m.x, m.z, 0.9, 5.8, m.spec.slashColor, 0.35);
     if (tgt.bld) {
-      if (dist <= 13.5) this.city.damageArea(tgt.x, tgt.z, 7.5, 2, 95, owner.slot);
+      if (dist <= 13.5) {
+        this.city.damageArea(tgt.x, tgt.z, 7.5, 2, 95, owner.slot);
+        emitMinionFacilityRamFx(this.city, this.fx, this.audio, tgt.x, tgt.z, m.yaw, tgt.bld.kind || 'concrete');
+      }
       this.fx.ring(tgt.x, tgt.z, 1.2, 7.8, 0xffd866, 0.42);
       owner.boil = clamp(owner.boil + 12 * TUNE.boilMul, 0, 100);
       this.audio?.playPipVocal?.('yip');
@@ -448,7 +458,8 @@ export class MinionManager {
       }
 
       const ma = /** @type {any} */ (m);
-      if (ma._escapingHatch) { m.updateAnimation(dt, 14.0); continue; }
+      if (ma._escapingHatch) { m.updateAnimation(dt, ma._escapingActive ? 14.0 : 0); continue; }
+      if ((ma._leapArcY || 0) > 0) { m.updateAnimation(dt, 0); continue; }
       if (ma._hesitateTimer > 0) ma._hesitateTimer = Math.max(0, ma._hesitateTimer - dt);
       if (m.attackCooldown > 0) m.attackCooldown = Math.max(0, m.attackCooldown - dt);
 
@@ -467,26 +478,10 @@ export class MinionManager {
 
       if (m.phase === 'idle') {
         if (m._pounceChaseT > 0 && m._pounceTarget && (m._pounceTarget.isAlive ?? !isCampBldDown(m._pounceTarget))) {
-          m._pounceChaseT -= dt;
-          const dx = m._pounceTarget.x - m.x;
-          const dz = m._pounceTarget.z - m.z;
-          const dist = Math.hypot(dx, dz) || 0.01;
-          m.yaw = Math.atan2(dx, dz);
-          if (dist <= 12.5 || m._pounceChaseT <= 0) {
-            m._pounceChaseT = 0;
-            m._pounceTarget = null;
-            m.vx = (dx / dist) * 32.0;
-            m.vz = (dz / dist) * 32.0;
-            m.phase = 'active';
-            m.phaseTime = 0;
-            m.phaseDur = m.spec.activeDur * 1.45;
-            m.strikeDealt = false;
-            m.slashSpawned = false;
-          } else {
-            moveSpeed = 36.0;
-            m.x += (dx / dist) * moveSpeed * dt;
-            m.z += (dz / dist) * moveSpeed * dt;
-          }
+          moveSpeed = stepMinionPounceChase(m, this.city, dt);
+        } else if (m._pounceChaseT > 0) {
+          m._pounceChaseT = 0; m._pounceTarget = null;
+          ma._pounceDemolish = false; m._syncPounceActive = false;
         } else if (target && !(ma._hesitateTimer > 0)) {
           const dx = target.x - m.x;
           const dz = target.z - m.z;
@@ -583,13 +578,7 @@ export class MinionManager {
       }
 
       // 3. Building collision & street prop crush
-      const isLunging = m.phase === 'active';
-      m._bodyProxy.x = m.x;
-      m._bodyProxy.z = m.z;
-      m._bodyProxy.radius = m.spec.radius * (m._isEliteAlpha ? 1.32 : 1.0);
-      this.city.resolveBody(m._bodyProxy, isLunging ? 2 : 1, isLunging ? 34 : 10);
-      m.x = m._bodyProxy.x;
-      m.z = m._bodyProxy.z;
+      resolveMinionCenterpieceAndSlide(m, this.city);
 
       m.updateAnimation(dt, moveSpeed);
     }
@@ -650,9 +639,7 @@ export class MinionManager {
   _executeMinionStrike(atk, roster, resolver) {
     const sinY = Math.sin(atk.yaw);
     const cosY = Math.cos(atk.yaw);
-    if (typeof this.city.strikeBuildingAt === 'function') {
-      this.city.strikeBuildingAt(atk.x + sinY * 3.1, 3.8, atk.z + cosY * 3.1, 2.8, 1, 26, sinY, cosY, atk.owner ? atk.owner.slot : -1);
-    }
+    strikeMinionCityTarget(this.city, this.fx, this.audio, atk, sinY, cosY);
 
     for (const def of this.pool) {
       if (def === atk || !def.isAlive || this._sameTeamMinion(atk, def)) continue;

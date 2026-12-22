@@ -250,7 +250,7 @@ export function buildProvingGroundTerrainAndSkyline(root, staticColliders) {
   sb.flex(5.0);
   sb.gball('neonAmber', 2.05, 0.65, 0, 0, 22.2, -4.0);
   sb.flex(0);
-  const sky = sb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+  const sky = sb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
   sky.updateMatrixWorld(true);
   sky.traverse((o) => {
     o.matrixAutoUpdate = false;

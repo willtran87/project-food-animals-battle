@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/util.js';
 import { isFighterEvading, triggerPerfectEvade } from '../combat/tactics.js';
 import { getMuzzleWorld } from '../combat/projectiles.js';
-import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
+import { emitMinionFacilityRamFx, isCampBldDown, radialKnock } from '../world/campaign-setpieces-geo.js';
 
 const _muzPos = new THREE.Vector3();
 const _beamEnd = new THREE.Vector3();
@@ -19,7 +19,8 @@ export function preClearCheckpointBuilding(g, dir, b, rad = 12, dmg = 520) {
   b._objDone = true;
   b._chain = true;
   dir._objNotified?.add?.(b);
-  g.city.damageArea(b.x, b.z, rad, 3, dmg);
+  if (g.city.cascadeCollapseBuilding) g.city.cascadeCollapseBuilding(b, 0, 1, 0.04);
+  else g.city.damageBuilding?.(b, 999, 0, 1, b.x, b.z, -1);
   if (g.city.ruinFx?.chainQueue) g.city.ruinFx.chainQueue.length = 0;
 }
 
@@ -104,17 +105,19 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
     const tw = g.city.buildings
       .filter((/** @type {any} */ b) => b.kind === 'desalination_tower' && !isCampBldDown(b))
       .sort((/** @type {any} */ a, /** @type {any} */ b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    if (isBossIncapacitated(y) || !y._campPhase2 || !tw) {
+    if (isBossIncapacitated(y) || !y._campPhase2) {
       if (y && (y._c2BarricadeWarnT || 0) > 0) {
         y._c2BarricadeWarnT = 0;
         g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
       }
       return;
     }
+    const tgtX = tw ? tw.x : clamp((y.x + p.x) * 0.5, -34, 34);
+    const tgtZ = tw ? tw.z : clamp((y.z + p.z) * 0.5, -34, 34);
     if ((y._c2BarricadeWarnT || 0) > 0) {
       y._c2BarricadeWarnT -= dt;
-      const bx = y._c2BarricadeBx ?? (y.x + tw.x) * 0.5;
-      const bz = y._c2BarricadeBz ?? (y.z + tw.z) * 0.5;
+      const bx = y._c2BarricadeBx ?? (tw ? (y.x + tgtX) * 0.5 : tgtX);
+      const bz = y._c2BarricadeBz ?? (tw ? (y.z + tgtZ) * 0.5 : tgtZ);
       g.fx.setTelegraph?.(3, true, bx, bz, y.yaw, 11.5, 'ring', 1 - Math.max(0, y._c2BarricadeWarnT) / 0.9, Math.PI * 2);
       if (y._c2BarricadeWarnT <= 0) {
         g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
@@ -123,7 +126,10 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
         g.audio.playSlabSlam?.(2, bx, bz, 'desalination_tower');
         if (Math.hypot(p.x - bx, p.z - bz) < 11.5) {
           if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, y, 'Frost Barricade');
-          else p.receiveHit({ damage: 24, armorDamage: 14, balanceDamage: 16, knockX: 0, knockZ: 10, attackerX: bx, attackerZ: bz, clockTime: clk });
+          else {
+            const rk = radialKnock(p.x, p.z, bx, bz, 11);
+            p.receiveHit({ damage: 24, armorDamage: 14, balanceDamage: 16, knockX: rk.x, knockZ: rk.z, attackerX: bx, attackerZ: bz, clockTime: clk });
+          }
         }
       }
     } else {
@@ -131,50 +137,68 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
       if (y._c2BarricadeCd <= 0) {
         y._c2BarricadeCd = 8.5;
         y._c2BarricadeWarnT = 0.9;
-        y._c2BarricadeBx = (y.x + tw.x) * 0.5;
-        y._c2BarricadeBz = (y.z + tw.z) * 0.5;
-        g.hud.world?.spawnWorldBark?.(y, '❄ HOLDING THE DESALINATORS!', 'alert', 2.2);
+        y._c2BarricadeBx = tw ? (y.x + tgtX) * 0.5 : tgtX;
+        y._c2BarricadeBz = tw ? (y.z + tgtZ) * 0.5 : tgtZ;
+        g.hud.world?.spawnWorldBark?.(y, tw ? '❄ HOLDING THE DESALINATORS!' : '❄ SEALING THE QUAY FLOOR!', 'alert', 2.2);
       }
     }
   } else if (num === 4) {
     const m = g.mantis;
     if (isBossIncapacitated(m) || !m._campPhase2) {
-      if (m && (m._c4GaleWarnT || 0) > 0) {
+      if (m && ((m._c4GaleWarnT || 0) > 0 || (m._c4GaleDashT || 0) > 0)) {
         m._c4GaleWarnT = 0;
+        m._c4GaleDashT = 0;
         g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'target', 0, 0);
       }
       return;
     }
-    if ((m._c4GaleWarnT || 0) > 0) {
+    const gx = m._c4GaleTx ?? m.x;
+    const gz = m._c4GaleTz ?? p.z;
+    if ((m._c4GaleDashT || 0) > 0) {
+      m._c4GaleDashT = Math.max(0, m._c4GaleDashT - dt);
+      const frac = 1 - m._c4GaleDashT / 0.34;
+      m.x = m._c4GaleSx + (gx - m._c4GaleSx) * frac;
+      m.z = m._c4GaleSz + (gz - m._c4GaleSz) * frac;
+      m.y = Math.sin(frac * Math.PI) * 3.8;
+      if (m._c4GaleDashT <= 0) {
+        m.y = 0;
+        const body = { x: m.x, z: m.z, radius: m.spec.radius, slot: m.slot };
+        g.city?.resolveBody?.(body, 0, 0, m);
+        m.x = body.x;
+        m.z = body.z;
+        g.hazards.spawn('mint_acid', m.x - 4.2, m.z, 5.4, 9.0, m.slot);
+        g.hazards.spawn('mint_acid', m.x + 4.2, m.z, 5.4, 9.0, m.slot);
+        g.fx.ring(m.x, m.z, 1.8, 13.5, 0x58ff9c, 0.48);
+        g.audio.playRoar?.('melon_mint_mantis', 0.72);
+        if (Math.hypot(p.x - m.x, p.z - m.z) < 13.5) {
+          if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, m, 'Bridge Gale Dash');
+          else {
+            const rk = radialKnock(p.x, p.z, m.x, m.z, 12);
+            p.receiveHit({ damage: 22, armorDamage: 12, balanceDamage: 16, knockX: rk.x, knockZ: rk.z, attackerX: m.x, attackerZ: m.z, clockTime: clk });
+          }
+        }
+      }
+    } else if ((m._c4GaleWarnT || 0) > 0) {
       m._c4GaleWarnT -= dt;
-      const gx = m._c4GaleTx ?? m.x;
-      const gz = m._c4GaleTz ?? p.z;
       g.fx.setTelegraph?.(3, true, gx, gz, m.yaw, 13.5, 'target', 1 - Math.max(0, m._c4GaleWarnT) / 0.85, Math.PI * 2);
       if (m._c4GaleWarnT <= 0) {
         g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'target', 0, 0);
-        const ld = Math.hypot(gx - m.x, gz - m.z) || 1;
-        m.vx = ((gx - m.x) / ld) * 28;
-        m.vz = ((gz - m.z) / ld) * 28;
+        m._c4GaleSx = m.x;
+        m._c4GaleSz = m.z;
+        m.currentMove = null;
+        m.phase = 'idle';
+        m._c4GaleDashT = 0.34;
         g.fx.ring(m.x, m.z, 1.2, 8.5, 0x58ff9c, 0.36);
-        g.hazards.spawn('mint_acid', gx - 4.2, gz, 5.4, 9.0, m.slot);
-        g.hazards.spawn('mint_acid', gx + 4.2, gz, 5.4, 9.0, m.slot);
-        g.fx.ring(gx, gz, 1.8, 13.5, 0x58ff9c, 0.48);
-        g.audio.playRoar?.('melon_mint_mantis', 0.72);
-        if (Math.hypot(p.x - gx, p.z - gz) < 13.5) {
-          if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, m, 'Bridge Gale Dash');
-          else {
-            const side = p.x >= 0 ? 1 : -1;
-            p.receiveHit({ damage: 22, armorDamage: 12, balanceDamage: 16, knockX: side * 12, knockZ: 0, attackerX: m.x, attackerZ: m.z, clockTime: clk });
-          }
-        }
       }
     } else {
       m._c4GaleCd = (m._c4GaleCd ?? 4.0) - dt;
       if (m._c4GaleCd <= 0) {
         m._c4GaleCd = 7.5;
         m._c4GaleWarnT = 0.85;
-        m._c4GaleTx = clamp(p.x, -16.5, 16.5);
-        m._c4GaleTz = p.z;
+        const dd = Math.hypot(p.x - m.x, p.z - m.z);
+        const cap = dd > 22 ? 22 / dd : 1;
+        m._c4GaleTx = clamp(m.x + (p.x - m.x) * cap, -16.5, 16.5);
+        m._c4GaleTz = clamp(m.z + (p.z - m.z) * cap, -54, 54);
         m.yaw = Math.atan2(p.x - m.x, p.z - m.z);
       }
     }
@@ -196,7 +220,7 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
       lead._c6TrackPushCd = (lead._c6TrackPushCd ?? 3.5) - dt;
       if (lead._c6TrackPushCd <= 0 && lead.canAct && Math.hypot(p.x - lead.x, p.z - lead.z) < 22.0) {
         lead._c6TrackPushCd = 7.5;
-        if (lead.startMove?.('clinch_attempt', Math.atan2(-lead.x, p.z - lead.z))) {
+        if (lead.startMove?.('clinch_attempt', Math.atan2(p.x - lead.x, p.z - lead.z))) {
           g.hud.world?.spawnWorldBark?.(lead, '★ HOLD HIM ON THE RAILS!!', 'alert', 2.2);
         }
       }
@@ -211,30 +235,37 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
             .filter((/** @type {any} */ b) => b.kind === 'ark_umbilical_pylon' && !isCampBldDown(b))
             .sort((/** @type {any} */ a, /** @type {any} */ b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0] || null
         : null;
-    if (intactPy) {
-      if ((h._c7TetherWarnT || 0) > 0) {
+    if ((h?._c7TetherWarnT || 0) > 0) {
+      const py = h._c7TetherPy;
+      if (!py || !h.isAlive || severed >= 2 || shocked || isCampBldDown(py)) {
+        h._c7TetherWarnT = 0;
+        h._c7TetherPy = null;
+        g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
+      } else {
         h._c7TetherWarnT -= dt;
-        g.fx.setTelegraph?.(3, true, intactPy.x, intactPy.z, 0, 12.5, 'ring', 1 - Math.max(0, h._c7TetherWarnT) / 1.0, Math.PI * 2);
+        g.fx.setTelegraph?.(3, true, py.x, py.z, 0, 12.5, 'ring', 1 - Math.max(0, h._c7TetherWarnT) / 1.0, Math.PI * 2);
         if (h._c7TetherWarnT <= 0) {
+          h._c7TetherPy = null;
           g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
-          g.hazards.spawn('tapioca', intactPy.x, intactPy.z, 7.2, 9.0, h.slot);
-          g.fx.ring(intactPy.x, intactPy.z, 1.8, 13.5, 0xc874ff, 0.52);
-          g.audio.playTeslaArc?.(0.7, intactPy.x, intactPy.z);
-          if (Math.hypot(p.x - intactPy.x, p.z - intactPy.z) < 12.5) {
+          g.hazards.spawn('tapioca', py.x, py.z, 7.2, 9.0, h.slot);
+          g.fx.ring(py.x, py.z, 1.8, 13.5, 0xc874ff, 0.52);
+          g.audio.playTeslaArc?.(0.7, py.x, py.z);
+          if (Math.hypot(p.x - py.x, p.z - py.z) < 12.5) {
             if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, h, 'Tether Shockwave');
-            else p.receiveHit({ damage: 26, armorDamage: 14, balanceDamage: 18, knockX: (p.x - intactPy.x) * 0.6, knockZ: 8, attackerX: intactPy.x, attackerZ: intactPy.z, clockTime: clk });
+            else {
+              const rk = radialKnock(p.x, p.z, py.x, py.z, 12);
+              p.receiveHit({ damage: 26, armorDamage: 14, balanceDamage: 18, knockX: rk.x, knockZ: rk.z, attackerX: py.x, attackerZ: py.z, clockTime: clk });
+            }
           }
         }
-      } else {
-        h._c7TetherCd = (h._c7TetherCd ?? 5.5) - dt;
-        if (h._c7TetherCd <= 0) {
-          h._c7TetherCd = 8.0;
-          h._c7TetherWarnT = 1.0;
-        }
       }
-    } else if (h && (h._c7TetherWarnT || 0) > 0) {
-      h._c7TetherWarnT = 0;
-      g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
+    } else if (intactPy) {
+      h._c7TetherCd = (h._c7TetherCd ?? 5.5) - dt;
+      if (h._c7TetherCd <= 0) {
+        h._c7TetherCd = 8.0;
+        h._c7TetherWarnT = 1.0;
+        h._c7TetherPy = intactPy;
+      }
     }
     if (severed >= 2 && h?.isAlive && !isBossIncapacitated(h) && !shocked) {
       if ((h._c7SlagWarnT || 0) > 0) {
@@ -249,7 +280,10 @@ export function stepCampaignBossPhase2Tactics(g, dir, num, dt) {
           g.audio.playMaterialDestruction?.('bio_vat', 0.85, bx, bz);
           if (Math.hypot(p.x - bx, p.z - bz) < 11.2) {
             if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, h, 'Tri-Siphon Slag Burst');
-            else p.receiveHit({ damage: 24, armorDamage: 14, balanceDamage: 16, knockX: (p.x - bx) * 0.5, knockZ: 8, attackerX: bx, attackerZ: bz, clockTime: clk });
+            else {
+              const rk = radialKnock(p.x, p.z, bx, bz, 12);
+              p.receiveHit({ damage: 24, armorDamage: 14, balanceDamage: 16, knockX: rk.x, knockZ: rk.z, attackerX: bx, attackerZ: bz, clockTime: clk });
+            }
           }
         }
       } else {
@@ -362,9 +396,100 @@ export function resolveHerdObjectiveTarget(g, p) {
   let bestScore = Infinity;
   for (const b of blds) {
     if (isCampBldDown(b)) continue;
-    const prio = /mock_|seawall|cloning|substation|umbilical|desalination|nursery_pen|proto_warframe/.test(b.kind) ? 0.45 : 1.0;
+    const prio = /mock_|seawall|cloning|substation|umbilical|desalination|proto_warframe/.test(b.kind) ? 0.45 : 1.0;
     const score = Math.hypot(b.x - p.x, b.z - p.z) * prio;
     if (score < bestScore) { bestScore = score; best = b; }
   }
   return best ? { x: best.x, z: best.z, name: 'Facility Target', bld: best } : null;
+}
+
+/** Apply facility-demolition pounce flagging & close-range burst during `[T]` Herd Shield rallies.
+ * @param {any} g @param {any} p @param {any} m @param {any} target @param {number} d @param {{ demolished: boolean }} rallyState */
+export function applyHerdObjectiveDemolition(g, p, m, target, d, rallyState) {
+  m._pounceDemolish = Boolean(target?.bld);
+  if (target?.bld && d <= 14.0 && !rallyState.demolished) {
+    rallyState.demolished = true;
+    g.city?.damageArea?.(target.x, target.z, 7.5, 2, 95, p.slot);
+    g.fx?.ring?.(target.x, target.z, 1.2, 7.8, 0xffd866, 0.42);
+    emitMinionFacilityRamFx(g.city, g.fx, g.audio, target.x, target.z, m.yaw, target.bld.kind || 'concrete');
+  }
+}
+
+/** Resolve obstacle-free C7 escaping cub corridor target `(37,-51.5)->(0,-50)->(0,26)->(24,26)`.
+ * @param {any} m @param {any} ma @param {number} holdFrac */
+export function resolveC7EscapeWaypoint(m, ma, holdFrac) {
+  const tx = !ma._escWp1 ? 0.0 : !ma._escWp2 ? 0.0 : 24.0 + (m.flankSign || 1) * 3.0;
+  const tz = !ma._escWp1 ? -50.0 : !ma._escWp2 ? 26.0 : 26.0 + (m.index % 3) * 2.0;
+  const dx = tx - m.x;
+  const dz = tz - m.z;
+  const d = Math.hypot(dx, dz) || 1;
+  if (!ma._escWp1 && d <= 5.5) ma._escWp1 = true;
+  else if (!ma._escWp2 && d <= 5.5) ma._escWp2 = true;
+  const escapedNow = (ma._escWp2 && d <= 6.0) || holdFrac >= 0.94;
+  return { dx, dz, d, escapedNow };
+}
+
+/** Step C3 Elite Mint-Sprout Alpha telegraphed 9.5u aerial leap and acid slam.
+ * @param {any} g @param {any} dir @param {any} alpha @param {any} p @param {number} dt */
+export function stepC3AlphaLeap(g, dir, alpha, p, dt) {
+  if ((dir._c3AlphaLeapT || 0) > 0) {
+    g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
+    dir._c3AlphaLeapT = Math.max(0, dir._c3AlphaLeapT - dt);
+    const u = 1 - dir._c3AlphaLeapT / 0.48;
+    alpha.x = dir._c3AlphaSx + (dir._c3AlphaEx - dir._c3AlphaSx) * u;
+    alpha.z = dir._c3AlphaSz + (dir._c3AlphaEz - dir._c3AlphaSz) * u;
+    alpha._leapArcY = Math.sin(u * Math.PI) * 9.5;
+    alpha.y = alpha._leapArcY;
+    if (dir._c3AlphaLeapT <= 0) {
+      alpha._leapArcY = 0;
+      alpha.y = 0;
+      const bTmp = { x: dir._c3AlphaEx, z: dir._c3AlphaEz, radius: 4.0 };
+      g.city?.resolveBody?.(bTmp, 0, 0);
+      alpha.x = bTmp.x; alpha.z = bTmp.z;
+      const lx = alpha.x; const lz = alpha.z;
+      g.hazards.spawn('mint_acid', lx, lz, 6.2, 9.5, 1);
+      g.fx.spawnScar?.(lx, lz, alpha.yaw, 5.8, 'acid_burn');
+      g.fx.ring(lx, lz, 1.6, 11.5, 0x62ff9c, 0.48);
+      g.fx.burst(lx, 4.2, lz, { count: 16, colors: [0x62ff9c, 0xecff96, 0xffffff], speed: 17, size: 0.56, life: 0.46 });
+      g.soulsCam.addShake(0.68);
+      g.audio.playImpact?.(0.9, 'heavy');
+      const pd = Math.hypot(p.x - lx, p.z - lz);
+      if (pd < 8.4) {
+        if (isFighterEvading(p)) triggerPerfectEvade(g.resolver, p, null, 'Elite Mint-Sprout Alpha');
+        else {
+          const pnx = pd > 0.1 ? (p.x - lx) / pd : 0;
+          const pnz = pd > 0.1 ? (p.z - lz) / pd : 1;
+          p.receiveHit({ damage: 46, armorDamage: 24, balanceDamage: 22, knockX: pnx * 14, knockZ: pnz * 14, attackerX: lx, attackerZ: lz, clockTime: g.resolver.clockTime });
+        }
+      }
+    }
+  } else if ((dir._c3AlphaTeleT || 0) > 0) {
+    dir._c3AlphaTeleT -= dt;
+    alpha._hesitateTimer = Math.max(alpha._hesitateTimer || 0, 0.12);
+    g.fx.setTelegraph?.(3, true, dir._c3AlphaTx ?? p.x, dir._c3AlphaTz ?? p.z, alpha.yaw, 8.6, 'ring', 1 - Math.max(0, dir._c3AlphaTeleT) / 0.85, Math.PI * 2);
+    if (dir._c3AlphaTeleT <= 0) {
+      const lx = dir._c3AlphaTx ?? p.x; const lz = dir._c3AlphaTz ?? p.z;
+      alpha.yaw = Math.atan2(lx - alpha.x, lz - alpha.z);
+      dir._c3AlphaSx = alpha.x; dir._c3AlphaSz = alpha.z; dir._c3AlphaEx = lx; dir._c3AlphaEz = lz;
+      dir._c3AlphaLeapT = 0.48;
+      g.fx.dustPlume?.(alpha.x, alpha.z, 6, 7.5);
+    }
+  } else {
+    dir._c3AlphaLeapCd = (dir._c3AlphaLeapCd ?? 3.4) - dt;
+    const distP = Math.hypot(p.x - alpha.x, p.z - alpha.z);
+    if (dir._c3AlphaLeapCd <= 0 && alpha.phase === 'idle' && distP > 7.5 && distP < 34.0) {
+      dir._c3AlphaLeapCd = dir._c3AlphaPhase2 ? 4.6 : 5.8;
+      dir._c3AlphaTeleT = 0.85;
+      const dx = p.x - alpha.x; const dz = p.z - alpha.z; const dd = Math.hypot(dx, dz) || 1;
+      const hop = Math.min(dd * 0.86, 20.0);
+      const txTmp = { x: alpha.x + (dx / dd) * hop, z: alpha.z + (dz / dd) * hop, radius: 4.0 };
+      g.city?.resolveBody?.(txTmp, 0, 0);
+      dir._c3AlphaTx = txTmp.x; dir._c3AlphaTz = txTmp.z;
+      alpha.yaw = Math.atan2(dx, dz);
+      g.fx.ring(dir._c3AlphaTx, dir._c3AlphaTz, 1.3, 8.6, 0x62ff9c, 0.85);
+      g.fx.ring(alpha.x, alpha.z, 1.1, 7.2, 0xe4ff96, 0.45);
+      g.pixel?.pulseWorldLight?.(alpha.x, 7.2, alpha.z, 0x62ff9c, 1.25);
+      g.audio.playRoar('melon_mint_mantis', 0.68);
+    }
+  }
 }
