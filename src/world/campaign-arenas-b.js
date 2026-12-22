@@ -401,7 +401,7 @@ export function buildCampaignTerrainB(arenaId, root, staticColliders) {
       b.box('craneYellow', 3.4, 0.09, 0.9, -23.5, 0.18, cz);
       b.box('craneYellow', 3.4, 0.09, 0.9, 23.5, 0.18, cz);
       b.gbox('cryoCyan', 1.4, 7.5, 0.07, 0.55, 0, 0.18, cz);
-      if (cz % 24 === 0) {
+      if (cz === -40 || cz === -16 || cz === 8 || cz === 20) {
         for (const fx of [-27.5, 27.5]) {
           b.cyl('steel', 0.28, 0.42, 7.2, 6, fx, 3.6, cz);
           b.gball('neonAmber', 1.95, 0.65, 0, fx, 7.5, cz);

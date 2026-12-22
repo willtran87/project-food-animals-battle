@@ -20,31 +20,53 @@ let PATTERNS = null;
 export function getPatternAtlas() {
   if (PATTERNS) return PATTERNS;
   const T = 128;
-  if (typeof document === 'undefined') {
-    const data = new Uint8Array(T * 16 * T * 4).fill(128);
-    const dt = new THREE.DataTexture(data, T * 16, T, THREE.RGBAFormat);
-    dt.needsUpdate = true;
-    PATTERNS = dt;
-    return dt;
+  const W = T * 16;
+  const data = new Uint8Array(W * T * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 128;
+    data[i + 1] = 128;
+    data[i + 2] = 128;
+    data[i + 3] = 255;
   }
 
-  const cv = document.createElement('canvas');
-  cv.width = T * 16;
-  cv.height = T;
-  const g = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
   let seed = 19;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  /** @param {number} t @param {number} x @param {number} y @param {number} w @param {number} h @param {number} v */
-  const px = (t, x, y, w, h, v) => {
-    g.fillStyle = `rgb(${v},${v},${v})`;
-    g.fillRect(t * T + (((x % T) + T) % T), (((y % T) + T) % T), w, h);
+
+  /** @param {number} ox @param {number} x @param {number} y @param {number} w @param {number} h @param {number} v */
+  const fillBlock = (ox, x, y, w, h, v) => {
+    const val = v < 0 ? 0 : v > 255 ? 255 : v | 0;
+    const xEnd = x + w;
+    for (let ry = y; ry < y + h; ry++) {
+      // Match CanvasTexture's flipY=true V-axis directly in pixel memory (DataTexture row 0 = v=0 = bottom)
+      const rowOff = ((T - 1 - ry) * W + ox) * 4;
+      for (let rx = x; rx < xEnd; rx++) {
+        const idx = rowOff + rx * 4;
+        data[idx] = val;
+        data[idx + 1] = val;
+        data[idx + 2] = val;
+      }
+    }
   };
 
-  g.fillStyle = 'rgb(128,128,128)';
-  g.fillRect(0, 0, T * 16, T);
+  /** @param {number} t @param {number} x @param {number} y @param {number} w @param {number} h @param {number} v */
+  const px = (t, x, y, w, h, v) => {
+    const sx = (((x | 0) % T) + T) % T;
+    const sy = (((y | 0) % T) + T) % T;
+    const rw = Math.min(w | 0, T);
+    const rh = Math.min(h | 0, T);
+    const w1 = Math.min(rw, T - sx);
+    const w2 = rw - w1;
+    const h1 = Math.min(rh, T - sy);
+    const h2 = rh - h1;
+    const ox = t * T;
+    if (w1 > 0 && h1 > 0) fillBlock(ox, sx, sy, w1, h1, v);
+    if (w2 > 0 && h1 > 0) fillBlock(ox, 0, sy, w2, h1, v);
+    if (w1 > 0 && h2 > 0) fillBlock(ox, sx, 0, w1, h2, v);
+    if (w2 > 0 && h2 > 0) fillBlock(ox, 0, 0, w2, h2, v);
+  };
 
   // Tile 1 (idx 0): Artisan honeycomb brioche crumb & golden Maillard oven blisters
   for (let i = 0; i < 950; i++) {
@@ -237,10 +259,12 @@ export function getPatternAtlas() {
     }
   }
 
-  const tex = new THREE.CanvasTexture(cv);
+  const tex = new THREE.DataTexture(data, W, T, THREE.RGBAFormat);
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
+  tex.flipY = false;
+  tex.needsUpdate = true;
   PATTERNS = tex;
   return tex;
 }

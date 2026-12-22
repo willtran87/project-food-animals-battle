@@ -252,6 +252,10 @@ export class TitanFighter {
     this._clinchSkidding = false;
     this.cinePose = null;
     this.lastEvent = '';
+    this.lastEventTime = -99;
+    /** @type {any} */ (this)._lastEvadeRewardAt = -99;
+    /** @type {any} */ (this)._padCd = 0;
+    /** @type {any} */ (this).evadeCount = 0;
     this.parryCount = 0;
     this.grappleCount = 0;
     this.powerMoveCount = 0;

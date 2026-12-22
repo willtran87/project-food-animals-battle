@@ -124,7 +124,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
       gb.box('steel', 2.0, 9.2, 2.0, px, 4.6, 0);
       gb.gball('cryoCyan', 2.0, 0.65, 0, px, 9.5, 0);
     }
-    st.heroMesh = gb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    st.heroMesh = gb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     st.heroMesh.position.set(0, 0, 14.5);
     mgr.group.add(st.heroMesh);
     st.seawallCollider = { x: 0, z: 14.5, hw: 86.0, hd: 1.8 };
@@ -139,7 +139,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
       const ob = new Builder(SET_PAL);
       ob.inlineGlow = true;
       ob.gball('cryoCyan', 2.1, 1.35, 1, 0, 0, 0);
-      const mesh = ob.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+      const mesh = ob.build(WORLD_TOON, { shadow: false, receiveShadow: true });
       mesh.visible = false;
       mgr.group.add(mesh);
       st.orbs.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mesh });
@@ -180,7 +180,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
       cb.box('steel', 0.35, 21.8, 0.35, 0, -10.9, 14.0);
       cb.gtorus('neonAmber', 1.9, 2.3, 0.24, 0, -21.75, -14.0, Math.PI * 0.5, 0, 0, 14);
       cb.gtorus('neonAmber', 1.9, 2.3, 0.24, 0, -21.75, 14.0, Math.PI * 0.5, 0, 0, 14);
-      const mesh = cb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+      const mesh = cb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
       mesh.position.set(sx, 22.0, 0);
       mgr.group.add(mesh);
       st.cables.push({ x: sx, z: 0, snapped: false, mesh });
@@ -205,7 +205,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     gb.gbox('neonAmber', 1.65, 63.6, 0.14, 3.4, 0, 0.14, 0);
     gb.gball('lanternRed', 2.0, 1.1, 0, -31.8, 2.5, 0);
     gb.gball('lanternRed', 2.0, 1.1, 0, 31.8, 2.5, 0);
-    st.heroMesh = gb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    st.heroMesh = gb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     st.heroMesh.position.set(0, 0.2, 0);
     mgr.group.add(st.heroMesh);
   } else if (arenaId === 'wasteland_ark_railyard') {
@@ -238,7 +238,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     rb.rbox('sapGreen', 3.4, 2.6, 3.4, 0, 1.3, 0, 0.2);
     rb.gbox('domeGlow', 2.0, 3.6, 0.55, 0.55, 0, 1.4, 0);
     rb.gbox('domeGlow', 2.0, 0.55, 0.55, 3.6, 0, 1.4, 0);
-    st.auxMesh = rb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    st.auxMesh = rb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     st.auxMesh.visible = false;
     mgr.group.add(st.auxMesh);
     for (const sx of [-12.5, 12.5]) {
@@ -273,7 +273,7 @@ export function buildCampaignSetpieces(mgr, arenaId) {
     hb.inlineGlow = true;
     hb.gtorus('sapGreen', 2.1, 4.6, 0.35, 0, 0.45, 0, Math.PI * 0.5, 0, 0, 20);
     hb.gcyl('domeGlow', 1.85, 1.8, 2.4, 18.0, 10, 0, 9.2, 0);
-    st.hatchBeacon = hb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    st.hatchBeacon = hb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     st.hatchBeacon.position.set(38.0, 0, -61.0);
     st.hatchBeacon.visible = false;
     mgr.group.add(st.hatchBeacon);
@@ -340,6 +340,8 @@ export function resetCampaignSetpieces(mgr) {
   st.pylonWarnTimer = 0;
   st.pylonTarget = null;
   st.gantryHitCd = 0;
+  st.gantryHitMap = new WeakMap();
+  st.turretTarget = null;
   st.railSlamCd = new WeakMap();
   st.trainHitMap = new WeakMap();
   st.trainZ = 82;
@@ -386,6 +388,9 @@ export function resetCampaignSetpieces(mgr) {
     const autoOpen = mgr.city?.campaignMode === false;
     st.seawallOpen = autoOpen;
     st.heroMesh.visible = !autoOpen;
+    st.heroMesh.position.y = 0;
+    st.heroMesh.scale.y = 1;
+    st.heroMesh.rotation.x = 0;
     if (autoOpen && st.seawallCollider) {
       const idx = mgr.city.staticColliders.indexOf(st.seawallCollider);
       if (idx >= 0) mgr.city.staticColliders.splice(idx, 1);
@@ -405,6 +410,8 @@ export function resetCampaignSetpieces(mgr) {
   st._seawallFallT = 0;
   st.trainLanded = false;
   st.passHitBosses = 0;
+  st.cruiserWarnT = 0;
+  mgr.fx?.setTelegraph?.(3, false, 0, 0, 0, 0, 'target', 0, 0);
   mgr._beamFxT = -9;
   for (const o of st.orbs) { o.active = false; o.mesh.visible = false; }
   for (const c of st.cables) { c.snapped = false; c.respawnT = 0; c._seenCracked = 0; c.mesh.visible = true; }
@@ -418,7 +425,8 @@ export function onC2SeawallBreach(mgr, st, clockTime) {
     mgr.fx.ring(bx, 14.5, 1.5, 11.0, 0x7ef6ff, 0.52);
     mgr.fx.burst(bx, 4.2, 14.5, { count: 10, colors: [0x7ef6ff, 0xffffff], speed: 18, size: 0.56, life: 0.48 });
   }
-  emitSetpieceBreakFx(mgr, 0, 14.5, 4.5, 'seawall_gate', 0x6ef4ff, 'SEAWALL SHATTERED!!', { debCount: 10, shake: 1.25, rumble: 1.1 });
+  emitSetpieceBreakFx(mgr, 0, 14.5, 4.5, 'seawall_gate', 0x6ef4ff, 'SEAWALL SHATTERED!!', { debCount: 12, girderCount: 4, shake: 1.25, rumble: 1.1 });
+  mgr.audio?.playObjectiveDemolished?.('seawall_gate', 0, 14.5);
   for (const px of [-16.5, 16.5]) {
     for (const pz of [12.0, -2.0, -16.0]) {
       mgr.fx.ring(px, pz, 1.2, 8.5, 0x7ef6ff, 0.48);
@@ -556,12 +564,12 @@ export function resetArenaSetpiecesState(mgr) {
   if (mgr.worldTree) { mgr.worldTree.position.set(0, 0, 0); mgr.worldTree.rotation.set(0, 0, 0); }
   mgr.treeShake = 0; mgr.treeDropCd = 0;
   for (const orb of mgr.nectarOrbs) { orb.active = false; orb.mesh.visible = false; }
-  for (const pod of mgr.snapPods) { pod.shutTimer = 0; pod.hp = 90; pod.broken = false; pod.root.visible = true; }
+  for (const pod of mgr.snapPods) { pod.shutTimer = 0; pod.hp = 90; pod.broken = false; pod._warned = false; pod.root.visible = true; }
   for (const sp of mgr.sporePods) { sp.cd = 0; sp.hp = 160; sp.broken = false; sp.mesh.visible = true; sp.mesh.scale.setScalar(1); }
   mgr.wokHp = 240; mgr.wokCollapsed = false;
   if (mgr.dragonWok) { mgr.dragonWok.position.set(0, 0, 0); mgr.dragonWok.rotation.set(0, 0, 0); mgr.dragonWok.scale.setScalar(1); }
   mgr.wokEruptCd = 0; mgr.wokRingShake = 0;
-  for (const fl of mgr.waterFloaters) { fl.broken = false; fl.hp = 65; fl.mesh.visible = true; }
+  for (const fl of mgr.waterFloaters) { fl.broken = false; fl.hp = 65; fl.regrowT = 0; fl.mesh.visible = true; }
   for (const rk of mgr.fireworkRacks) { rk.cd = 0; rk.mesh.visible = true; rk.mesh.scale.set(1, 1, 1); }
   for (const r of mgr.rockets) { r.active = false; r.mesh.visible = false; }
 }
@@ -574,6 +582,121 @@ export function resolveSkirmishPenBeneficiary(mgr, b, roster, player) {
   return (typeof sl === 'number' && sl >= 0 ? roster.find((f) => f?.slot === sl) : null) ||
     roster.find((f) => f?.isAlive && Math.hypot(f.x - b.x, f.z - b.z) < 28) ||
     player;
+}
+
+/** Normalized radial knockback away from `(ox, oz)`.
+ * @param {number} vx @param {number} vz @param {number} ox @param {number} oz @param {number} force */
+export function radialKnock(vx, vz, ox, oz, force) {
+  const dx = vx - ox;
+  const dz = vz - oz;
+  const d = Math.hypot(dx, dz) || 1;
+  return { x: (dx / d) * force, z: (dz / d) * force };
+}
+
+/** Step companion/minion chase-to-pounce lunge & remote facility demolition.
+ * @param {any} m @param {any} city @param {number} dt @returns {number} */
+/** Emit bursts, crater scar, material destruction audio, and subtle camera shake for Pip/minions ramming a facility.
+ * @param {any} city @param {any} fx @param {any} audio @param {number} x @param {number} z @param {number} yaw @param {string} matKind */
+export function emitMinionFacilityRamFx(city, fx, audio, x, z, yaw, matKind = 'concrete') {
+  fx?.burst?.(x, 3.6, z, { count: 12, colors: [0xffd866, 0xff9438, 0xffffff], speed: 17, size: 0.56, life: 0.45 });
+  fx?.dustPlume?.(x, z, 7, 8.5);
+  fx?.spawnScar?.(x, z, yaw, 5.2, 'crater');
+  audio?.playMaterialDestruction?.(matKind, 0.88, x, z);
+  audio?.playSlabSlam?.(1, x, z, matKind);
+  city?._camera?.addDestructionPulse?.(x, z, 0.38, 0.28, 0.5, 0.004);
+}
+
+/** Strike nearby buildings during a minion melee swing and emit sparks, SFX & owner Boil on breach.
+ * @param {any} city @param {any} fx @param {any} audio @param {any} atk @param {number} sinY @param {number} cosY */
+export function strikeMinionCityTarget(city, fx, audio, atk, sinY, cosY) {
+  if (typeof city?.strikeBuildingAt !== 'function') return;
+  const mTier = atk._syncPounceActive || atk.campaignTeam === 'ally' ? 2 : 1;
+  const sx = atk.x + sinY * 3.1;
+  const sz = atk.z + cosY * 3.1;
+  const bHit = city.strikeBuildingAt(sx, 3.8, sz, 2.8, mTier, 26, sinY, cosY, atk.owner ? atk.owner.slot : -1);
+  if (bHit?.hits > 0) {
+    fx?.burst?.(sx, 3.4, sz, { count: bHit.breached > 0 ? 7 : 4, colors: [0xffd866, 0xffffff], speed: 11, size: 0.36, life: 0.32 });
+    audio?.playMaterialDestruction?.(bHit.matKind || 'concrete', bHit.breached > 0 ? 0.72 : 0.48, sx, sz);
+    if (bHit.breached > 0 && atk.owner?.isAlive) {
+      atk.owner.boil = clamp(atk.owner.boil + 2 * TUNE.boilMul, 0, 100);
+    }
+  }
+}
+
+export function stepMinionPounceChase(m, city, dt) {
+  m._pounceChaseT -= dt;
+  const dx = m._pounceTarget.x - m.x;
+  const dz = m._pounceTarget.z - m.z;
+  const dist = Math.hypot(dx, dz) || 0.01;
+  m.yaw = Math.atan2(dx, dz);
+  if (dist <= 12.5 || m._pounceChaseT <= 0) {
+    m._pounceChaseT = 0;
+    if (dist <= 13.5 && m._pounceDemolish && m.owner) {
+      m._pounceDemolish = false;
+      const tx = m._pounceTarget.x;
+      const tz = m._pounceTarget.z;
+      const matKind = m._pounceTarget.kind || 'concrete';
+      city?.damageArea?.(tx, tz, 7.5, 2, 95, m.owner.slot);
+      emitMinionFacilityRamFx(city, city?.fx, city?._audio, tx, tz, m.yaw, matKind);
+    }
+    m._pounceDemolish = false;
+    m._pounceTarget = null;
+    if (dist > 13.5) { m._syncPounceActive = false; return 0; }
+    m.vx = (dx / dist) * 32.0;
+    m.vz = (dz / dist) * 32.0;
+    m.phase = 'active';
+    m.phaseTime = 0;
+    m.phaseDur = m.spec.activeDur * 1.45;
+    m.strikeDealt = false;
+    m.slashSpawned = false;
+    return 0;
+  }
+  const spd = 36.0;
+  m.x += (dx / dist) * spd * dt;
+  m.z += (dz / dist) * spd * dt;
+  return spd;
+}
+
+/** Resolve minion body-to-city collision and keep minions cleanly outside central setpieces & unopened C2 seawall.
+ * @param {any} m @param {any} city */
+export function resolveMinionCenterpieceAndSlide(m, city) {
+  const isLunging = m.phase === 'active';
+  m._bodyProxy.x = m.x;
+  m._bodyProxy.z = m.z;
+  m._bodyProxy.radius = m.spec.radius * (m._isEliteAlpha ? 1.32 : 1.0);
+  city.resolveBody(m._bodyProxy, isLunging ? 2 : 1, isLunging ? 34 : 10, m.owner || null);
+  m.x = m._bodyProxy.x;
+  m.z = m._bodyProxy.z;
+  const aid = city?.arenaId;
+  const sp = city?.arenaEnv?.setpieces;
+  const cs = sp?.campSet;
+  const cr =
+    aid === 'eden_domes' && !sp?.treeCollapsed ? 5.6
+    : aid === 'harbor_pier' && !sp?.craneCollapsed ? 5.2
+    : aid === 'lantern_market' && !sp?.wokCollapsed ? 7.8
+    : aid === 'downtown_bayfront' ? 6.2
+    : aid === 'atoll_proving_ground' || aid === 'subterranean_hatchery' ? 5.2 : 0;
+  if (cr > 0) {
+    const d = Math.hypot(m.x, m.z) || 0.1;
+    const minR = cr + (m.spec?.radius || 2.0);
+    if (d < minR) { m.x = (m.x / d) * minR; m.z = (m.z / d) * minR; }
+  }
+  const mr = m._bodyProxy.radius || 2.0;
+  if (aid === 'coastal_agro_port' && cs && !cs.seawallOpen && Math.abs(m.x) < 86.0 + mr && Math.abs(m.z - 14.5) < 1.8 + mr) {
+    m.z = m.z >= 14.5 ? 16.3 + mr : 12.7 - mr;
+  }
+}
+
+/** Apply Eden Spore-Pod rupture AoE with evade reward & normalized radial knockback.
+ * @param {any} mgr @param {any} sp @param {any} breaker */
+export function hitEdenSporeRoster(mgr, sp, breaker) {
+  for (const v of mgr._lastRoster || []) {
+    if (!v?.isAlive || v === breaker || Math.hypot(v.x - sp.x, v.z - sp.z) > 13.5 + v.spec.radius) continue;
+    if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Spore-Burst', mgr.clock || 0); continue; }
+    v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.2);
+    const rk = radialKnock(v.x, v.z, sp.x, sp.z, 12);
+    v.receiveHit?.({ damage: 44, armorDamage: 20, balanceDamage: 22, knockX: rk.x, knockZ: rk.z, attackerX: sp.x, attackerZ: sp.z, clockTime: mgr.clock || 0 });
+  }
 }
 
 /** Handle Skirmish cable respawn and per-pylon-crack auto-snap without 24s infinite ghost loops.
@@ -624,4 +747,39 @@ export function getC6SwitchLabel(st) {
   if (!st.trainWarned && (st.switchCd || 0) <= 0) return '[F] CALL ARK SHUTTLE';
   if (st.trainWarned) return `⚠ SHUTTLE INBOUND ${Math.max(1, Math.ceil(st.trainCd))}s`;
   return `⏳ RECHARGING ${Math.ceil(st.switchCd)}s`;
+}
+
+/** @param {any} mgr @param {number} vx @param {any} actor @param {any[]} roster @param {any[]} minions @param {number} clockTime */
+export function triggerCryoManifoldVent(mgr, vx, actor, roster, minions, clockTime) {
+  const st = mgr.campSet;
+  st.cd = 9.0;
+  if (mgr.city?.campaignMode === false || actor?.slot === 0) st.valveUsed = true;
+  mgr.interactionsCount++;
+  if (actor?.isAlive) actor.boil = clamp(actor.boil + 16 * TUNE.boilMul, 0, 100);
+  mgr.city?.damageArea?.(vx, -34.0, 16.5, 3, 185, actor ? actor.slot : -1);
+  mgr.hazards?.spawn?.('frost', vx, -16.0, 6.2, 10.0, actor?.slot ?? -1);
+  mgr.fx.ring(vx, 3.5, 1.6, 16.5, 0x7ef6ff, 0.52);
+  mgr.fx.ring(vx, -28.0, 2.0, 19.0, 0x8ef8ff, 0.58);
+  for (const pz of [-4, -14, -24, -34]) {
+    mgr.fx.burst(vx, 4.5, pz, { count: 8, colors: [0x8ef8ff, 0xffffff, 0x56d4ff], speed: 20, size: 0.66, life: 0.5 });
+  }
+  mgr.pixel?.pulseWorldLight?.(vx, 7.5, -24.0, 0x7ef6ff, 1.5);
+  mgr.pixel?.triggerShockwave?.(mgr._swPos?.set?.(vx, 3.0, -14.0) || { x: vx, y: 3.0, z: -14.0 }, 0.032);
+  mgr.fx.spawnScar?.(vx, -16.0, 0, 7.5, 'frost_crater');
+  mgr.camera?.addDestructionPulse?.(vx, -16.0, 1.05, 0.95, 1.4, 0.011);
+  mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.92, vx, -16.0);
+  mgr.onCallout?.('CRYO-MANIFOLD VENTED!', 'Pressurized Brine-Steam Blasts North Into the Desalination Core (+16 Boil)!', '#8ef8ff');
+  for (const v of roster) {
+    if (!v?.isAlive || v === actor) continue;
+    if (Math.abs(v.x - vx) < 11.5 && v.z >= -40.0 && v.z <= 8.0) {
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Cryo-Manifold Jet', clockTime); continue; }
+      v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.6);
+      v.receiveHit({ damage: 78, armorDamage: 46, balanceDamage: 34, knockX: 0, knockZ: -12, attackerX: vx, attackerZ: 3.5, clockTime });
+    }
+  }
+  for (const m of minions) {
+    if (m.isAlive && m.owner !== actor && Math.abs(m.x - vx) < 11.5 && m.z >= -40.0 && m.z <= 8.0) {
+      m.receiveHit({ damage: 95, knockX: 0, knockZ: -10, attackerTitan: actor });
+    }
+  }
 }

@@ -58,9 +58,9 @@ export function stepNeutralLocomotion(f, dt, wishX, wishZ, targetYaw, charge, sp
     f.momentum = Math.max(0, f.momentum - dt * 2.1);
   }
 
-  // Preserve Lily-Pad spring arcs while keeping neutral walk, auto-cruise & sprint grounded (`f.y = 0`)
+  // Preserve Lily-Pad & C4 Gale Dash spring arcs while keeping neutral walk, auto-cruise & sprint grounded (`f.y = 0`)
   fa.sprintVaultTimer = 0;
-  if ((fa.padLaunchTimer || 0) <= 0) f.y = 0;
+  if ((fa.padLaunchTimer || 0) <= 0 && !(fa._c4GaleDashT > 0)) f.y = 0;
 
   // #6 Decouple Locomotion Facing from Combat Lock-On with Smooth Hysteresis (`enter <= 49°`, `exit >= 73°`):
   // Prevents binary strafe/turn jitter when walking diagonally near the strafe cone boundary!
@@ -184,6 +184,7 @@ export function stepSurgeDashLocomotion(f, dt, wishX, wishZ, charge, spdMul) {
 
     if (f.phaseTime >= f.phaseDur) {
       f.y = 0;
+      if (vaultH >= 2.2) fa._vaultLanded = vaultH;
       fa.heaveVaultHeight = 0;
       // Seamless carry-over: if player is holding WASD at the end of a dash, flow straight into stride/sprint at speed!
       if (wishMag > 0.25) {
@@ -229,6 +230,11 @@ export function stepPadLaunchArc(f, dt) {
   const dur = Math.max(0.1, fa.padLaunchDur || 0.52);
   const frac = clamp(1 - fa.padLaunchTimer / dur, 0, 1);
   f.y = Math.sin(frac * Math.PI) * (fa.padLaunchH || 5.8);
+  if (fa.padLaunchTimer <= 0 && (fa.padLaunchH || 0) >= 2.2) {
+    f.y = 0;
+    fa._vaultLanded = fa.padLaunchH;
+    fa.padLaunchH = 0;
+  }
 }
 
 /**

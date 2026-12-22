@@ -15,6 +15,7 @@ export const SHADE = {
   off: { value: new THREE.Vector2(0, 0) },
   wet: { value: 0 },
   dark: { value: 0 },
+  sunDir: { value: new THREE.Vector3(0.55, 0.78, 0.35).normalize() },
 };
 
 export const FLUTTER_KEYS = {
@@ -205,6 +206,10 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     outgoingLight = diffuseColor.rgb;
   }
 } else if (kbCls >= 10.5) {
+  float sBaseLum = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
+  float sLitLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+  float sShad = clamp(sLitLum / (sBaseLum * 1.48), 0.44, 1.24);
+  vec3 sDyn = max(outgoingLight - diffuseColor.rgb * 1.18, vec3(0.0));
   vec2 sp = vFx.xy * 2.1;
   float lap = sin(sp.y * 2.8 - uTime * 2.7 + sin(sp.x * 2.2 + uTime * 1.3) * 0.9);
   float froth = cos(sp.x * 4.6 + uTime * 1.8 - sp.y * 1.9);
@@ -213,7 +218,7 @@ if (kbCls > 8.5 && kbCls < 9.5) {
   float spray = step(0.76, lap + froth * 0.36 + by * 0.25);
   vec3 shallow = diffuseColor.rgb * mix(uCool, vec3(0.72, 0.86, 0.96), 0.52) * 0.78;
   vec3 foamCol = mix(diffuseColor.rgb * 1.12, vec3(0.96, 0.99, 1.0), 0.62);
-  outgoingLight = mix(shallow, foamCol, crest) + uWarm * spray * 0.32;
+  outgoingLight = (mix(shallow, foamCol, crest) + uWarm * spray * 0.32) * mix(0.46, 1.0, sShad) * mix(1.0, 0.72, uDark) + sDyn * 0.65;
 } else if (kbCls >= 9.5) {
   if (vFx.w >= 6.5) {
     vec2 mp = vFx.xy * 1.9;
@@ -232,7 +237,9 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     float pop = step(0.88, sin(mp.x * 5.2 + uTime * 3.5) * cos(mp.y * 5.2 - uTime * 3.1));
     vec3 popTint = mix(vec3(1.65, 1.38, 0.72), vec3(0.65, 1.72, 1.28), isBio);
     vec3 eddyTint = mix(vec3(1.75, 1.38, 0.56), vec3(0.42, 1.68, 1.18), isBio);
-    outgoingLight = mix(cDark, cHot, mb) * (1.0 - vein * 0.48) + eddyTint * eddy * 0.42 + popTint * pop;
+    float mBaseLum = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
+    float wShad = clamp(dot(outgoingLight, vec3(0.299, 0.587, 0.114)) / (mBaseLum * 1.48), 0.52, 1.12);
+    outgoingLight = mix(cDark, cHot, mb) * mix(0.68, 1.05, wShad) * (1.0 - vein * 0.48) + eddyTint * eddy * 0.42 + popTint * pop;
   } else {
     float wBaseLum = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
     float wLitLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
@@ -350,9 +357,9 @@ if (kbCls > 8.5 && kbCls < 9.5) {
   float patDelta = kbPat - 1.0;
   outgoingLight *= 1.0 + patDelta * (uChar < 0.75 && patDelta < 0.0 ? patBase * 1.24 : patBase);
   if (uChar >= 0.75 && kbTile > 8.5 && kbTile < 9.5 && abs(kbWy) < 0.5 && dot(diffuseColor.rgb, vec3(1.0)) > 0.25) {
-    vec2 wg = floor(vFx.xy * 4.0);
+    vec2 wg = floor(vFx.xy * 8.0);
     float wh = fract(sin(dot(wg, vec2(41.3, 193.7))) * 43758.5453);
-    float pane = step(0.125, fract(vFx.x * 4.0)) * step(0.125, fract(vFx.y * 4.0));
+    float pane = step(0.25, fract(vFx.x * 8.0)) * step(0.25, fract(vFx.y * 8.0));
     outgoingLight += mix(uWarm, vec3(0.72, 0.92, 1.0), step(0.74, wh)) * step(0.60, wh) * pane * (0.42 + uDark * 0.34);
   }
   if (uChar >= 0.75 && kbWy > 0.68) { // world-up replaces view-space kbN.y > 0.68
@@ -472,6 +479,12 @@ if (uChar < 0.75 && uHitFlash < 0.05 && kbCls < 8.5) {
   if (maxW > wKnee) {
     float compW = wKnee + (maxW - wKnee) / (1.0 + (maxW - wKnee) * 2.4);
     outgoingLight *= compW / maxW;
+  }
+} else if (uChar >= 0.75 && kbCls >= 9.5 && kbCls < 10.5 && vFx.w >= 6.5) {
+  float mMax = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+  if (mMax > 1.42) {
+    float mComp = 1.42 + (mMax - 1.42) / (1.0 + (mMax - 1.42) * 2.2);
+    outgoingLight *= mComp / mMax;
   }
 }
 if (uHitFlash > 0.01) {

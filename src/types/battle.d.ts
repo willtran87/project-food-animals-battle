@@ -184,6 +184,7 @@ declare namespace KB {
       triStory: Uint8Array;
       triEmissive: Uint8Array;
       triHash: Float32Array;
+      tiers?: any;
     };
   }
 

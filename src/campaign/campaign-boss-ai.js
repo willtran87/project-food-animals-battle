@@ -13,7 +13,7 @@ import { ARENA_ORDER } from '../world/arenas.js';
 import { getBuildingIntegrity } from '../world/destruction-fx.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
-import { resolveHerdObjectiveTarget, stepC5WardenNova, stepCampaignBossPhase2Tactics } from './campaign-boss-tactics.js';
+import { applyHerdObjectiveDemolition, resolveC7EscapeWaypoint, resolveHerdObjectiveTarget, stepC3AlphaLeap, stepC5WardenNova, stepCampaignBossPhase2Tactics } from './campaign-boss-tactics.js';
 
 const _camStart = new THREE.Vector3();
 const _camEnd = new THREE.Vector3();
@@ -169,73 +169,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.hud.world?.spawnWorldBark?.(alpha, 'SHRIEEEK!! SPORE FRENZY!', 'alert', 2.4);
         g.hud.showCallout('ALPHA SPORE FRENZY!', 'Elite Mint-Sprout Alpha Surging — Smash Remaining Vats!', '#6effa4');
       }
-      if ((dir._c3AlphaLeapT || 0) > 0) {
-        g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
-        dir._c3AlphaLeapT = Math.max(0, dir._c3AlphaLeapT - dt);
-        const u = 1 - dir._c3AlphaLeapT / 0.48;
-        alpha.x = dir._c3AlphaSx + (dir._c3AlphaEx - dir._c3AlphaSx) * u;
-        alpha.z = dir._c3AlphaSz + (dir._c3AlphaEz - dir._c3AlphaSz) * u;
-        alpha.y = Math.sin(u * Math.PI) * 9.5;
-        if (dir._c3AlphaLeapT <= 0) {
-          alpha.y = 0;
-          const bTmp = { x: dir._c3AlphaEx, z: dir._c3AlphaEz, radius: 4.0 };
-          g.city?.resolveBody?.(bTmp, 0, 0);
-          alpha.x = bTmp.x;
-          alpha.z = bTmp.z;
-          const lx = alpha.x;
-          const lz = alpha.z;
-          g.hazards.spawn('mint_acid', lx, lz, 6.2, 9.5, 1);
-          g.fx.spawnScar?.(lx, lz, alpha.yaw, 5.8, 'acid_burn');
-          g.fx.ring(lx, lz, 1.6, 11.5, 0x62ff9c, 0.48);
-          g.fx.burst(lx, 4.2, lz, { count: 16, colors: [0x62ff9c, 0xecff96, 0xffffff], speed: 17, size: 0.56, life: 0.46 });
-          g.soulsCam.addShake(0.68);
-          g.audio.playImpact?.(0.9, 'heavy');
-          const pd = Math.hypot(p.x - lx, p.z - lz);
-          if (pd < 8.4) {
-            if (isFighterEvading(p)) {
-              triggerPerfectEvade(g.resolver, p, null, 'Elite Mint-Sprout Alpha');
-            } else {
-              const pnx = pd > 0.1 ? (p.x - lx) / pd : 0;
-              const pnz = pd > 0.1 ? (p.z - lz) / pd : 1;
-              p.receiveHit({ damage: 46, armorDamage: 24, balanceDamage: 22, knockX: pnx * 14, knockZ: pnz * 14, attackerX: lx, attackerZ: lz, clockTime: g.resolver.clockTime });
-            }
-          }
-        }
-      } else if ((dir._c3AlphaTeleT || 0) > 0) {
-        dir._c3AlphaTeleT -= dt;
-        g.fx.setTelegraph?.(3, true, dir._c3AlphaTx ?? p.x, dir._c3AlphaTz ?? p.z, alpha.yaw, 8.6, 'ring', 1 - Math.max(0, dir._c3AlphaTeleT) / 0.85, Math.PI * 2);
-        if (dir._c3AlphaTeleT <= 0) {
-          const lx = dir._c3AlphaTx ?? p.x;
-          const lz = dir._c3AlphaTz ?? p.z;
-          alpha.yaw = Math.atan2(lx - alpha.x, lz - alpha.z);
-          dir._c3AlphaSx = alpha.x;
-          dir._c3AlphaSz = alpha.z;
-          dir._c3AlphaEx = lx;
-          dir._c3AlphaEz = lz;
-          dir._c3AlphaLeapT = 0.48;
-          g.fx.dustPlume?.(alpha.x, alpha.z, 6, 7.5);
-        }
-      } else {
-        dir._c3AlphaLeapCd = (dir._c3AlphaLeapCd ?? 3.4) - dt;
-        const distP = Math.hypot(p.x - alpha.x, p.z - alpha.z);
-        if (dir._c3AlphaLeapCd <= 0 && alpha.phase === 'idle' && distP > 7.5 && distP < 34.0) {
-          dir._c3AlphaLeapCd = dir._c3AlphaPhase2 ? 4.6 : 5.8;
-          dir._c3AlphaTeleT = 0.85;
-          const dx = p.x - alpha.x;
-          const dz = p.z - alpha.z;
-          const dd = Math.hypot(dx, dz) || 1;
-          const hop = Math.min(dd * 0.86, 20.0);
-          const txTmp = { x: alpha.x + (dx / dd) * hop, z: alpha.z + (dz / dd) * hop, radius: 4.0 };
-          g.city?.resolveBody?.(txTmp, 0, 0);
-          dir._c3AlphaTx = txTmp.x;
-          dir._c3AlphaTz = txTmp.z;
-          alpha.yaw = Math.atan2(dx, dz);
-          g.fx.ring(dir._c3AlphaTx, dir._c3AlphaTz, 1.3, 8.6, 0x62ff9c, 0.85);
-          g.fx.ring(alpha.x, alpha.z, 1.1, 7.2, 0xe4ff96, 0.45);
-          g.pixel?.pulseWorldLight?.(alpha.x, 7.2, alpha.z, 0x62ff9c, 1.25);
-          g.audio.playRoar('melon_mint_mantis', 0.68);
-        }
-      }
+      stepC3AlphaLeap(g, dir, alpha, p, dt);
     } else if ((dir._c3AlphaTeleT || 0) > 0) {
       dir._c3AlphaTeleT = 0;
       g.fx.setTelegraph?.(3, false, 0, 0, 0, 0, 'ring', 0, 0);
@@ -269,7 +203,7 @@ export function stepCampaignBossPhases(dir, dt) {
   }
 
   // Course 5: Cyber-Leashed Slaughterhouse Warden Harness Overclock at <= 55% HP
-  if (num === 5 && dir.phase === 'specimen_boss' && g.yeti?.isAlive) {
+  if (num === 5 && dir.phase === 'specimen_boss' && (g.yeti?.isAlive || (g.yeti?._c5NovaWarnT || 0) > 0)) {
     stepC5WardenNova(g, dir, g.yeti, cuts, g.resolver.clockTime, dt);
     return;
   }
@@ -291,9 +225,16 @@ export function stepCampaignBossPhases(dir, dt) {
     }
     if (alive.length >= 2) {
       dir._tagLeadTimer = (dir._tagLeadTimer || 0) + dt;
+      dir._tagSwapCd = Math.max(0, (dir._tagSwapCd || 0) - dt);
+      const curLead = alive[dir._lastTagLead ?? 0] || alive[0];
+      if (curLead?.phase === 'toppled' && dir._tagSwapCd <= 0) {
+        dir._tagLeadTimer = ((dir._lastTagLead ?? 0) + 1) * 5.5;
+        dir._tagSwapCd = 2.0;
+      }
       const leadIdx = Math.floor(dir._tagLeadTimer / 5.5) % 2;
       if (dir._lastTagLead !== leadIdx) {
         dir._lastTagLead = leadIdx;
+        dir._tagSwapCd = 2.0;
         const lead = alive[leadIdx];
         g.fx.ring(lead.x, lead.z, 1.6, 13.5, 0xffb84d, 0.45);
         g.audio.playRoar(lead.spec.id, 0.72);
@@ -324,7 +265,7 @@ export function stepCampaignBossPhases(dir, dt) {
       const shockSuspended = (h._tetherShockT || 0) > 0;
       h._campaignDr = severed < 2 && !shockSuspended ? (severed === 0 ? 0.55 : 0.28) : 0;
       const maxHp = h._campaignMaxHp || h.spec.maxHp;
-      if (severed >= 2 && !h._campPhase2 && h.hp <= maxHp * 0.42) {
+      if (severed >= 2 && !h._campPhase2 && h.hp <= maxHp * 0.42 && h.phase !== 'toppled') {
         h._campPhase2 = true;
         dir._bossPhase2Active = true;
         h.boil = Math.min(100, h.boil + 60);
@@ -342,7 +283,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.hud.showCallout('TARO HYDRA UNLEASHED!', 'T.A.B.S. Fault-Line Overload — Shatter Its Crown-Collar!', '#e0a2ff');
       }
       // Beat 1: Freed Melon-Grove Reaper Strafe Assist when Umbilicals severed & Hydra <= 64% HP (cleanly before 42% unleashed)!
-      if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.64 && g.mantis) {
+      if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.64 && g.mantis && h.phase !== 'toppled' && ((dir.cutIn?.ttl || 0) <= 0.4 || h.hp <= maxHp * 0.48)) {
         dir._c7ReaperCameo = true;
         dir._c7CameoT = 3.4;
         dir._c7ReaperHitDone = false;
@@ -434,8 +375,11 @@ export function stepCampaignBossPhases(dir, dt) {
         }
         for (const m of g.minions?.pool || []) {
           if (m.owner === g.player && m.isAlive) {
-            /** @type {any} */ (m)._escapingHatch = true;
-            /** @type {any} */ (m)._escapedMid = false;
+            const ma = /** @type {any} */ (m);
+            ma._escapingHatch = true;
+            ma._escWp1 = false;
+            ma._escWp2 = false;
+            ma._escapedHatch = false;
           }
         }
         g.fx.ring(-14, -34, 2.0, 15.0, 0x7ef4ff, 0.55);
@@ -474,15 +418,11 @@ export function stepCampaignBossPhases(dir, dt) {
         for (const m of g.minions?.pool || []) {
           if (m.owner !== g.player || !m.isAlive || /** @type {any} */ (m)._escapedHatch) continue;
           const ma = /** @type {any} */ (m);
-          const tx = ma._escapedMid ? 24.0 + (m.flankSign || 1) * 3.0 : 37.0 + (m.flankSign || 1) * 2.5;
-          const tz = ma._escapedMid ? 26.0 + (m.index % 3) * 2.0 : -40.0 + (m.index % 3) * 2.0;
-          const dx = tx - m.x;
-          const dz = tz - m.z;
-          const d = Math.hypot(dx, dz) || 1;
-          if (!ma._escapedMid && d <= 5.5) {
-            ma._escapedMid = true;
-          } else if ((ma._escapedMid && d <= 6.0) || holdFrac >= 0.94) {
+          ma._escapingActive = true;
+          const { dx, dz, d, escapedNow } = resolveC7EscapeWaypoint(m, ma, holdFrac);
+          if (escapedNow) {
             ma._escapedHatch = true;
+            ma._escapingActive = false;
             dir._herdEscaped = (dir._herdEscaped || 0) + 1;
             g.fx.ring(m.x, m.z, 1.4, 11.5, 0x72ffc0, 0.48);
             if (!dir._escapeWaveCheerDone) {
@@ -500,9 +440,15 @@ export function stepCampaignBossPhases(dir, dt) {
             const moveSpd = Math.max(24.0, (d / remTime) * 1.18);
             m.x += (dx / d) * moveSpd * dt;
             m.z += (dz / d) * moveSpd * dt;
+            m._bodyProxy.x = m.x; m._bodyProxy.z = m.z;
+            m._bodyProxy.radius = m.spec.radius || 2.0;
+            g.city?.resolveBody?.(m._bodyProxy, 0, 0);
+            m.x = m._bodyProxy.x; m.z = m._bodyProxy.z;
             m.yaw = Math.atan2(dx, dz);
           }
         }
+      } else {
+        for (const m of g.minions?.pool || []) /** @type {any} */ (m)._escapingActive = false;
       }
     }
   }
@@ -543,6 +489,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
     if (enemyMinion) target = { x: enemyMinion.x, z: enemyMinion.z, name: enemyMinion.spec.name, ref: enemyMinion };
     else target = resolveHerdObjectiveTarget(g, p);
   }
+  const rallyState = { demolished: false };
   for (const m of allies) {
     if (!m.isAlive && !onlyPounce) {
       if ((m._reviveBlockedUntil || 0) <= dir.courseElapsed) {
@@ -562,6 +509,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
       const dz = target.z - m.z;
       const d = Math.hypot(dx, dz) || 1;
       m.yaw = Math.atan2(dx, dz);
+      applyHerdObjectiveDemolition(g, p, m, target, d, rallyState);
       if (d > 14.0 && (target.ref || target.bld)) {
         m._pounceChaseT = 1.25;
         m._pounceTarget = target.ref || target.bld;

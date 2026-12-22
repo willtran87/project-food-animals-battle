@@ -1,12 +1,5 @@
 // @ts-check
-/**
- * Coherent Art-Directed Isometric 3D VFX Engine (`src/gfx/fx.js`).
- *  - Dual-layer 3D crescent weapon/tail trails (wide elemental wake + HDR-blooming inner razor core + tangential particle peel).
- *  - Upright 3D Parry & Mutual-Clash shock-halos aligned perpendicular to the two-body collision plane.
- *  - Ground-hugging seismic dust billows under footsteps, run-ups, heel skids, and collapses (inside the 1-call `InstancedMesh`!).
- *  - Counter-wound double-helix Breath Beams with ground-scouring V-wakes, 1-call instanced 3D permafrost spikes,
- *    and 1-call instanced persistent asphalt craters & skid trenches.
- */
+/** Coherent Art-Directed Isometric 3D VFX Engine (`src/gfx/fx.js`). */
 import * as THREE from 'three';
 import {
   buildDoubleHelixGeo,
@@ -16,6 +9,7 @@ import {
   buildJaggedScarGeo,
   buildMortarBombGeo,
   createBeamGroup,
+  createClashSphereMesh,
   createClinchGaugeMesh,
   createTelegraphEntry,
   getBiomeStompPalette,
@@ -55,29 +49,16 @@ export class FxManager {
     this.instMesh = new THREE.InstancedMesh(this.boxGeo, this.instMat, PARTICLE_POOL_SIZE);
     this.instMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.instMesh.frustumCulled = false;
+    this.instMesh.matrixAutoUpdate = false;
+    this.instMesh.count = 0;
+    this.instMesh.visible = false;
 
     /** @type {Array<{x:number, y:number, z:number, rx:number, ry:number, vx:number, vy:number, vz:number, life:number, maxLife:number, grav:number, drag:number, grow:number, spin:number, s0:number}>} */
     this.particles = [];
     for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
       this.instMesh.setMatrixAt(i, _zeroM);
       this.instMesh.setColorAt(i, _dummyC.setHex(0xffffff));
-      this.particles.push({
-        x: 0,
-        y: -50,
-        z: 0,
-        rx: 0,
-        ry: 0,
-        vx: 0,
-        vy: 0,
-        vz: 0,
-        life: 0,
-        maxLife: 1,
-        grav: 24,
-        drag: 0,
-        grow: 0,
-        spin: 3,
-        s0: 1,
-      });
+      this.particles.push({ x: 0, y: -50, z: 0, rx: 0, ry: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, grav: 24, drag: 0, grow: 0, spin: 3, s0: 1 });
     }
     this.instMesh.instanceMatrix.needsUpdate = true;
     if (this.instMesh.instanceColor) this.instMesh.instanceColor.needsUpdate = true;
@@ -90,6 +71,9 @@ export class FxManager {
     this.spikeInst = new THREE.InstancedMesh(spikeGeo, this.spikeMat, SPIKE_POOL_SIZE);
     this.spikeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.spikeInst.frustumCulled = false;
+    this.spikeInst.matrixAutoUpdate = false;
+    this.spikeInst.count = 0;
+    this.spikeInst.visible = false;
     /** @type {Array<{x:number, z:number, yaw:number, tilt:number, scale:number, life:number, maxLife:number}>} */
     this.spikes = [];
     for (let i = 0; i < SPIKE_POOL_SIZE; i++) {
@@ -116,6 +100,9 @@ export class FxManager {
     this.scarInst = new THREE.InstancedMesh(scarGeo, this.scarMat, SCAR_POOL_SIZE);
     this.scarInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.scarInst.frustumCulled = false;
+    this.scarInst.matrixAutoUpdate = false;
+    this.scarInst.count = 0;
+    this.scarInst.visible = false;
     for (let i = 0; i < SCAR_POOL_SIZE; i++) {
       this.scarInst.setMatrixAt(i, _zeroM);
       this.scarInst.setColorAt(i, _dummyC.setHex(0x11131a));
@@ -146,6 +133,8 @@ export class FxManager {
     this.ringInst = new THREE.InstancedMesh(this.ringGeo, this.ringMat, RING_POOL_SIZE);
     this.ringInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.ringInst.frustumCulled = false;
+    this.ringInst.matrixAutoUpdate = false;
+    this.ringInst.count = 0;
     this.ringInst.visible = false;
     /** @type {Array<{x:number, y:number, z:number, hex:number, life:number, maxLife:number, r0:number, r1:number}>} */
     this.rings = [];
@@ -239,37 +228,9 @@ export class FxManager {
       [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
       [createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6), createBeamGroup(scene, this.helixGeo, 0xb668ff, 0xfff0d6)],
     ];
-    this.clashSphere = this._makeClashSphere();
+    this.clashSphere = createClashSphereMesh(this.scene);
     this.ribbons = createWeaponRibbonPool(scene);
     this._beamWakeTick = 0;
-  }
-
-  _makeClashSphere() {
-    const group = new THREE.Group();
-    const core = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(2.05, 2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.45), toneMapped: false })
-    );
-    const shell = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(3.45, 1),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0xffd074).multiplyScalar(1.05),
-        transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true, toneMapped: false,
-      })
-    );
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(4.0, 5.05, 28),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0x9ef6ff).multiplyScalar(1.1),
-        transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-      })
-    );
-    ring.rotation.x = Math.PI * 0.36;
-    core.frustumCulled = shell.frustumCulled = ring.frustumCulled = false;
-    group.add(core, shell, ring);
-    group.visible = false;
-    this.scene.add(group);
-    return group;
   }
 
   /**
@@ -295,16 +256,25 @@ export class FxManager {
   /** @param {boolean} on */
   setWarmVisibility(on) {
     if (on) {
-      _dummyP.set(0, 0.2, 0);
-      _dummyQ.identity();
-      _dummyS.setScalar(2.0);
-      _dummyM.compose(_dummyP, _dummyQ, _dummyS);
+      this._warmSaved = [this.instMesh.count, this.spikeInst.count, this.scarInst.count, this.ringInst.count];
+      _dummyM.compose(_dummyP.set(0, 0.2, 0), _dummyQ.identity(), _dummyS.setScalar(2.0));
       this.ringInst.setMatrixAt(0, _dummyM);
       this.ringInst.instanceMatrix.needsUpdate = true;
-      this.ringInst.visible = true;
+      for (const m of [this.instMesh, this.spikeInst, this.scarInst, this.ringInst]) {
+        m.count = Math.max(1, m.count);
+        m.visible = true;
+      }
     } else {
       this.ringInst.setMatrixAt(0, _zeroM);
       this.ringInst.instanceMatrix.needsUpdate = true;
+      const sv = this._warmSaved || [0, 0, 0, 0];
+      this.instMesh.count = sv[0];
+      this.instMesh.visible = sv[0] > 0;
+      this.spikeInst.count = sv[1];
+      this.spikeInst.visible = sv[1] > 0;
+      this.scarInst.count = sv[2];
+      this.scarInst.visible = sv[2] > 0;
+      this.ringInst.count = sv[3];
       this.ringInst.visible = this._activeRingCount > 0;
     }
     this.halos[0].mesh.visible = on;
@@ -326,18 +296,19 @@ export class FxManager {
   }
 
   clearArenaScars() {
-    for (let i = 0; i < SCAR_POOL_SIZE; i++) {
-      this.scarInst.setMatrixAt(i, _zeroM);
-    }
+    for (let i = 0; i < SCAR_POOL_SIZE; i++) this.scarInst.setMatrixAt(i, _zeroM);
     this.scarInst.instanceMatrix.needsUpdate = true;
     this._scarHead = 0;
-
+    this.scarInst.count = 0;
+    this.scarInst.visible = false;
     for (let i = 0; i < SPIKE_POOL_SIZE; i++) {
       this.spikes[i].life = 0;
       this.spikeInst.setMatrixAt(i, _zeroM);
     }
     this.spikeInst.instanceMatrix.needsUpdate = true;
     this._activeSpikeCount = 0;
+    this.spikeInst.count = 0;
+    this.spikeInst.visible = false;
   }
 
   /**
@@ -384,6 +355,8 @@ export class FxManager {
     }
     _dummyM.compose(_dummyP, _dummyQ, _dummyS);
     this.scarInst.setMatrixAt(i, _dummyM);
+    this.scarInst.count = Math.min(SCAR_POOL_SIZE, this._scarHead);
+    this.scarInst.visible = true;
     this.scarInst.instanceMatrix.needsUpdate = true;
     if (this.scarInst.instanceColor) this.scarInst.instanceColor.needsUpdate = true;
   }
@@ -414,20 +387,7 @@ export class FxManager {
         const a = (k / 10) * Math.PI * 2;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        this._spawnSingleParticle(
-          x,
-          y,
-          z,
-          rx * ca * 24,
-          sa * 24,
-          rz * ca * 24,
-          0.42,
-          0.62,
-          12,
-          0,
-          0,
-          k % 2 === 0 ? 0xffffff : hex
-        );
+        this._spawnSingleParticle(x, y, z, rx * ca * 24, sa * 24, rz * ca * 24, 0.42, 0.62, 12, 0, 0, k % 2 === 0 ? 0xffffff : hex);
       }
       return;
     }
@@ -442,20 +402,7 @@ export class FxManager {
     for (let k = 0; k < count; k++) {
       const a = Math.random() * Math.PI * 2;
       const sp = speed * (0.55 + Math.random() * 0.7);
-      this._spawnSingleParticle(
-        x + Math.cos(a) * 1.1,
-        0.48 + Math.random() * 0.45,
-        z + Math.sin(a) * 1.1,
-        Math.cos(a) * sp,
-        1.6 + Math.random() * 2.4,
-        Math.sin(a) * sp,
-        0.55 + Math.random() * 0.3,
-        0.78 + Math.random() * 0.45,
-        2.5,
-        3.8,
-        1.35,
-        dustCols[k % dustCols.length]
-      );
+      this._spawnSingleParticle(x + Math.cos(a) * 1.1, 0.48 + Math.random() * 0.45, z + Math.sin(a) * 1.1, Math.cos(a) * sp, 1.6 + Math.random() * 2.4, Math.sin(a) * sp, 0.55 + Math.random() * 0.3, 0.78 + Math.random() * 0.45, 2.5, 3.8, 1.35, dustCols[k % dustCols.length]);
     }
   }
 
@@ -496,6 +443,8 @@ export class FxManager {
       if (mx > 0.72 && (mx - mn > 0.34 || mx > 0.94)) _dummyC.multiplyScalar(1.58);
       this.instMesh.setColorAt(i, _dummyC);
       this._activeParticleCount++;
+      if (i + 1 > this.instMesh.count) this.instMesh.count = i + 1;
+      this.instMesh.visible = true;
       this.instMesh.instanceMatrix.needsUpdate = true;
       if (this.instMesh.instanceColor) this.instMesh.instanceColor.needsUpdate = true;
       return;
@@ -515,6 +464,8 @@ export class FxManager {
       sp.maxLife = 1.65;
       sp.life = sp.maxLife;
       this._activeSpikeCount++;
+      if (i + 1 > this.spikeInst.count) this.spikeInst.count = i + 1;
+      this.spikeInst.visible = true;
 
       this.burst(sp.x, 0.7, sp.z, {
         count: 4,
@@ -555,20 +506,7 @@ export class FxManager {
         const pz = z + Math.cos(ang) * radius * 0.96;
         const tangX = Math.cos(ang) * sl.flip * 15 + Math.sin(ang) * 9;
         const tangZ = -Math.sin(ang) * sl.flip * 15 + Math.cos(ang) * 9;
-        this._spawnSingleParticle(
-          px,
-          y + (u - 0.5) * 1.2,
-          pz,
-          tangX,
-          3.5 + Math.random() * 4.5,
-          tangZ,
-          0.38 + Math.random() * 0.18,
-          0.56,
-          16,
-          1.2,
-          0,
-          k % 3 === 0 ? 0xffffff : hex
-        );
+        this._spawnSingleParticle(px, y + (u - 0.5) * 1.2, pz, tangX, 3.5 + Math.random() * 4.5, tangZ, 0.38 + Math.random() * 0.18, 0.56, 16, 1.2, 0, k % 3 === 0 ? 0xffffff : hex);
       }
       return;
     }
@@ -659,11 +597,13 @@ export class FxManager {
       const mn = Math.min(_dummyC.r, _dummyC.g, _dummyC.b);
       if (mx > 0.72 && (mx - mn > 0.34 || mx > 0.94)) _dummyC.multiplyScalar(1.58);
       this.instMesh.setColorAt(i, _dummyC);
+      if (i + 1 > this.instMesh.count) this.instMesh.count = i + 1;
       spawned++;
     }
 
     if (spawned > 0) {
       this._activeParticleCount += spawned;
+      this.instMesh.visible = true;
       this.instMesh.instanceMatrix.needsUpdate = true;
       if (this.instMesh.instanceColor) this.instMesh.instanceColor.needsUpdate = true;
     }
@@ -692,6 +632,7 @@ export class FxManager {
       this.ringInst.setColorAt(i, _dummyC.setHex(hex));
       this.ringInst.instanceMatrix.needsUpdate = true;
       if (this.ringInst.instanceColor) this.ringInst.instanceColor.needsUpdate = true;
+      if (i + 1 > this.ringInst.count) this.ringInst.count = i + 1;
       this.ringInst.visible = true;
       this._activeRingCount++;
       return;
@@ -826,7 +767,9 @@ export class FxManager {
   update(dt) {
     if (this._activeParticleCount > 0) {
       let alive = 0;
-      for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+      let maxP = 0;
+      const lim = this.instMesh.count;
+      for (let i = 0; i < lim; i++) {
         const p = this.particles[i];
         if (p.life <= 0) continue;
         p.life -= dt;
@@ -835,6 +778,7 @@ export class FxManager {
           continue;
         }
         alive++;
+        maxP = i + 1;
         if (p.drag > 0) {
           const d = Math.max(0, 1 - p.drag * dt);
           p.vx *= d;
@@ -865,12 +809,16 @@ export class FxManager {
         this.instMesh.setMatrixAt(i, _dummyM);
       }
       this._activeParticleCount = alive;
+      this.instMesh.count = maxP;
+      this.instMesh.visible = maxP > 0;
       this.instMesh.instanceMatrix.needsUpdate = true;
     }
 
     if (this._activeSpikeCount > 0) {
       let aliveSpikes = 0;
-      for (let i = 0; i < SPIKE_POOL_SIZE; i++) {
+      let maxSp = 0;
+      const sLim = this.spikeInst.count;
+      for (let i = 0; i < sLim; i++) {
         const sp = this.spikes[i];
         if (sp.life <= 0) continue;
         sp.life -= dt;
@@ -880,6 +828,7 @@ export class FxManager {
           continue;
         }
         aliveSpikes++;
+        maxSp = i + 1;
         const age = 1 - sp.life / sp.maxLife;
         const pop = age < 0.14 ? age / 0.14 : sp.life < 0.25 ? sp.life / 0.25 : 1.0;
         _dummyP.set(sp.x, 0, sp.z);
@@ -890,6 +839,8 @@ export class FxManager {
         this.spikeInst.setMatrixAt(i, _dummyM);
       }
       this._activeSpikeCount = aliveSpikes;
+      this.spikeInst.count = maxSp;
+      this.spikeInst.visible = maxSp > 0;
       this.spikeInst.instanceMatrix.needsUpdate = true;
     }
 
@@ -922,7 +873,9 @@ export class FxManager {
 
     if (this._activeRingCount > 0) {
       let aliveRings = 0;
-      for (let i = 0; i < RING_POOL_SIZE; i++) {
+      let maxR = 0;
+      const rLim = this.ringInst.count;
+      for (let i = 0; i < rLim; i++) {
         const rg = this.rings[i];
         if (rg.life <= 0) continue;
         rg.life -= dt;
@@ -931,6 +884,7 @@ export class FxManager {
           continue;
         }
         aliveRings++;
+        maxR = i + 1;
         const t = 1 - rg.life / rg.maxLife;
         const rad = rg.r0 + (rg.r1 - rg.r0) * (1 - (1 - t) * (1 - t));
         _dummyP.set(rg.x, rg.y, rg.z);
@@ -941,7 +895,8 @@ export class FxManager {
         this.ringInst.setColorAt(i, _dummyC.setHex(rg.hex).multiplyScalar(1 - t));
       }
       this._activeRingCount = aliveRings;
-      this.ringInst.visible = aliveRings > 0;
+      this.ringInst.count = maxR;
+      this.ringInst.visible = maxR > 0;
       this.ringInst.instanceMatrix.needsUpdate = true;
       if (this.ringInst.instanceColor) this.ringInst.instanceColor.needsUpdate = true;
     }

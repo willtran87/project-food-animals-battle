@@ -629,6 +629,13 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
       f.lastHitPopup = { dmg, outcome: popupOut, mitPct: 0, lateMs: 0, relSigned: 0 };
     }
   }
+  if (rx.reaction !== 'brulee_glaze') {
+    const hitCity = resolver.city?.damageArea?.(rx.x, rx.z, Math.min(9.5, rx.radius * 0.9), 2, 85, rx.ownerId) || 0;
+    if (hitCity > 0) {
+      resolver.audio?.playMaterialDestruction?.(rx.reaction === 'thermal_shatter' ? 'cryo_warehouse' : 'concrete', 0.85, rx.x, rx.z);
+      if (rx.ownerId === 0) resolver.hud?.recordDemolitionEvent?.(1);
+    }
+  }
   resolver.camera?.addShake(0.95);
   resolver.camera?.addKick?.(0, 0, -0.75, 3.6);
   resolver.audio?.playCulinaryReaction?.(rx.reaction, rx.x, rx.z);

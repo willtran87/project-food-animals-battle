@@ -9,10 +9,11 @@ import { TUNE } from '../core/tune.js';
 import { COURSE_COMIC_BUNDLES, ISSUE_4_BEAM_CLASH_CUTIN } from './comic-data-late.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
 import { emitObjectiveDemolishedPayoff } from '../world/destruction-fx.js';
+import { scheduleNarAudio } from '../core/narrative-audio.js';
 
 const OBJ_PAYOFF_KINDS = new Set([
   'mock_block', 'test_bunker', 'power_substation', 'radar_mast', 'seawall_gate', 'desalination_tower', 'cryo_warehouse',
-  'container_stack', 'cloning_vat', 'hatchery_manifold', 'suspension_pylon', 'broiler_gantry', 'nursery_pen',
+  'container_stack', 'cloning_vat', 'suspension_pylon', 'broiler_gantry', 'nursery_pen',
   'ark_train_loader', 'proto_warframe_turret', 'ark_umbilical_pylon',
 ]);
 
@@ -23,6 +24,7 @@ export function resetCampaignStoryFlags(dir) {
     if (!r) continue;
     r._restraintMode = null; r._libBarkDone = false; r._campPhase2 = false; r._collarOverload = false;
     r._tetherShockT = 0; r._c5NovaWarnT = 0; r._armorBarkDone = false; r._toppleBarkDone = false; r._c7LowCrownBark = false;
+    r._c6LowPleaBark = false;
   }
   dir.herdShieldCd = 0;
   const da = /** @type {any} */ (dir);
@@ -33,8 +35,10 @@ export function resetCampaignStoryFlags(dir) {
     '_c6DerailCutinDone', '_c6RationBarkDone', '_c7TurretBark', '_c7ReaperCameo', '_c7YetiCameo',
     '_c7PipHoldBark', '_c7TabsHoldWarn', '_c1LowHpBark', '_c1KoPipBark', '_c2ValveBarkDone', '_c2TowerNudge',
     '_c4LowHpBark', '_c4FlareBarkDone', '_c5LowHpBark', '_c5SurgeVanceDone', '_c3AlphaPhase2',
+    '_rallyBarkLatched', '_beamClashBarkDone',
     '_c2LowHpBark', '_c7FirstUmbBark', '_c7ValveBarkDone', '_c7PenBarkDone',
     '_c2PipIntro', '_c3AlphaKoBark', '_c7HydraBlessBark', '_escapeWaveCheerDone',
+    '_c1AllRadarsDone', '_c2BothTowersBark', '_c4ParryBarkDone', '_c6ShuttleHitBark',
   ];
   for (const k of flagKeys) da[k] = false;
   da._leashBonusNote = '';
@@ -42,6 +46,7 @@ export function resetCampaignStoryFlags(dir) {
   da._c3AlphaLeapCd = 3.2; da._c3AlphaTeleT = 0;
   da._objNotified = new Set();
   da._seenAllyIds = new Set(['sandwich_tortoise', 'melon_mint_mantis']);
+  for (const m of g?.minions?.pool || []) /** @type {any} */ (m)._lowHpWarned = false;
 }
 
 /** @type {Record<number, { short: string, title: string, detail: string }>} */
@@ -132,7 +137,7 @@ export function stepCampaignStoryBeats(dir, dt) {
   }
 
   // 1. Opening & Phase-Milestone 3D World-Space Barks + Collar-Shock VFX + Pip Vocal Cues
-  if (!dir._barkStartDone && dir.phaseTimer >= 0.75) {
+  if (!dir._barkStartDone && dir.phaseTimer >= 0.95) {
     dir._barkStartDone = true;
     if (num === 1 && pip) {
       bark(pip, '*YIP!* RIGHT BEHIND YOU!', 'ally', 2.8);
@@ -172,6 +177,11 @@ export function stepCampaignStoryBeats(dir, dt) {
     dir._c1RadarBarkDone = true;
     bark(p, '⚡ TELEMETRY MAST DOWN — ONE EYE OFF MY SHELL!', 'hero', 2.6);
   }
+  if (num === 1 && !dir._c1AllRadarsDone && g.city.buildings.some((/** @type {any} */ b) => b.kind === 'radar_mast') && g.city.buildings.every((/** @type {any} */ b) => b.kind !== 'radar_mast' || isCampBldDown(b))) {
+    dir._c1AllRadarsDone = true;
+    bark(p, '⚡ VANCE PA: “SPOTTER MASTS BLINDED! HOLD CRUISER SALVOS!”', 'comms', 2.8);
+    g.audio?.playVanceChime?.(false);
+  }
   if (num === 1 && dir.phase === 'specimen_boss') {
     const yMax = g.yeti?._campaignMaxHp || g.yeti?.spec?.maxHp || 1;
     if (g.yeti?.isAlive && !dir._c1LowHpBark && g.yeti.hp <= yMax * 0.22) {
@@ -180,7 +190,7 @@ export function stepCampaignStoryBeats(dir, dt) {
     } else if (g.yeti && !g.yeti.isAlive && !dir._c1KoPipBark && pip) {
       dir._c1KoPipBark = true;
       bark(pip, '*WHIMPER...* BANQUET, HIS TEETH WERE SHAKING...', 'ally', 2.9);
-      g.audio?.playPipVocal?.('whimper');
+      scheduleNarAudio(() => g.audio?.playPipVocal?.('whimper'), 450);
     }
   }
   if (num === 1 && dir._hesitationShown && !dir._barkMidDone) {
@@ -232,6 +242,10 @@ export function stepCampaignStoryBeats(dir, dt) {
       if (towersDown === 1 && !dir._c2TowerNudge && g.yeti?.isAlive) {
         dir._c2TowerNudge = true;
         bark(p, '⚡ ONE TOWER DOWN — TOPPLE THE TWIN PILLAR!', 'hero', 2.6);
+      } else if (towersDown >= 2 && !dir._c2BothTowersBark && g.yeti?.isAlive) {
+        dir._c2BothTowersBark = true;
+        bark(g.yeti, '❄ BOTH TOWERS GONE... FOUR MILLION DRY...', 'alert', 3.1);
+        g.audio?.playPipVocal?.('whimper');
       }
       if (!dir._c2LowHpBark && g.yeti?.isAlive && g.yeti.hp <= (g.yeti._campaignMaxHp || g.yeti.spec.maxHp) * 0.22) {
         dir._c2LowHpBark = true;
@@ -294,8 +308,8 @@ export function stepCampaignStoryBeats(dir, dt) {
         dir._barkBossDone = true;
         bark(g.yeti, '❄ AT PORT NOVAYA YOU HAD NO CHOICE—THIS COLLAR DRIVES US BOTH!', 'alert', 3.1);
         if (pip) {
-          bark(pip, '★ SATO UNLOCKED THE PENS!', 'ally', 2.9);
-          g.audio?.playPipVocal?.('cheer');
+          bark(pip, '*YIP!* IT’S THE ICE GIANT FROM THE PORT—BREAK HIS MUZZLE!', 'ally', 2.9);
+          g.audio?.playPipVocal?.('yip');
         }
       }
       if (!dir._c5LowHpBark && g.yeti.hp <= (g.yeti._campaignMaxHp || g.yeti.spec.maxHp) * 0.22) {
@@ -312,7 +326,8 @@ export function stepCampaignStoryBeats(dir, dt) {
         g.audio?.playPipVocal?.('yip');
       }
     }
-    if (dir._halfCutinShown && ((dir._c6WaveBElapsed || 0) >= 9.0 || dir._c6FirstFreedShown) && !dir._c6SatoWhisper) {
+    const justWhispered = dir._halfCutinShown && ((dir._c6WaveBElapsed || 0) >= 9.0 || (dir._c6FirstFreedShown && dir._barkMidDone)) && !dir._c6SatoWhisper;
+    if (justWhispered) {
       dir._c6SatoWhisper = true;
       bark(p, '★ SATO (STATIC): “EAST NURSERY HATCH WEDGED OPEN—FOLLOW THE RAILS...”', 'comms', 3.2);
       g.audio?.playSatoComms?.(true);
@@ -320,6 +335,10 @@ export function stepCampaignStoryBeats(dir, dt) {
     if (!dir._c6TabsAlert && g.arenaEnv?.setpieces?.campSet?.trainWarned) {
       dir._c6TabsAlert = true;
       bark(p, '⚠ T.A.B.S.: SHUTTLE DISPATCHED ON CENTER TRACK!', 'tabs', 2.6);
+    }
+    if (!dir._c6ShuttleHitBark && (g.arenaEnv?.setpieces?.campSet?.passHitBosses || 0) > 0) {
+      dir._c6ShuttleHitBark = true;
+      bark(p, '⚠ T.A.B.S.: COALITION UNIT STRUCK BY SHUTTLE-04!', 'tabs', 2.6);
     }
     if (!dir._c6DerailCutinDone && g.arenaEnv?.setpieces?.campSet?.trainDerailed) {
       dir._c6DerailCutinDone = true;
@@ -332,12 +351,21 @@ export function stepCampaignStoryBeats(dir, dt) {
       bark(pip, '*CHOMP!* CLEAN SEAWEED—NO SALT IN THESE!', 'ally', 2.6);
       g.audio?.playPipVocal?.('cheer');
     }
+    for (const r of g.rivals || []) {
+      if (!r?.isAlive || r._c6LowPleaBark) continue;
+      const rMax = r._campaignMaxHp || r.spec.maxHp;
+      if (r.hp <= rMax * 0.24) {
+        r._c6LowPleaBark = true;
+        r._collarOverload = true;
+        bark(r, r.spec.id === 'yogurt_yeti' ? '❄ THIS IRON’S CRACKING—FINISH THE CLASP!!' : '✦ ONE CLEAN BLOW ON THE JAW-BOLT—SHATTER IT!!', 'free', 3.0);
+      }
+    }
     if (dir._c6FirstFreedShown && !dir._barkMidDone) {
       dir._barkMidDone = true;
-      bark(p, '★ ONE MUZZLE DOWN — FREE THE LAST!', 'free', 3.0);
+      if (!justWhispered) bark(p, '★ ONE MUZZLE DOWN — FREE THE LAST!', 'free', 3.0);
       const remBoss = g.rivals?.find((/** @type {any} */ r) => r?.isAlive);
       if (remBoss) {
-        bark(remBoss, remBoss.spec.id === 'yogurt_yeti' ? '❄ ONE OF US GOT CLEAR—NOW BREAK MINE!!' : '✦ SHE’S FREE—SHATTER THIS CROWN TOO!!', 'free', 3.0);
+        bark(remBoss, remBoss.spec.id === 'yogurt_yeti' ? '❄ ONE OF US GOT CLEAR—NOW BREAK MINE!!' : '✦ HE’S FREE—SHATTER THIS MUZZLE TOO!!', 'free', 3.0);
       }
     }
   } else if (num === 7) {
@@ -389,6 +417,9 @@ export function stepCampaignStoryBeats(dir, dt) {
       const pLine = parryLines[(p.parryCount || 0) % parryLines.length];
       bark(pip, pLine, 'ally', 2.2);
       g.audio?.playPipVocal?.('cheer');
+    } else if (num === 4 && !pip && !dir._c4ParryBarkDone && g.mantis?.isAlive) {
+      dir._c4ParryBarkDone = true;
+      bark(g.mantis, '✦ BRIOCHE STOPPED MY SCYTHE?!', 'alert', 2.5);
     }
   } else {
     dir._seenParries = p.parryCount;
@@ -427,6 +458,10 @@ export function stepCampaignStoryBeats(dir, dt) {
     dir._dynBarkCd = 9.0;
     bark(pip, '*WHIMPER!* GET UP, BANQUET!', 'alert', 2.5);
     g.audio?.playPipVocal?.('whimper');
+  } else if (num === 4 && !pip && dir._dynBarkCd <= 0 && (p.phase === 'toppled' || p.hp <= p.spec.maxHp * 0.32)) {
+    dir._dynBarkCd = 11.0;
+    bark(p, '★ SATO: “GET UP, BANQUET—PIP’S STILL WAITING IN PEN 04!”', 'comms', 2.8);
+    g.audio?.playSatoComms?.(true);
   }
   if (dir.collarSevered && dir.herdShieldCd >= 12.6 && !dir._rallyBarkLatched) {
     dir._rallyBarkLatched = true;
@@ -463,13 +498,17 @@ export function stepCampaignStoryBeats(dir, dt) {
       const pid = freedCub.spec?.parentTitanId;
       if (pid) dir._seenAllyIds?.add(pid);
       const cubLine =
-        pid === 'yogurt_yeti'
-          ? '★ PORT NOVAYA! HE TOOK ME AT PORT NOVAYA!!'
-          : pid === 'melon_mint_mantis'
-            ? '★ NO GLASS! NO SPORES! RUN!!'
-            : pid === 'boba_basilisk'
-              ? '★ THREE VOICES—NO CHORUS WIRE!'
-              : '★ OUT OF THE CAGE! THANK YOU!';
+        penCount >= 4
+          ? '★ LAST PEN OPEN—EVERY CUB OUT OF THE PIT!!'
+          : penCount === 3
+            ? '★ EAST CHUTE CLEAR—STAY ON BANQUET’S TAIL!'
+            : pid === 'yogurt_yeti'
+              ? '★ PORT NOVAYA! HE TOOK ME AT PORT NOVAYA!!'
+              : pid === 'melon_mint_mantis'
+                ? '★ NO GLASS! NO SPORES! RUN!!'
+                : pid === 'boba_basilisk'
+                  ? '★ THREE VOICES—NO CHORUS WIRE!'
+                  : '★ OUT OF THE CAGE! THANK YOU!';
       bark(freedCub, cubLine, 'ally', 2.8);
     }
     if (penCount >= 4 && !dir._allPensAnnounced) {
@@ -518,37 +557,50 @@ export function stepCampaignStoryBeats(dir, dt) {
       dir.bonusDone = true;
       const boilBonus = num === 3 || num === 5 || num === 7 ? 25 : num === 6 ? 15 : 20;
       p.boil = clamp(p.boil + boilBonus * TUNE.boilMul, 0, 100);
+      let hasStoryBonusBark = false;
       if (num === 1) {
+        hasStoryBonusBark = true;
         if (dir.elLeash) {
           dir._leashBonusNote = ' • SATO AUDIT HIDDEN';
           dir.elLeash.textContent = 'NEURAL LEASH: JAMMED (SATO AUDIT HIDDEN)';
         }
         bark(p, '⚡ SATO (WHISPERED): “AUDIT LOG SCRUBBED—RUN CLEAR.”', 'comms', 2.8);
-        g.audio?.playSatoComms?.(false);
+        scheduleNarAudio(() => g.audio?.playSatoComms?.(false), 340);
+      } else if (num === 2) {
+        hasStoryBonusBark = true;
+        bark(p, '⚠ T.A.B.S. v0.4: “CRYO-MANIFEST INTERCEPTED — BOREAL RETALIATION ARMED.”', 'tabs', 2.9);
+        scheduleNarAudio(() => g.audio?.playTabsVoice?.(true), 340);
       } else if (num === 3) {
+        hasStoryBonusBark = true;
         if (dir.elLeash) {
           dir._leashBonusNote = ' • SATO -4% MERCY VENT';
           dir.elLeash.textContent = 'NEURAL LEASH: 85.4% (STEAM COVER -4%)';
         }
         bark(p, '⚡ SATO (COUGHING): “DROPPING YOUR GAIN—STAY IN THE STEAM!”', 'comms', 2.9);
-        g.audio?.playSatoComms?.(true);
+        scheduleNarAudio(() => g.audio?.playSatoComms?.(true), 340);
       } else if (num === 4 && g.mantis?.isAlive) {
+        hasStoryBonusBark = true;
         g.mantis._collarOverload = true;
         bark(g.mantis, '⚡ SPAN ARC CRACKED MY MUZZLE!!', 'alert', 2.8);
+      } else if (num === 6) {
+        hasStoryBonusBark = true;
+        bark(p, '★ SHUTTLE MANIFEST: SATO BADGE SCANNED AT NURSERY HATCH EAST!', 'comms', 2.9);
+        scheduleNarAudio(() => g.audio?.playSatoComms?.(true), 550);
       } else if (num === 7) {
-        bark(p, '⚠ T.A.B.S. v1.0: “NURSERY PEN QUARANTINE OVERRIDDEN.”', 'tabs', 2.9);
-        g.audio?.playTabsVoice?.(true);
+        hasStoryBonusBark = true;
+        bark(p, '⚠ T.A.B.S. v1.0: “EXTERIOR WAR-FRAMES OFFLINE — INTERNAL TURRETS QUARANTINED.”', 'tabs', 2.9);
+        scheduleNarAudio(() => g.audio?.playTabsVoice?.(true), 340);
       }
       g.fx?.ring?.(p.x, p.z, 1.8, 15.0, 0xffe266, 0.55);
       g.pixel?.pulseWorldLight?.(p.x, 8.5, p.z, 0xffe266, 1.35);
-      g.audio?.playHerdRallyHorn?.();
+      if (num !== 6) g.audio?.playHerdRallyHorn?.();
       const bonusBark =
         num === 1 ? '★ RELAY JAMMED — AUDIT SIGNAL BLACKOUT!'
         : num === 2 ? '★ CRYO-CHAIN BROKEN!'
         : num === 3 ? '★ STEAM VENTED — SATO DROPPED COLLAR GAIN!'
         : num === 5 && penCount >= 4 ? '★ ALL 4 PENS FREE!'
         : `★ ${spec.title}`;
-      bark(p, bonusBark, 'free', 2.8);
+      if (!hasStoryBonusBark) bark(p, bonusBark, 'free', 2.8);
       g.hud?.showCallout?.(`★ ${spec.title}`, spec.detail, '#ffe46c');
     }
   }

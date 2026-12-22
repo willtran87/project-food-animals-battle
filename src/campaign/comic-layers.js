@@ -157,10 +157,13 @@ export class ComicLayerCompositor {
     }
   }
 
-  ensureCutInsLoaded() {
+  ensureCutInsLoaded(courseNum = 0) {
     this.ensureJuvenileAssets('butterback_cub');
     this.ensureJuvenileAssets('mint_sprouts');
     this.ensureJuvenileAssets('prototype_brood');
+    if (courseNum === 1 || courseNum === 2 || courseNum >= 5) this.ensureTitanAssets('yeti');
+    if (courseNum === 4 || courseNum >= 6) this.ensureTitanAssets('mantis');
+    if (courseNum === 7) this.ensureTitanAssets('hydra');
     for (const k of [
       'atoll_crater',
       'bunker_generals',
@@ -559,7 +562,7 @@ export class ComicLayerCompositor {
           : shot.collarShatterFx ||
               shot.borderless ||
               shot.dawnExtras ||
-              (bgKey === 'ash_railyard' && !shot.rivalLayout?.tethered && !shot.rival2Layout?.tethered)
+              (bgKey === 'ash_railyard' && Boolean(shot.rivalLayout || shot.rival2Layout) && !shot.rivalLayout?.tethered && !shot.rival2Layout?.tethered)
             ? 'cheer'
             : shot.playerPose === 'stride' || shot.fgKey === 'fg_bulkhead'
               ? 'stride'

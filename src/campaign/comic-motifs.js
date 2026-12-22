@@ -622,12 +622,13 @@ export class ComicCutInHud {
       this._showNow(spec);
       return;
     }
-    // Queue overlapping cut-ins (max 2 buffered) instead of clobbering mid-sentence dramatic beats!
-    if (this.ttl > 0.65 && this.animT < 2.2) {
+    const protectPrio = this._curPriority && !spec.priority;
+    // Queue overlapping cut-ins (max 2 buffered) and protect active priority beats from premature preemption.
+    if (this.ttl > 0.65 && (this.animT < 2.2 || protectPrio)) {
       if (this._queue.length < 2 && !this._queue.some((q) => q.id === spec.id)) {
         this._queue.push(spec);
       }
-      this.ttl = Math.min(this.ttl, Math.max(0.55, 2.8 - this.animT));
+      if (!protectPrio) this.ttl = Math.min(this.ttl, Math.max(0.55, 2.8 - this.animT));
       return;
     }
     this._showNow(spec);
@@ -695,7 +696,10 @@ export class ComicCutInHud {
     this._paintArt();
     this.el.classList.add('visible');
     const aud = /** @type {any} */ (this.audio);
-    if (spec.id === 'radio_jam') {
+    if (this._gesture === 'zap') aud?.playTeslaArc?.(0.42);
+    if (spec.id === 'c4_beam_clash') {
+      aud?.playBeamIgnition?.('sandwich_tortoise');
+    } else if (spec.id === 'radio_jam') {
       aud?.playRadioSquelch?.(true);
     } else if (spec.id === 'pattern_doubt') {
       aud?.playRadioSquelch?.(true);
@@ -706,8 +710,10 @@ export class ComicCutInHud {
     } else if (spk === 'vance' && aud?.playVanceChime) {
       aud.playVanceChime(cNum >= 4);
     } else if (spk === 'free') {
-      if (this._focus === 'pip' && cNum !== 5) aud?.playPipVocal?.('cheer');
-      else if (this._focus !== 'pip') {
+      if (this._focus === 'pip') {
+        if (cNum === 5) aud?.playHerdRallyHorn?.();
+        else aud?.playPipVocal?.('cheer');
+      } else {
         const rId =
           this._focus === 'yeti' || this._focus === 'rival'
             ? 'yogurt_yeti'
@@ -721,7 +727,6 @@ export class ComicCutInHud {
     } else if (this._focus === 'pip' && aud?.playPipVocal) {
       aud.playPipVocal('yip');
     } else {
-      if (this._gesture === 'zap') aud?.playTeslaArc?.(0.45);
       this.audio?.playRadioSquelch?.(spec.style === 'alert');
     }
   }

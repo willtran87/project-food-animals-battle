@@ -473,7 +473,7 @@ export function buildMelonMintMantisRig() {
   {
     // Direct mesh dorsal mint-calyx saddle overlapping `torso` (`0.000u` attachment gap!)
     const sb = new Builder(PAL);
-    addJointBulb(sb, { x: 0, y: 0.25, z: 0.52, rx: 2.25, ry: 1.38, rz: 1.78, topHex: PAL.mintBright, botHex: PAL.rindDeep, ruffAmp: 0.07, tile: 5, matClass: 5 });
+    addJointBulb(sb, { x: 0, y: 0.25, z: 0.52, rx: 2.25, ry: 1.38, rz: 1.78, topHex: PAL.mintBright, botHex: PAL.rindDeep, ruffAmp: 0.07, tile: 5, matClass: 4 });
     addMintLeaf(sb, { x: 0, y: 0.65, z: -0.15, len: 5.4, wid: 2.15, rx: -2.38, dew: true });
     wingsIntact.add(buildChar(sb, true));
 
@@ -545,7 +545,7 @@ export function buildMelonMintMantisRig() {
   const wingsBroken = new THREE.Group();
   {
     const bb = new Builder(PAL);
-    addJointBulb(bb, { x: 0, y: 0.15, z: 0.45, rx: 2.25, ry: 1.32, rz: 1.75, topHex: PAL.mintMid, botHex: PAL.rindDeep, tile: 5, matClass: 5 });
+    addJointBulb(bb, { x: 0, y: 0.15, z: 0.45, rx: 2.25, ry: 1.32, rz: 1.75, topHex: PAL.mintMid, botHex: PAL.rindDeep, tile: 5, matClass: 4 });
     bb.sym((s) => {
       pushCurvedHorn(bb, {
         pts: [[s * 1.25, 0.45, -0.35], [s * 1.75, 0.25, -1.15], [s * 2.15, -0.05, -1.95]],
@@ -966,6 +966,8 @@ export function buildMelonMintMantisRig() {
     chin: mkAnchor(head, 0, 0.35, 2.42),
     clawTipL: mkAnchor(armL.hand, 0, -1.65, 1.35),
     clawTipR: mkAnchor(armR.hand, 0, -1.65, 1.35),
+    scytheTipL: mkAnchor(armL.forearm, 0.2, -7.75, 0.65),
+    scytheTipR: mkAnchor(armR.forearm, -0.2, -7.75, 0.65),
     jawTip: mkAnchor(head, 0, 0.22, 2.55),
     tailTip: mkAnchor(tails[4], 0, 0.2, -1.95),
   };

@@ -33,6 +33,9 @@ import { runPass14Audits } from './pass14-audit.mjs';
 import { runPass15Audits } from './pass15-audit.mjs';
 import { runPass16Audits } from './pass16-audit.mjs';
 import { runPass17Audits } from './pass17-audit.mjs';
+import { runPass18Audits } from './pass18-audit.mjs';
+import { runPass19Audits } from './pass19-audit.mjs';
+import { runPass20Audits } from './pass20-audit.mjs';
 
 const scene = new THREE.Scene();
 const fx = new FxManager(scene);
@@ -589,7 +592,10 @@ for (const aid of ARENA_ORDER) {
   runPass15Audits({ city, arenaEnv });
   runPass16Audits({ city, arenaEnv, t0 });
   runPass17Audits({ city, arenaEnv, t0 });
+  runPass18Audits({ city, arenaEnv, t0 });
+  runPass19Audits({ city, arenaEnv, t0 });
+  runPass20Audits({ city, arenaEnv, t0 });
 }
 
-console.log('PASS: All 11 Lived-In Arenas, 400+ Destructible Props, Landmarks, Pass 11-17 Audits verified!');
+console.log('PASS: All 11 Lived-In Arenas, 400+ Destructible Props, Landmarks, Pass 11-20 Audits verified!');
 

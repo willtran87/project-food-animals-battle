@@ -50,7 +50,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     for (const sx of [-1, 1]) {
       for (const tz of [-20, 20]) {
         buckets[0].push({ x: sx * 9.8, z: tz, yaw: 0, hex: carHexes[Math.abs(tz) % 4], motion: 'lineZ', spd: 5.4, span: 18, phase: tz * 0.1 });
-        buckets[0].push({ x: sx * 29.8, z: tz * 0.9, yaw: 0, hex: carHexes[(Math.abs(tz) + 1) % 4], motion: 'lineZ', spd: 4.8, span: 16, phase: tz * 0.14 });
+        buckets[0].push({ x: sx * 31.2, z: tz * 0.95, yaw: 0, hex: carHexes[(Math.abs(tz) + 1) % 4], motion: 'lineZ', spd: 4.8, span: 12, phase: tz * 0.14 });
       }
       for (const mx of [12, 32]) buckets[0].push({ x: sx * mx, z: 48, yaw: Math.PI, hex: carHexes[mx % 4] });
       for (const sz of [-32, -4, 4, 32]) buckets[1].push({ x: sx * 14.8, z: sz, yaw: 0, hex: carHexes[Math.abs(sz) % 4], scale: 0.92 });
@@ -162,7 +162,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
         buckets[0].push({ x, z: -9.5, yaw: 1.57, hex: carHexes[(x | 0) % 4] });
       }
     }
-    for (const nz of [-30, -38, -46, -56]) {
+    for (const nz of [-30, -34, -38, -46, -56]) {
       buckets[0].push({ x: -5.5, z: nz, yaw: 0, hex: carHexes[Math.abs(nz) % 4] });
       buckets[1].push({ x: 6.5, z: nz, yaw: 0, hex: carHexes[(Math.abs(nz) + 1) % 4], scale: 0.9 });
       buckets[2].push({ x: -12.8, z: nz, yaw: 0.8, hex: 0xffffff });
@@ -170,7 +170,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     }
   } else if (aid === 'eden_domes') {
     for (let i = 0; i < 14; i++) {
-      const orbitR = 25.0;
+      const orbitR = 10.6;
       const a = (i / 14) * Math.PI * 2;
       buckets[0].push({ x: Math.cos(a) * orbitR, z: Math.sin(a) * orbitR, yaw: -a, hex: carHexes[i % 4], motion: 'orbit', orbitR, spd: (i % 2 === 0 ? 1 : -1) * (0.16 + (i % 3) * 0.04), phase: a });
     }
@@ -188,10 +188,10 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     }
   } else if (aid === 'lantern_market') {
     const lagoonLanes = [
-      [8.2, -24.0, 'lineZ', 3.4, 7],
-      [-8.2, 24.0, 'lineZ', -3.2, 7],
-      [24.0, 8.2, 'lineX', 3.3, 6],
-      [-24.0, -8.2, 'lineX', -3.5, 6],
+      [8.4, -31.8, 'lineZ', 2.4, 3.6],
+      [-8.4, 31.8, 'lineZ', -2.4, 3.6],
+      [26.5, 7.6, 'lineX', 2.4, 3.4],
+      [-26.5, -7.6, 'lineX', -2.4, 3.4],
     ];
     for (let i = 0; i < lagoonLanes.length; i++) {
       const [lx, lz, mKind, spd, span] = /** @type {[number, number, 'lineX'|'lineZ', number, number]} */ (lagoonLanes[i]);
@@ -201,24 +201,21 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       for (const d of [16, 22, 29, 36, 44, 54]) {
         buckets[0].push({ x: ave * 4.3, z: ave * d, yaw: 0, hex: carHexes[d % 4] });
         buckets[0].push({ x: ave * d, z: -ave * 4.3, yaw: 1.57, hex: carHexes[(d + 1) % 4] });
-        // Tier 1: Red-and-Gold Canopy Night-Market Noodle Stalls (embankment-safe ±44.5)
         buckets[1].push({ x: ave * (20 + (d % 3) * 4.5), z: ave * 44.5, yaw: 0, hex: carHexes[(d + 2) % 4], scale: 0.95 });
         buckets[1].push({ x: -ave * 44.5, z: ave * (20 + (d % 3) * 4.5), yaw: 1.57, hex: carHexes[(d + 3) % 4], scale: 0.95 });
-        // Tier 2: Red Banquet Tables with Stools & Towering Dim-Sum Steamer Stacks
         buckets[2].push({ x: ave * (24.0 + ((d % 2) * 6 - 3)), z: ave * (24.0 + (((d + 1) % 2) * 6 - 3)), yaw: d, hex: 0xffffff });
         buckets[2].push({ x: ave * 45.5, z: -ave * (d * 0.75), yaw: d, hex: 0xffffff });
-        // Tier 3: Carved Stone Pagoda Lantern Pillars & Silk Festival Banner Poles along Moon-Bridges & Plaza!
         buckets[3].push({ x: ave * 5.0, z: d * 0.72, yaw: 0, hex: 0xffffff });
         buckets[3].push({ x: -ave * 5.0, z: -d * 0.72, yaw: 0, hex: 0xffffff });
         buckets[3].push({ x: d * 0.72, z: ave * 5.0, yaw: 1.57, hex: 0xffffff });
       }
     }
   } else {
-    // Downtown Bayfront: Live Driving Boulevard Traffic + Dense Sidewalk Cafes, Bus Shelters, Streetlights/Hydrants & Trees!
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       const lane = i % 2 === 0 ? -3.4 : 3.4;
-      buckets[0].push({ x: lane, z: -30 + i * 9, yaw: lane > 0 ? 0 : Math.PI, hex: carHexes[i % 4], motion: 'lineZ', spd: (lane > 0 ? 1 : -1) * (8.5 + (i % 3) * 1.8), span: 56, phase: i * 1.4 });
-      buckets[0].push({ x: -30 + i * 9, z: lane, yaw: lane > 0 ? 1.57 : -1.57, hex: carHexes[(i + 2) % 4], motion: 'lineX', spd: (lane > 0 ? 1 : -1) * (8.2 + (i % 3) * 1.6), span: 56, phase: i * 1.1 });
+      const arm = i < 4 ? -34 : 34;
+      buckets[0].push({ x: lane, z: arm, yaw: lane > 0 ? 0 : Math.PI, hex: carHexes[i % 4], motion: 'lineZ', spd: (lane > 0 ? 1 : -1) * (8.5 + (i % 3) * 1.8), span: 20, phase: i * 1.4 });
+      buckets[0].push({ x: arm, z: lane, yaw: lane > 0 ? 1.57 : -1.57, hex: carHexes[(i + 2) % 4], motion: 'lineX', spd: (lane > 0 ? 1 : -1) * (8.2 + (i % 3) * 1.6), span: 20, phase: i * 1.1 });
     }
     const clear = (/** @type {number} */ t) => Math.abs(t) > 8.5 && Math.abs(Math.abs(t) - 38) > 4.5;
     for (let t = -58; t <= 58; t += 8.5) {
@@ -266,7 +263,9 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     }
   }
   for (let tier = 0; tier < 4; tier++) {
-    buckets[tier] = buckets[tier].filter((it) => it.motion || !isArenaWaterZone(aid, it.x, it.z));
+    buckets[tier] = buckets[tier].filter((it) =>
+      it.motion || (!isArenaWaterZone(aid, it.x, it.z) && !(arenaSpec.buildings || []).some((b) => Math.abs(it.x - b.x) < b.w * 0.5 + 1.4 && Math.abs(it.z - b.z) < b.d * 0.5 + 1.4))
+    );
   }
 
   const geos = _buildBiomePropGeometries(aid);
@@ -279,6 +278,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     inst.receiveShadow = true;
     inst.frustumCulled = false;
+    inst.matrixAutoUpdate = false;
 
     const useTint = tier === 0 || (tier === 1 && aid !== 'eden_domes' && aid !== 'subterranean_hatchery');
     for (let i = 0; i < list.length; i++) {
@@ -340,12 +340,12 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     hb.gball('carRed', 2.0, 0.18, 0, 0, 0.45, -2.55);
     hb.flex(0);
     hb.gball('neonCyan', 2.1, 0.24, 0, 0, -0.38, 0.95);
-    group.add(hb.build(WORLD_TOON, { shadow: false, receiveShadow: false }));
+    group.add(hb.build(WORLD_TOON, { shadow: false, receiveShadow: true }));
 
     const rb = new Builder(ARENA_PAL);
     rb.box('steel', 3.5, 0.05, 0.2, 0, 0.52, 0);
     rb.box('steel', 0.2, 0.05, 3.5, 0, 0.52, 0);
-    const rotor = rb.build(WORLD_TOON, { shadow: false, receiveShadow: false });
+    const rotor = rb.build(WORLD_TOON, { shadow: false, receiveShadow: true });
     group.add(rotor);
 
     arenaGroup.add(group);

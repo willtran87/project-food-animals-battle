@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp, TAU } from '../core/util.js';
+import { ensureIndexedGeometry, weldSmoothNormalsFast } from './geo-index.js';
 
 const _cA = new THREE.Color();
 const _cB = new THREE.Color();
@@ -36,45 +37,7 @@ export function lerpHex(h1, h2, t) {
  * @param {THREE.BufferGeometry} geo
  */
 export function weldSmoothNormals(geo) {
-  const pos = geo.attributes.position;
-  const nor = geo.attributes.normal;
-  if (!pos || !nor) return;
-  /** @type {Map<string, number[]>} */
-  const buckets = new Map();
-  const n = pos.count;
-  for (let i = 0; i < n; i++) {
-    const kx = Math.round(pos.getX(i) * 250);
-    const ky = Math.round(pos.getY(i) * 250);
-    const kz = Math.round(pos.getZ(i) * 250);
-    const key = `${kx},${ky},${kz}`;
-    let arr = buckets.get(key);
-    if (!arr) {
-      arr = [];
-      buckets.set(key, arr);
-    }
-    arr.push(i);
-  }
-  for (const arr of buckets.values()) {
-    if (arr.length < 2) continue;
-    let sx = 0;
-    let sy = 0;
-    let sz = 0;
-    for (let k = 0; k < arr.length; k++) {
-      const idx = arr[k];
-      sx += nor.getX(idx);
-      sy += nor.getY(idx);
-      sz += nor.getZ(idx);
-    }
-    const len = Math.hypot(sx, sy, sz);
-    if (len > 1e-5) {
-      sx /= len;
-      sy /= len;
-      sz /= len;
-      for (let k = 0; k < arr.length; k++) {
-        nor.setXYZ(arr[k], sx, sy, sz);
-      }
-    }
-  }
+  weldSmoothNormalsFast(geo);
 }
 
 /**
@@ -138,25 +101,27 @@ export function pushCustomSculpt(
     weldSmoothNormals(indexedGeo);
   }
   const idxAttr = indexedGeo.index;
-  const idxArr = idxAttr ? idxAttr.array : null;
-  const g = idxAttr ? indexedGeo.toNonIndexed() : indexedGeo;
+  const expanded = Boolean(b.keepNonIndexed && idxAttr);
+  const mapIdx = expanded && idxAttr ? idxAttr.array : null;
+  const g = expanded ? indexedGeo.toNonIndexed() : b.keepNonIndexed ? indexedGeo : ensureIndexedGeometry(indexedGeo);
   const pos = g.attributes.position;
   const nor = g.attributes.normal;
   const col = g.attributes.color;
   const n = pos.count;
 
-  // Expand per-vertex flex weights and intrinsic curve-following UVs if indexedGeo was expanded to non-indexed
   const fx = new Float32Array(n * 4);
   const tid = glowMul ? 0 : tile1Based + 32 * matClass;
+  const flexIsNum = typeof flexWeight === 'number';
+  const flexScalar = flexIsNum ? flexWeight : 0;
 
   for (let i = 0; i < n; i++) {
     if (glowMul) {
       col.setXYZ(i, col.getX(i) * glowMul, col.getY(i) * glowMul, col.getZ(i) * glowMul);
     }
+    const srcIdx = mapIdx ? mapIdx[i] : i;
     let u;
     let v;
     if (customUvs) {
-      const srcIdx = idxArr ? idxArr[i] : i;
       u = customUvs[srcIdx * 2];
       v = customUvs[srcIdx * 2 + 1];
     } else {
@@ -179,13 +144,7 @@ export function pushCustomSculpt(
     fx[i * 4] = u * b.uvScale;
     fx[i * 4 + 1] = v * b.uvScale;
     fx[i * 4 + 2] = tid;
-    fx[i * 4 + 3] = typeof flexWeight === 'number' ? flexWeight : 0;
-  }
-
-  if (typeof flexWeight !== 'number' && idxArr) {
-    for (let i = 0; i < n; i++) {
-      fx[i * 4 + 3] = flexWeight[idxArr[i]] || 0;
-    }
+    fx[i * 4 + 3] = flexIsNum ? flexScalar : /** @type {Float32Array} */ (flexWeight)[srcIdx] || 0;
   }
 
   g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4));

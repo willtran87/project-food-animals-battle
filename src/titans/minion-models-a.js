@@ -33,25 +33,37 @@ import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
 import { addJointBulb, getContactShadowAlphaTex } from './sockets.js';
 import { clamp } from '../core/util.js';
 
+/** @type {THREE.BufferGeometry | null} */
+let _minionShadowGeo = null;
+/** @type {THREE.MeshBasicMaterial | null} */
+let _minionShadowMat = null;
+
 /**
  * Create a single oval ground-contact shadow disc sized to a half-scale minion's stance.
+ * Shares a single unit geometry & material across all minions (`mesh.scale` carries `(rx, rz)`).
  * @param {number} rx
  * @param {number} rz
  */
 export function createMinionShadowMesh(rx, rz) {
-  const geo = new THREE.CircleGeometry(1.12, 16);
-  geo.rotateX(-Math.PI / 2);
-  geo.scale(rx, 1, rz);
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0x0d1226,
-    alphaMap: getContactShadowAlphaTex(),
-    transparent: true,
-    opacity: 0.48,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
+  if (!_minionShadowGeo) {
+    _minionShadowGeo = new THREE.CircleGeometry(1.12, 16);
+    _minionShadowGeo.rotateX(-Math.PI / 2);
+  }
+  if (!_minionShadowMat) {
+    _minionShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0d1226,
+      alphaMap: getContactShadowAlphaTex(),
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      toneMapped: false,
+    });
+  }
+  const mesh = new THREE.Mesh(_minionShadowGeo, _minionShadowMat);
   mesh.position.y = 0.05;
+  mesh.scale.set(rx, 1, rz);
+  mesh.userData.baseRx = rx;
+  mesh.userData.baseRz = rz;
   return mesh;
 }
 

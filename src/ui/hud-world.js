@@ -433,7 +433,10 @@ export class HudWorldOverlay {
           hasRival && statusRival &&
           rivalDist <= 28.0 &&
           ((statusRival.recoilTimer || 0) > 0.1 || (statusRival.phase === 'recovery' && !statusRival.moveHitConfirmed));
-        this.els.aimReticle.classList.toggle('exec-mode', (hasRival && statusRival?.phase === 'toppled') || Boolean(rivalWindingUp) || Boolean(rivalOpen));
+        this.els.aimReticle.classList.toggle('exec-mode', Boolean(hasRival && statusRival?.phase === 'toppled'));
+        this.els.aimReticle.classList.toggle('warn-grab', Boolean(isGrabTell));
+        this.els.aimReticle.classList.toggle('warn-parry', Boolean(rivalWindingUp && !isGrabTell && statusRival?.phase !== 'toppled'));
+        this.els.aimReticle.classList.toggle('warn-open', Boolean(rivalOpen && !rivalWindingUp && statusRival?.phase !== 'toppled'));
         this.els.aimReticle.classList.toggle('out-of-range', !lockedOn && cursorDist > 21.5 && !rivalWindingUp);
         const heldKind = /** @type {any} */ (player).heldPropKind || '';
         let soloMinDist = 999;
@@ -448,15 +451,15 @@ export class HudWorldOverlay {
         const lbl = hasRival && statusRival?.phase === 'toppled' && rivalDist <= 34.5
           ? `EXEC [${grappleKey}]`
           : isGrabTell
-            ? 'GRAB! SIDESTEP [SPACE]'
+            ? 'GRAB! [SPACE]'
             : rivalWindingUp && statusRival?.phase === 'commit'
-              ? 'LOCKED — PARRY [SHIFT] / DODGE!'
+              ? 'PARRY [SHIFT]!'
               : heldKind
                 ? `HURL [${grappleKey} / RMB]`
                 : rivalWindingUp
-                  ? 'WINDUP — STEP / COUNTER!'
+                  ? 'WINDUP'
                   : rivalOpen
-                    ? 'OPEN — PUNISH!'
+                    ? 'OPEN!'
                     : !hasRival && soloMinDist < 42
                       ? `BROOD ${Math.round(soloMinDist)}m`
                       : !lockedOn
@@ -478,7 +481,7 @@ export class HudWorldOverlay {
     let flankScrY = 0;
     let bestFlankUrgency = -Infinity;
 
-    /** @type {Array<{ el: HTMLElement, x: number, y: number, anchor?: string }>} */
+    /** @type {Array<{ el: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string }>} */
     const tagSlots = [];
     for (let i = 0; i < this.els.overTags.length; i++) {
       const tagUi = this.els.overTags[i];
@@ -500,19 +503,20 @@ export class HudWorldOverlay {
           rvDist <= 26.5 &&
           ((rv.recoilTimer || 0) > 0.1 || (rv.phase === 'recovery' && !rv.moveHitConfirmed));
         const hasHoldTag = /** @type {any} */ (rv)._campaignHoldOff !== undefined && rivals.filter((r) => r?.isAlive).length >= 2;
+        const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
+        const W = pixel.W || 1280;
+        const H = pixel.H || 720;
+        const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 104 || this._pt.y > H - 46;
         const hideAsLockedTarget =
-          player.isAlive && rv === lockedRival && lockedOn && !rvGrab && !rvCommit && !rvTell && !hasHoldTag;
+          player.isAlive && rv === lockedRival && lockedOn && !hasHoldTag && !clampedOffscreen;
         if (hideAsLockedTarget) {
           tagUi.root.style.display = 'none';
         } else {
-          const vis = pixel.worldToScreen(rv.x, (rv.phase === 'toppled' ? 11.5 : 19.2) + (rv.y || 0), rv.z, this._pt);
-          const W = pixel.W || 1280;
-          const H = pixel.H || 720;
-          const clampedOffscreen = !vis || this._pt.x < 46 || this._pt.x > W - 46 || this._pt.y < 104 || this._pt.y > H - 46;
           tagUi.root.style.display = 'block';
           if (vis || clampedOffscreen) {
-            const safeRv = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 72);
-            tagSlots.push({ el: tagUi.root, x: safeRv.x, y: safeRv.y, anchor: 'translate(-50%, -100%)' });
+            const rvHalfW = rvGrab || rvCommit || rvTell || rvWhiff ? 104 : 72;
+            const safeRv = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 72, rvHalfW, 22, 1);
+            tagSlots.push({ el: tagUi.root, x: safeRv.x, y: safeRv.y, halfW: rvHalfW, boxH: 22, anchorY: 1, anchor: 'translate(-50%, -100%)' });
             tagUi.root.style.opacity = clampedOffscreen ? '0.86' : '1';
             tagUi.root.classList.toggle('toppled', rv.phase === 'toppled');
             tagUi.root.classList.toggle('warn-grab', Boolean(rvGrab));
@@ -582,13 +586,20 @@ export class HudWorldOverlay {
       const vx = flankScrX - this._pScreen.x;
       const vy = flankScrY - this._pScreen.y;
       const ang = Math.atan2(vy, vx);
-      let wx = Math.round(this._pScreen.x + Math.cos(ang) * 76);
-      let wy = Math.round(this._pScreen.y + Math.sin(ang) * 76);
-      if (isOff) {
-        const safeFl = clampWorldSafe(flankScrX, flankScrY, W, H, 92, 108, 86);
-        wx = Math.min(W - 140, safeFl.x);
-        wy = safeFl.y;
-      }
+      const safeFl = clampWorldSafe(
+        isOff ? flankScrX : Math.round(this._pScreen.x + Math.cos(ang) * 76),
+        isOff ? flankScrY : Math.round(this._pScreen.y + Math.sin(ang) * 76),
+        W,
+        H,
+        92,
+        108,
+        86,
+        58,
+        24,
+        0.5
+      );
+      const wx = safeFl.x;
+      const wy = safeFl.y;
       const mvKind = flanker.currentMove?.kind || 'heavy';
       const warnColor = mvKind === 'clinch_attempt' ? '#ff5c5c' : mvKind === 'breath' ? '#7ef6ff' : '#ffd24c';
       const tagKind = mvKind === 'clinch_attempt' ? 'GRAB!' : mvKind === 'breath' ? 'BEAM!' : mvKind === 'charge_heavy' ? 'LEAP!' : 'STRIKE!';
@@ -623,10 +634,13 @@ export class HudWorldOverlay {
       }
       mTag.root.style.display = 'block';
       const safeMin = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 82, 56, 22, 1);
-      mTag.root.style.opacity = isAlly && isOff ? '0.86' : '0.88';
-      tagSlots.push({ el: mTag.root, x: safeMin.x, y: safeMin.y, anchor: 'translate(-50%, -100%)' });
       const isAlpha = !isAlly && Boolean(/** @type {any} */ (m)._isEliteAlpha);
-      const dispName = isPip ? 'PIP (07)' : isAlpha ? 'ELITE MINT-SPROUT ALPHA' : m.spec.name.toUpperCase();
+      const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
+      const distPlayer = Math.hypot(m.x - player.x, m.z - player.z);
+      const isDimMinion = !isAlly && !isAlpha && !isOff && distPlayer > 36 && m.hp >= mMax * 0.99;
+      mTag.root.style.opacity = isAlly && isOff ? '0.86' : isDimMinion ? '0.60' : '0.88';
+      tagSlots.push({ el: mTag.root, x: safeMin.x, y: safeMin.y, anchor: 'translate(-50%, -100%)' });
+      const dispName = isPip ? 'PIP (07)' : isAlpha ? 'ALPHA SPROUT' : m.spec.name.toUpperCase();
       const pipArrow =
         isAlly && isOff
           ? Math.abs(this._pt.x - W * 0.5) >= Math.abs(this._pt.y - H * 0.5)
@@ -640,9 +654,11 @@ export class HudWorldOverlay {
       const label = isAlly || isAlpha ? `${pipArrow}★ ${dispName}` : dispName;
       if (mTag.lbl.textContent !== label) mTag.lbl.textContent = label;
       const col = isAlly ? '#8effb2' : isAlpha ? '#6effa4' : '#ffd58a';
-      if (mTag.lbl.style.color !== col) mTag.lbl.style.color = col;
-      mTag.fill.style.background = isAlly ? '#4ce884' : isAlpha ? '#58ff9c' : '#ff8c52';
-      const mMax = /** @type {any} */ (m)._maxHp || m.spec.maxHp;
+      if (mTag.lbl.dataset.c !== col) {
+        mTag.lbl.dataset.c = col;
+        mTag.lbl.style.color = col;
+        mTag.fill.style.background = isAlly ? '#4ce884' : isAlpha ? '#58ff9c' : '#ff8c52';
+      }
       mTag.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / mMax)).toFixed(3)})`;
     }
     layoutWorldOverTags([...popOcc.map((o) => ({ x: o.x, y: o.y, fixed: true })), ...tagSlots], 30, 128, 102, pixel.W || 1280, pixel.H || 720);
@@ -692,7 +708,8 @@ export class HudWorldOverlay {
       if (vis) {
         const safeSp = clampWorldSafe(this._pt.x, this._pt.y, pixel.W || 1280, pixel.H || 720, 110, 106, 86);
         if (el.textContent !== pr.label) el.textContent = pr.label;
-        if (el.style.color !== pr.color) {
+        if (el.dataset.c !== pr.color) {
+          el.dataset.c = pr.color;
           el.style.color = pr.color;
           el.style.borderColor = pr.color;
         }

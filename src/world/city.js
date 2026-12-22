@@ -3,9 +3,11 @@
  * High-Density Isometric Arenas & Compartmentalized Destruction (`src/world/city.js`).
  */
 import * as THREE from 'three';
-import { Builder, WORLD_TOON, createToonMaterial } from '../gfx/build.js';
+import { Builder, WORLD_TOON } from '../gfx/build.js';
+import { freezeStaticHierarchy } from '../gfx/geo-index.js';
 import { clamp } from '../core/util.js';
 import { getBuildingMatFx, stepCityLivingSystems, triggerBuildingRecoil } from './destruction-fx.js';
+import { resolveStaticColliderPush } from './debris-physics.js';
 import {
   buildGroundAndGrid,
   buildOuterDistrictAndSkyline,
@@ -68,7 +70,8 @@ export class CityArena {
     this._occludeMatPool = [];
     /** @type {Array<{ group: THREE.Object3D, x: number, z: number, w: number, d: number, h: number, baseH?: number, occluding: number }>} */
     this.setpieceOccluders = [];
-    this._setpieceOccMat = createToonMaterial({ isCharacter: false });
+    /** @type {THREE.Material | null} */
+    this._setpieceOccMat = null;
 
     /** @type {THREE.InstancedMesh[]} */
     this.propInsts = [];
@@ -145,6 +148,7 @@ export class CityArena {
   _createBuilding(spec, slotIdx) {
     const b = new Builder(ARENA_PAL);
     b.inlineGlow = true;
+    b.keepNonIndexed = true;
     b.subdiv = true;
     const hMul = isCustomArenaStructure(spec.kind) ? 1.12 : 0.72;
     const scaledSpec = { ...spec, h: +(spec.h * hMul).toFixed(2) };
@@ -157,14 +161,10 @@ export class CityArena {
 
     const mesh = b.build(WORLD_TOON, { shadow: !!spec.shadow, receiveShadow: true });
     mesh.position.set(spec.x, 0, spec.z);
-    mesh.updateMatrixWorld(true);
-    mesh.matrixAutoUpdate = false;
+    freezeStaticHierarchy(mesh);
     this.arenaGroup.add(mesh);
 
     const maxHp = spec.tier === 3 ? 280 : spec.tier === 2 ? 120 : 48;
-    if (!this._occludeMatPool[slotIdx]) {
-      this._occludeMatPool[slotIdx] = createToonMaterial({ isCharacter: false });
-    }
     const occludeMat = this._occludeMatPool[slotIdx];
     /** @type {KB.Building} */
     const bld = {
@@ -193,6 +193,7 @@ export class CityArena {
   /** @param {boolean} on */
   setWarmVisibility(on) {
     this.scene.userData.hasOccluding = false;
+    this.debris?.setWarmVisibility?.(on);
   }
 
   reset() {
@@ -327,7 +328,7 @@ export class CityArena {
       this.debris.scatterAt(body.x, body.z, 0, 0, body.radius * 0.85, 0.38);
     }
 
-    const actSlot = typeof actor?.slot === 'number' ? actor.slot : typeof body.slot === 'number' ? body.slot : -1;
+    const actSlot = typeof actor === 'number' ? actor : typeof actor?.slot === 'number' ? actor.slot : typeof body.slot === 'number' ? body.slot : -1;
     this.crushStreetPropsAt(body.x, body.z, body.radius, actor || body);
 
     /** @type {KB.Building | null} */
@@ -433,18 +434,10 @@ export class CityArena {
 
     if (this.staticColliders.length > 0) {
       for (const sc of this.staticColliders) {
-        const cx = clamp(body.x, sc.x - sc.hw, sc.x + sc.hw);
-        const cz = clamp(body.z, sc.z - sc.hd, sc.z + sc.hd);
-        const dx = body.x - cx;
-        const dz = body.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < body.radius * body.radius) {
-          const dist = Math.sqrt(d2);
-          if (dist > 0.0001) {
-            const push = body.radius - dist;
-            body.x += (dx / dist) * push;
-            body.z += (dz / dist) * push;
-          }
+        const p = resolveStaticColliderPush(body.x, body.z, body.radius, sc);
+        if (p) {
+          body.x += p.px;
+          body.z += p.pz;
         }
       }
     }
@@ -601,6 +594,7 @@ export class CityArena {
       if (!hitBld) hitBld = bld;
       const ba = /** @type {any} */ (bld);
       ba._brokenByWalk = false;
+      ba._combatDamaged = true;
       if (breakerSlot >= 0) ba._lastBreakerSlot = breakerSlot;
       const prox = 1 - Math.sqrt(d2) / Math.max(0.5, radius);
       const tierMul = bld.tier > maxTier ? 0.58 : 1.0;
@@ -740,7 +734,7 @@ export class CityArena {
       targetCell.leanZ = dirZ / dl2;
     }
     triggerBuildingRecoil(bld, dirX, dirZ, 0.7);
-    if (Math.random() < 0.35) {
+    if (dmg >= 10 && Math.random() < 0.35) {
       this.debris.spawnArchitecturalDebris(bld.kind, targetCell.x, Math.min(bld.h * 0.6, 8), targetCell.z, 2.2, 2.2, dirX, dirZ, 1, 0);
     }
     return 0;
@@ -755,7 +749,7 @@ export class CityArena {
    * @param {number} maxLen @param {number} dmg
    * @param {number} [beamY=10.5]
    * @param {number} [breakerSlot=-1]
-   * @returns {{ hitLen: number, collapsed: boolean, hitting: boolean, matKind: string, hitBld: KB.Building | null }}
+   * @returns {{ hitLen: number, collapsed: boolean, hitting: boolean, matKind: string, hitBld: KB.Building | null, spBroke: number }}
    */
   traceBeamDamage(ox, oz, dirX, dirZ, maxLen, dmg, beamY = 10.5, breakerSlot = -1) {
     let bestLen = maxLen;
@@ -787,8 +781,12 @@ export class CityArena {
       }
     }
 
+    const spRes = /** @type {any} */ (this).arenaEnv?.setpieces?.damageBeam?.(ox, oz, dirX, dirZ, bestLen, dmg, breakerSlot);
+    const spHit = Boolean(spRes?.hit);
+    const outLen = spHit && typeof spRes.hitLen === 'number' ? Math.min(bestLen, spRes.hitLen) : bestLen;
+
     let collapsed = false;
-    if (hitBld && hitCell) {
+    if (hitBld && hitCell && (!spHit || spRes.hitLen >= bestLen - 0.5)) {
       const dmgRes = this.damageBuilding(hitBld, dmg, dirX, dirZ, hitCell.x, hitCell.z, breakerSlot);
       collapsed = dmgRes === 2;
       const sx = ox + dirX * bestLen;
@@ -803,24 +801,44 @@ export class CityArena {
           }
         }
       }
-      if (Math.random() < 0.65) {
+      const clk = this.propClock || 0;
+      const hbAny = /** @type {any} */ (hitBld);
+      if ((!hbAny._beamDebT || clk - hbAny._beamDebT >= 0.09) && Math.random() < 0.65) {
+        hbAny._beamDebT = clk;
         this.debris.spawnArchitecturalDebris(hitBld.kind, sx, sy, sz, 2.4, 2.4, -dirX, -dirZ, 2, 1);
       }
     }
     const beamPunter = breakerSlot >= 0 ? /** @type {any} */ (this)._roster?.find((/** @type {any} */ f) => f?.slot === breakerSlot) || null : null;
-    for (let s = 5; s <= bestLen; s += 6.5) {
+    for (let s = 5; s <= outLen; s += 6.5) {
       this.crushStreetPropsAt(ox + dirX * s, oz + dirZ * s, 5.2, beamPunter, dirX, dirZ);
     }
-    const spRes = /** @type {any} */ (this).arenaEnv?.setpieces?.damageBeam?.(ox, oz, dirX, dirZ, bestLen, dmg, breakerSlot);
-    const spHit = Boolean(spRes?.hit);
-    const outLen = spHit && typeof spRes.hitLen === 'number' ? Math.min(bestLen, spRes.hitLen) : bestLen;
     return {
       hitLen: outLen,
       collapsed: collapsed || (spRes?.broke || 0) > 0,
       hitting: Boolean(hitCell) || spHit,
       matKind: hitBld?.kind || spRes?.matKind || 'concrete',
       hitBld,
+      spBroke: spRes?.broke || 0,
     };
+  }
+
+  /**
+   * Collapse every remaining standing bay of a doomed building outward in staggered wave cadence.
+   * @param {KB.Building} bld @param {number} [dirX=0] @param {number} [dirZ=1] @param {number} [stagger=0.08]
+   */
+  cascadeCollapseBuilding(bld, dirX = 0, dirZ = 1, stagger = 0.08) {
+    if (!bld?.cells?.length) return;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    const nx = dirX / len;
+    const nz = dirZ / len;
+    const open = bld.cells.filter((c) => c.stage < 3);
+    open.sort((a, b) => Math.hypot(a.x - bld.x, a.z - bld.z) - Math.hypot(b.x - bld.x, b.z - bld.z));
+    for (let i = 0; i < open.length; i++) {
+      advanceCompartmentStage(bld, open[i], 3, nx, nz, this.debris, this.fx, i * stagger);
+    }
+    bld.destroyed = true;
+    bld.hp = 0;
+    bld.activeCollapse = true;
   }
 
   findNearestIntactBuilding(x, z, maxDist = 28) {
@@ -851,6 +869,9 @@ export class CityArena {
 
   /** @param {number} dt */
   update(dt) {
+    if (this.debris && !this.debris.isWaterAt && /** @type {any} */ (this).arenaEnv) {
+      this.debris.isWaterAt = /** @type {any} */ (this).arenaEnv.isWaterAt;
+    }
     stepCityLivingSystems(this, dt, stepBuildingCollapse, stepLivedInProps);
 
     for (const h of this.helicopters) {

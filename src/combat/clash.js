@@ -7,6 +7,7 @@ import { TITAN_SCALE, stepFighterDefeatFX } from '../titans/defeat.js';
 import { stepLiveTortoiseShellJetFx } from '../titans/tortoise-actuation.js';
 import { emitBuildingMeleeHitFx } from '../world/destruction-fx.js';
 import {
+  emitVaultTouchdownFx,
   sample3DStrikeImpactPoint,
   stepStickyContactWeld,
   triggerHeavyWhiffQuake,
@@ -328,6 +329,7 @@ export class CombatResolver {
       if (f.isAlive) {
         this._updateTelegraph(f.slot, f);
         stepLiveTortoiseShellJetFx(this, f, dt);
+        emitVaultTouchdownFx(this, f);
       }
     }
 
@@ -434,6 +436,7 @@ export class CombatResolver {
 
     if (!/** @type {any} */ (attacker)._areaSmashed && this.city && mv.kind !== 'clinch_attempt' && (mv.leapHeight || attacker.phaseTime < attacker.phaseDur * 0.52)) {
       /** @type {any} */ (attacker)._areaSmashed = true;
+      /** @type {any} */ (attacker)._leapCraterDone = false;
       const isTailArc = mv.kind === 'heavy' && (attacker.spec.id === 'sandwich_tortoise' || attacker.spec.id === 'boba_basilisk');
       const is360 = (mv.arc || 0) >= Math.PI * 1.9;
       const reach = is360 ? 0 : mv.leapHeight ? 4.8 : 9.2;
@@ -453,15 +456,17 @@ export class CombatResolver {
         this.camera?.addShake((mv.leapHeight ? 1.45 : res.breached > 0 ? 0.78 : (res.sheared || 0) > 0 ? 0.56 : 0.40) * camScale);
         if (res.hits > 0) {
           attacker.moveHitConfirmed = true;
-          attacker.hitShudder = Math.max(attacker.hitShudder || 0, res.breached > 0 ? 0.65 : (res.sheared || 0) > 0 ? 0.48 : 0.35);
+          attacker.hitShudder = Math.max(attacker.hitShudder || 0, res.breached > 0 ? 0.82 : (res.sheared || 0) > 0 ? 0.56 : 0.35);
           attacker.boil = clamp(attacker.boil + (res.breached > 0 ? 4.5 : (res.sheared || 0) > 0 ? 3.0 : 2.0) * TUNE.boilMul, 0, 100);
           this.camera?.addKick?.(sinY * 0.48, cosY * 0.48, -0.28, (res.breached > 0 ? 0.95 : (res.sheared || 0) > 0 ? 0.6 : 0.36) * camScale);
-          if (res.breached > 0 && attacker.slot === 0) this.camera?.addRumble?.(0.65);
+          if (res.breached > 0 && attacker.slot === 0) {
+            this.camera?.addDestructionPulse?.(sx, sz, 0.72, 0.68, 0.9, 0.008);
+          }
           emitBuildingMeleeHitFx(this, res, sx, sy, sz, attacker, strikeDmg);
         }
       }
-      if (mv.leapHeight || mv.id === 'riposte' || mv.id === 'combo_finisher') {
-        this.fx?.spawnScar?.(sx, sz, attacker.yaw, mv.leapHeight ? 8.5 : 5.8, 'crater');
+      if (mv.id === 'riposte' || mv.id === 'combo_finisher') {
+        this.fx?.spawnScar?.(sx, sz, attacker.yaw, 5.8, 'crater');
         this.fx?.ring(sx, sz, 2.2, mv.range * 0.85, attacker.spec.themeColor, 0.48);
       }
       if (mv.hazard && this.hazards) {
@@ -472,6 +477,15 @@ export class CombatResolver {
           this.onCombatCallout?.('PERMAFROST SHATTER!', 'Frost Floor Detonated (+48 DMG • +30 Posture)!', '#7ef6ff');
         }
       }
+    }
+    if (mv.leapHeight && !/** @type {any} */ (attacker)._leapCraterDone && attacker.phaseTime >= attacker.phaseDur * 0.90) {
+      /** @type {any} */ (attacker)._leapCraterDone = true;
+      const lx = attacker.x + sinY * 4.8;
+      const lz = attacker.z + cosY * 4.8;
+      this.fx?.spawnScar?.(lx, lz, attacker.yaw, 8.5, 'crater');
+      this.fx?.ring(lx, lz, 2.2, mv.range * 0.85, attacker.spec.themeColor, 0.48);
+      this.fx?.dustPlume?.(lx, lz, 9, 10.5);
+      this.audio?.playSlabSlam?.(1, lx, lz, 'concrete');
     }
   }
 

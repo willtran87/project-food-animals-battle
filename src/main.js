@@ -319,15 +319,38 @@ class KaijuBattleGame {
   ensureShadersWarmed() {
     if (this._shadersWarmed) return;
     this._shadersWarmed = true;
-    this._warmAllAssets();
+    const h = this._getWarmHooks();
+    this.pixel.warmUp(this.scene, h.show, h.restore, h.extraTextures);
   }
 
-  _warmAllAssets() {
+  /** @param {(ratio: number) => void} [onProgress] */
+  warmShadersAsync(onProgress) {
+    if (this._shadersWarmed) {
+      if (onProgress) onProgress(1);
+      return Promise.resolve(true);
+    }
+    if (this._warmPromise) return this._warmPromise;
+    const h = this._getWarmHooks();
+    this._warmPromise = this.pixel
+      .warmUpAsync(this.scene, h.show, h.restore, { extraTextures: h.extraTextures, onProgress })
+      .then((done) => {
+        if (done) this._shadersWarmed = true;
+        this._warmPromise = null;
+        return done;
+      })
+      .catch(() => {
+        this._warmPromise = null;
+        return false;
+      });
+    return this._warmPromise;
+  }
+
+  _getWarmHooks() {
     const rigs = this.roster.map((f) => f.rig);
     const jetRig = ensureTortoiseShellJetMeshes(this.tortoise.rig, this.tortoise.rig.joints);
-    this.pixel.warmUp(
-      this.scene,
-      () => {
+    return {
+      extraTextures: this.fx.weather?.getAllAlphaTextures?.() || [],
+      show: () => {
         this.fx.setWarmVisibility(true);
         this.city.setWarmVisibility(true);
         this.hazards.setWarmVisibility(true);
@@ -344,7 +367,7 @@ class KaijuBattleGame {
           }
         }
       },
-      () => {
+      restore: () => {
         this.fx.setWarmVisibility(false);
         this.city.setWarmVisibility(false);
         this.hazards.setWarmVisibility(false);
@@ -355,8 +378,9 @@ class KaijuBattleGame {
           for (const z of f.armorZones) f._syncArmorMesh(z);
           for (const g of f.rig?.deckGlows || []) if (g?.parent) g.parent.visible = false;
         }
-      }
-    );
+        this._syncActiveRoster();
+      },
+    };
   }
 
   /** @param {KB.ArenaId} arenaId */

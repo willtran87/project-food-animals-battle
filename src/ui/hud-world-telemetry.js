@@ -25,20 +25,50 @@ const SAFE_SELECTORS = [
   ['.hud-bottom-left', 'up'],
 ];
 
+/** @type {Map<string, HTMLElement>} */
+const _safeElCache = new Map();
+let _lastSafeRectMs = -1e9;
+let _lastSafeW = 0;
+let _lastSafeH = 0;
+let _lastCutinVis = false;
+
 /**
- * Sample live DOM bounding rectangles once per frame for HUD-safe world projection clamping.
+ * Sample live DOM bounding rectangles throttled (`~150ms`) for HUD-safe world projection clamping.
  * Safe no-op in Node/headless environments without `document`.
  * @param {number} W
  * @param {number} H
  */
 export function refreshHudSafeRects(W, H) {
+  if (typeof document === 'undefined') {
+    _hudSafeRects.length = 0;
+    _safeElCache.clear();
+    _lastSafeRectMs = -1e9;
+    return;
+  }
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let cutinEl = _safeElCache.get('#comic-cutin') || null;
+  if (!cutinEl || !cutinEl.isConnected) {
+    cutinEl = document.getElementById('comic-cutin');
+    if (cutinEl) _safeElCache.set('#comic-cutin', cutinEl);
+  }
+  const cutinVis = Boolean(cutinEl && cutinEl.classList.contains('visible'));
+  if (now - _lastSafeRectMs < 150 && W === _lastSafeW && H === _lastSafeH && cutinVis === _lastCutinVis) {
+    return;
+  }
+  _lastSafeRectMs = now;
+  _lastSafeW = W;
+  _lastSafeH = H;
+  _lastCutinVis = cutinVis;
   _hudSafeRects.length = 0;
-  if (typeof document === 'undefined') return;
   for (let i = 0; i < SAFE_SELECTORS.length; i++) {
     const [sel, pushDir] = SAFE_SELECTORS[i];
-    const el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel));
+    let el = _safeElCache.get(sel) || null;
+    if (!el || !el.isConnected) {
+      el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel));
+      if (el) _safeElCache.set(sel, el);
+    }
     if (!el || el.classList.contains('hidden') || el.style.display === 'none') continue;
-    if (sel === '#comic-cutin' && !el.classList.contains('visible')) continue;
+    if (sel === '#comic-cutin' && !cutinVis) continue;
     if (typeof el.getBoundingClientRect !== 'function') continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) continue;
@@ -164,7 +194,7 @@ export function dedupeStructPopup(popups, text, wx, wz) {
 
 /**
  * Repel overlapping projected world tags/popups and apply their final `translate3d` transforms cleanly.
- * @param {Array<{ el?: HTMLElement, x: number, y: number, anchor?: string, minDy?: number, fixed?: boolean }>} items
+ * @param {Array<{ el?: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string, minDy?: number, fixed?: boolean }>} items
  * @param {number} [minDy=30]
  * @param {number} [minDx=128]
  * @param {number} [topBound=102]
@@ -176,7 +206,7 @@ export function layoutWorldOverTags(items, minDy = 30, minDx = 128, topBound = 1
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it.el || it.fixed) continue;
-    const clamped = clampWorldSafe(it.x, it.y, W, H, 68, 108, 82, 56, 22, 1);
+    const clamped = clampWorldSafe(it.x, it.y, W, H, 68, 108, 82, it.halfW ?? 56, it.boxH ?? 22, it.anchorY ?? 1);
     it.x = clamped.x;
     it.y = clamped.y;
     it.el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)${it.anchor ? ` ${it.anchor}` : ''}`;
@@ -193,7 +223,7 @@ export function layoutWorldOverTags(items, minDy = 30, minDx = 128, topBound = 1
 export function layoutDamageAndStructPopups(hud, pixel, dt) {
   const W = pixel.W || 1280;
   const H = pixel.H || 720;
-  /** @type {Array<{ el: HTMLElement, x: number, y: number, anchor?: string }>} */
+  /** @type {Array<{ el: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string }>} */
   const floatSlots = [];
   for (let i = 0; i < hud.pool.length; i++) {
     const p = hud.pool[i];
@@ -214,7 +244,15 @@ export function layoutDamageAndStructPopups(hud, pixel, dt) {
     p.el.style.opacity = prog > 0.65 ? ((1 - prog) / 0.35).toFixed(2) : '1';
     const isComic = p.el.classList.contains('pop-comic');
     const safeFl = clampWorldSafe(hud._pt.x + p.jx, hud._pt.y - p.age * 24, W, H, 76, 98, 78, isComic ? 52 : 28, 24, 0);
-    floatSlots.push({ el: p.el, x: safeFl.x, y: safeFl.y, anchor: isComic ? 'translate(-50%, 0)' : undefined });
+    floatSlots.push({
+      el: p.el,
+      x: safeFl.x,
+      y: safeFl.y,
+      halfW: isComic ? 52 : 28,
+      boxH: 24,
+      anchorY: 0,
+      anchor: 'translate(-50%, 0)',
+    });
   }
   layoutWorldOverTags(floatSlots, 24, 96, 86, W, H);
   if (hud._demoChainT > 0) {
@@ -288,7 +326,6 @@ export function createWorldTelemetryNodes(host) {
       root.style.cssText = 'display:none;position:absolute;top:0;left:0;width:max-content;opacity:0.88;transform:translate(-50%,-100%);pointer-events:none;';
       const lbl = document.createElement('div');
       lbl.className = 'over-tag-lbl';
-      lbl.style.fontSize = '9px';
       const bar = document.createElement('div');
       bar.className = 'over-tag-bar';
       bar.style.width = '100%';
@@ -423,7 +460,8 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt, o
       el.classList.remove('hit', 'critical');
       bkUi.bar.style.display = 'none';
     }
-    if (el.style.color !== b.color) {
+    if (el.dataset.c !== b.color) {
+      el.dataset.c = b.color;
       el.style.color = b.color;
       el.style.borderColor = b.color;
       bkUi.fill.style.background = b.color;

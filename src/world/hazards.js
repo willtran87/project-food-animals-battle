@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FX_TIME, SHADE } from '../gfx/build.js';
+import { ensureIndexedGeometry, getCachedUnitIcosahedron } from '../gfx/geo-index.js';
 
 const MAX_HAZARDS = 16;
 
@@ -15,7 +16,7 @@ const MAX_HAZARDS = 16;
 function buildHazardGeometry(kind) {
   /** @type {THREE.BufferGeometry[]} */
   const parts = [];
-  const base = new THREE.CircleGeometry(1.0, kind === 'frost' ? 9 : 18);
+  const base = new THREE.CircleGeometry(1.0, 18);
   base.rotateX(-Math.PI / 2);
   parts.push(base);
 
@@ -51,8 +52,8 @@ function buildHazardGeometry(kind) {
       [-0.5, -0.06, 0.115],
     ];
     for (const [bx, bz, r] of coords) {
-      const pearl = new THREE.IcosahedronGeometry(r, 1);
-      pearl.scale(1.0, 0.86, 1.0);
+      const pearl = getCachedUnitIcosahedron(1);
+      pearl.scale(r, r * 0.86, r);
       pearl.translate(bx, r * 0.65, bz);
       parts.push(pearl);
     }
@@ -63,8 +64,8 @@ function buildHazardGeometry(kind) {
       [0.54, -0.04, 0.095],
       [0.02, -0.26, 0.09],
     ]) {
-      const mini = new THREE.IcosahedronGeometry(r, 1);
-      mini.scale(1.0, 0.84, 1.0);
+      const mini = getCachedUnitIcosahedron(1);
+      mini.scale(r, r * 0.84, r);
       mini.translate(bx, r * 0.45, bz);
       parts.push(mini);
     }
@@ -99,8 +100,8 @@ function buildHazardGeometry(kind) {
       [0.46, -0.42, 0.058],
       [-0.52, -0.02, 0.062],
     ]) {
-      const fizz = new THREE.IcosahedronGeometry(r, 1);
-      fizz.scale(1.2, 0.55, 1.2);
+      const fizz = getCachedUnitIcosahedron(1);
+      fizz.scale(r * 1.2, r * 0.55, r * 1.2);
       fizz.translate(bx, 0.025, bz);
       parts.push(fizz);
     }
@@ -120,19 +121,18 @@ function buildHazardGeometry(kind) {
       [-0.18, 0.48, 0.07, 0.58],
     ];
     for (const [bx, bz, r, sy] of coords) {
-      const dome = new THREE.IcosahedronGeometry(r, 1);
-      dome.scale(1.26, sy, 1.26);
+      const dome = getCachedUnitIcosahedron(1);
+      dome.scale(r * 1.26, r * sy, r * 1.26);
       dome.translate(bx, 0.03, bz);
       parts.push(dome);
     }
   }
 
-  const nonIndexed = parts.map((g) => {
-    const ni = g.index ? g.toNonIndexed() : g;
-    ni.deleteAttribute('uv');
-    return ni;
+  const indexed = parts.map((g) => {
+    g.deleteAttribute('uv');
+    return ensureIndexedGeometry(g);
   });
-  const merged = mergeGeometries(nonIndexed, false);
+  const merged = mergeGeometries(indexed, false);
   for (const g of parts) g.dispose();
   return merged;
 }
@@ -166,6 +166,7 @@ export class HazardManager {
           uWarm: SHADE.warm,
           uDarkness: SHADE.dark,
           uPixOff: SHADE.off,
+          uSunDir: SHADE.sunDir,
         },
         vertexShader: /* glsl */ `
           uniform float uTime;
@@ -175,9 +176,8 @@ export class HazardManager {
           out vec3 vViewNormal;
           void main() {
             vec3 pos = position;
-            if (pos.y > 0.024 && abs(uKind - 1.0) > 0.2) {
-              pos.y *= 1.0 + 0.16 * sin(uTime * 4.5 + pos.x * 9.0 + pos.z * 7.0);
-            }
+            float bLift = smoothstep(0.022, 0.055, pos.y) * step(0.2, abs(uKind - 1.0));
+            pos.y += bLift * 0.016 * sin(uTime * 4.5 + pos.x * 9.0 + pos.z * 7.0);
             vPos = pos;
             vNormal = normalize(transpose(inverse(mat3(modelMatrix))) * normal);
             vViewNormal = normalize(normalMatrix * normal);
@@ -192,6 +192,7 @@ export class HazardManager {
           uniform vec3 uWarm;
           uniform float uDarkness;
           uniform vec2 uPixOff;
+          uniform vec3 uSunDir;
           in vec3 vPos;
           in vec3 vNormal;
           in vec3 vViewNormal;
@@ -217,7 +218,7 @@ export class HazardManager {
               float bay = hBayer(gl_FragCoord.xy + uPixOff);
               if (r > edgeLim - (1.0 - bay) * 0.13) discard;
             }
-            vec3 sunDir = normalize(vec3(0.55, 0.78, 0.35));
+            vec3 sunDir = normalize(uSunDir);
             float ndl = clamp(dot(normalize(vNormal), sunDir), 0.0, 1.0);
             float cel = floor(ndl * 3.0 + 0.5) / 3.0;
             float bubble = sin(r * 7.8 - uTime * 4.2 + sin(ang * 3.0 + uTime * 1.4) * 0.9);
@@ -241,7 +242,7 @@ export class HazardManager {
               if (is3D < 0.5) {
                 col += uRim * smoothstep(0.68, 0.92, r) * (0.24 + 0.12 * sin(uTime * 3.8)) * lumScale;
               } else {
-                vec3 pearlBase = mix(vec3(0.11, 0.04, 0.16), vec3(0.34, 0.14, 0.44), cel) * lumScale;
+                vec3 pearlBase = mix(vec3(0.014, 0.004, 0.024), vec3(0.085, 0.025, 0.135), cel) * lumScale;
                 float wetSpec = step(0.82, ndl);
                 col = pearlBase + vec3(1.15, 0.96, 1.25) * wetSpec * 0.92 * lumScale;
               }

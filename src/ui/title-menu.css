@@ -204,7 +204,12 @@
 .stage-ground-shadow {
   position: absolute;
   background: radial-gradient(ellipse at center, rgba(4, 3, 10, 0.84) 0%, rgba(4, 3, 10, 0) 72%);
+  opacity: 0;
+  transition: opacity 0.22s ease;
   z-index: 11;
+}
+.stage-ground-shadow.is-ready {
+  opacity: 1;
 }
 .shadow-hydra {
   left: 21.6%;
@@ -232,8 +237,11 @@
   bottom: 18.2%;
   width: 17.5vw;
   height: 3.4vh;
-  opacity: 0.62;
+  opacity: 0;
   will-change: transform;
+}
+.shadow-mantis.is-ready {
+  opacity: 0.62;
 }
 
 .stage-titan {
@@ -264,9 +272,16 @@
   left: 46%;
   top: 10.5%;
   height: min(44vh, 32.5vw);
-  aspect-ratio: 916 / 861;
+  aspect-ratio: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease;
   z-index: 13;
   pointer-events: none;
+}
+.mantis-rig.is-ready {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* Backlit subsurface sunset translucency aura through the 4 Peppermint-Leaf Wings */

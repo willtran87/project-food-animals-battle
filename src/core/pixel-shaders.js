@@ -173,14 +173,14 @@ void main() {
   if (rawDepth >= 0.9998 && rawOccD >= 0.9998) {
     vec3 sky = sampleSky(vUv, b);
     vec3 skyLin = sky * sky;
+    skyLin += (shaftColor * shaftColor) * clamp(shaftStrength, 0.0, 0.35) * 0.14 * smoothstep(0.15, 0.95, vUv.y);
     skyLin = skyLin / (1.0 + skyLin * 0.16);
     sky = sqrt(clamp(skyLin, 0.0, 1.38));
     float skyLum = dot(sky, vec3(0.299, 0.587, 0.114));
     vec3 skySplit = mix(splitCool, splitWarm, smoothstep(0.14, 0.82, skyLum));
     sky = mix(sky, sky * skySplit, 0.74);
-    sky += shaftColor * clamp(shaftStrength, 0.0, 0.35) * 0.16;
     sky = mix(vec3(dot(sky, vec3(0.299, 0.587, 0.114))), sky, 0.90);
-    sky = clamp((sky - 0.5) * 1.05 + 0.5, 0.0, 1.0);
+    sky = clamp((sky - 0.5) * 1.08 + 0.5, 0.0, 1.0);
     sky = floor(clamp(sky, 0.0, 1.0) * levels + 0.5 + b * ditherAmt) / levels;
     gl_FragColor = vec4(sky, 0.0);
     return;
@@ -255,7 +255,7 @@ void main() {
     }
 
     float dEdge = smoothstep(0.23, 0.43, dsum);
-    float nEdge = smoothstep(mix(0.24, 0.29, isChar), mix(0.68, 0.73, isChar), nsum) * (1.0 - dEdge);
+    float nEdge = smoothstep(mix(0.24, 0.29, isChar), mix(0.68, 0.73, isChar), nsum) * (1.0 - max(dEdge, interEdge));
     float cEdge = isChar > 0.5
       ? max(smoothstep(0.11, 0.30, max(lapx, lapy)) * step(0.18, n.z), smoothstep(0.46, 0.84, csum))
       : 0.0;
@@ -334,7 +334,7 @@ void main() {
       : dot(worldPlane, shaftDir) + time * 0.11;
     float shaftBand = pow(0.5 + 0.5 * sin(shaftCoord), 4.0) * (0.55 + 0.45 * sin(shaftCoord * 2.3 - 0.8));
     float verticalFade = smoothstep(0.08, 0.88, vUv.y);
-    col += shaftColor * shaftBand * verticalFade * mix(shaftStrength * 1.18, shaftStrength * 0.48, charMix);
+    col += (shaftColor * shaftColor) * shaftBand * verticalFade * mix(shaftStrength * 1.45, shaftStrength * 0.56, charMix);
     if (charMix < 0.5 && indoorFlag < 0.5 && shaftStrength >= 0.04) {
       float cloudWave = sin(worldPlane.x * 0.024 + time * 0.14) * cos(worldPlane.y * 0.022 - time * 0.09);
       float cloudShade = smoothstep(-0.25, 0.65, cloudWave);

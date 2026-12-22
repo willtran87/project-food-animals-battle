@@ -228,10 +228,10 @@ const LANTERN_BUILDINGS = [
   { x: 0, z: 20.0, w: 15.6, d: 3.4, h: 20.5, tier: 1, kind: 'torii_gate' },
   { x: 20.0, z: 0, w: 3.4, d: 15.6, h: 20.5, tier: 1, kind: 'torii_gate' },
   { x: -20.0, z: 0, w: 3.4, d: 15.6, h: 20.5, tier: 1, kind: 'torii_gate' },
-  { x: 36.5, z: -14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'butter' },
-  { x: -36.5, z: -14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
-  { x: 36.5, z: 14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
-  { x: -36.5, z: 14.5, w: 8.8, d: 9.8, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'butter' },
+  { x: 35.5, z: -10.8, w: 8.8, d: 8.0, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'butter' },
+  { x: -35.5, z: -10.8, w: 8.8, d: 8.0, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
+  { x: 35.5, z: 10.8, w: 8.8, d: 8.0, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'tapioca' },
+  { x: -35.5, z: 10.8, w: 8.8, d: 8.0, h: 9.2, tier: 1, kind: 'floating_teahouse', volatileKind: 'butter' },
   // Outer Sandstone Embankment Edge Pagodas & Festival Market Halls (`±74u` — 100% Destructible Map Rim!)
   { x: -24.0, z: -74.0, w: 16.0, d: 12.0, h: 13.2, tier: 2, kind: 'market_hall' },
   { x: 24.0, z: -74.0, w: 16.0, d: 12.0, h: 13.2, tier: 2, kind: 'market_hall' },
@@ -367,7 +367,7 @@ export const ARENA_SPECS = {
 export function isArenaWaterZone(arenaId, x, z) {
   if (arenaId === 'harbor_pier') {
     const onCauseway = x >= -33.5 && x <= -18.5 && Math.abs(z + 34.5) < 4.5;
-    const onLighthouse = Math.hypot(x + 28.5, z + 34.5) < 11.2;
+    const onLighthouse = Math.hypot(x + 28.5, z + 34.5) < 7.2;
     return !onCauseway && !onLighthouse && ((x > 22.4 && Math.abs(z) > 14.5) || (z < -25.4 && Math.abs(x) > 19.0));
   }
   if (arenaId === 'eden_domes') {
@@ -421,7 +421,7 @@ export function getArenaSkirmishSpawns(arenaId, battleMode) {
   if (arenaId === 'coastal_agro_port') {
     return isDuel
       ? [[0, 31.0, Math.PI], [0, -26.0, 0]]
-      : [[0, 31.0, Math.PI], [0, -26.0, 0], [36.0, 13.5, -Math.PI * 0.5], [-36.0, 13.5, Math.PI * 0.5]];
+      : [[0, 31.0, Math.PI], [0, -26.0, 0], [39.0, 4.0, -Math.PI * 0.5], [-39.0, 4.0, Math.PI * 0.5]];
   }
   if (arenaId === 'subterranean_hatchery') {
     return isDuel
@@ -530,7 +530,7 @@ export class ArenaEnvironmentController {
 
     // 2. Check Volatile Structure Ruptures (`frost`, `mint_acid`, `butter`, `tapioca`, `shock`)
     for (const bld of this.city.buildings) {
-      if (!bld.volatileKind || bld.volatileTriggered || /** @type {any} */ (bld)._objDone) continue;
+      if (!bld.volatileKind || bld.volatileTriggered) continue;
       let stage2Count = 0;
       const cells = bld.cells || [];
       for (let i = 0; i < cells.length; i++) {
@@ -601,10 +601,10 @@ export class ArenaEnvironmentController {
         this.fx.spawnScar(fx, fz, 0, (isSprintStep ? 2.45 : 1.48) * weight, 'crater');
         if (isSprintStep) this.city.debris?.scatterAt?.(fx, fz, 0, 0, 8.5 * weight, 0.85);
       }
-      this.audio.playFootstep((0.2 + weight * 0.9) * TUNE.strideWeight);
+      this.audio.playFootstep((0.2 + weight * 0.9) * TUNE.strideWeight, fx, fz);
     }
-    cam.addShake(0.22 * weight * camScale * TUNE.strideWeight);
-    cam.addKick(0, 0, -0.34 * weight * camScale * TUNE.strideWeight, 0);
+    const wgt = weight * camScale * TUNE.strideWeight;
+    cam.addDestructionPulse?.(fx, fz, 0.22 * wgt, 0.08 * wgt, 0, 0.002 * wgt);
   }
 
   /**

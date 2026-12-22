@@ -7,7 +7,7 @@ import {
   triggerLanternFireworkRack,
   triggerLanternWokGong,
 } from './arena-setpieces-b.js';
-import { canEmitSetpieceBeamFx, emitEnvImpactFx, rewardHazardEvade } from './campaign-setpieces-geo.js';
+import { canEmitSetpieceBeamFx, emitEnvImpactFx, hitEdenSporeRoster, rewardHazardEvade } from './campaign-setpieces-geo.js';
 export { collectSetpiecePrompts } from './campaign-setpieces-b.js';
 import {
   damageCampaignSetpieceAt,
@@ -89,8 +89,7 @@ export function trySetpieceContextualInteract(mgr, actor, roster, minions, clock
       if (d < bestRkD) { bestRkD = d; bestRk = rk; }
     }
     if (bestRk) {
-      triggerLanternFireworkRack(mgr, bestRk, actor, roster);
-      return true;
+      return Boolean(triggerLanternFireworkRack(mgr, bestRk, actor, roster));
     }
   } else {
     return tryCampaignSetpieceInteract(mgr, actor, roster, minions, clockTime);
@@ -102,6 +101,7 @@ export function trySetpieceContextualInteract(mgr, actor, roster, minions, clock
 export function triggerDowntownDerail(mgr, f, roster, clockTime, crashZ) {
   mgr.trainDerailedTimer = 15.0;
   mgr.trainDerailDur = 15.0;
+  mgr.trainLanded = false;
   mgr.reactorOverchargeT = Math.max(mgr.reactorOverchargeT || 0, 5.0);
   mgr.interactionsCount++;
   mgr.fx.spawnScar?.(mgr.trainX, crashZ, 0, 7.2, 'scorch');
@@ -397,7 +397,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           mgr.fx.ring(ob.x, ob.z, 1.4, 11.0, 0x6ef4ff, 0.48);
           mgr.audio?.playMaterialDestruction?.('power_substation', 0.85, ob.x, ob.z);
           conductElectricHazard(mgr, ob.x, ob.z, 18.0, 26, breaker, mgr.clock || 0);
-          emitSetpieceBreakFx(mgr, ob.x, ob.z, 8.0, 'power_substation', 0x6ef4ff, 'KA-ZAP!!', { debCount: 7, debSpeed: 4, breakerSlot: breaker?.slot ?? -1 });
+          emitSetpieceBreakFx(mgr, ob.x, ob.z, 8.0, 'power_substation', 0x6ef4ff, 'KA-ZAP!!', { debCount: 7, girderCount: 4, breakerSlot: breaker?.slot ?? -1 });
           mgr.city?.ruinFx?.register?.(ob.x, ob.z, 'power_substation', 4.5);
           mgr.onCallout?.('TESLA PYLON DEMOLISHED!', '25m arc tower shatters in a shower of sparks & steel!', '#7ef6ff');
         } else if (fxOk) {
@@ -428,7 +428,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         mgr.city?.ruinFx?.register?.(0, 0, 'gantry_crane', 7.5);
         mgr.onCallout?.('42M HAMMERHEAD CRANE TOPPLED!', 'Colossal port crane buckles & crashes onto the quay!', '#ffc44d');
       } else if (fxOk) {
-        mgr.shipRockTimer = Math.max(mgr.shipRockTimer || 0, 0.35);
+        mgr.jibSpinVel = (mgr.jibSpinVel || 0.28) + (Math.random() < 0.5 ? -0.42 : 0.42);
         emitSetpieceHitFx(mgr, 0, 0, 11.0, 0xffa83e, 'gantry_crane');
       }
     }
@@ -513,6 +513,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         pod.hp -= dmg;
         hits++;
         matKind = 'bio_vat';
+        hpFrac = Math.max(0, pod.hp / 90);
         if (pod.hp <= 0) {
           pod.broken = true;
           pod.root.visible = false;
@@ -521,7 +522,8 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           mgr.hazards.spawn('mint_acid', pod.x, pod.z, 6.8, 12.0, breaker?.slot ?? -1);
           mgr.fx.dustPlume?.(pod.x, pod.z, 6, 8.5);
           mgr.audio?.playMaterialDestruction?.('bio_vat', 0.72, pod.x, pod.z);
-          emitSetpieceBreakFx(mgr, pod.x, pod.z, 3.5, 'nutrient_silo', 0xff82c4, 'SNAP-SHATTER!!', { debCount: 6, debSpeed: 2, breakerSlot: breaker?.slot ?? -1 });
+          mgr.city?.ruinFx?.register?.(pod.x, pod.z, 'cloning_vat', 4.0);
+          emitSetpieceBreakFx(mgr, pod.x, pod.z, 3.5, 'nutrient_silo', 0xff82c4, 'SNAP-SHATTER!!', { debCount: 6, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
           mgr.onCallout?.('CARNIVOROUS SNAP-POD SHATTERED!', 'Giant flytrap ripped apart into corrosive sap!', '#ff82c4');
         } else if (fxOk) {
           emitSetpieceHitFx(mgr, pod.x, pod.z, 3.5, 0xff82c4, 'bio_vat');
@@ -533,6 +535,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         sp.hp -= dmg;
         hits++;
         matKind = 'bio_vat';
+        hpFrac = Math.max(0, sp.hp / 160);
         if (sp.hp <= 0) {
           sp.broken = true;
           sp.cd = 14.0;
@@ -542,12 +545,9 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           mgr.fx.ring(sp.x, sp.z, 1.6, 14.5, 0xc874ff, 0.55);
           mgr.fx.dustPlume?.(sp.x, sp.z, 5, 7.5);
           mgr.audio?.playMaterialDestruction?.('bio_vat', 0.65, sp.x, sp.z);
-          emitSetpieceBreakFx(mgr, sp.x, sp.z, 3.5, 'geodesic_dome', 0xc874ff, 'SPORE-BURST!!', { debCount: 5, debSpeed: 1, breakerSlot: breaker?.slot ?? -1 });
-          for (const v of mgr._lastRoster || []) {
-            if (!v?.isAlive || v === breaker || Math.hypot(v.x - sp.x, v.z - sp.z) > 13.5 + v.spec.radius) continue;
-            v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.2);
-            v.receiveHit?.({ damage: 44, armorDamage: 20, balanceDamage: 22, knockX: (v.x - sp.x) * 0.5, knockZ: (v.z - sp.z) * 0.5, attackerX: sp.x, attackerZ: sp.z, clockTime: mgr.clock || 0 });
-          }
+          mgr.city?.ruinFx?.register?.(sp.x, sp.z, 'geodesic_dome', 3.8);
+          emitSetpieceBreakFx(mgr, sp.x, sp.z, 3.5, 'geodesic_dome', 0xc874ff, 'SPORE-BURST!!', { debCount: 5, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
+          hitEdenSporeRoster(mgr, sp, breaker);
         } else if (fxOk) {
           emitSetpieceHitFx(mgr, sp.x, sp.z, 3.5, 0xc874ff, 'bio_vat');
         }

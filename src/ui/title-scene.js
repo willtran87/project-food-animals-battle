@@ -82,6 +82,7 @@ export class LivingPixelSplashScene {
     this.shadowLeft = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-left'));
     this.shadowRight = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-right'));
     this.shadowMantis = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-mantis'));
+    this.mantisRig = /** @type {HTMLElement | null} */ (els.stage.querySelector('#mantis-rig'));
 
     this.puppets.tortoise.bindPortrait(els.portraits.sandwich_tortoise);
     this.puppets.yeti.bindPortrait(els.portraits.yogurt_yeti);
@@ -149,12 +150,19 @@ export class LivingPixelSplashScene {
     this.els.spotlight.style.setProperty('--spot-pos', spotPos);
 
     if (emote && changed) {
-      if (id === 'sandwich_tortoise') this.puppets.tortoise.triggerEmote();
-      else if (id === 'yogurt_yeti') {
+      if (id === 'sandwich_tortoise') {
+        this.puppets.tortoise.triggerEmote();
+        this.envFx.triggerStompShock();
+        this.stompShake = Math.max(this.stompShake || 0, 0.24);
+      } else if (id === 'yogurt_yeti') {
         this.puppets.yeti.triggerEmote();
-        this.stompShake = 0.22;
-      } else if (id === 'boba_basilisk') this.puppets.hydra.triggerEmote();
-      else if (id === 'melon_mint_mantis') this.puppets.mantis.triggerEmote();
+        this.envFx.triggerStompShock();
+        this.stompShake = Math.max(this.stompShake || 0, 0.24);
+      } else if (id === 'boba_basilisk') {
+        this.puppets.hydra.triggerEmote();
+        this.envFx.triggerStompShock();
+        this.stompShake = Math.max(this.stompShake || 0, 0.24);
+      } else if (id === 'melon_mint_mantis') this.puppets.mantis.triggerEmote();
     }
   }
 
@@ -205,10 +213,20 @@ export class LivingPixelSplashScene {
     const groundY = -py * 11 + quakeY * 0.86;
     const groundXf = `translate3d(${groundX.toFixed(1)}px, ${groundY.toFixed(1)}px, 0)`;
     this.els.street.style.transform = `${groundXf} scale(1.06)`;
-    this.els.streetCanvas.style.transform = groundXf;
-    if (this.shadowHydra) this.shadowHydra.style.transform = groundXf;
-    if (this.shadowLeft) this.shadowLeft.style.transform = groundXf;
-    if (this.shadowRight) this.shadowRight.style.transform = groundXf;
+    this.els.spotlight.style.transform = `${groundXf} scale(1.08)`;
+    this.els.streetCanvas.style.transform = `${groundXf} scale(1.06)`;
+    if (this.shadowHydra) {
+      this.shadowHydra.style.transform = groundXf;
+      this.shadowHydra.classList.toggle('is-ready', Boolean(this.puppets.hydra.ready));
+    }
+    if (this.shadowLeft) {
+      this.shadowLeft.style.transform = groundXf;
+      this.shadowLeft.classList.toggle('is-ready', Boolean(this.puppets.tortoise.ready));
+    }
+    if (this.shadowRight) {
+      this.shadowRight.style.transform = groundXf;
+      this.shadowRight.classList.toggle('is-ready', Boolean(this.puppets.yeti.ready));
+    }
 
     // 6. Taro Hydra (Boba Basilisk) — grounded 1:1 on the mid-left wet crosswalk + 60 FPS sole-anchored breath sync
     const hydraFocus = this.focusedTitan === 'boba_basilisk';
@@ -222,25 +240,31 @@ export class LivingPixelSplashScene {
     const mantisFocus = this.focusedTitan === 'melon_mint_mantis';
     const mf = mantisFocus ? 1 : 0;
     this.puppets.mantis.render(t, step, 1, mantisFocus);
+    const wingImg = /** @type {HTMLImageElement} */ (this.els.wingFR);
+    const mantisReady = Boolean(this.puppets.mantis.ready && wingImg && wingImg.complete && wingImg.naturalWidth > 0);
     const emBoost = this.puppets.mantis.emoteEnvelope;
     const mb = this.puppets.mantis.breathValue;
     const hoverX = -px * 30 + Math.cos(t * 0.55) * 6.0;
     const hoverY = -py * 14 + Math.sin(t * 0.85) * 5.5 - mb * 1.8 - mf * 5 - emBoost * 4;
     const mScale = 1 + mf * 0.045;
     const mBank = Math.sin(t * 0.55) * 0.9;
-    this.els.mantisCanvas.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${hoverY.toFixed(1)}px, 0) rotate(${mBank.toFixed(2)}deg) scale(${mScale.toFixed(3)})`;
-    if (this.shadowMantis) {
-      const ms = (mScale * (1 - Math.sin(t * 0.85) * 0.045)).toFixed(3);
-      this.shadowMantis.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) scale(${ms})`;
-    }
+    if (mantisReady) {
+      this.els.mantisCanvas.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${hoverY.toFixed(1)}px, 0) rotate(${mBank.toFixed(2)}deg) scale(${mScale.toFixed(3)})`;
+      if (this.shadowMantis) {
+        const ms = (mScale * (1 - Math.sin(t * 0.85) * 0.045)).toFixed(3);
+        this.shadowMantis.style.transform = `translate3d(${hoverX.toFixed(1)}px, ${groundY.toFixed(1)}px, 0) scale(${ms})`;
+      }
 
-    const beatA = Math.sin(t * (12 + emBoost * 4));
-    const beatB = Math.cos(t * (12 + emBoost * 4));
-    const glide = Math.sin(t * 0.85) * 2.5;
-    this.els.wingHL.style.transform = `translate3d(${(hoverX - 6).toFixed(1)}px, ${(hoverY - 2).toFixed(1)}px, 0) scaleX(-1) rotate(${(18 + beatB * 14 + glide).toFixed(1)}deg) scale(${(0.76 * mScale).toFixed(3)})`;
-    this.els.wingFL.style.transform = `translate3d(${(hoverX - 2).toFixed(1)}px, ${(hoverY - 6).toFixed(1)}px, 0) scaleX(-1) rotate(${(-6 - beatA * 16 + glide).toFixed(1)}deg) scale(${(0.86 * mScale).toFixed(3)})`;
-    this.els.wingHR.style.transform = `translate3d(${(hoverX + 10).toFixed(1)}px, ${(hoverY + 4).toFixed(1)}px, 0) rotate(${(22 - beatB * 14 + glide).toFixed(1)}deg) scale(${(0.84 * mScale).toFixed(3)})`;
-    this.els.wingFR.style.transform = `translate3d(${(hoverX + 6).toFixed(1)}px, ${(hoverY - 4).toFixed(1)}px, 0) rotate(${(-8 + beatA * 17 + glide).toFixed(1)}deg) scale(${(0.98 * mScale).toFixed(3)})`;
+      const beatA = Math.sin(t * (12 + emBoost * 4));
+      const beatB = Math.cos(t * (12 + emBoost * 4));
+      const glide = Math.sin(t * 0.85) * 2.5;
+      this.els.wingHL.style.transform = `translate3d(${(hoverX - 6).toFixed(1)}px, ${(hoverY - 2).toFixed(1)}px, 0) scaleX(-1) rotate(${(18 + beatB * 14 + glide).toFixed(1)}deg) scale(${(0.76 * mScale).toFixed(3)})`;
+      this.els.wingFL.style.transform = `translate3d(${(hoverX - 2).toFixed(1)}px, ${(hoverY - 6).toFixed(1)}px, 0) scaleX(-1) rotate(${(-6 - beatA * 16 + glide).toFixed(1)}deg) scale(${(0.86 * mScale).toFixed(3)})`;
+      this.els.wingHR.style.transform = `translate3d(${(hoverX + 10).toFixed(1)}px, ${(hoverY + 4).toFixed(1)}px, 0) rotate(${(22 - beatB * 14 + glide).toFixed(1)}deg) scale(${(0.84 * mScale).toFixed(3)})`;
+      this.els.wingFR.style.transform = `translate3d(${(hoverX + 6).toFixed(1)}px, ${(hoverY - 4).toFixed(1)}px, 0) rotate(${(-8 + beatA * 17 + glide).toFixed(1)}deg) scale(${(0.98 * mScale).toFixed(3)})`;
+    }
+    if (this.shadowMantis) this.shadowMantis.classList.toggle('is-ready', mantisReady);
+    if (this.mantisRig) this.mantisRig.classList.toggle('is-ready', mantisReady);
 
     // 8. Banquet Shell (3-Decker Club Sandwich Tortoise) — grounded 1:1 on foreground-left molten-butter plaza
     const tortFocus = this.focusedTitan === 'sandwich_tortoise';
@@ -259,10 +283,12 @@ export class LivingPixelSplashScene {
     this.els.yetiCanvas.style.transform = `${groundXf} scale3d(${(yBase * (1 - yb * 0.005)).toFixed(4)}, ${(yBase * (1 + yb * 0.011)).toFixed(4)}, 1)`;
 
     // 10. Close Foreground Culinary Battle Debris Corners
-    this.els.frontCanvas.style.transform = `translate3d(${(-px * 38).toFixed(1)}px, ${(-py * 16 + quakeY).toFixed(1)}px, 0)`;
+    this.els.frontCanvas.style.transform = `translate3d(${(-px * 38).toFixed(1)}px, ${(-py * 16 + quakeY).toFixed(1)}px, 0) scale(1.08)`;
     this.els.fgLeft.style.transform = `translate3d(${(-px * 50).toFixed(1)}px, ${(-py * 21 + quakeY * 1.15).toFixed(1)}px, 0) scale(1.06)`;
     this.els.fgRight.style.transform = `translate3d(${(-px * 52).toFixed(1)}px, ${(-py * 21 + quakeY * 1.15).toFixed(1)}px, 0) scale(1.06)`;
 
-    this.envFx.render(step, t);
+    const relHoverX = hoverX - groundX;
+    const mNorm = Math.max(-1, Math.min(1, relHoverX / 26));
+    this.envFx.render(step, t, mNorm);
   }
 }

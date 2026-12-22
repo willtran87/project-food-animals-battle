@@ -15,7 +15,7 @@ import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
-import { buildPropWeaponGeo, checkHurledPropSetpieceHit, getPropWeaponMeta, resolveBuildingPropWeapon, resolvePropAudioMaterial, stepSkyscraperAvalanches } from './arena-weapon-geo.js';
+import { buildPropWeaponGeo, checkHurledPropSetpieceHit, emitWaterImpactSplash, getPropWeaponMeta, resolveBuildingPropWeapon, resolvePropAudioMaterial, stepSkyscraperAvalanches } from './arena-weapon-geo.js';
 import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
 import { applyProjectileCityStrike, conductElectricHazard, getMaterialComicStamp } from '../world/destruction-fx.js';
 import { emitWallSplatFx } from '../world/ruin-fx.js';
@@ -96,6 +96,7 @@ export class ArenaWeaponController {
       const m = new THREE.Mesh(this.geos.concrete_slab, this.mats.concrete_slab);
       m.visible = false;
       m.frustumCulled = false;
+      m.receiveShadow = true;
       this.root.add(m);
       this._heldPool.push(m);
     }
@@ -103,6 +104,7 @@ export class ArenaWeaponController {
       const m = new THREE.Mesh(this.geos.concrete_slab, this.mats.concrete_slab);
       m.visible = false;
       m.frustumCulled = false;
+      m.receiveShadow = true;
       this.root.add(m);
       this.thrown[i].mesh = m;
     }
@@ -180,17 +182,26 @@ export class ArenaWeaponController {
                         : 'REINFORCED CONCRETE SLAB';
     const city = resolver.city;
     if (city) {
-      const nearMono = city.buildings?.find(
-        (b) =>
-          (b.kind === 'monorail_span' || b.kind === 'monorail_long' || b.kind === 'skyrail_span') &&
-          Math.hypot(b.x - actor.x, b.z - actor.z) < 28
-      );
-      const nearCar = city.streetProps?.find(
-        (p) => !p.crushed && p.kind === 'car' && Math.hypot(p.x - actor.x, p.z - actor.z) < 16
-      );
-      if (aid === 'downtown_bayfront' && (nearMono || Math.abs(actor.z - -38) < 12.5 || Math.abs(actor.z - -19.8) < 11.5)) {
+      let nearMono = null;
+      let bestMonoD = 28;
+      if (aid === 'downtown_bayfront') {
+        for (const b of city.buildings || []) {
+          if (b.destroyed || (b.kind !== 'monorail_span' && b.kind !== 'monorail_long' && b.kind !== 'skyrail_span')) continue;
+          const d = Math.hypot(b.x - actor.x, b.z - actor.z);
+          if (d < bestMonoD) { bestMonoD = d; nearMono = b; }
+        }
+      }
+      let nearCar = null;
+      let bestCarD = 16;
+      for (const p of city.streetProps || []) {
+        if (p.crushed || p.kind !== 'car') continue;
+        const d = Math.hypot(p.x - actor.x, p.z - actor.z);
+        if (d < bestCarD) { bestCarD = d; nearCar = p; }
+      }
+      if (nearMono) {
         kind = 'monorail_car';
         label = 'ELEVATED MONORAIL TRAIN CAR';
+        city.damageBuilding?.(nearMono, 36, Math.sin(actor.yaw), Math.cos(actor.yaw), actor.x, actor.z, actor.slot);
       } else if (nearCar) {
         if (aid === 'harbor_pier' || aid === 'coastal_agro_port') {
           kind = 'shipping_container';
@@ -216,18 +227,23 @@ export class ArenaWeaponController {
         }
         city.consumeStreetProp ? city.consumeStreetProp(nearCar) : city.crushStreetPropsAt?.(nearCar.x, nearCar.z, 1.8);
       } else {
-        const nearBld = city.buildings?.find(
-          (b) => !b.destroyed && Math.hypot(b.x - actor.x, b.z - actor.z) <= Math.max(b.w, b.d) * 0.5 + 14.5
-        );
-        if (!nearBld && Math.hypot(actor.x, actor.z) < 9.5) return false;
-        if (nearBld) {
-          const pw = resolveBuildingPropWeapon(nearBld.kind);
-          if (pw) {
-            kind = pw.kind;
-            label = pw.label;
+        let nearBld = null;
+        let bestBldGap = Infinity;
+        for (const b of city.buildings || []) {
+          if (b.destroyed) continue;
+          const d = Math.hypot(b.x - actor.x, b.z - actor.z);
+          if (d <= Math.max(b.w, b.d) * 0.5 + 14.5 && d < bestBldGap) {
+            bestBldGap = d;
+            nearBld = b;
           }
-          city.damageBuilding?.(nearBld, 36, Math.sin(actor.yaw), Math.cos(actor.yaw), actor.x, actor.z, actor.slot);
         }
+        if (!nearBld) return false;
+        const pw = resolveBuildingPropWeapon(nearBld.kind);
+        if (pw) {
+          kind = pw.kind;
+          label = pw.label;
+        }
+        city.damageBuilding?.(nearBld, 36, Math.sin(actor.yaw), Math.cos(actor.yaw), actor.x, actor.z, actor.slot);
       }
     }
 
@@ -316,7 +332,7 @@ export class ArenaWeaponController {
   update(resolver, fighters, dt) {
     // 1. Sync held 3D prop meshes onto each carrier's right hand joint (or drop if toppled/KO'd/clinched)
     for (const [carrier, held] of this.heldByFighter.entries()) {
-      if (!carrier.isAlive || carrier.phase === 'toppled' || carrier.phase === 'clinch' || carrier.phase === 'grapple') {
+      if (!carrier.isAlive || carrier.phase === 'toppled' || carrier.phase === 'clinch' || carrier.phase === 'grapple' || carrier.phase === 'power_victim') {
         if (held.mesh) held.mesh.visible = false;
         /** @type {any} */ (carrier).heldPropKind = '';
         /** @type {any} */ (carrier).heldPropLabel = '';
@@ -340,7 +356,7 @@ export class ArenaWeaponController {
         const isCompact = held.kind === 'concrete_slab' || held.kind === 'bio_pod' || held.kind === 'boba_vat';
         const isUpright = held.kind === 'bio_pod' || held.kind === 'boba_vat';
         if (handR) {
-          carrier.rig.root.updateMatrixWorld(true);
+          carrier.rig.root.updateMatrixWorld(false);
           handR.getWorldPosition(_handPos);
           held.mesh.position.set(
             _handPos.x + rX * (isCompact ? 1.08 : 1.15) * TITAN_SCALE + sinY * 0.72 * TITAN_SCALE,
@@ -398,6 +414,7 @@ export class ArenaWeaponController {
       if (!hitFighter && minMgr?.pool) {
         for (const m of minMgr.pool) {
           if (!m.isAlive || (caster && m.owner === caster)) continue;
+          if (m.campaignTeam && (/** @type {any} */ (caster)?.campaignTeam === m.campaignTeam || ((caster?.slot || 0) > 0 && m.campaignTeam !== 'ally'))) continue;
           if (Math.hypot(m.x - p.x, m.z - p.z) <= m.spec.radius + 2.8 && p.y <= 13.5) {
             hitMinion = m;
             break;
@@ -419,6 +436,16 @@ export class ArenaWeaponController {
             }
           }
           if (hitBld) break;
+        }
+      }
+      if (!hitFighter && !hitMinion && !hitBld && p.age > 0.12 && resolver.city?.staticColliders) {
+        for (const sc of resolver.city.staticColliders) {
+          const cx = Math.max(sc.x - sc.hw, Math.min(sc.x + sc.hw, p.x));
+          const cz = Math.max(sc.z - sc.hd, Math.min(sc.z + sc.hd, p.z));
+          if (Math.hypot(p.x - cx, p.z - cz) <= 2.4 && p.y <= 14.0) {
+            hitBld = true;
+            break;
+          }
         }
       }
       if (!hitFighter && !hitMinion && !hitBld && checkHurledPropSetpieceHit(resolver, p)) hitBld = true;
@@ -454,13 +481,19 @@ export class ArenaWeaponController {
           caster.boil = clamp(caster.boil + 18 * TUNE.boilMul, 0, 100);
         }
 
-        applyProjectileCityStrike(resolver, fighters, p.ownerSlot, p.x, Math.max(2.5, p.y), p.z, 7.2, 115, nx, nz, 4, 3);
-        resolver.audio?.playSlabSlam?.(2, p.x, p.z, resolvePropAudioMaterial(p.kind));
-        resolver.fx?.spawnScar?.(p.x, p.z, p.rotY, 7.2, meta.scarKind);
-        resolver.fx?.dustPlume?.(p.x, p.z, 14, 14.0);
         const lbl = p.label || '';
+        const audMat = resolvePropAudioMaterial(p.kind, lbl);
+        if (!hitFighter && !hitMinion && !hitBld && resolver.city?.arenaEnv?.isWaterAt?.(p.x, p.z)) {
+          emitWaterImpactSplash(resolver, p.x, p.z, 12.5, 0.85);
+        } else {
+          applyProjectileCityStrike(resolver, fighters, p.ownerSlot, p.x, Math.max(2.5, p.y), p.z, 7.2, 115, nx, nz, 4, 3);
+          resolver.audio?.playSlabSlam?.(2, p.x, p.z, audMat);
+          resolver.fx?.spawnScar?.(p.x, p.z, p.rotY, 7.2, meta.scarKind);
+          resolver.fx?.dustPlume?.(p.x, p.z, 14, 14.0);
+        }
         const debKind =
-          p.kind === 'shipping_container' ? 'container_stack' :
+          p.kind === 'shipping_container' ? (lbl.includes('CRYO') ? 'cryo_warehouse' : 'container_stack') :
+          p.kind === 'military_truck' ? 'container_stack' :
           p.kind === 'bio_pod' ? 'cloning_vat' :
           p.kind === 'boba_vat' ? 'tea_vat_pavilion' :
           p.kind === 'monorail_car' ? 'skyrail_span' :
@@ -478,7 +511,10 @@ export class ArenaWeaponController {
         } else if (p.kind === 'monorail_car') {
           resolver.fx?.ring?.(p.x, p.z, 2.0, 14.5, 0x6ef4ff, 0.45);
           resolver.pixel?.pulseWorldLight?.(p.x, 6.5, p.z, 0x6ef4ff, 1.35);
-          if (lbl.includes('TESLA')) conductElectricHazard(resolver.city?.arenaEnv || resolver, p.x, p.z, 15.0, 28, caster, resolver.clockTime);
+          if (lbl.includes('TESLA') || lbl.includes('CONDUIT')) {
+            conductElectricHazard(resolver.city?.arenaEnv || resolver, p.x, p.z, 15.0, 28, caster, resolver.clockTime);
+            resolver.audio?.playTeslaArc?.(0.92, p.x, p.z);
+          }
           if (caster?.isAlive) caster.boil = clamp(caster.boil + 10 * TUNE.boilMul, 0, 100);
         }
         if (hitBld && !hitFighter && caster?.isAlive) {
@@ -486,8 +522,8 @@ export class ArenaWeaponController {
           if (caster.slot === 0) resolver.hud?.world?.spawnStructPopup?.(p.x, Math.max(6, p.y + 2), p.z, 'WRECKING BALL!!', 0xffd86b);
           resolver.camera?.addDestructionPulse?.(p.x, p.z, 0.95, 0.72, 1.2, 0.009);
         }
-        resolver._emitImpact(p.x, Math.max(2.5, p.y), p.z, hitFighter ? 0.14 : 0, 1.55, 0xffc864, nx, nz, caster, hitFighter);
-        resolver.audio?.playMaterialDestruction?.(resolvePropAudioMaterial(p.kind), 1.0, p.x, p.z);
+        resolver._emitImpact(p.x, Math.max(2.5, p.y), p.z, hitFighter ? 0.14 : hitBld ? 0.075 : 0, 1.55, meta.cols[0] || 0xffc864, nx, nz, caster, hitFighter);
+        resolver.audio?.playMaterialDestruction?.(audMat, 1.0, p.x, p.z);
         resolver.audio?.playImpact?.(1.05, 'heavy');
       }
     }
@@ -612,7 +648,12 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     const isCombatSmash = isToppling || knockSpeed > 5.8 || isCommittedAttack || isActiveStrike || f.phase === 'heave' || (f.momentum || 0) >= 0.48;
     const demAny = /** @type {any} */ (demolished);
     demAny._lastBreakerSlot = effBreaker;
-    if (!isCombatSmash) demAny._brokenByWalk = true;
+    if (isCombatSmash) {
+      demAny._combatDamaged = true;
+      demAny._brokenByWalk = false;
+    } else {
+      demAny._brokenByWalk = true;
+    }
     f.boil = clamp(f.boil + 3.5 * TUNE.boilMul, 0, 100);
     const isPlayer = f.slot === 0;
     if (isCombatSmash) {
@@ -716,7 +757,7 @@ export function stepPostPoseCityCollisions(resolver, fighters) {
       resolver.audio?.playSlabSlam?.(2, G.midX, G.midZ, mKind);
       if (bSlot === 0) {
         resolver.hud?.world?.spawnStructPopup?.(G.midX, 8.0, G.midZ, 'WALL DRIVE!!', 0xffe066);
-        resolver.hud?.world?.recordDemolitionEvent?.(1);
+        resolver.hud?.recordDemolitionEvent?.(1);
       }
     }
   }

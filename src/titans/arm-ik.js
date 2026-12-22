@@ -306,8 +306,8 @@ function _solveCoupledArmIK(fighter) {
     return;
   }
 
-  rig.root.updateMatrixWorld(true);
-  partner.rig.root.updateMatrixWorld(true);
+  rig.root.updateMatrixWorld(false);
+  partner.rig.root.updateMatrixWorld(false);
 
   const sinY = Math.sin(fighter.yaw);
   const cosY = Math.cos(fighter.yaw);

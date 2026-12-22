@@ -21,6 +21,7 @@ import {
 } from './hydra-beams.js';
 import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
 import { applyProjectileCityStrike, emitBeamBuildingHitFx } from '../world/destruction-fx.js';
+import { emitWaterImpactSplash } from './arena-weapon-geo.js';
 
 const _vStartA = new THREE.Vector3();
 const _vStartB = new THREE.Vector3();
@@ -36,7 +37,7 @@ const _vMuzVic = new THREE.Vector3();
  */
 export function getMuzzleWorld(f, out) {
   if (f.rig?.muzzleAnchor) {
-    f.rig.root.updateMatrixWorld(true);
+    f.rig.root.updateMatrixWorld(false);
     f.rig.muzzleAnchor.getWorldPosition(out);
   } else {
     out.set(f.x + Math.sin(f.yaw) * 4.2, 15.5, f.z + Math.cos(f.yaw) * 4.2);
@@ -96,9 +97,10 @@ export function spawnPermafrostFissure(resolver, atk, isMintWave = false) {
  * @param {number} dt
  */
 export function stepProjectilesMulti(resolver, fighters, dt) {
+  const R = resolver;
   // 1. Molten Cheddar & Boba Tapioca Pearl Mortars
-  for (let i = 0; i < resolver.mortars.length; i++) {
-    const m = resolver.mortars[i];
+  for (let i = 0; i < R.mortars.length; i++) {
+    const m = R.mortars[i];
     if (!m.active) continue;
     m.age += dt;
     m.vy -= 36 * dt;
@@ -112,7 +114,7 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
     if (m.y < 14.5) {
       for (const f of fighters) {
         if (f.slot === m.ownerSlot || !f.isAlive) continue;
-        if (resolver.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
+        if (R.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
         if (Math.hypot(f.x - m.x, f.z - m.z) <= f.spec.radius + 1.8) {
           directTarget = f;
           break;
@@ -120,31 +122,35 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
       }
     }
 
-    const hitFacade = !directTarget && m.y > 0.4 ? checkMortarBuildingHit(resolver, m) : false;
+    const hitFacade = !directTarget && m.y > 0.4 ? checkMortarBuildingHit(R, m) : false;
     if (directTarget || hitFacade || m.y <= 0.4 || m.age > 2.2) {
       m.active = false;
-      resolver.fx?.setMortarMesh?.(i, false, 0, 0, 0, 1, m.isBoba);
-      resolver.hazards?.spawn(m.isBoba ? 'tapioca' : 'butter', m.x, m.z, 5.4, 9.5, m.ownerSlot);
-      resolver.fx?.spawnScar?.(m.x, m.z, 0, 4.4, m.isBoba ? 'taro_scorch' : 'scorch');
-      resolver.pixel?.pulseWorldLight?.(m.x, Math.max(2.5, m.y), m.z, m.isBoba ? 0xc982ff : 0xffb428, 1.15);
-      resolver.fx?.ring(m.x, m.z, 1.2, 6.8, m.isBoba ? 0xb668ff : 0xffb428, 0.34);
-      resolver.fx?.burst(m.x, Math.max(0.8, m.y), m.z, {
-        count: 10,
-        colors: m.isBoba ? [0xc982ff, 0xffe4bd, 0x260a22] : [0xffe066, 0xff9418],
-        speed: 16,
-        size: 0.65,
-        life: 0.48,
-      });
-      const bHit = applyProjectileCityStrike(resolver, fighters, m.ownerSlot, m.x, Math.max(2.0, m.y), m.z, 4.4, 58, m.vx, m.vz, 2.5);
-      if (!bHit) resolver.audio?.playSlabSlam?.(1, m.x, m.z, m.isBoba ? 'bio_vat' : 'concrete');
+      R.fx?.setMortarMesh?.(i, false, 0, 0, 0, 1, m.isBoba);
+      R.hazards?.spawn(m.isBoba ? 'tapioca' : 'butter', m.x, m.z, 5.4, 9.5, m.ownerSlot);
+      if (!directTarget && !hitFacade && R.city?.arenaEnv?.isWaterAt?.(m.x, m.z)) {
+        emitWaterImpactSplash(R, m.x, m.z, 8.2, 0.62);
+      } else {
+        R.fx?.spawnScar?.(m.x, m.z, 0, 4.4, m.isBoba ? 'taro_scorch' : 'scorch');
+        R.pixel?.pulseWorldLight?.(m.x, Math.max(2.5, m.y), m.z, m.isBoba ? 0xc982ff : 0xffb428, 1.15);
+        R.fx?.ring(m.x, m.z, 1.2, 6.8, m.isBoba ? 0xb668ff : 0xffb428, 0.34);
+        R.fx?.burst(m.x, Math.max(0.8, m.y), m.z, {
+          count: 10,
+          colors: m.isBoba ? [0xc982ff, 0xffe4bd, 0x260a22] : [0xffe066, 0xff9418],
+          speed: 16,
+          size: 0.65,
+          life: 0.48,
+        });
+        const bHit = applyProjectileCityStrike(R, fighters, m.ownerSlot, m.x, Math.max(2.0, m.y), m.z, 4.4, 58, m.vx, m.vz, 2.5);
+        if (!bHit) R.audio?.playSlabSlam?.(1, m.x, m.z, m.isBoba ? 'bio_vat' : 'concrete');
+      }
 
       for (const f of fighters) {
         if (f.slot === m.ownerSlot || !f.isAlive) continue;
-        if (resolver.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
+        if (R.campaignMode && m.ownerSlot > 0 && f.slot > 0) continue;
         const dTarget = Math.hypot(f.x - m.x, f.z - m.z);
         if (dTarget <= f.spec.radius + 5.2) {
           if (isFighterEvading(f)) {
-            triggerPerfectEvade(resolver, f, caster);
+            triggerPerfectEvade(R, f, caster);
             continue;
           }
           const hr = f.receiveHit({
@@ -155,13 +161,13 @@ export function stepProjectilesMulti(resolver, fighters, dt) {
             knockZ: (m.vz / 30) * 6.5,
             attackerX: caster.x,
             attackerZ: caster.z,
-            clockTime: resolver.clockTime,
+            clockTime: R.clockTime,
           });
           if (hr.finalDamage) caster.damageDealt += hr.finalDamage;
         }
       }
     } else {
-      resolver.fx?.setMortarMesh?.(i, true, m.x, m.y, m.z, 1 + Math.sin(m.age * 24) * 0.15, m.isBoba);
+      R.fx?.setMortarMesh?.(i, true, m.x, m.y, m.z, 1 + Math.sin(m.age * 24) * 0.15, m.isBoba);
     }
   }
 
@@ -474,7 +480,7 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
       var bRes = null;
       const maxCityLen = Math.min(beamLen, titanClipLen);
       if (typeof resolver.city.traceBeamDamage === 'function') {
-        bRes = resolver.city.traceBeamDamage(caster.x, caster.z, dirX, dirZ, maxCityLen, 148 * dt, _vStartS.y * 0.72, caster.slot);
+        bRes = resolver.city.traceBeamDamage(_vStartS.x, _vStartS.z, dirX, dirZ, maxCityLen, 148 * dt, _vStartS.y * 0.72, caster.slot);
         beamLen = bRes.hitLen;
         hittingBuilding = !!bRes.hitting;
       } else {
@@ -619,7 +625,7 @@ export function syncTargetedMouthBeam(fx, slot, caster, target, opponents, pulse
   getMuzzleWorld(caster, _vStartS);
 
   if (target.rig?.anchors?.chest) {
-    target.rig.root.updateMatrixWorld(true);
+    target.rig.root.updateMatrixWorld(false);
     target.rig.anchors.chest.getWorldPosition(_vAim);
     const upperAnchor = target.rig.anchors.chin || target.rig.muzzleAnchor;
     if (opts.aimAtMouth && upperAnchor) {
@@ -808,14 +814,7 @@ export function stepBreathBlastFinisher(grapple, actor, victim, p, dt) {
       });
       if (br1.finalDamage) actor.damageDealt += br1.finalDamage;
       if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
-      const haz =
-        actor.spec.id === 'sandwich_tortoise'
-          ? 'butter'
-          : actor.spec.id === 'boba_basilisk'
-            ? 'tapioca'
-            : actor.spec.id === 'melon_mint_mantis'
-              ? 'mint_acid'
-              : 'frost';
+      const haz = ({ sandwich_tortoise: 'butter', boba_basilisk: 'tapioca', melon_mint_mantis: 'mint_acid' })[actor.spec.id] || 'frost';
       if (grapple.finisherStage === 1) R.hazards?.spawn(haz, victim.x, victim.z, 6.2, 10.0, actor.slot);
     }
   } else if (grapple.finisherStage < 2) {

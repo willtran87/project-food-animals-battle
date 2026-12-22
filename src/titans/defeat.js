@@ -529,18 +529,19 @@ export function applyHydraDefeatHeads(fighter, J, dt) {
     jawR = lerp(1.12, 0.54, fallK) + Math.max(0, -twitch) * 0.25;
   }
 
+  const isAliveFree = Boolean(fighter._campaignLiberateKo || fighter._campaignSurviveKo);
   J.neckL1.rotation.x = damp(J.neckL1.rotation.x, nL1P, k, dt);
   J.neckL1.rotation.y = damp(J.neckL1.rotation.y, nL1Y, k, dt);
   J.neckL2.rotation.x = damp(J.neckL2.rotation.x, nL2P, k, dt);
   J.headL.rotation.x = damp(J.headL.rotation.x, hLP, k, dt);
-  if (J.browL) J.browL.rotation.x = damp(J.browL.rotation.x, -0.24, k, dt);
+  if (J.browL) J.browL.rotation.x = damp(J.browL.rotation.x, isAliveFree ? 0.08 : -0.24, k, dt);
   J.jawL.rotation.x = damp(J.jawL.rotation.x, jawL, 26, dt);
 
   J.neckR1.rotation.x = damp(J.neckR1.rotation.x, nR1P, k, dt);
   J.neckR1.rotation.y = damp(J.neckR1.rotation.y, nR1Y, k, dt);
   J.neckR2.rotation.x = damp(J.neckR2.rotation.x, nR2P, k, dt);
   J.headR.rotation.x = damp(J.headR.rotation.x, hRP, k, dt);
-  if (J.browR) J.browR.rotation.x = damp(J.browR.rotation.x, -0.24, k, dt);
+  if (J.browR) J.browR.rotation.x = damp(J.browR.rotation.x, isAliveFree ? 0.08 : -0.24, k, dt);
   J.jawR.rotation.x = damp(J.jawR.rotation.x, jawR, 26, dt);
 }
 

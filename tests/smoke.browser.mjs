@@ -9,72 +9,15 @@
  *  - Saves optional verification screenshots when `KB_SHOT_DIR` is provided.
  */
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFileSync, existsSync, mkdirSync } from 'node:fs';
-import { join, extname } from 'node:path';
-import { execSync } from 'node:child_process';
-import { chromium } from 'playwright';
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-};
-
-// Build production bundle first if needed
-execSync('npx vite build', { stdio: 'inherit' });
-
-const distDir = join(process.cwd(), 'dist');
-const server = createServer((req, res) => {
-  const cleanUrl = (req.url || '/').split('?')[0];
-  const rel = cleanUrl === '/' ? 'index.html' : cleanUrl.replace(/^\/+/, '');
-  if (rel === 'favicon.ico') {
-    res.writeHead(204);
-    res.end();
-    return;
-  }
-  let filePath = join(distDir, rel);
-  if (!existsSync(filePath) && rel === 'splash/layer-bg.jpg') {
-    filePath = join(distDir, 'splash/layer-sky.jpg');
-  }
-  if (!existsSync(filePath)) {
-    if (rel.startsWith('favicon.')) {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-    res.writeHead(404);
-    res.end('Not found');
-    return;
-  }
-  const ext = extname(filePath);
-  res.writeHead(200, { 'Content-Type': MIME[/** @type {keyof typeof MIME} */ (ext)] || 'application/octet-stream' });
-  res.end(readFileSync(filePath));
-});
-
-await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(null)));
-const addr = /** @type {import('node:net').AddressInfo} */ (server.address());
-const url = `http://127.0.0.1:${addr.port}/?mute=1`;
+import { join } from 'node:path';
+import { clickVisible, launchTestBrowser, startDistServer, waitForFn } from './test-build-helper.mjs';
 
 const shotDir = process.env.KB_SHOT_DIR || '';
-if (shotDir && !existsSync(shotDir)) mkdirSync(shotDir, { recursive: true });
+const hasShotDir = Boolean(shotDir);
+const distSrv = await startDistServer(shotDir);
+const url = `http://127.0.0.1:${distSrv.port}/?mute=1`;
 
-const browser = await chromium.launch({
-  headless: true,
-  args: [
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--enable-webgl',
-    '--ignore-gpu-blocklist',
-  ],
-});
+const { browser } = await launchTestBrowser();
 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -92,10 +35,9 @@ try {
     }
   });
 
+  console.log('[smoke] Boot & 4-way duel...');
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-  await page.waitForFunction(() => typeof /** @type {any} */ (window).render_game_to_text === 'function', null, {
-    timeout: 120_000,
-  });
+  await waitForFn(page, () => typeof /** @type {any} */ (window).render_game_to_text === 'function');
 
   // Hold RAF loop and reset to t=0 for deterministic stepping regardless of SwiftShader boot duration
   await page.evaluate(() => {
@@ -161,6 +103,7 @@ try {
     await page.screenshot({ path: join(shotDir, '01-duel-opening-tortoise.png') });
   }
 
+  console.log('[smoke] Power move & 4 Titan checks...');
   // Trigger a Topple Execution Power Move (`BROILER JAW-PRY`) and verify frozen-time cinematic active!
   await page.evaluate(() => {
     const B = /** @type {any} */ (window).__battle;
@@ -183,7 +126,7 @@ try {
   }
 
   // Finish the Power Move scene & verify damage landed and control returned
-  await page.evaluate(() => /** @type {any} */ (window).__battle.advance(3400));
+  await page.evaluate(() => /** @type {any} */ (window).__battle.step(1 / 60, 204, false));
   const sAfter = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(sAfter.powerMoveActive, false);
   assert.ok(sAfter.rival.hp < s0.rival.hp, 'Rival HP must drop after Power Move climax');
@@ -552,6 +495,7 @@ try {
   }
 
   // Verify live runtime switching across all 4 Battleground Arenas + capture centerpiece-framed screenshots when `shotDir` is set!
+  console.log('[smoke] 4 Arenas & 1v1 Duel...');
   const newArenas = [
     { id: 'harbor_pier', titan: 'sandwich_tortoise', file: '25-arena-harbor-pier.png' },
     { id: 'eden_domes', titan: 'melon_mint_mantis', file: '26-arena-eden-domes.png' },
@@ -561,7 +505,7 @@ try {
   for (const ar of newArenas) {
     const snap = JSON.parse(
       await page.evaluate(
-        ({ aid, tid }) => {
+        ({ aid, tid, drawShot }) => {
           const B = /** @type {any} */ (window).__battle;
           B.selectArena(aid);
           B.selectTitan(tid);
@@ -575,10 +519,11 @@ try {
             B.game.arenaEnv.setpieces.trainX = -8.0;
           }
           B.game.minions.reset(B.game.roster);
-          B.advance(320);
+          B.step(1 / 60, 18, false);
+          if (drawShot) B.step(1 / 60, 1, true);
           return /** @type {any} */ (window).render_game_to_text();
         },
-        { aid: ar.id, tid: ar.titan }
+        { aid: ar.id, tid: ar.titan, drawShot: hasShotDir }
       )
     );
     assert.equal(snap.arena.id, ar.id);
@@ -594,13 +539,13 @@ try {
     B.selectArena('downtown_bayfront');
     B.openTitleMenu();
   });
-  await page.click('#title-mode-1v1');
-  await page.click('[data-pick-titan="sandwich_tortoise"]');
-  await page.click('[data-pick-rival="melon_mint_mantis"]');
+  await clickVisible(page, '#title-mode-1v1');
+  await clickVisible(page, '[data-pick-titan="sandwich_tortoise"]');
+  await clickVisible(page, '[data-pick-rival="melon_mint_mantis"]');
   if (shotDir) {
     await page.screenshot({ path: join(shotDir, '29-title-menu-1v1-selector.png') });
   }
-  await page.click('#title-btn-start');
+  await clickVisible(page, '#title-btn-start');
   const s1v1 = JSON.parse(
     await page.evaluate(() => {
       const B = /** @type {any} */ (window).__battle;
@@ -624,5 +569,5 @@ try {
   console.log(`Browser smoke passed! Worst simulation step: ${worstStepMs.toFixed(2)} ms.`);
 } finally {
   await browser.close();
-  server.close();
+  distSrv.close();
 }

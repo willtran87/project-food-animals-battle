@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/util.js';
 import { Builder } from './build.js';
+import { SHADE } from './build-shaders.js';
 import { pushCurvedHorn } from './anatomy.js';
 import { pushGlossyBobaPearl } from './basilisk-parts.js';
 import { pushVascularVein } from './culinary-sculpt.js';
@@ -123,6 +124,7 @@ export function createBobaCupTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
@@ -166,6 +168,7 @@ export function createStripedStrawTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 2.4);
@@ -173,37 +176,129 @@ export function createStripedStrawTexture() {
 }
 
 /**
+ * Attach shared stepped-toon quantization, Fresnel rim light, boil glow, and hit-flash
+ * uniforms from a Kaiju rig onto UV-mapped / flat cup MeshToonMaterials so the dorsal cup
+ * shades, flashes, and telegraphs identically to the rest of the character (`createToonMaterial`).
+ * @param {THREE.MeshToonMaterial} mat
+ * @param {Record<string, any> | null} [rigUd]
+ * @param {boolean} [isGlass=false]
+ */
+function applyCupCharacterShader(mat, rigUd = null, isGlass = false) {
+  if (!rigUd) return mat;
+  mat.customProgramCacheKey = () => (isGlass ? 'kb-basilisk-cup-glass-v2' : 'kb-basilisk-cup-toon-v2');
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uShade = SHADE.cfg;
+    sh.uniforms.uCool = SHADE.cool;
+    sh.uniforms.uWarm = SHADE.warm;
+    sh.uniforms.uPixOff = SHADE.off;
+    sh.uniforms.uChar = rigUd.charFlag;
+    sh.uniforms.uRim = rigUd.rim;
+    sh.uniforms.uRimColor = rigUd.rimColor;
+    sh.uniforms.uHitFlash = rigUd.hitFlash;
+    sh.uniforms.uHitFlashColor = rigUd.hitFlashColor;
+    sh.uniforms.uBoil = rigUd.boil;
+    sh.uniforms.uBoilColor = rigUd.boilColor;
+    sh.uniforms.uWound = rigUd.wound || { value: 0 };
+    sh.uniforms.uWoundColor = rigUd.woundColor || { value: new THREE.Color(0x3a1c28) };
+
+    let frag = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec4 uShade;
+uniform vec3 uCool;
+uniform vec3 uWarm;
+uniform vec2 uPixOff;
+uniform float uChar;
+uniform float uRim;
+uniform vec3 uRimColor;
+uniform float uHitFlash;
+uniform vec3 uHitFlashColor;
+uniform float uBoil;
+uniform vec3 uBoilColor;
+uniform float uWound;
+uniform vec3 uWoundColor;
+float kbCupBayer(vec2 p) {
+  ivec2 q = ivec2(mod(p, 4.0));
+  const int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return float(m[q.x + q.y * 4]) * 0.0625;
+}`
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `if (uShade.x > 0.5) {
+  float kbL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+  if (kbL > 0.0001) {
+    vec3 kbC = outgoingLight / kbL;
+    float kbS = uShade.y;
+    float kbBy = kbCupBayer(gl_FragCoord.xy + uPixOff) - 0.47;
+    float cKnee = mix(0.82, 0.90, clamp(uBoil, 0.0, 1.0));
+    float kbLo = kbL > cKnee ? cKnee + (kbL - cKnee) * 0.28 : kbL;
+    float kbQ = floor(sqrt(min(kbLo, 4.0)) * kbS + kbBy * uShade.z * 0.44 + 0.5) / kbS;
+    vec3 kbH = mix(uCool, vec3(1.0), smoothstep(0.24, 0.72, kbQ));
+    kbH = mix(kbH, uWarm, smoothstep(0.84, 1.24, kbQ));
+    outgoingLight = kbC * (kbQ * kbQ) * kbH;
+  }
+}
+float kbCupFres = pow(1.0 - clamp(abs(normalize(normal).z), 0.0, 1.0), 1.85);
+${!isGlass ? 'outgoingLight = mix(outgoingLight, uWoundColor * 0.65, clamp(uWound * 0.24, 0.0, 0.24));' : ''}
+outgoingLight += uBoilColor * (uBoil * 0.34);
+outgoingLight += uRimColor * (kbCupFres * uRim * 0.85);
+outgoingLight = mix(outgoingLight, uHitFlashColor * 1.16, clamp(uHitFlash * 0.72, 0.0, 0.88));
+#include <opaque_fragment>`
+      );
+    frag = frag.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a = uChar;');
+    sh.fragmentShader = frag;
+  };
+  return mat;
+}
+
+/**
  * Smooth, sharp, depth-writing painted boba tea cup material so pixel-art edge ink stays crisp without translucent bubbles.
+ * @param {Record<string, any> | null} [rigUd]
  * @returns {THREE.MeshToonMaterial}
  */
-export function createCupPlasticMaterial() {
+export function createCupPlasticMaterial(rigUd = null) {
   const tex = createBobaCupTexture();
-  return new THREE.MeshToonMaterial({
-    color: tex ? 0xffffff : 0xb586e2,
-    map: tex,
-    emissive: tex ? 0xffffff : 0x5c3488,
-    emissiveMap: tex,
-    emissiveIntensity: tex ? 0.22 : 0.16,
-    transparent: false,
-    depthWrite: true,
-    side: THREE.FrontSide,
-  });
+  return applyCupCharacterShader(
+    new THREE.MeshToonMaterial({
+      color: tex ? 0xffffff : 0xb586e2,
+      map: tex,
+      emissive: tex ? 0xffffff : 0x5c3488,
+      emissiveMap: tex,
+      emissiveIntensity: tex ? 0.22 : 0.16,
+      transparent: false,
+      depthWrite: true,
+      side: THREE.FrontSide,
+    }),
+    rigUd,
+    false
+  );
 }
 
 /**
  * Translucent icy-crystal material for floating & meniscus ice cubes inside the boba tea cup.
+ * @param {Record<string, any> | null} [rigUd]
  * @returns {THREE.MeshToonMaterial}
  */
-export function createIceCubeMaterial() {
-  return new THREE.MeshToonMaterial({
+export function createIceCubeMaterial(rigUd = null) {
+  const iceMat = new THREE.MeshToonMaterial({
     color: 0xe6f9ff,
     emissive: 0x8cc8ff,
     emissiveIntensity: 0.34,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.84,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.ConstantAlphaFactor,
+    blendDst: THREE.OneMinusConstantAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.ZeroFactor,
     depthWrite: true,
     side: THREE.FrontSide,
   });
+  /** @type {any} */ (iceMat).blendAlpha = 0.84;
+  return applyCupCharacterShader(iceMat, rigUd, true);
 }
 
 /**
@@ -221,7 +316,7 @@ function addFlatCutStripedStraw(parent, buildChar, PAL, len, radius, strawMat) {
   const cylMesh = new THREE.Mesh(cylGeo, strawMat);
   cylMesh.position.set(0, len * 0.5, 0);
   cylMesh.castShadow = true;
-  cylMesh.receiveShadow = true;
+  cylMesh.receiveShadow = false;
   parent.add(cylMesh);
 
   // Clean icy-white rim + recessed pitch-black hollow bore flush at top (`y = len`)
@@ -327,7 +422,7 @@ function addPaintedBobaCupWall(parent, cupMat) {
   const cupMesh = new THREE.Mesh(cupGeo, cupMat);
   cupMesh.position.set(0, 3.42, -0.18);
   cupMesh.castShadow = true;
-  cupMesh.receiveShadow = true;
+  cupMesh.receiveShadow = false;
   parent.add(cupMesh);
 }
 
@@ -339,24 +434,37 @@ function addPaintedBobaCupWall(parent, cupMat) {
  * @param {THREE.Group} cauldronPivot
  * @param {(b: Builder, shadow?: boolean) => THREE.Group} buildChar
  * @param {Record<string, number>} PAL
+ * @param {Record<string, any> | null} [rigUd=null]
  */
-export function buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL) {
-  const cupMat = createCupPlasticMaterial();
-  const cupTopFoamMat = new THREE.MeshToonMaterial({ color: PAL.foam, emissive: PAL.cream, emissiveIntensity: 0.12, side: THREE.FrontSide });
-  const cupBaseMat = new THREE.MeshToonMaterial({ color: PAL.cupRim, side: THREE.FrontSide });
-  const brokenTeaCapMat = new THREE.MeshToonMaterial({ color: PAL.cupTeaDeep, emissive: PAL.cupTea, emissiveIntensity: 0.14, side: THREE.FrontSide });
+export function buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL, rigUd = null) {
+  const cupMat = createCupPlasticMaterial(rigUd);
+  const cupTopFoamMat = applyCupCharacterShader(
+    new THREE.MeshToonMaterial({ color: PAL.foam, emissive: PAL.cream, emissiveIntensity: 0.12, side: THREE.FrontSide }),
+    rigUd
+  );
+  const cupBaseMat = applyCupCharacterShader(
+    new THREE.MeshToonMaterial({ color: PAL.cupRim, side: THREE.FrontSide }),
+    rigUd
+  );
+  const brokenTeaCapMat = applyCupCharacterShader(
+    new THREE.MeshToonMaterial({ color: PAL.cupTeaDeep, emissive: PAL.cupTea, emissiveIntensity: 0.14, side: THREE.FrontSide }),
+    rigUd
+  );
   const cupMats = [cupMat, cupTopFoamMat, cupBaseMat];
   const brokenCupMats = [cupMat, brokenTeaCapMat, cupBaseMat];
-  const iceMat = createIceCubeMaterial();
+  const iceMat = createIceCubeMaterial(rigUd);
   const strawTex = createStripedStrawTexture();
-  const strawMat = new THREE.MeshToonMaterial({
-    color: strawTex ? 0xffffff : PAL.foam,
-    map: strawTex,
-    emissive: strawTex ? 0xffffff : PAL.straw,
-    emissiveMap: strawTex,
-    emissiveIntensity: 0.16,
-    side: THREE.FrontSide,
-  });
+  const strawMat = applyCupCharacterShader(
+    new THREE.MeshToonMaterial({
+      color: strawTex ? 0xffffff : PAL.foam,
+      map: strawTex,
+      emissive: strawTex ? 0xffffff : PAL.straw,
+      emissiveMap: strawTex,
+      emissiveIntensity: 0.16,
+      side: THREE.FrontSide,
+    }),
+    rigUd
+  );
 
   const cauldronIntact = new THREE.Group();
   const cauldronFoam = new THREE.Group();
@@ -559,6 +667,19 @@ export function buildBasiliskBobaCupMeshes(cauldronPivot, buildChar, PAL) {
     cauldronBroken.add(stubGroup);
 
     const brokenCupGeo = new THREE.CylinderGeometry(2.6, 2.34, 1.5, 24, 1, false);
+    const g0 = brokenCupGeo.groups[0];
+    const bIdx = brokenCupGeo.index;
+    const bUv = brokenCupGeo.attributes.uv;
+    if (g0 && bIdx && bUv) {
+      const seen = new Uint8Array(bUv.count);
+      for (let i = g0.start; i < g0.start + g0.count; i++) {
+        const vi = bIdx.getX(i);
+        if (seen[vi]) continue;
+        seen[vi] = 1;
+        bUv.setY(vi, bUv.getY(vi) * 0.42);
+      }
+      bUv.needsUpdate = true;
+    }
     const brokenCup = new THREE.Mesh(brokenCupGeo, brokenCupMats);
     brokenCup.position.set(0, 1.24, -0.18);
     cauldronBroken.add(brokenCup);

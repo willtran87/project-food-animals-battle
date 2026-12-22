@@ -622,7 +622,7 @@ export function stepFighterVictoryChoreography(fighter, game, dt) {
   const crossed = (/** @type {number} */ mark) => prevT < mark && vt >= mark;
 
   if (fighter.spec.id === 'sandwich_tortoise') {
-    if (crossed(0.56)) {
+    if (crossed(0.70)) {
       const rx = fighter.x + Math.cos(fighter.yaw) * (2.2 * S);
       const rz = fighter.z - Math.sin(fighter.yaw) * (2.2 * S);
       fx?.ring?.(rx, rz, 2.2, 19.5, pal.ring, 0.52);

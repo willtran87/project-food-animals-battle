@@ -4,7 +4,7 @@ import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { getSpeciesClinchPummelLabel } from './tactics.js';
-import { braceOrCounterReverseClinch, crushAirborneVictim, emit3DClinchAnchorFx, emitRegripSlamFx, resolveBodyContact as solveBodyContact, startBreathBlastFinisher, stepBreathBlastFinisher, stepBulldozerSlamFinisher, stepMaulFinisher, stepShoveFinisher, surgeDriveClinch } from './contact.js';
+import { braceOrCounterReverseClinch, crushAirborneVictim, emit3DClinchAnchorFx, emitRegripSlamFx, resolveBodyContact as solveBodyContact, resolveSlamBodyAndFindBld, startBreathBlastFinisher, stepBreathBlastFinisher, stepBulldozerSlamFinisher, stepMaulFinisher, stepShoveFinisher, surgeDriveClinch } from './contact.js';
 import { computeThrowSpinTotal, pickBestThrowLandmark } from '../world/destruction-fx.js';
 import { emitGrappleDemolitionFx } from '../world/ruin-fx.js';
 
@@ -781,10 +781,9 @@ export class GrappleController {
         if (this.finisherStage === 0) {
           this.finisherStage = 1;
           victim.y = 0;
-          const body = { x: victim.x, z: victim.z, radius: victim.spec.radius, slot: actor.slot };
-          R.city?.resolveBody(body, 3, 220, actor);
-          victim.x = body.x;
-          victim.z = body.z;
+          const sb = resolveSlamBodyAndFindBld(R, victim.x, victim.z, victim.spec.radius, 3, 220, actor);
+          victim.x = sb.x;
+          victim.z = sb.z;
 
           const tr = victim.receiveHit({
             damage: Math.round(148 * bonus), armorDamage: Math.round(104 * bonus), balanceDamage: Math.round(52 * bonus),
@@ -793,10 +792,8 @@ export class GrappleController {
           if (tr.finalDamage) actor.damageDealt += tr.finalDamage;
           if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
           actor.boil = clamp(actor.boil + 20 * TUNE.boilMul, 0, 100);
-          const nearB = R.city?.findNearestIntactBuilding?.(victim.x, victim.z, 12) || null;
-          const nearK = nearB?.kind || 'concrete';
           const hitBays = R.city?.damageArea(victim.x, victim.z, 8.4, 3, 155, actor.slot) || 0;
-          if (hitBays > 0) emitGrappleDemolitionFx(R, nearB, actor, victim, victim.x, victim.z, 'THROW IMPACT!!', nearK);
+          if (hitBays > 0) emitGrappleDemolitionFx(R, sb.nearB, actor, victim, victim.x, victim.z, 'THROW IMPACT!!', sb.nearB?.kind || 'concrete');
           R.fx?.spawnScar?.(victim.x, victim.z, endYaw, 9.2, 'crater');
           R._emitImpact(victim.x, 4.5, victim.z, 0.21, 1.95, actor.spec.themeColor, sinY, cosY, actor, victim);
         } else {

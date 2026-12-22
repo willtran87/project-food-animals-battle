@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ensureIndexedGeometry, getCachedUnitIcosahedron } from './geo-index.js';
 
 const _c = new THREE.Color();
 
@@ -249,6 +250,12 @@ export function createClinchGaugeMesh(scene) {
     color: 0xffd86b,
     transparent: true,
     opacity: 0.72,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     side: THREE.DoubleSide,
     depthWrite: false,
     toneMapped: false,
@@ -259,6 +266,36 @@ export function createClinchGaugeMesh(scene) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   return mesh;
+}
+
+/** Build the 3-layer additive Beam-Clash sphere group using indexed unit icosahedra. @param {THREE.Scene} scene */
+export function createClashSphereMesh(scene) {
+  const group = new THREE.Group();
+  const cGeo = getCachedUnitIcosahedron(2);
+  cGeo.scale(2.05, 2.05, 2.05);
+  const sGeo = getCachedUnitIcosahedron(1);
+  sGeo.scale(3.45, 3.45, 3.45);
+  const core = new THREE.Mesh(cGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffffff).multiplyScalar(1.45), toneMapped: false }));
+  const shell = new THREE.Mesh(
+    sGeo,
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffd074).multiplyScalar(1.05),
+      transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true, toneMapped: false,
+    })
+  );
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(4.0, 5.05, 28),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x9ef6ff).multiplyScalar(1.1),
+      transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    })
+  );
+  ring.rotation.x = Math.PI * 0.36;
+  core.frustumCulled = shell.frustumCulled = ring.frustumCulled = false;
+  group.add(core, shell, ring);
+  group.visible = false;
+  scene.add(group);
+  return group;
 }
 
 /**
@@ -292,6 +329,12 @@ export function createTelegraphEntry(scene, slotIdx) {
     vertexColors: true,
     transparent: true,
     opacity: 0.88,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     side: THREE.DoubleSide,
     depthWrite: false,
     toneMapped: false,
@@ -443,98 +486,79 @@ function buildDualBeamSheathGeo() {
 /**
  * Build a 1-draw-call sakuga impact star-halo (`Ring` + 8 radial HDR spikes + 4-point inner cross-star flare in XY plane)!
  */
-export function buildImpactStarHaloGeo() {
-  const rawR = new THREE.RingGeometry(0.68, 1.0, 24);
-  const rGeo = rawR.index ? rawR.toNonIndexed() : rawR;
-  const rPos = rGeo.attributes.position.array;
-  const spikes = 8;
-  const crossPts = 4;
-  const spikeFloats = (spikes + crossPts) * 3 * 3;
-  const pos = new Float32Array(rPos.length + spikeFloats);
-  const col = new Float32Array(rPos.length + spikeFloats);
-  pos.set(rPos, 0);
-  col.fill(1.18, 0, rPos.length);
-  let off = rPos.length;
-  for (let i = 0; i < spikes; i++) {
-    const a = (i / spikes) * Math.PI * 2;
-    const da = i % 2 === 0 ? 0.14 : 0.1;
-    const tipR = i % 2 === 0 ? 1.72 : 1.44;
-    const baseR = 0.86;
-    const ax = Math.cos(a - da) * baseR, ay = Math.sin(a - da) * baseR;
-    const bx = Math.cos(a + da) * baseR, by = Math.sin(a + da) * baseR;
-    const tx = Math.cos(a) * tipR, ty = Math.sin(a) * tipR;
-    pos[off] = ax; pos[off + 1] = ay; pos[off + 2] = 0;
-    pos[off + 3] = bx; pos[off + 4] = by; pos[off + 5] = 0;
-    pos[off + 6] = tx; pos[off + 7] = ty; pos[off + 8] = 0;
-    col[off] = col[off + 1] = col[off + 2] = 1.65;
-    col[off + 3] = col[off + 4] = col[off + 5] = 1.65;
-    col[off + 6] = col[off + 7] = col[off + 8] = 0.42;
-    off += 9;
-  }
-  for (let i = 0; i < crossPts; i++) {
-    const a = (i / crossPts) * Math.PI * 2 + Math.PI * 0.25;
-    const pa = a + Math.PI * 0.5;
-    const w = 0.16;
-    const tipR = 2.08;
-    pos[off] = Math.cos(pa) * w; pos[off + 1] = Math.sin(pa) * w; pos[off + 2] = 0.01;
-    pos[off + 3] = -Math.cos(pa) * w; pos[off + 4] = -Math.sin(pa) * w; pos[off + 5] = 0.01;
-    pos[off + 6] = Math.cos(a) * tipR; pos[off + 7] = Math.sin(a) * tipR; pos[off + 8] = 0.01;
-    col[off] = col[off + 1] = col[off + 2] = 1.95;
-    col[off + 3] = col[off + 4] = col[off + 5] = 1.95;
-    col[off + 6] = col[off + 7] = col[off + 8] = 0.55;
-    off += 9;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+/** @param {THREE.BufferGeometry} g @param {number} b */
+function _paintConst(g, b) {
+  g.deleteAttribute('uv');
+  g.deleteAttribute('normal');
+  const n = g.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  c.fill(b);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return ensureIndexedGeometry(g);
 }
 
 /**
- * Merge a core sphere + dual shock-collar rings + 6 radial HDR star-burst spikes into a single `BufferGeometry`!
+ * Build a 1-draw-call sakuga impact star-halo (`Ring` + 8 radial HDR spikes + 4-point inner cross-star flare in XY plane)!
+ */
+export function buildImpactStarHaloGeo() {
+  const parts = [_paintConst(new THREE.RingGeometry(0.68, 1.0, 24), 1.18)];
+  const spPos = [];
+  const spCol = [];
+  const pushTri = (ax, ay, bx, by, tx, ty, z, bc, tc) => {
+    spPos.push(ax, ay, z, bx, by, z, tx, ty, z);
+    spCol.push(bc, bc, bc, bc, bc, bc, tc, tc, tc);
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const da = i % 2 === 0 ? 0.14 : 0.1;
+    const tipR = i % 2 === 0 ? 1.72 : 1.44;
+    pushTri(Math.cos(a - da) * 0.86, Math.sin(a - da) * 0.86, Math.cos(a + da) * 0.86, Math.sin(a + da) * 0.86, Math.cos(a) * tipR, Math.sin(a) * tipR, 0, 1.65, 0.42);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+    const pa = a + Math.PI * 0.5;
+    pushTri(Math.cos(pa) * 0.16, Math.sin(pa) * 0.16, -Math.cos(pa) * 0.16, -Math.sin(pa) * 0.16, Math.cos(a) * 2.08, Math.sin(a) * 2.08, 0.01, 1.95, 0.55);
+  }
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+  spGeo.setAttribute('color', new THREE.Float32BufferAttribute(spCol, 3));
+  parts.push(ensureIndexedGeometry(spGeo));
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
+
+/**
+ * Merge a core sphere + dual shock-collar rings + 6 radial HDR star-burst spikes into a single indexed `BufferGeometry`!
  * @param {number} sphereR @param {number} ringInner @param {number} ringOuter @param {number} ringZ
  * @param {number} sphereBright @param {number} ringBright
  */
 function buildFlareWithCollarGeo(sphereR, ringInner, ringOuter, ringZ, sphereBright, ringBright) {
-  const rawS = new THREE.IcosahedronGeometry(sphereR, 1);
-  const sGeo = rawS.index ? rawS.toNonIndexed() : rawS;
-  const rawR = new THREE.RingGeometry(ringInner, ringOuter, 20);
-  const rGeo = rawR.index ? rawR.toNonIndexed() : rawR;
+  const sGeo = getCachedUnitIcosahedron(1);
+  sGeo.scale(sphereR, sphereR, sphereR);
+  const rGeo = new THREE.RingGeometry(ringInner, ringOuter, 20);
   if (ringZ !== 0) rGeo.translate(0, 0, ringZ);
-  const rawR2 = new THREE.RingGeometry(ringOuter * 1.12, ringOuter * 1.38, 18);
-  const r2Geo = rawR2.index ? rawR2.toNonIndexed() : rawR2;
+  const r2Geo = new THREE.RingGeometry(ringOuter * 1.12, ringOuter * 1.38, 18);
   r2Geo.rotateX(0.32);
   r2Geo.translate(0, 0, ringZ * 1.65);
 
-  const sPos = sGeo.attributes.position.array;
-  const rPos = rGeo.attributes.position.array;
-  const r2Pos = r2Geo.attributes.position.array;
-  const spikes = 6;
-  const spFloats = spikes * 3 * 3;
-  const total = sPos.length + rPos.length + r2Pos.length + spFloats;
-  const pos = new Float32Array(total);
-  const col = new Float32Array(total);
-  let off = 0;
-  pos.set(sPos, off); col.fill(sphereBright, off, off + sPos.length); off += sPos.length;
-  pos.set(rPos, off); col.fill(ringBright, off, off + rPos.length); off += rPos.length;
-  pos.set(r2Pos, off); col.fill(ringBright * 0.72, off, off + r2Pos.length); off += r2Pos.length;
-  for (let i = 0; i < spikes; i++) {
-    const a = (i / spikes) * Math.PI * 2;
-    const da = 0.16;
+  const spPos = [];
+  const spCol = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
     const r0 = sphereR * 0.65;
     const r1 = ringOuter * (i % 2 === 0 ? 1.72 : 1.42);
-    pos[off] = Math.cos(a - da) * r0; pos[off + 1] = Math.sin(a - da) * r0; pos[off + 2] = ringZ * 0.5;
-    pos[off + 3] = Math.cos(a + da) * r0; pos[off + 4] = Math.sin(a + da) * r0; pos[off + 5] = ringZ * 0.5;
-    pos[off + 6] = Math.cos(a) * r1; pos[off + 7] = Math.sin(a) * r1; pos[off + 8] = ringZ * 0.5;
-    col[off] = col[off + 1] = col[off + 2] = 1.48;
-    col[off + 3] = col[off + 4] = col[off + 5] = 1.48;
-    col[off + 6] = col[off + 7] = col[off + 8] = 0.38;
-    off += 9;
+    const z = ringZ * 0.5;
+    spPos.push(Math.cos(a - 0.16) * r0, Math.sin(a - 0.16) * r0, z, Math.cos(a + 0.16) * r0, Math.sin(a + 0.16) * r0, z, Math.cos(a) * r1, Math.sin(a) * r1, z);
+    spCol.push(1.48, 1.48, 1.48, 1.48, 1.48, 1.48, 0.38, 0.38, 0.38);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
+  const spGeo = new THREE.BufferGeometry();
+  spGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+  spGeo.setAttribute('color', new THREE.Float32BufferAttribute(spCol, 3));
+  const parts = [_paintConst(sGeo, sphereBright), _paintConst(rGeo, ringBright), _paintConst(r2Geo, ringBright * 0.72), ensureIndexedGeometry(spGeo)];
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
 }
 
 let _sharedBeamGeos = null;
@@ -569,7 +593,12 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
     vertexColors: true,
     transparent: true,
     opacity: 0.46,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     depthWrite: false,
     side: THREE.DoubleSide,
     toneMapped: false,
@@ -583,7 +612,12 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
     vertexColors: true,
     transparent: true,
     opacity: 0.68,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
     depthWrite: false,
     side: THREE.DoubleSide,
     toneMapped: false,
@@ -696,7 +730,7 @@ const _cOut = new THREE.Color();
  * @param {number} [specThresh=0.82] @param {number} [yMin=-1.2] @param {number} [ySpan=2.4]
  */
 function _bakeCelVertexColors(srcGeo, baseHex, topHex, shadowHex, specHex, specThresh = 0.82, yMin = -1.2, ySpan = 2.4) {
-  const g = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo;
+  const g = ensureIndexedGeometry(srcGeo.clone());
   g.deleteAttribute('uv');
   if (!g.attributes.normal) g.computeVertexNormals();
   const pos = g.attributes.position;
@@ -755,7 +789,8 @@ export function buildIceSpikeClusterGeo() {
 export function buildMortarBombGeo(isBoba) {
   /** @type {THREE.BufferGeometry[]} */
   const parts = [];
-  const core = new THREE.IcosahedronGeometry(isBoba ? 1.02 : 1.06, 1);
+  const core = getCachedUnitIcosahedron(1);
+  core.scale(isBoba ? 1.02 : 1.06, isBoba ? 1.02 : 1.06, isBoba ? 1.02 : 1.06);
   parts.push(
     isBoba
       ? _bakeCelVertexColors(core, 0x8a44ce, 0xe4b8ff, 0x3b125c, 0xf6e8ff, 0.8)
@@ -781,7 +816,8 @@ export function buildMortarBombGeo(isBoba) {
         [0.55, -0.48, -0.52, 0.42],
       ];
   for (const [bx, by, bz, br] of bumps) {
-    const b = new THREE.IcosahedronGeometry(br, 1);
+    const b = getCachedUnitIcosahedron(1);
+    b.scale(br, br, br);
     b.translate(bx, by, bz);
     parts.push(
       isBoba

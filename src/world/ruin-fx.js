@@ -9,59 +9,10 @@ import * as THREE from 'three';
 import { WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
 import { clamp, damp } from '../core/util.js';
-import { isCampBldDown } from './campaign-setpieces-geo.js';
-
-const MAX_RUINS = 18;
-const _swVec = new THREE.Vector3();
-
-/** Emit story-collapse debris bursts, prop crushes, rubble scatter, world light, seismic pulse, & material-matched slab slam.
- * @param {any} bld @param {any} c @param {number} s @param {1|2} step @param {any} debris @param {any} fx @param {any} [hooks] */
-export function emitStoryCollapseFx(bld, c, s, step, debris, fx, hooks) {
-  const matFx = getBuildingMatFx(bld.kind);
-  if (step === 1) {
-    const yNow = bld.h * ((s + 0.4) * 0.25) * (1 - c.tiers[s].p * 0.35);
-    debris.spawnArchitecturalDebris(bld.kind, c.x, yNow, c.z, c.hw * 1.4, c.hd * 1.4, c.leanX, c.leanZ, 2, 1);
-    hooks?.audio?.playMaterialDestruction?.(bld.kind, 0.55, c.x, c.z);
-    return;
-  }
-  const gx = c.x + c.leanX * 2.1;
-  const gz = c.z + c.leanZ * 2.1;
-  const slabs = s === 0 || s === 3 ? 3 : 2;
-  debris.spawnArchitecturalDebris(bld.kind, gx, 1.8, gz, c.hw * 1.6, c.hd * 1.6, c.leanX, c.leanZ, slabs, 1);
-  fx.dustPlume(gx, gz, 4, Math.max(c.hw, c.hd) * 2.5);
-  fx.spawnScar?.(gx, gz, 0, Math.max(c.hw, c.hd) * 1.1, matFx.scarKind);
-  hooks?.city?.crushStreetPropsAt?.(gx, gz, Math.max(c.hw, c.hd) * 1.45, -1, c.leanX, c.leanZ);
-  debris.scatterAt?.(gx, gz, c.leanX, c.leanZ, Math.max(c.hw, c.hd) * 2.0, 0.9);
-  hooks?.pixel?.pulseWorldLight?.(gx, 3.2, gz, matFx.lightHex, bld.tier >= 3 ? 1.5 : 0.9);
-  if (hooks?.camera?.addDestructionPulse) {
-    hooks.camera.addDestructionPulse(gx, gz, bld.tier >= 3 ? 0.52 : 0.26, bld.tier >= 3 ? 0.52 : 0.24, 0, bld.tier >= 3 ? 0.008 : 0.003);
-  } else {
-    hooks?.camera?.addShake?.(bld.tier >= 3 ? 0.52 : 0.26);
-  }
-  hooks?.audio?.playSlabSlam?.(bld.tier, gx, gz, bld.kind);
-  if (bld.tier >= 3 && (s === 0 || s === 3)) hooks?.pixel?.triggerShockwave?.(_swVec.set(gx, 2.5, gz), 0.022);
-  if (s === 0) fx.ring(c.x, c.z, 1.3, Math.max(c.hw, c.hd) * 2.6, matFx.dustCol, 0.55);
-}
-
-/** Queue staggered domino chain-detonation arcs into up to 3 intact neighbor structures within 17u (or radial fallback).
- * @param {any} city @param {any} bld @param {number} rad @param {number} dmg @param {number} breakerSlot @param {number} colHex */
-export function queueNeighborDominoChain(city, bld, rad, dmg, breakerSlot, colHex) {
-  const rq = city?.ruinFx;
-  if (rq?.queueChainDetonation && city?.buildings) {
-    let queued = 0;
-    for (let i = 0; i < city.buildings.length; i++) {
-      const nb = city.buildings[i];
-      if (!nb || nb === bld || nb.destroyed) continue;
-      if (Math.hypot(nb.x - bld.x, nb.z - bld.z) <= 17.0) {
-        rq.queueChainDetonation(bld.x, bld.z, nb.x, nb.z, 9.5, dmg, breakerSlot, colHex, 0.2 + queued * 0.14, queued + 2);
-        if (++queued >= 3) break;
-      }
-    }
-    if (!queued) rq.queueChainDetonation(bld.x, bld.z, bld.x, bld.z, rad, dmg, breakerSlot, colHex, 0.22, 2);
-    return;
-  }
-  city?.damageArea?.(bld.x, bld.z, rad, 2, dmg, breakerSlot);
-}
+import { isCampBldDown, rewardHazardEvade } from './campaign-setpieces-geo.js';
+import { isFighterEvading } from '../combat/tactics.js';
+import { queueNeighborDominoChain, stepDominoChainQueue } from './debris-physics.js';
+export { queueNeighborDominoChain };
 
 /** Compute continuous structural integrity [0..1] relative to the 55% Stage-2 demolition threshold.
  * @param {any} bld @returns {number} */
@@ -104,10 +55,10 @@ export function getBuildingMatFx(kind = '') {
   if (kind === 'desalination_tower' || kind === 'cryo_warehouse' || kind === 'seawall_gate' || kind === 'hatchery_manifold' || kind === 'ark_train_loader') {
     return { sparkCols: [0x62ffda, 0xe8fbff, 0x58c8f8], glassRatio: kind === 'seawall_gate' ? 0.06 : 0.35, dustCol: 0xb6e8f8, scarKind: 'frost_crater', lightHex: kind === 'hatchery_manifold' ? 0x62ffda : 0x72eeff };
   }
-  if (kind === 'power_substation' || kind === 'ark_umbilical_pylon' || kind === 'radar_mast' || kind === 'skyrail_span') {
+  if (kind === 'power_substation' || kind === 'ark_umbilical_pylon' || kind === 'radar_mast' || kind === 'skyrail_span' || kind === 'proto_warframe_turret') {
     return { sparkCols: [0x72f8ff, 0xd896ff, 0xffffff], glassRatio: 0.14, dustCol: 0x8ea2b8, scarKind: 'scorch', lightHex: 0x72f8ff };
   }
-  if (kind === 'broiler_gantry' || kind === 'container_stack' || kind === 'transit_shed' || kind === 'proto_warframe_turret' || kind === 'gantry_crane' || kind === 'harbor_lighthouse' || kind === 'suspension_pylon') {
+  if (kind === 'broiler_gantry' || kind === 'container_stack' || kind === 'transit_shed' || kind === 'gantry_crane' || kind === 'harbor_lighthouse' || kind === 'suspension_pylon') {
     return { sparkCols: [0xffb848, 0xff5a28, 0xffe488], glassRatio: 0.04, dustCol: 0x7a767c, scarKind: 'scorch', lightHex: 0xffa43c };
   }
   if (kind === 'pagoda_tower' || kind === 'market_hall' || kind === 'tea_vat_pavilion' || kind === 'torii_gate' || kind === 'floating_teahouse' || kind === 'neon_diner') {
@@ -117,9 +68,40 @@ export function getBuildingMatFx(kind = '') {
   return { sparkCols: glass ? [0xb4e6ff, 0xffffff, 0xb2a89c] : [0xc8bea8, 0xa29a8c, 0xffe296], glassRatio: glass ? 0.30 : 0.02, dustCol: 0xb8b2a8, scarKind: 'crater', lightHex: 0xffc864 };
 }
 
-/** Trigger brief structural recoil wobble on a struck building. @param {any} bld @param {number} dirX @param {number} dirZ @param {number} [power=1.0] */
+const MAX_RUINS = 18;
+const _swVec = new THREE.Vector3();
+
+/** Emit story-collapse debris bursts, prop crushes, rubble scatter, world light, seismic pulse, & material-matched slab slam.
+ * @param {any} bld @param {any} c @param {number} s @param {1|2} step @param {any} debris @param {any} fx @param {any} [hooks] */
+export function emitStoryCollapseFx(bld, c, s, step, debris, fx, hooks) {
+  const matFx = getBuildingMatFx(bld.kind);
+  if (step === 1) {
+    const yNow = bld.h * ((s + 0.4) * 0.25) * (1 - c.tiers[s].p * 0.35);
+    debris.spawnArchitecturalDebris(bld.kind, c.x, yNow, c.z, c.hw * 1.4, c.hd * 1.4, c.leanX, c.leanZ, 2, 1);
+    hooks?.audio?.playMaterialDestruction?.(bld.kind, 0.55, c.x, c.z);
+    return;
+  }
+  const gx = c.x + c.leanX * 2.1;
+  const gz = c.z + c.leanZ * 2.1;
+  const slabs = s === 0 || s === 3 ? 3 : 2;
+  debris.spawnArchitecturalDebris(bld.kind, gx, 1.8, gz, c.hw * 1.6, c.hd * 1.6, c.leanX, c.leanZ, slabs, 1);
+  fx.dustPlume(gx, gz, 4, Math.max(c.hw, c.hd) * 2.5);
+  fx.spawnScar?.(gx, gz, 0, Math.max(c.hw, c.hd) * 1.1, matFx.scarKind);
+  hooks?.city?.crushStreetPropsAt?.(gx, gz, Math.max(c.hw, c.hd) * 1.45, -1, c.leanX, c.leanZ);
+  debris.scatterAt?.(gx, gz, c.leanX, c.leanZ, Math.max(c.hw, c.hd) * 2.0, 0.9);
+  hooks?.pixel?.pulseWorldLight?.(gx, 3.2, gz, matFx.lightHex, bld.tier >= 3 ? 1.5 : 0.9);
+  if (hooks?.camera?.addDestructionPulse) {
+    hooks.camera.addDestructionPulse(gx, gz, bld.tier >= 3 ? 0.52 : 0.26, bld.tier >= 3 ? 0.52 : 0.24, 0, bld.tier >= 3 ? 0.008 : 0.003);
+  } else {
+    hooks?.camera?.addShake?.(bld.tier >= 3 ? 0.52 : 0.26);
+  }
+  hooks?.audio?.playSlabSlam?.(bld.tier, gx, gz, bld.kind);
+  if (bld.tier >= 3 && (s === 0 || s === 3)) hooks?.pixel?.triggerShockwave?.(_swVec.set(gx, 2.5, gz), 0.022);
+  if (s === 0) fx.ring(c.x, c.z, 1.3, Math.max(c.hw, c.hd) * 2.6, matFx.dustCol, 0.55);
+}
+
 export function triggerBuildingRecoil(bld, dirX, dirZ, power = 1.0) {
-  if (!bld?.mesh || bld.destroyed) return;
+  if (!bld?.mesh || bld.destroyed || (bld._recoilT || 0) > 0.05) return;
   const len = Math.hypot(dirX, dirZ) || 1;
   bld._recoilT = 0.22;
   bld._recoilX = (dirX / len) * Math.min(1.6, 0.72 * power);
@@ -137,6 +119,7 @@ export function stepBuildingRecoils(buildings, dt) {
       b.mesh.position.set(b.x, 0, b.z);
       b.mesh.rotation.set(0, 0, 0);
       b.mesh.updateMatrix();
+      b.mesh.updateMatrixWorld(true);
       b.mesh.matrixAutoUpdate = false;
       continue;
     }
@@ -175,9 +158,13 @@ export function stepFallenCenterpieceCrown(mgr, mesh, fallYaw, flagKey, hex, ros
     mgr.city?.debris?.scatterAt?.(cx, cz, dirX, dirZ, 16, 1.4);
     mgr.city?.damageArea?.(cx, cz, 11.5, 2, 110, bSlot);
     for (const f of roster) {
-      if (!f?.isAlive) continue;
+      if (!f?.isAlive || f.slot === bSlot) continue;
       const d = Math.hypot(f.x - cx, f.z - cz);
       if (d <= 11.5 + f.spec.radius) {
+        if (isFighterEvading(f)) {
+          rewardHazardEvade(mgr, f, 'Centerpiece Collapse', clockTime);
+          continue;
+        }
         const dd = d || 1;
         f.receiveHit?.({ damage: 56, armorDamage: 32, balanceDamage: 28, knockX: ((f.x - cx) / dd) * 14, knockZ: ((f.z - cz) / dd) * 14, attackerX: cx, attackerZ: cz, clockTime });
       }
@@ -220,6 +207,7 @@ export const DISTRESS_KINDS = new Set([
   'suspension_pylon',
   'nursery_pen',
   'test_bunker',
+  'container_stack',
   'ark_umbilical_pylon',
   'proto_warframe_turret',
   'skyrail_span',
@@ -363,6 +351,7 @@ export class RuinFxManager {
         if (audio && this._groanCd <= 0 && Math.random() < 0.35) {
           this._groanCd = 1.65;
           audio.playStructuralGroan?.(b.tier || 2, b.x, b.z, b.kind);
+          audio.playRuinAmbientTick?.(mode, b.x, b.z);
         }
       }
     }
@@ -371,30 +360,7 @@ export class RuinFxManager {
   /** @param {number} dt @param {import('../gfx/fx.js').FxManager} fx @param {any} [pixel=null] @param {any} [city=null] */
   update(dt, fx, pixel = null, city = null) {
     if (!fx) return;
-    for (let q = this.chainQueue.length - 1; q >= 0; q--) {
-      const ev = this.chainQueue[q];
-      ev.t -= dt;
-      if (ev.t > 0) continue;
-      this.chainQueue.splice(q, 1);
-      for (let k = 1; k <= 3; k++) {
-        const tk = k / 4;
-        fx.burst?.(ev.srcX + (ev.x - ev.srcX) * tk, 4.5, ev.srcZ + (ev.z - ev.srcZ) * tk, {
-          count: 4, colors: [ev.hex, 0xffffff], speed: 12, size: 0.46, life: 0.32,
-        });
-      }
-      const nb = city?.findNearestIntactBuilding?.(ev.x, ev.z, 10);
-      const nbKind = nb?.kind || 'concrete';
-      city?.damageArea?.(ev.x, ev.z, ev.rad, 3, ev.dmg, ev.breakerSlot);
-      fx.ring?.(ev.x, ev.z, 1.4, ev.rad * 1.15, ev.hex, 0.45);
-      fx.dustPlume?.(ev.x, ev.z, 6, ev.rad * 0.9);
-      pixel?.pulseWorldLight?.(ev.x, 4.5, ev.z, ev.hex, 1.25);
-      city?._camera?.addDestructionPulse?.(ev.x, ev.z, 0.65, 0.55, 0.9, 0.008);
-      city?._audio?.playMaterialDestruction?.(nbKind, 0.85, ev.x, ev.z);
-      if (ev.breakerSlot === 0) {
-        city?._hud?.world?.spawnStructPopup?.(ev.x, 8.8, ev.z, 'DOMINO!!', ev.hex);
-        city?._hud?.recordDemolitionEvent?.(1);
-      }
-    }
+    stepDominoChainQueue(this.chainQueue, dt, fx, pixel, city);
     const w = /** @type {any} */ (fx).weather;
     const wx = (w?.windX ?? w?.preset?.vx ?? 0) * 0.28;
     const wz = (w?.windZ ?? w?.preset?.vz ?? 0) * 0.28;
@@ -435,9 +401,12 @@ export class RuinFxManager {
         s.mode === 'steam' ? 1.8 : 1.5,
         smokeCol
       );
-      if (pixel && fresh && Math.random() < 0.22 && (s.mode === 'elec' || s.mode === 'furnace' || s.mode === 'bio')) {
-        const lHex = s.mode === 'elec' ? 0x72f8ff : s.mode === 'bio' ? 0x58ff9e : 0xff8430;
-        pixel.pulseWorldLight?.(ox, 2.2, oz, lHex, 0.52);
+      if (fresh && Math.random() < 0.24) {
+        if (pixel && (s.mode === 'elec' || s.mode === 'furnace' || s.mode === 'bio' || s.mode === 'fire' || s.mode === 'cryo')) {
+          const lHex = s.mode === 'elec' ? 0x72f8ff : s.mode === 'cryo' ? 0x90eeff : s.mode === 'bio' ? 0x58ff9e : 0xff8430;
+          pixel.pulseWorldLight?.(ox, 2.2, oz, lHex, s.mode === 'fire' ? 0.36 : 0.52);
+        }
+        city?._audio?.playRuinAmbientTick?.(s.mode, ox, oz);
       }
       if (s.mode === 'elec') {
         fx._spawnSingleParticle?.(
@@ -521,16 +490,18 @@ export class RuinFxManager {
 
 /** Shared high-impact setpiece shatter/derailment/pod-break FX (keeps tight setpiece modules slim).
  * @param {any} mgr @param {number} x @param {number} z @param {number} y @param {string} kind
- * @param {number} hex @param {string} popup @param {{ shake?: number, rumble?: number, sw?: number, flash?: number, scarR?: number, debCount?: number, debSpeed?: number, breakerSlot?: number, dx?: number, dz?: number }} [opts] */
+ * @param {number} hex @param {string} popup @param {{ shake?: number, rumble?: number, sw?: number, flash?: number, scarR?: number, debCount?: number, girderCount?: number, breakerSlot?: number, dx?: number, dz?: number }} [opts] */
 export function emitSetpieceBreakFx(mgr, x, z, y, kind, hex, popup, opts = {}) {
   const matFx = getBuildingMatFx(kind);
   const dx = opts.dx ?? 0;
   const dz = opts.dz ?? 1;
+  const dCnt = opts.debCount ?? 8;
+  const gCnt = opts.girderCount ?? (opts.debCount === 0 ? 0 : 2);
   mgr.pixel?.triggerShockwave?.(_swVec.set(x, Math.max(1.5, y), z), opts.sw ?? 0.032);
   mgr.pixel?.triggerFlash?.(opts.flash ?? 0.1, hex);
   mgr.pixel?.pulseWorldLight?.(x, Math.max(4, y), z, hex, 1.85);
   mgr.fx?.spawnScar?.(x, z, Math.atan2(dx, dz), opts.scarR ?? 6.8, matFx.scarKind);
-  mgr.city?.debris?.spawnArchitecturalDebris?.(kind, x, Math.max(3, y), z, 3.6, 3.6, dx, dz, opts.debCount ?? 8, opts.debSpeed ?? 2);
+  if (dCnt > 0 || gCnt > 0) mgr.city?.debris?.spawnArchitecturalDebris?.(kind, x, Math.max(3, y), z, 3.6, 3.6, dx, dz, dCnt, gCnt);
   mgr.city?.debris?.scatterAt?.(x, z, dx, dz, (opts.scarR ?? 6.8) * 1.4, 1.35);
   mgr.fx?.weather?.pulseGust?.(dx, dz, 18);
   mgr.camera?.addDestructionPulse?.(x, z, opts.shake ?? 0.95, opts.rumble ?? 0.85, 1.6, 0.012);
@@ -678,16 +649,18 @@ export function updateCityOcclusion(city, camFwd, targetA, targetB, dt, targetC 
     if (want === 0 && sp.occluding < 0.008) sp.occluding = 0;
     const isOcc = sp.occluding > 0.005 && sp.group.visible;
     if (isOcc) { anyOcc = true; maxSpOcc = Math.max(maxSpOcc, sp.occluding); }
-    sp.group.traverse((o) => {
-      const m = /** @type {THREE.Mesh} */ (o);
-      if (m.isMesh && (m.material === WORLD_TOON || m.material === city._setpieceOccMat)) {
-        const wantMat = isOcc ? city._setpieceOccMat : WORLD_TOON;
-        if (m.material !== wantMat) m.material = wantMat;
-        m.layers.set(isOcc ? 1 : 0);
-      }
-    });
+    if (city._setpieceOccMat) {
+      sp.group.traverse((o) => {
+        const m = /** @type {THREE.Mesh} */ (o);
+        if (m.isMesh && (m.material === WORLD_TOON || m.material === city._setpieceOccMat)) {
+          const wantMat = isOcc ? city._setpieceOccMat : WORLD_TOON;
+          if (m.material !== wantMat) m.material = wantMat;
+          m.layers.set(isOcc ? 1 : 0);
+        }
+      });
+    }
   }
-  city._setpieceOccMat.userData.occlude.value = maxSpOcc;
+  if (city._setpieceOccMat) city._setpieceOccMat.userData.occlude.value = maxSpOcc;
   city.scene.userData.hasOccluding = anyOcc;
 }
 

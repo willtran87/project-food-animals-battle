@@ -12,6 +12,7 @@ playwright-report/
 blob-report/
 coverage/
 tests/__screenshots__/
+verify_shots*/
 
 # Logs
 *.log
