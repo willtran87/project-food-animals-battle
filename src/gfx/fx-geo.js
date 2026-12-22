@@ -7,6 +7,18 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ensureIndexedGeometry, getCachedUnitIcosahedron } from './geo-index.js';
 
 const _c = new THREE.Color();
+const _ALPHA_FX_BLEND = {
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+  blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false,
+};
+const _ADD_FX_BLEND = {
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+  blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, toneMapped: false,
+};
 
 /** Build a filled 3-ring vertex-colored star-crater geometry (charred center disc + glowing HDR inner crack ring + jagged outer spikes). */
 export function buildJaggedScarGeo() {
@@ -246,20 +258,7 @@ export function createClinchGaugeMesh(scene) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xffd86b,
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    toneMapped: false,
-  });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd86b, transparent: true, opacity: 0.72, ..._ALPHA_FX_BLEND });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = 0.085;
   mesh.visible = false;
@@ -287,7 +286,7 @@ export function createClashSphereMesh(scene) {
     new THREE.RingGeometry(4.0, 5.05, 28),
     new THREE.MeshBasicMaterial({
       color: new THREE.Color(0x9ef6ff).multiplyScalar(1.1),
-      transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+      transparent: true, opacity: 0.58, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
     })
   );
   ring.rotation.x = Math.PI * 0.36;
@@ -324,21 +323,7 @@ export function createTelegraphEntry(scene, slotIdx) {
   geo.setAttribute('position', posAttr);
   geo.setAttribute('color', colAttr);
   geo.setIndex(idx);
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.88,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    toneMapped: false,
-  });
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.88, ..._ALPHA_FX_BLEND });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.visible = false;
   mesh.frustumCulled = false;
@@ -588,40 +573,9 @@ export function createBeamGroup(scene, helixGeo, outerHex, coreHex) {
   const geos = getSharedBeamGeos();
   const group = new THREE.Group();
 
-  const mOuter = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(outerHex).multiplyScalar(0.96),
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.46,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
-  const mCore = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(coreHex).multiplyScalar(1.36),
-    toneMapped: false,
-  });
-  const mHelix = new THREE.MeshBasicMaterial({
-    color: coreHex,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.68,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-  });
+  const mOuter = new THREE.MeshBasicMaterial({ color: new THREE.Color(outerHex).multiplyScalar(0.96), vertexColors: true, transparent: true, opacity: 0.46, ..._ADD_FX_BLEND });
+  const mCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(coreHex).multiplyScalar(1.36), toneMapped: false });
+  const mHelix = new THREE.MeshBasicMaterial({ color: coreHex, vertexColors: true, transparent: true, opacity: 0.68, ..._ADD_FX_BLEND });
 
   const outer = new THREE.Mesh(geos.dualSheath, mOuter);
   const core = new THREE.Mesh(geos.cylCore, mCore);

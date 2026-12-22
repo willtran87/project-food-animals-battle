@@ -3,7 +3,7 @@
  * 4-Tier Lived-In Biome Props, Live Moving Traffic/Boats/Rovers & Bespoke Crush Bursts (`src/world/arena-props.js`).
  */
 import * as THREE from 'three';
-import { Builder, WORLD_TOON } from '../gfx/build.js';
+import { Builder, WORLD_TOON, withBuilderLod } from '../gfx/build.js';
 import { mulberry32 } from '../core/util.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { populateProvingGroundProps } from './proving-ground.js';
@@ -268,7 +268,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
     );
   }
 
-  const geos = _buildBiomePropGeometries(aid);
+  const geos = withBuilderLod(0.68, () => _buildBiomePropGeometries(aid));
   /** @type {THREE.InstancedMesh[]} */
   const propInsts = [];
 
@@ -289,7 +289,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
       _scale.setScalar(sc);
       _mat.compose(_pos.set(item.x, 0, item.z), _quat, _scale);
       inst.setMatrixAt(i, _mat);
-      if (useTint) inst.setColorAt(i, _color.setHex(item.hex));
+      inst.setColorAt(i, _color.setHex(useTint ? item.hex : 0xffffff));
 
       streetProps.push({
         x: item.x,
@@ -309,6 +309,11 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
         phase: item.phase,
         orbitR: item.orbitR,
       });
+    }
+    if (list.length === 0) {
+      inst.setColorAt(0, _color.setHex(0xffffff));
+      inst.count = 0;
+      inst.visible = false;
     }
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;

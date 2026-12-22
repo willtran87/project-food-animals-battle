@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { getDebrisPalette } from '../gfx/fx-geo.js';
 import { emitStoryCollapseFx, getBuildingMatFx } from './ruin-fx.js';
-import { buildCollapseTierIndex, resetCollapseTierCache, updateCollapseGeometryTiered } from './collapse-tiers.js';
+import { packBuildingCollapseTiers, resetCollapseTierCache, updateCollapseGeometryTiered } from './collapse-tiers.js';
 import { resolveDebrisClatterMat } from '../core/destruction-audio.js';
 import { advanceDebrisPhysicsClock, stepDebrisBounceAndSettle } from './debris-physics.js';
 import { clamp } from '../core/util.js';
@@ -441,11 +441,6 @@ export function initBuildingCompartments(bld) {
     }
   }
 
-  const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
-  const origFxW = fxAttr ? new Float32Array(pos.count) : null;
-  if (origFxW && fxAttr) {
-    for (let v = 0; v < pos.count; v++) origFxW[v] = fxAttr.getW(v);
-  }
   const triCount = (pos.count / 3) | 0;
   const triCell = new Uint8Array(triCount);
   const triStory = new Uint8Array(triCount);
@@ -473,6 +468,13 @@ export function initBuildingCompartments(bld) {
     triHash[t] = h1;
   }
 
+  // Counting-sort geometry & metadata into contiguous (cell, story) tiers for sequential writes & partial VBO uploads
+  const tiers = packBuildingCollapseTiers(solid.geometry, triCell, triStory, triHash, triEmissive, cells.length, bld.kind);
+  const origFxW = fxAttr ? new Float32Array(pos.count) : null;
+  if (origFxW && fxAttr) {
+    for (let v = 0; v < pos.count; v++) origFxW[v] = fxAttr.getW(v);
+  }
+
   bld.cells = cells;
   bld.nx = nx;
   bld.nz = nz;
@@ -487,7 +489,7 @@ export function initBuildingCompartments(bld) {
     triStory,
     triEmissive,
     triHash,
-    tiers: buildCollapseTierIndex(triCell, triStory, cells.length, bld.kind),
+    tiers,
   };
 }
 
@@ -501,11 +503,14 @@ export function resetBuildingCompartments(bld) {
     const fxAttr = /** @type {THREE.BufferAttribute | undefined} */ (solid.geometry.attributes.aFx);
     /** @type {Float32Array} */ (pos.array).set(f.origPos);
     /** @type {Float32Array} */ (col.array).set(f.origCol);
+    pos.clearUpdateRanges?.();
+    col.clearUpdateRanges?.();
     pos.needsUpdate = true;
     col.needsUpdate = true;
     if (fxAttr && f.origFxW) {
       const fxArr = /** @type {Float32Array} */ (fxAttr.array);
       for (let v = 0; v < f.origFxW.length; v++) fxArr[v * 4 + 3] = f.origFxW[v];
+      fxAttr.clearUpdateRanges?.();
       fxAttr.needsUpdate = true;
     }
     resetCollapseTierCache(/** @type {any} */ (f).tiers);
@@ -806,8 +811,20 @@ export function stepBuildingCollapse(bld, dt, debris, fx, hooks) {
   const cArr = /** @type {Float32Array} */ (col.array);
   const fxArr = /** @type {Float32Array | null} */ (fxAttr ? fxAttr.array : null);
   const res = updateCollapseGeometryTiered(bld, f, pArr, cArr, fxArr);
-  if (res.posDirty) pos.needsUpdate = true;
-  if (res.colDirty) col.needsUpdate = true;
-  if (res.fxDirty && fxAttr) fxAttr.needsUpdate = true;
+  if (res.posDirty) {
+    pos.clearUpdateRanges?.();
+    pos.addUpdateRange?.(res.posMinTri * 9, (res.posMaxTri - res.posMinTri) * 9);
+    pos.needsUpdate = true;
+  }
+  if (res.colDirty) {
+    col.clearUpdateRanges?.();
+    col.addUpdateRange?.(res.colMinTri * 9, (res.colMaxTri - res.colMinTri) * 9);
+    col.needsUpdate = true;
+  }
+  if (res.fxDirty && fxAttr) {
+    fxAttr.clearUpdateRanges?.();
+    fxAttr.addUpdateRange?.(res.fxMinTri * 12, (res.fxMaxTri - res.fxMinTri) * 12);
+    fxAttr.needsUpdate = true;
+  }
   bld.activeCollapse = anyActive;
 }

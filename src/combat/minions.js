@@ -6,6 +6,7 @@ import { angleDiff, clamp, damp, rotateToward } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { buildButterbackMinionRig, buildParfaitYetiMinionRig } from '../titans/minion-models-a.js';
 import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../titans/minion-models-b.js';
+import { withBuilderLod } from '../gfx/build.js';
 import { updateMinionFullAnimation } from '../titans/organ-anim.js';
 import { getMuzzleWorld } from './projectiles.js';
 import { stepSoloMinionSiege } from '../world/ruin-fx.js';
@@ -20,17 +21,19 @@ const _muz = new THREE.Vector3();
 /** @typedef {import('../titans/minion-specs.js').MinionSpec} MinionSpec */
 
   /** @param {KB.TitanId} titanId */
-  export function buildMinionRigForTitan(titanId) {
-  switch (titanId) {
-    case 'sandwich_tortoise':
-      return buildButterbackMinionRig();
-    case 'yogurt_yeti':
-      return buildParfaitYetiMinionRig();
-    case 'boba_basilisk':
-      return buildTapiocaBasiliskMinionRig();
-    case 'melon_mint_mantis':
-      return buildSproutMantisMinionRig();
-  }
+export function buildMinionRigForTitan(titanId) {
+  return withBuilderLod(0.62, () => {
+    switch (titanId) {
+      case 'sandwich_tortoise':
+        return buildButterbackMinionRig();
+      case 'yogurt_yeti':
+        return buildParfaitYetiMinionRig();
+      case 'boba_basilisk':
+        return buildTapiocaBasiliskMinionRig();
+      case 'melon_mint_mantis':
+        return buildSproutMantisMinionRig();
+    }
+  });
 }
 
 export class MinionFighter {
