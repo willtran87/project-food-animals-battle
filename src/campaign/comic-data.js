@@ -60,7 +60,8 @@
  *   speaker?: string,
  *   speech?: string,
  *   speechAlign?: 'left' | 'right',
- *   reply?: { speaker: string, speech: string, align?: 'left' | 'right' },
+ *   speechPos?: 'top-left' | 'top-right',
+ *   reply?: { speaker: string, speech: string, align?: 'left' | 'right', pos?: 'top-left' | 'top-right' },
  *   ledgerOverrides?: Array<{ label: string, value: string, warn?: boolean }>,
  *   telemetry?: string,
  *   telemetryAlert?: boolean,
@@ -211,8 +212,8 @@ export const ISSUE_1_INTRO = {
       caption: 'PROJECT BANQUET-01 // DUAL-USE DETERRENT',
       speaker: 'Director Vance',
       speech: '192,000 tons of self-sealing brioche armor. Flattens a port Tuesday—feeds a province Wednesday! Wait—Sato, did you call 07 “Pip”?',
-      speechAlign: 'right',
-      reply: { speaker: 'Chief Handler Sato', speech: 'Habit, Director. He answers to it faster than 07.', align: 'left' },
+      speechPos: 'top-right',
+      reply: { speaker: 'Chief Handler Sato', speech: 'Habit, Director. He answers to it faster than 07.', align: 'right' },
       telemetry: '[MASS: 192KT // OBEDIENCE: 99.4% // OFF-MENU RISK: 0.00%]',
       shot: {
         bgKey: 'atoll_mocktown',
@@ -856,6 +857,7 @@ export const ISSUE_4_INTRO = {
       speaker: 'Chief Handler Sato',
       speech: '*cough* Rind-scythe forelimbs clocked at Mach 0.7! It’s marching straight across the span toward the mainland!',
       sfx: 'SKREE-SHING!!',
+      sfxPos: 'top-left',
       shot: {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.22,
@@ -891,6 +893,7 @@ export const ISSUE_4_INTRO = {
       caption: 'FLAGSHIP CLASH ON THE SPAN',
       telemetry: '[DIRECTIVE: DEFEAT EDEN FLAGSHIP MELON-GROVE REAPER ON STRAIT SPAN]',
       sfx: 'CLASH-BOOM!!',
+      sfxPos: 'top-center',
       shot: {
         bgKey: 'strait_bridge',
         bgZoomFrom: 1.2,

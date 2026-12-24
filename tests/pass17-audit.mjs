@@ -115,7 +115,8 @@ export function runPass17Audits(ctx) {
   const narSrc = readFileSync('src/core/narrative-audio.js', 'utf8');
   assert.ok(narSrc.includes("u.includes('GLUB')) return 'sfx-bio'") && narSrc.includes('playThunderRoll'), 'Narrative audio must classify GLUB as bio & trigger thunder roll');
   const panelSrc = readFileSync('src/campaign/comic-panel.js', 'utf8');
-  assert.ok(panelSrc.includes('dir-reverse') && panelSrc.includes('i <= this.revealedIdx'), 'Comic panel must flip reversed dialogue rows & update active ledger');
+  const markupSrc = readFileSync('src/campaign/comic-markup.js', 'utf8');
+  assert.ok(markupSrc.includes('dir-reverse') && panelSrc.includes('i <= this.revealedIdx'), 'Comic panel must flip reversed dialogue rows & update active ledger');
   const dossierSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
   assert.ok(dossierSrc.includes("'RETREATED'") && dossierSrc.includes("'LOCKDOWN'") && dossierSrc.includes('TELEMETRY LEAD'), 'Dossier must reflect progressive character & C7 lockdown state');
 

@@ -185,8 +185,10 @@ export const ISSUE_5_OUTRO = {
       caption: 'CAPITAL WALLS BREACHED // MIXED BROODS ESCAPE',
       speaker: 'Chief Handler Sato (Fading Radio)',
       speech: 'Keep moving north past the ash ridge, Banquet... Glacier-04 just broke north into the snow! I’m behind deck 04.',
+      speechPos: 'top-right',
       telemetry: '[OBSERVATION: TORTOISE ALPHA ESCORTING FREED BUTTERBACK & MINT-SPROUT YOUNG]',
       sfx: 'THOOM-STRIDE!',
+      sfxPos: 'top-left',
       shot: {
         bgKey: 'slaughterhouse_pit',
         bgZoomFrom: 1.14,
@@ -578,6 +580,7 @@ export const ISSUE_7_INTRO = {
       speech: 'Quarantine integrity requires total exterior clearance. Channeling geothermal Ark umbilicals into Specimen Hydra-00.',
       telemetry: '[TRIPLE-CORTEX CHORUS WIRE ACTIVE // ALL THREE HYDRA HEADS ROUTED TO ARK GRID]',
       sfx: 'GURGLE-ROAR!!',
+      sfxPos: 'top-left',
       shot: {
         bgKey: 'green_ark_gates',
         bgZoomFrom: 1.06,

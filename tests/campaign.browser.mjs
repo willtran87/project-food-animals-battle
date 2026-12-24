@@ -112,8 +112,8 @@ try {
   assert.equal(livingMotionCheck.siblingMoved, true, 'Previously revealed sibling panel must continue subtle ambient living loop');
   const replyText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-reply-balloon', (el) => el.textContent || '');
   assert.ok(replyText.includes('Handler Sato'), `Panel 2 must render Sato reply balloon, got: ${replyText}`);
-  const dlgRowText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-dialogue-row', (el) => el.textContent || '');
-  assert.ok(dlgRowText.includes('Handler Sato') && dlgRowText.includes('Vance') || dlgRowText.includes('Butterback'), `Panel 2 must wrap both speech balloons in .comic-dialogue-row, got: ${dlgRowText}`);
+  const topText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-panel-top', (el) => el.textContent || '');
+  assert.ok(topText.includes('Vance') && topText.includes('Pip'), `Panel 2 must keep Vance's balloon at the top, clear of Pip, got: ${topText}`);
   await clickVisible(page, '#comic-btn-auto');
   const autoActive = await page.$eval('#comic-btn-auto', (el) => el.classList.contains('active'));
   assert.equal(autoActive, true, 'Auto-Read [A] toggle button must activate .active state');

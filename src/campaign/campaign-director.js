@@ -83,7 +83,7 @@ export class CampaignDirector {
     this.progress = loadCampaignProgress();
 
     this.layers = new ComicLayerCompositor(() => {
-      if (this.comic?.isOpen) this.comic._renderAllVisible(this.game);
+      this.comic?.queueArtRefresh();
       if (this.cutIn?.ttl > 0) this.cutIn._paintArt();
     });
     this.comic = new ComicBookOverlay(uiRoot, {
@@ -424,8 +424,7 @@ export class CampaignDirector {
     this.allowSoloCombat = false;
     this.holdKoModal = false;
     this.collarSevered = false;
-    this.comic.isOpen = false;
-    this.comic.el.classList.add('hidden');
+    this.comic.abort();
     this.roadModal.classList.add('hidden');
     this.failModal.classList.add('hidden');
     this.objEl.classList.add('hidden');
@@ -590,10 +589,7 @@ export class CampaignDirector {
     this._outroDelay = 0;
     this._waveMinions = [];
     this.holdKoModal = true;
-    this.comic.isOpen = false;
-    this.comic._closing = false;
-    this.comic.el.classList.remove('uncropping');
-    this.comic.el.classList.add('hidden');
+    this.comic.abort();
     this.roadModal.classList.add('hidden');
     this.failModal.classList.add('hidden');
     this.uiRoot.classList.add('mode-campaign');
@@ -645,10 +641,16 @@ export class CampaignDirector {
     }
   }
 
+  /** Fetch the next page's art early, so it is there when the page opens. @param {number} num @param {'intro' | 'outro'} page */
+  _preloadPage(num, page) {
+    this.layers.ensureSpreadLoaded(/** @type {any} */ (COURSE_COMIC_BUNDLES)[num]?.[page]);
+  }
+
   _beginLiveEncounter() {
     const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
     this.phase = [1, 2, 5].includes(this.courseNum) ? 'facilities' : 'combat';
     this.phaseTimer = 0;
+    this._preloadPage(this.courseNum, 'outro');
     this.objEl.classList.remove('hidden');
     this.game.soulsCam.snapTo(this.game.player, this.game.rivals);
     this.game.hud.showStandoffBanner(meta.bannerTitle, meta.bannerSub);
@@ -816,6 +818,7 @@ export class CampaignDirector {
         this.phase = 'outro_comic';
         this.objEl.classList.add('hidden');
         this.cutIn.clear();
+        this._preloadPage(this.courseNum + 1, 'intro');
         const outro = COURSE_COMIC_BUNDLES[/** @type {1|2|3|4|5|6|7} */ (this.courseNum)].outro;
         this.comic.open(outro, g, () => {
           this.phase = 'dossier';

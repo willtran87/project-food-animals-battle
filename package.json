@@ -16,6 +16,7 @@
     "test:setup": "playwright install chromium",
     "test:smoke": "node tests/smoke.browser.mjs",
     "test:campaign": "node tests/campaign.browser.mjs",
+    "test:comic": "node tests/comic-pages.browser.mjs",
     "test:perf": "node tests/perf.browser.mjs",
     "test": "npm run lint && npm run typecheck && npm run test:unit && npm run test:smoke && npm run test:perf",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
@@ -26,6 +27,7 @@
   },
   "homepage": "https://willtran87.github.io/project-food-animals-battle/",
   "dependencies": {
+    "@fontsource/jersey-20": "^5.3.1",
     "@fontsource/pixelify-sans": "^5.1.0",
     "@fontsource/silkscreen": "^5.1.0",
     "three": "0.187.0"

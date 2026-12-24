@@ -36,44 +36,44 @@ const LAYER_URLS = {
   cryo_hangar: './comics/bg-cryo-hangar.jpg',
   spore_breadbasket: './comics/bg-spore-breadbasket.jpg',
   tabs_mainframe: './comics/bg-tabs-mainframe.jpg',
-  fg_seawall: './comics/fg-seawall-breakers.png',
-  fg_hatchery: './comics/fg-hatchery-vats.png',
-  fg_bridge: './comics/fg-bridge-cables.png',
-  fg_chains: './comics/fg-slaughterhouse-chains.png',
-  fg_train: './comics/fg-ark-train.png',
-  fg_bulkhead: './comics/fg-ark-bulkhead.png',
-  fg_meadow: './comics/fg-dawn-meadow.png',
+  fg_seawall: './comics/fg-seawall-breakers.webp',
+  fg_hatchery: './comics/fg-hatchery-vats.webp',
+  fg_bridge: './comics/fg-bridge-cables.webp',
+  fg_chains: './comics/fg-slaughterhouse-chains.webp',
+  fg_train: './comics/fg-ark-train.webp',
+  fg_bulkhead: './comics/fg-ark-bulkhead.webp',
+  fg_meadow: './comics/fg-dawn-meadow.webp',
   fg_rubble_l: './splash/layer-fg-left.png',
   fg_rubble_r: './splash/layer-fg-right.png',
-  banquet_collared: './comics/char-banquet-collared.png',
+  banquet_collared: './comics/char-banquet-collared.webp',
   banquet_free: './splash/layer-tortoise.png',
-  butterback_cub: './comics/char-butterback-cub.png',
-  prototype_brood: './comics/char-prototype-brood.png',
-  mint_sprouts: './comics/char-mint-sprouts.png',
-  sheet_cub_butterback: './comics/sheet-cub-butterback.png',
+  butterback_cub: './comics/char-butterback-cub.webp',
+  prototype_brood: './comics/char-prototype-brood.webp',
+  mint_sprouts: './comics/char-mint-sprouts.webp',
+  sheet_cub_butterback: './comics/sheet-cub-butterback.webp',
   flow_cub_butterback: './comics/flow-cub-butterback.png',
-  sheet_brood_mint_sprouts: './comics/sheet-brood-mint-sprouts.png',
+  sheet_brood_mint_sprouts: './comics/sheet-brood-mint-sprouts.webp',
   flow_brood_mint_sprouts: './comics/flow-brood-mint-sprouts.png',
-  sheet_brood_yeti_cub: './comics/sheet-brood-yeti-cub.png',
+  sheet_brood_yeti_cub: './comics/sheet-brood-yeti-cub.webp',
   flow_brood_yeti_cub: './comics/flow-brood-yeti-cub.png',
-  sheet_brood_boba_drake: './comics/sheet-brood-boba-drake.png',
+  sheet_brood_boba_drake: './comics/sheet-brood-boba-drake.webp',
   flow_brood_boba_drake: './comics/flow-brood-boba-drake.png',
-  bunker_generals: './comics/fg-bunker-generals.png',
+  bunker_generals: './comics/fg-bunker-generals.webp',
   clouds: './splash/layer-clouds.png',
   yeti: './splash/layer-yeti.png',
   mantis: './splash/layer-mantis.png',
   hydra: './splash/layer-hydra.png',
   sheet_tortoise: './splash/sheet-tortoise.png',
-  sheet_tortoise_collared: './comics/sheet-tortoise-collared.png',
+  sheet_tortoise_collared: './comics/sheet-tortoise-collared.webp',
   flow_tortoise: './splash/flow-tortoise.png',
   sheet_yeti: './splash/sheet-yeti.png',
-  sheet_yeti_tethered: './comics/sheet-yeti-tethered.png',
+  sheet_yeti_tethered: './comics/sheet-yeti-tethered.webp',
   flow_yeti: './splash/flow-yeti.png',
   sheet_hydra: './splash/sheet-hydra.png',
-  sheet_hydra_tethered: './comics/sheet-hydra-tethered.png',
+  sheet_hydra_tethered: './comics/sheet-hydra-tethered.webp',
   flow_hydra: './splash/flow-hydra.png',
   sheet_mantis: './splash/sheet-mantis.png',
-  sheet_mantis_tethered: './comics/sheet-mantis-tethered.png',
+  sheet_mantis_tethered: './comics/sheet-mantis-tethered.webp',
   flow_mantis: './comics/flow-mantis-comic.png',
 };
 
@@ -121,40 +121,36 @@ export class ComicLayerCompositor {
   }
 
   /**
-   * Ensure static fallback AND the 8-frame optical-flow sprite sheet + flow map are loaded.
+   * Static fallback plus the 8-frame optical-flow sprite sheet and flow map for a Titan.
    * @param {string | undefined} spriteKey
    * @param {boolean} [tethered=false]
+   * @returns {string[]}
    */
-  ensureTitanAssets(spriteKey, tethered = false) {
-    if (!spriteKey) return;
-    this.ensureKey(spriteKey);
-    if (spriteKey === 'banquet_collared') {
-      this.ensureKey('sheet_tortoise_collared');
-      this.ensureKey('flow_tortoise');
-    } else if (spriteKey === 'banquet_free') {
-      this.ensureKey('sheet_tortoise');
-      this.ensureKey('flow_tortoise');
-    } else if (spriteKey === 'yeti' || spriteKey === 'hydra' || spriteKey === 'mantis') {
-      this.ensureKey(tethered ? `sheet_${spriteKey}_tethered` : `sheet_${spriteKey}`);
-      this.ensureKey(`flow_${spriteKey}`);
+  titanKeys(spriteKey, tethered = false) {
+    if (!spriteKey) return [];
+    if (spriteKey === 'banquet_collared') return [spriteKey, 'sheet_tortoise_collared', 'flow_tortoise'];
+    if (spriteKey === 'banquet_free') return [spriteKey, 'sheet_tortoise', 'flow_tortoise'];
+    if (spriteKey === 'yeti' || spriteKey === 'hydra' || spriteKey === 'mantis') {
+      return [spriteKey, tethered ? `sheet_${spriteKey}_tethered` : `sheet_${spriteKey}`, `flow_${spriteKey}`];
     }
+    return [spriteKey];
+  }
+
+  /** @param {'butterback_cub' | 'mint_sprouts' | 'prototype_brood'} kind @returns {string[]} */
+  juvenileKeys(kind) {
+    if (kind === 'butterback_cub') return [kind, 'sheet_cub_butterback', 'flow_cub_butterback'];
+    if (kind === 'mint_sprouts') return [kind, 'sheet_brood_mint_sprouts', 'flow_brood_mint_sprouts'];
+    return [kind, 'sheet_brood_yeti_cub', 'flow_brood_yeti_cub', 'sheet_brood_boba_drake', 'flow_brood_boba_drake'];
+  }
+
+  /** @param {string | undefined} spriteKey @param {boolean} [tethered=false] */
+  ensureTitanAssets(spriteKey, tethered = false) {
+    for (const k of this.titanKeys(spriteKey, tethered)) this.ensureKey(k);
   }
 
   /** @param {'butterback_cub' | 'mint_sprouts' | 'prototype_brood'} kind */
   ensureJuvenileAssets(kind) {
-    this.ensureKey(kind);
-    if (kind === 'butterback_cub') {
-      this.ensureKey('sheet_cub_butterback');
-      this.ensureKey('flow_cub_butterback');
-    } else if (kind === 'mint_sprouts') {
-      this.ensureKey('sheet_brood_mint_sprouts');
-      this.ensureKey('flow_brood_mint_sprouts');
-    } else if (kind === 'prototype_brood') {
-      this.ensureKey('sheet_brood_yeti_cub');
-      this.ensureKey('flow_brood_yeti_cub');
-      this.ensureKey('sheet_brood_boba_drake');
-      this.ensureKey('flow_brood_boba_drake');
-    }
+    for (const k of this.juvenileKeys(kind)) this.ensureKey(k);
   }
 
   ensureCutInsLoaded(courseNum = 0) {
@@ -181,31 +177,32 @@ export class ComicLayerCompositor {
     }
   }
 
-  /** @param {import('./comic-data.js').ComicSpreadSpec} spread */
+  /** Every image one panel draws. @param {import('./comic-data.js').ComicDioramaShot} s @returns {string[]} */
+  shotKeys(s) {
+    /** @type {Array<string | undefined>} */
+    const keys = [s.bgKey];
+    if (s.cloudLayer) keys.push('clouds');
+    if (s.heroLayout) keys.push(...this.titanKeys(s.heroLayout.sprite || 'banquet_collared'));
+    if (s.rivalLayout) keys.push(...this.titanKeys(s.rivalLayout.sprite, Boolean(s.rivalLayout.tethered)));
+    if (s.rival2Layout) keys.push(...this.titanKeys(s.rival2Layout.sprite, Boolean(s.rival2Layout.tethered)));
+    if (s.dawnExtras) keys.push(...['yeti', 'mantis', 'hydra'].flatMap((k) => this.titanKeys(k)), ...this.juvenileKeys('prototype_brood'));
+    if (s.cubLayout || s.hostageInset) keys.push(...this.juvenileKeys('butterback_cub'));
+    if (s.hostageInset) keys.push('slaughterhouse_pit');
+    if (s.broodLayout) keys.push(...this.juvenileKeys(s.broodLayout.sprite));
+    if (s.bunkerForeground) keys.push('bunker_generals');
+    if (s.fgKey) keys.push(s.fgKey === 'fg_rubble' ? 'fg_rubble_l' : s.fgKey);
+    if (s.motionMode === 'tabs_cursor') keys.push('tabs_mainframe');
+    return /** @type {string[]} */ (keys.filter(Boolean));
+  }
+
+  /** True when nothing a panel draws is still loading (a failed image counts as done). @param {import('./comic-data.js').ComicDioramaShot} shot */
+  isShotReady(shot) {
+    return this.shotKeys(shot).every((k) => !this.imgs[k] || this.imgs[k].complete);
+  }
+
+  /** @param {import('./comic-data.js').ComicSpreadSpec | undefined} spread */
   ensureSpreadLoaded(spread) {
-    this.ensureKey('clouds');
-    for (const p of spread.panels) {
-      const s = p.shot;
-      this.ensureKey(s.bgKey);
-      if (s.heroLayout) this.ensureTitanAssets(s.heroLayout.sprite || 'banquet_collared');
-      if (s.rivalLayout) this.ensureTitanAssets(s.rivalLayout.sprite, Boolean(s.rivalLayout.tethered));
-      if (s.rival2Layout) this.ensureTitanAssets(s.rival2Layout.sprite, Boolean(s.rival2Layout.tethered));
-      if (s.dawnExtras) {
-        this.ensureTitanAssets('yeti');
-        this.ensureTitanAssets('mantis');
-        this.ensureTitanAssets('hydra');
-      }
-      if (s.cubLayout || s.hostageInset) this.ensureJuvenileAssets('butterback_cub');
-      if (s.hostageInset) this.ensureKey('slaughterhouse_pit');
-      if (s.broodLayout) this.ensureJuvenileAssets(s.broodLayout.sprite);
-      if (s.bunkerForeground) this.ensureKey('bunker_generals');
-      if (s.fgKey === 'fg_rubble') {
-        this.ensureKey('fg_rubble_l');
-      } else if (s.fgKey) {
-        this.ensureKey(s.fgKey);
-      }
-      if (s.motionMode === 'tabs_cursor') this.ensureKey('tabs_mainframe');
-    }
+    for (const p of spread?.panels || []) for (const k of this.shotKeys(p.shot)) this.ensureKey(k);
   }
 
   ensureLoaded() {
