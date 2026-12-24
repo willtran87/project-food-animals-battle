@@ -937,6 +937,7 @@ html, body {
 .ability-dock { display: flex; gap: 4px; pointer-events: auto; }
 .ability-btn {
   flex: 1 1 0;
+  justify-content: center;
   min-width: 0;
   position: relative;
   padding: 5px 2px 7px;
@@ -1356,6 +1357,59 @@ html, body {
 .tune-panel summary { margin: 18px 0 12px; font-size: 21px; color: var(--brass-lit); cursor: pointer; }
 .tune-panel summary:hover { color: var(--gold); }
 .tune-foot { margin-top: 18px; }
+
+/* ---- Controls screen ---- */
+.controls-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 9, 7, 0.78);
+  font-family: var(--game-font);
+  font-synthesis: none;
+  color: var(--cream);
+  pointer-events: auto;
+}
+.controls-screen[hidden] { display: none; }
+.controls-box {
+  zoom: var(--hud-scale);
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, calc((100vw - 60px) / var(--hud-scale)));
+  max-height: calc((100vh - 60px) / var(--hud-scale));
+  padding: 16px 24px 18px;
+  background: var(--iron);
+  box-shadow: 0 0 0 3px var(--iron-deep), 0 0 0 6px var(--brass), 0 0 0 9px var(--iron-deep);
+  font-size: 19px;
+  line-height: 1;
+}
+.controls-groups {
+  columns: 2 480px;
+  column-gap: 40px;
+  overflow-y: auto;
+  scrollbar-color: var(--brass) var(--iron-deep);
+}
+.controls-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px 92px 112px;
+  align-items: center;
+  gap: 5px 6px;
+  break-inside: avoid;
+  padding: 3px 3px 18px;
+}
+.controls-group h3 { margin: 0; font-size: 23px; font-weight: 400; color: var(--gold); }
+.bind-head { font-size: 17px; color: var(--ash); }
+.bind-head.keys { grid-column: span 2; }
+.bind-btn { padding: 6px 4px 8px; text-align: center; }
+.bind-btn.empty { color: var(--ash); background: none; }
+.bind-btn.waiting { color: var(--iron-deep); background: var(--gold); }
+.bind-fixed { color: var(--ash); text-align: center; }
+.controls-foot { display: flex; align-items: center; gap: 20px; padding-top: 14px; box-shadow: inset 0 2px 0 var(--iron-deep); }
+#controls-status { flex: 1; font-size: 20px; line-height: 1.15; }
+#controls-status.refused { color: #ff9a7a; }
+.controls-foot .ui-btn:disabled { opacity: 0.45; cursor: default; }
 
 /* ---- Small windows ---- */
 @media (max-width: 1100px) {

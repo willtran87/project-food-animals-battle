@@ -1,9 +1,10 @@
 // @ts-check
 /**
  * Settings panel, opened with the backquote key (`src/ui/tunepanel.js`). Every change applies live.
- * Sound, picture and comfort options come first; the fight-feel sliders sit folded away below them.
+ * Sound, controls, picture and comfort options come first; the fight-feel sliders sit folded away below them.
  */
 import { TUNE, TUNE_META, resetTune, saveTune } from '../core/tune.js';
+import { ControlsPanel } from './controls-panel.js';
 
 /** @typedef {keyof typeof TUNE_META} TuneKey */
 
@@ -39,6 +40,7 @@ export class TunePanel {
     this._fpsAcc = 0;
     /** @type {HTMLElement | null} */
     this.elFps = null;
+    this.controls = new ControlsPanel(root);
     this._render();
     this._bind();
   }
@@ -81,6 +83,8 @@ export class TunePanel {
       <div class="tune-title">Settings<span id="tune-fps"></span><button class="ui-btn" data-tune-act="close">Close</button></div>
       <div class="tune-heading">Sound</div>
       ${SOUND.map(slider).join('')}
+      <div class="tune-heading">Controls</div>
+      <button class="ui-btn" data-open-controls>Change keys and buttons</button>
       <div class="tune-heading">Picture</div>
       <div class="tune-presets">
         ${Object.entries(PRESETS)
@@ -91,7 +95,7 @@ export class TunePanel {
       <div class="tune-heading">Comfort</div>
       ${COMFORT.map(slider).join('')}${TOGGLES.map(toggle).join('')}
       <details ${feelOpen ? 'open' : ''}><summary>Fight feel</summary>${feel.map(slider).join('')}</details>
-      <button class="ui-btn tune-foot" data-tune-act="reset">Reset all settings</button>
+      <button class="ui-btn tune-foot" data-tune-act="reset">Reset everything but the controls</button>
     `;
     this.elFps = this.el.querySelector('#tune-fps');
   }

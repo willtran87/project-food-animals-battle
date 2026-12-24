@@ -147,7 +147,7 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
       <span id="compass-lbl">NE</span>
     </button>
     <button class="arena-btn aim-btn" data-act="lockon" id="btn-aim-mode" title="Aim with the cursor, or stay locked on your rival">
-      <span id="lbl-aim-mode">Free aim</span><kbd id="kbd-lock">Tab</kbd>
+      <span id="lbl-aim-mode">Free aim</span><kbd data-key="lock"></kbd>
     </button>
   </div>
 
@@ -163,12 +163,12 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
         <div class="sys-title">Restart as</div>
         ${FIGHTER_BUTTONS_HTML}
       </div>
-      <button class="sys-btn" data-act="rival">Switch target<kbd>V</kbd></button>
-      <button class="sys-btn" data-act="mode"><span id="lbl-mode">Switch to 1v1 duel</span><kbd>B</kbd></button>
-      <button class="sys-btn" data-act="arena">Next stage<kbd>N</kbd></button>
-      <button class="sys-btn" data-act="help" id="btn-help">Controls<kbd>H</kbd></button>
-      <button class="sys-btn" data-act="hud-mode"><span id="lbl-hud-mode">Display: full</span><kbd>F10</kbd></button>
-      <button class="sys-btn" data-act="fps" id="btn-fps">Show frame rate<kbd>G</kbd></button>
+      <button class="sys-btn" data-act="rival">Switch target<kbd data-key="target"></kbd></button>
+      <button class="sys-btn" data-act="mode"><span id="lbl-mode">Switch to 1v1 duel</span><kbd data-key="mode"></kbd></button>
+      <button class="sys-btn" data-act="arena">Next stage<kbd data-key="arena"></kbd></button>
+      <button class="sys-btn" data-act="help" id="btn-help">Controls<kbd data-key="help"></kbd></button>
+      <button class="sys-btn" data-act="hud-mode"><span id="lbl-hud-mode">Display: full</span><kbd data-key="hud"></kbd></button>
+      <button class="sys-btn" data-act="fps" id="btn-fps">Show frame rate<kbd data-key="fps"></kbd></button>
       <button class="sys-btn" data-act="tune">Settings<kbd>\`</kbd></button>
       <button class="sys-btn" data-act="title">Title screen</button>
     </div>
@@ -213,9 +213,9 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
       <span class="spec-matchup" id="spec-matchup"></span>
     </div>
     <div class="spec-actions">
-      <button class="spec-btn" data-act="cam-left" title="Rotate 90° Isometric Camera"><kbd>Z</kbd><kbd>X</kbd><span>Turn view</span></button>
-      <button class="spec-btn" data-act="rival" title="Cycle Spotlight Between Living Titans"><kbd>V</kbd><span>Follow next</span></button>
-      <button class="spec-btn" data-act="spec-ff" id="btn-spec-ff" title="Fast-Forward Remaining AI Clash (2x Speed)"><kbd>F</kbd><span id="lbl-spec-ff">Fast forward</span></button>
+      <button class="spec-btn" data-act="cam-left" title="Rotate 90° Isometric Camera"><kbd data-key="camL"></kbd><kbd data-key="camR"></kbd><span>Turn view</span></button>
+      <button class="spec-btn" data-act="rival" title="Cycle Spotlight Between Living Titans"><kbd data-key="target"></kbd><span>Follow next</span></button>
+      <button class="spec-btn" data-act="spec-ff" id="btn-spec-ff" title="Fast-Forward Remaining AI Clash (2x Speed)"><kbd data-key="grapple"></kbd><span id="lbl-spec-ff">Fast forward</span></button>
       <button class="spec-btn spec-btn-primary" data-act="rematch"><kbd>Enter</kbd><span>Rematch</span></button>
     </div>
   </div>
@@ -297,40 +297,41 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
 
     <div class="ability-dock" id="ability-dock">
       <button class="ability-btn" data-act="dash" id="btn-dash" title="Dash across a block">
-        <span class="ability-content"><kbd id="kbd-dash">Space</kbd><span>Dash</span></span>
+        <span class="ability-content"><kbd data-key="dash"></kbd><span>Dash</span></span>
       </button>
       <button class="ability-btn" data-act="brace" id="btn-brace" title="Hold to brace. Tap just before a hit to parry it">
-        <span class="ability-content"><kbd id="kbd-brace">Shift</kbd><span>Parry</span></span>
+        <span class="ability-content"><kbd data-key="brace"></kbd><span>Parry</span></span>
       </button>
       <button class="ability-btn" data-act="breath" id="btn-breath" title="Breath attack (needs 42% boil)">
         <i class="ability-fill" id="fill-breath"></i>
-        <span class="ability-content"><kbd id="kbd-breath">E</kbd><span>Breath</span></span>
+        <span class="ability-content"><kbd data-key="breath"></kbd><span>Breath</span></span>
       </button>
       <button class="ability-btn" data-act="grapple" id="btn-grapple" title="Grapple, or finish a toppled rival">
-        <span class="ability-content"><kbd id="kbd-grapple">F</kbd><span id="lbl-grapple">Grapple</span></span>
+        <span class="ability-content"><kbd data-key="grapple"></kbd><span id="lbl-grapple">Grapple</span></span>
       </button>
       <button class="ability-btn" data-act="power" id="btn-power-move" title="Finisher (needs 100% boil or a toppled rival)">
         <i class="ability-fill fill-apex" id="fill-power"></i>
-        <span class="ability-content"><kbd id="kbd-power">R</kbd><span id="lbl-power">Finisher</span></span>
+        <span class="ability-content"><kbd data-key="apex"></kbd><span id="lbl-power">Finisher</span></span>
       </button>
       <button class="ability-btn" data-act="assist" id="btn-herd" title="Call your companion">
         <i class="ability-fill" id="fill-herd"></i>
-        <span class="ability-content"><kbd>T</kbd><span id="lbl-herd">Herd</span></span>
+        <span class="ability-content"><kbd data-key="assist"></kbd><span id="lbl-herd">Herd</span></span>
       </button>
     </div>
   </div>
 
   <div class="controls-card" id="controls-card"></div>
-  <button class="manual-pill-btn" data-act="help" id="btn-manual-pill" style="display:none">Controls<kbd>H</kbd></button>
+  <button class="manual-pill-btn" data-act="help" id="btn-manual-pill" style="display:none">Controls<kbd data-key="help"></kbd></button>
 
   <div class="pause-overlay" id="pause-overlay">
     <div class="pause-box" role="dialog" aria-label="Paused">
       <div class="pause-menu">
         <div class="pause-title">Paused</div>
-        <button class="pause-link primary" data-act="pause">Resume<kbd>P</kbd></button>
+        <button class="pause-link primary" data-act="pause">Resume<kbd data-key="pause"></kbd></button>
         <button class="pause-link" data-act="rematch">Restart fight</button>
         <button class="pause-link" data-act="tune">Settings<kbd>\`</kbd></button>
-        <button class="pause-link" data-act="mute"><span id="lbl-pause-mute">Sound: on</span><kbd>M</kbd></button>
+        <button class="pause-link" data-open-controls>Controls</button>
+        <button class="pause-link" data-act="mute"><span id="lbl-pause-mute">Sound: on</span><kbd data-key="mute"></kbd></button>
         <button class="pause-link" data-act="dossier" id="btn-pause-dossier">Comics and replays</button>
         <button class="pause-link" data-act="title">Title screen</button>
         <button class="pause-link danger" data-act="full-reset" id="btn-pause-reset">Erase all story progress</button>
@@ -352,8 +353,8 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
         <div class="ko-sub" id="ko-sub"></div>
       </div>
       <div class="ko-top-tools">
-        <button class="ko-tool-btn" data-act="cam-left" title="Turn the camera"><kbd>Z</kbd><kbd>X</kbd><span>Turn view</span></button>
-        <button class="ko-tool-btn" data-act="ko-inspect" id="btn-ko-inspect" title="Hide the results and look over the ruins"><kbd>Tab</kbd><span id="lbl-ko-inspect">Look around</span></button>
+        <button class="ko-tool-btn" data-act="cam-left" title="Turn the camera"><kbd data-key="camL"></kbd><kbd data-key="camR"></kbd><span>Turn view</span></button>
+        <button class="ko-tool-btn" data-act="ko-inspect" id="btn-ko-inspect" title="Hide the results and look over the ruins"><kbd data-key="lock"></kbd><span id="lbl-ko-inspect">Look around</span></button>
       </div>
     </div>
 
@@ -378,7 +379,7 @@ ${rivalCardHtml(0, 'rival')}${rivalCardHtml(1, 'rival2')}${rivalCardHtml(2, 'riv
           ${KO_SWAP_HTML}
         </div>
         <div class="ko-sec-group">
-          <button class="ko-sec-btn" data-act="ko-next-arena"><kbd>N</kbd><span>Next stage</span></button>
+          <button class="ko-sec-btn" data-act="ko-next-arena"><kbd data-key="arena"></kbd><span>Next stage</span></button>
           <button class="ko-sec-btn" data-act="title"><kbd>Esc</kbd><span>Title screen</span></button>
         </div>
       </div>
@@ -474,7 +475,6 @@ export function queryHudElements(root) {
     compassDiamond: byId('compass-diamond'),
     compassLbl: byId('compass-lbl'),
     lblAimMode: byId('lbl-aim-mode'),
-    kbdLock: byId('kbd-lock'),
     btnDrawer: byId('btn-drawer'),
     systemDrawer: byId('system-drawer'),
     lblMode: byId('lbl-mode'),
@@ -546,11 +546,6 @@ export function queryHudElements(root) {
     fillBreath: byId('fill-breath'),
     fillPower: byId('fill-power'),
     fillHerd: byId('fill-herd'),
-    kbdDash: byId('kbd-dash'),
-    kbdBrace: byId('kbd-brace'),
-    kbdBreath: byId('kbd-breath'),
-    kbdGrapple: byId('kbd-grapple'),
-    kbdPower: byId('kbd-power'),
     lblGrapple: byId('lbl-grapple'),
     lblPower: byId('lbl-power'),
     lblHerd: byId('lbl-herd'),

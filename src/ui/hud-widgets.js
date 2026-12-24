@@ -2,6 +2,7 @@
 /**
  * Modular Pixel-Art HUD Widgets, Crests, Input Glyphs, Moveset & Scoreboard Helpers (`src/ui/hud-widgets.js`).
  */
+import { glyphs } from './key-labels.js';
 
 /** @param {number} hex */
 export function hexToCss(hex) {
@@ -105,44 +106,9 @@ export function resolveCalloutCrestSvg(main, sub, fallbackId) {
   return id ? TITAN_CRESTS[id] || '' : '';
 }
 
-export const GLYPHS = {
-  kb: {
-    move: 'WASD',
-    sprint: 'C',
-    cam: 'Z/X',
-    light: 'LMB',
-    heavy: 'RMB',
-    dash: 'Space',
-    brace: 'Shift',
-    breath: 'E',
-    grapple: 'F',
-    apex: 'R',
-    target: 'V',
-    lock: 'Tab',
-    pause: 'P',
-    rematch: 'Enter',
-  },
-  pad: {
-    move: 'L-Stick',
-    sprint: 'L3',
-    cam: 'R-Stick',
-    light: 'RB',
-    heavy: 'RT',
-    dash: 'A',
-    brace: 'LB',
-    breath: 'LT',
-    grapple: 'Y',
-    apex: 'B',
-    target: 'V',
-    lock: 'R3',
-    pause: 'Start',
-    rematch: 'Start',
-  },
-};
-
 /** @param {boolean} isPad */
 export function renderControlsCardHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+  const g = glyphs(isPad);
   /** @type {Array<[string, string]>} */
   const keys = [
     [g.move, 'Move'],
@@ -152,9 +118,9 @@ export function renderControlsCardHtml(isPad) {
     [g.dash, 'Dash'],
     [g.brace, 'Parry, brace'],
     [g.breath, 'Breath'],
-    [g.grapple, 'Grapple, throw'],
+    [g.grapple, 'Grapple'],
     [g.apex, 'Finisher'],
-    ['T', 'Companion'],
+    [g.assist, 'Companion'],
     [g.target, 'Switch target'],
     [g.cam, 'Turn camera'],
   ];
@@ -166,14 +132,14 @@ export function renderControlsCardHtml(isPad) {
   ];
   const row = (/** @type {string} */ cls) => (/** @type {[string, string]} */ [k, label]) => `<div${cls}><dt><kbd>${k}</kbd></dt><dd>${label}</dd></div>`;
   return `
-    <div class="controls-header"><span>Controls</span><span><kbd>H</kbd> to hide</span></div>
+    <div class="controls-header"><span>Controls</span><span><kbd>${g.help}</kbd> to hide</span></div>
     <dl class="controls-grid">${keys.map(row('')).join('')}${combos.map(row(' class="wide"')).join('')}</dl>
   `;
 }
 
 /** @param {boolean} isPad */
 export function renderClinchHintHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+  const g = glyphs(isPad);
   return [[g.move, 'Steer'], [g.dash, 'Surge'], [g.light, 'Hit, three to maul'], [g.heavy, 'Hurl'], [g.grapple, 'Slam'], [g.brace, 'Reverse']]
     .map(([k, label]) => `<span><kbd>${k}</kbd> ${label}</span>`)
     .join('');
@@ -181,7 +147,7 @@ export function renderClinchHintHtml(isPad) {
 
 /** @param {boolean} isPad */
 export function renderBeamHintHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+  const g = glyphs(isPad);
   return `Mash <kbd>${g.light}</kbd> <kbd>${g.heavy}</kbd> <kbd>${g.breath}</kbd> to push them back!`;
 }
 
@@ -306,7 +272,7 @@ export function renderStatusPillsHtml(pills) {
  * @param {boolean} isPad
  */
 export function renderMovesetGuideHtml(spec, isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+  const g = glyphs(isPad);
   /** @type {Array<[string, string]>} */
   const rows = [
     ['light', g.light],

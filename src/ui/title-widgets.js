@@ -3,6 +3,7 @@
  * Static Presentation Helpers, Biome Icons, Dossier & Field-Manual Templates for `TitleMenu` (`src/ui/title-widgets.js`).
  */
 import { MINION_SPECS } from '../combat/minions.js';
+import { kbd } from './key-labels.js';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_SPECS } from '../world/arenas.js';
 import { getUnlockedSkirmishArenas } from '../campaign/campaign-boss-ai.js';
@@ -134,9 +135,9 @@ export function renderTitleDossierHtml(sp) {
     </div>
     <div class="dos-cell">
       <div class="dos-heading">Breath and finishers</div>
-      <div class="dos-line"><kbd>E</kbd><span class="dos-text">${breathName}</span></div>
-      <div class="dos-line"><kbd>F</kbd><span class="dos-text">${execName}</span></div>
-      <div class="dos-line"><kbd>R</kbd><span class="dos-text">${apexName}</span></div>
+      <div class="dos-line">${kbd('breath')}<span class="dos-text">${breathName}</span></div>
+      <div class="dos-line">${kbd('grapple')}<span class="dos-text">${execName}</span></div>
+      <div class="dos-line">${kbd('apex')}<span class="dos-text">${apexName}</span></div>
     </div>
     <div class="dos-cell">
       <div class="dos-heading">Companion: ${mSpec.name}</div>
@@ -146,59 +147,49 @@ export function renderTitleDossierHtml(sp) {
   `;
 }
 
+/** Keyboard and controller names for the given actions, then what they do. @param {string[]} ids @param {string} text */
+const howTo = (ids, text) => `
+        <div class="tcd-row">
+          <span class="tcd-keys">${ids.map((id) => kbd(id)).join(' ')}</span>
+          <span class="tcd-keys">${ids.map((id) => kbd(id, true)).join(' ')}</span>
+          <span class="tcd-desc">${text}</span>
+        </div>`;
+
 export function renderControlsDrawerInnerHtml() {
   return `
     <div class="tcd-header">
       <h2 class="tcd-title">How to play</h2>
+      <button class="title-text-btn" data-open-controls>Change the controls</button>
       <button class="tcd-close-btn" data-tact="close-controls"><kbd>Esc</kbd><span>Close</span></button>
     </div>
 
     <div class="tcd-grid">
       <div class="tcd-col">
-        <div class="tcd-heading">Movement, Evasion &amp; Reactive Parry</div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>WASD</kbd> / <kbd>Stick</kbd></span>
-          <span class="tcd-desc">Isometric Stride &mdash; double-tap or hold <kbd>C</kbd> to Sprint</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>Space</kbd> / <kbd>A</kbd></span>
-          <span class="tcd-desc">Surge Dash i-frames &mdash; Just-Dodge grants <strong>Perfect Evade + Riposte</strong></span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>Shift</kbd> / <kbd>LB</kbd></span>
-          <span class="tcd-desc">Reactive Guard-Cancel &mdash; Tap on strike glint for <strong>Parry + Riposte</strong></span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>B</kbd> &bull; <kbd>V</kbd> &bull; <kbd>Z/X</kbd></span>
-          <span class="tcd-desc">1v1 Duel / 4-Way Mode &bull; Cycle Rival &bull; Rotate 90&deg; Camera</span>
-        </div>
+        <div class="tcd-heading">Fighting</div>
+        ${howTo(['light'], 'Attack. Three make a combo')}
+        ${howTo(['heavy'], 'Heavy attack. Hold it to charge')}
+        ${howTo(['breath'], 'Breath. Costs 42% boil')}
+        ${howTo(['grapple'], 'Grapple, throw, pick up debris, or finish a toppled rival')}
+        ${howTo(['apex'], 'Finisher, when your boil is full')}
+        ${howTo(['assist'], 'Call your companion')}
       </div>
 
       <div class="tcd-col">
-        <div class="tcd-heading">Strikes, Whiff Punishes &amp; Finishers</div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>LMB</kbd> &bull; <kbd>RMB</kbd></span>
-          <span class="tcd-desc">Branching Combos (<kbd>L&rarr;H</kbd> Launcher) &bull; Heavy Smash / Vault Leap</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>E</kbd> / <kbd>RB</kbd></span>
-          <span class="tcd-desc">Signature Culinary Breath Beam (costs 42% Core Boil)</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>F</kbd> / <kbd>Y</kbd></span>
-          <span class="tcd-desc">Unblockable Clinch Grapple, Debris Throw &amp; Topple Execution</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>R</kbd> &bull; <kbd>T</kbd> &bull; <kbd>P</kbd></span>
-          <span class="tcd-desc">Overboil Apex (100% Boil) &bull; Companion Assist &bull; Pause</span>
-        </div>
+        <div class="tcd-heading">Moving and aiming</div>
+        ${howTo(['move'], 'Move')}
+        ${howTo(['sprint'], 'Sprint')}
+        ${howTo(['dash'], 'Dash. Just before a hit lands, it dodges and opens them up')}
+        ${howTo(['brace'], 'Block. Just as a hit lands, it parries and opens them up')}
+        ${howTo(['lock'], 'Lock on to a rival, or aim freely')}
+        ${howTo(['target'], 'Switch target')}
+        ${howTo(['cam'], 'Turn the camera')}
       </div>
     </div>
 
     <div class="tcd-tips">
-      <div class="tcd-tip"><strong>1. Read the Glint:</strong> Watch ground danger cones &amp; the 250ms strike flash &mdash; tap <kbd>Shift</kbd> to Parry strikes or <kbd>Space</kbd> to Evade grabs!</div>
-      <div class="tcd-tip"><strong>2. Punish Whiffs:</strong> Sidestep committed lunges and strike their recovery for <strong>1.28x Whiff Punish</strong> crits &amp; massive posture break.</div>
-      <div class="tcd-tip"><strong>3. In this menu:</strong> Click a monster or use the arrow keys to pick a fighter. <kbd>B</kbd> changes mode, <kbd>N</kbd> stage, <kbd>V</kbd> rival, <kbd>I</kbd> details.</div>
+      <div class="tcd-tip"><strong>Watch for the flash.</strong> Rivals flash just before they strike. Block hits with ${kbd('brace')}, but dash away from grabs with ${kbd('dash')}.</div>
+      <div class="tcd-tip"><strong>Make them miss.</strong> Step around a lunge, then hit them while they recover for 28% more damage.</div>
+      <div class="tcd-tip"><strong>In this menu,</strong> click a titan or use the arrow keys to pick one. <kbd>B</kbd> changes mode, <kbd>N</kbd> stage, <kbd>V</kbd> rival, <kbd>I</kbd> details.</div>
     </div>
   `;
 }

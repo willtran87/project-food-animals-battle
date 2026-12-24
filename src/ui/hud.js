@@ -4,7 +4,6 @@ import { TUNE } from '../core/tune.js';
 import { bindHudEvents, syncPostMatchHud } from './hud-ko.js';
 import { HUD_MARKUP, queryHudElements } from './hud-template.js';
 import {
-  GLYPHS,
   TITAN_CRESTS,
   collectFighterStatusPills,
   formatMatchClock,
@@ -19,6 +18,7 @@ import {
   resolveCalloutCrestSvg,
 } from './hud-widgets.js';
 import { placeBanner } from './hud-label-settle.js';
+import { fillKeyLabels, followDevice, glyphs } from './key-labels.js';
 import { HudWorldOverlay } from './hud-world.js';
 
 const PHASES_4 = ['tell', 'commit', 'active', 'recovery'];
@@ -49,7 +49,7 @@ export class BattleHud {
     /** @type {'tactical' | 'minimal' | 'cinema'} */
     this.hudMode = 'tactical';
     this._standoffTimer = 0;
-    this._keys = GLYPHS.kb;
+    this._keys = glyphs(false);
     this._koRevealTimer = 0;
     this.koInspectArena = false;
     this.koStatsCollapsed = false;
@@ -164,19 +164,14 @@ export class BattleHud {
 
   /** @param {boolean} isPad */
   _syncInputPrompts(isPad) {
-    const sig = isPad ? 'pad' : 'kb';
+    const g = (this._keys = followDevice(isPad));
+    const { sig } = g;
     if (!this._changed(this.root, 'input_mode', sig)) return;
-    const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-    this._keys = g;
+    fillKeyLabels();
     const u = this.ui;
     this._setHtml(u.controls, renderControlsCardHtml(isPad), sig);
     this._setHtml(u.clinchHint, renderClinchHintHtml(isPad), sig);
     this._setHtml(u.beamHint, renderBeamHintHtml(isPad), sig);
-    this._setText(u.kbdDash, g.dash);
-    this._setText(u.kbdBrace, g.brace);
-    this._setText(u.kbdBreath, g.breath);
-    this._setText(u.kbdGrapple, g.grapple);
-    this._setText(u.kbdPower, g.apex);
   }
 
   _syncHelpDisplay() {
@@ -236,7 +231,7 @@ export class BattleHud {
 
   /** Fill in `{grapple}`, `{light}` and so on with the key or button in use. @param {string} text */
   _withKeys(text) {
-    return text.replace(/\{(\w+)\}/g, (_, k) => /** @type {any} */ (this._keys)[k] || k);
+    return text.replace(/\{(\w+)\}/g, (_, k) => this._keys[k] || k);
   }
 
   /** @param {string} main @param {string} [sub=''] @param {string} [color='#ffe694'] */
@@ -288,8 +283,8 @@ export class BattleHud {
     const rivals = Array.isArray(rivalsOrRival) ? rivalsOrRival : [rivalsOrRival];
     const lockedRival = primaryRival || rivals[0];
     const isPad = Boolean(ctx?.input?.usingGamepad);
-    const g = isPad ? GLYPHS.pad : GLYPHS.kb;
     this._syncInputPrompts(isPad);
+    const g = this._keys;
 
     this.world.uiScale = hudFit(ctx?.pixel) * (TUNE.hudScale || 1);
     this._setCssVar(this.root, '--hud-scale', this.world.uiScale.toFixed(3));
@@ -373,7 +368,6 @@ export class BattleHud {
     }
     const lockedOn = ctx?.input ? ctx.input.lockedOn : false;
     this._setText(u.lblAimMode, lockedOn ? 'Locked on' : 'Free aim');
-    this._setText(u.kbdLock, g.lock);
 
     // Step Stacked Callouts
     if (this._callouts.length > 0 && dt > 0) {
@@ -758,7 +752,7 @@ export class BattleHud {
     const showPause = paused && !showFinalModal && !isCine;
     this._setClass(u.pauseOverlay, 'visible', showPause);
     if (showPause) {
-      this._setHtml(u.pauseMoveset, renderMovesetGuideHtml(player.spec, isPad), `${player.spec.id}_${isPad ? 1 : 0}`);
+      this._setHtml(u.pauseMoveset, renderMovesetGuideHtml(player.spec, isPad), player.spec.id + g.sig);
     }
 
     syncPostMatchHud(this, {

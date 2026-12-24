@@ -6,6 +6,7 @@ import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_ORDER, ARENA_SPECS } from '../world/arenas.js';
 import { loadCampaignProgress } from '../campaign/campaign-courses.js';
 import { clearSideProgress, hasSideStory } from '../campaign/side-save.js';
+import { controlsScreen } from '../core/bindings.js';
 import { hexToCss, hexToRgba } from './hud-widgets.js';
 import { LivingPixelSplashScene } from './title-scene.js';
 import { fitTitleStage } from './title-fit.js';
@@ -218,7 +219,7 @@ export class TitleMenu {
       </div>
 
       <div class="title-controls-backdrop" id="title-controls-backdrop" data-tact="close-controls"></div>
-      <div class="title-controls-drawer" id="title-controls-drawer" role="dialog" aria-label="Combat Controls and Kaiju Mechanics">
+      <div class="title-controls-drawer" id="title-controls-drawer" role="dialog" aria-label="How to play">
         ${renderControlsDrawerInnerHtml()}
       </div>
 
@@ -675,7 +676,7 @@ export class TitleMenu {
   }
 
   pollGamepad() {
-    if (!this.isOpen || typeof navigator === 'undefined' || !navigator.getGamepads) return;
+    if (!this.isOpen || controlsScreen.open || typeof navigator === 'undefined' || !navigator.getGamepads) return;
     const gp = navigator.getGamepads()?.[0];
     if (!gp) return;
     if (!this._gpPrev) this._gpPrev = { l: false, r: false, lb: false, rb: false, y: false, go: false };

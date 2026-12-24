@@ -527,10 +527,10 @@
 .tcd-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 32px;
 }
 .tcd-title {
-  margin: 0;
+  margin: 0 auto 0 0;
   font-size: var(--text-l);
   font-weight: 400;
   line-height: 1;
@@ -563,7 +563,7 @@
 }
 .tcd-row {
   display: grid;
-  grid-template-columns: 7.1em minmax(0, 1fr);
+  grid-template-columns: 3.6em 5.2em minmax(0, 1fr);
   align-items: baseline;
   gap: 12px;
   padding: 8px 0;

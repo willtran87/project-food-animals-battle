@@ -6,7 +6,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { GLYPHS, resolveCalloutCrestSvg, TITAN_CRESTS } from '../src/ui/hud-widgets.js';
+import { glyphs } from '../src/ui/key-labels.js';
+import { resolveCalloutCrestSvg, TITAN_CRESTS } from '../src/ui/hud-widgets.js';
 import { oneOf, tipFor, who, whom, whose } from '../src/combat/callout-words.js';
 
 /** @param {string} dir @returns {string[]} */
@@ -51,7 +52,7 @@ function wordsIn(code) {
 }
 
 const NAMES_IN_CAPS = /\b(?:T\.A\.B\.S\.|DMZ)/g;
-const keys = new Set(Object.keys(GLYPHS.kb));
+const keys = new Set(Object.keys(glyphs(false)));
 let cards = 0;
 /** @type {string[]} */
 const problems = [];
@@ -62,7 +63,7 @@ function checkCard(where, text) {
   const plain = text.replace(NAMES_IN_CAPS, '');
   if (/[A-Z]{3,}/.test(plain)) problems.push(`${where} shouts: ${text}`);
   if (/[!—]| \/\/ /.test(plain)) problems.push(`${where} has an exclamation mark, dash or slashes: ${text}`);
-  if (/\[[A-Z]|\bLMB\b|\bRMB\b/.test(plain)) problems.push(`${where} names a fixed key, use {grapple} and so on: ${text}`);
+  if (/\[[A-Z]|\bLMB\b|\bRMB\b|\b[B-HJ-Z]\b(?!\.)/.test(plain)) problems.push(`${where} names a fixed key, use {grapple} and so on: ${text}`);
   for (const m of text.matchAll(/\{(\w+)\}/g)) if (!keys.has(m[1])) problems.push(`${where} asks for an unknown key {${m[1]}}: ${text}`);
 }
 
@@ -71,6 +72,10 @@ for (const file of walk('src')) {
   const at = file.replace(/\\/g, '/');
   for (const call of callsTo(src, ['showCallout', 'onCallout', 'onCombatCallout'])) {
     for (const text of wordsIn(call.args)) checkCard(`${at}:${call.line}`, text);
+  }
+  // Banner titles are set in capitals; the line under them follows the cards
+  for (const call of callsTo(src, ['showStandoffBanner'])) {
+    for (const text of wordsIn(call.args).filter((t) => t !== t.toUpperCase())) checkCard(`${at}:${call.line}`, text);
   }
 }
 
@@ -81,6 +86,8 @@ for (const m of readFileSync('src/world/arenas.js', 'utf8').matchAll(/\{ title: 
   checkCard('arenas.js', m[1]);
   checkCard('arenas.js', m[2]);
 }
+
+for (const m of readFileSync('src/campaign/campaign-courses.js', 'utf8').matchAll(/bannerSub: '([^']+)'/g)) checkCard('campaign-courses.js', m[1]);
 
 assert.deepEqual(problems, [], `event cards must be plain:\n${problems.join('\n')}`);
 assert.ok(cards > 150, `the audit must find the cards it checks (found ${cards})`);

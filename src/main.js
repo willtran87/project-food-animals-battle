@@ -165,7 +165,7 @@ class KaijuBattleGame {
         const muted = this.audio.toggleMute();
         this.hud.showCallout(
           muted ? 'Sound off' : 'Sound on',
-          muted ? 'Press M to turn it back on' : '',
+          muted ? 'Press {mute} to turn it back on' : '',
           '#c8dcff'
         );
       },

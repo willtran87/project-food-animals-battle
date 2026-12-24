@@ -15,6 +15,7 @@ import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
 import { renderCampaignRoadModal } from './campaign-dossier.js';
+import { showKeys } from '../ui/key-labels.js';
 import {
   COURSE_STAGE_META,
   buildClearedComicPlaylist,
@@ -535,7 +536,7 @@ export class CampaignDirector {
       7: 'TIP: Sever both Ark Umbilicals to shatter Hydra’s -55% shield.',
     };
     const dispatch = FAIL_DISPATCHES[this.courseNum] || FAIL_DISPATCHES[1];
-    const hint = hints[/** @type {keyof typeof hints} */ (this.courseNum)] || hints[1];
+    const hint = showKeys(hints[/** @type {keyof typeof hints} */ (this.courseNum)] || hints[1]);
     this.failModal.classList.toggle('era-free', this.courseNum >= 5);
     this.failModal.innerHTML = `
       <div class="cfm-card">

@@ -18,11 +18,12 @@ import {
   updateBeaconsAndBarks,
 } from './hud-world-telemetry.js';
 import { placeLabel, settleLabels } from './hud-label-settle.js';
+import { showKeys } from './key-labels.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
 /** `[F / HIT] SHAKE NECTAR TREE` reads as `F or hit: shake nectar tree`. @param {string} label */
-const promptText = (label) => label.replace(/^\[([^\]]+)\]\s*(.*)$/, (_, k, what) => `${k.replace(' / HIT', ' or hit')}: ${what.toLowerCase()}`);
+const promptText = (label) => showKeys(label).replace(/^\[(.+?)\]\s+(.*)$/, (_, k, what) => `${k.replace(' / HIT', ' or hit')}: ${what.toLowerCase()}`);
 
 export class HudWorldOverlay {
   /**

@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Pause the fight when the player clicks into another window or switches tab (`src/ui/away-pause.js`).
+ * Pause the fight when the player clicks into another window, switches tab or opens the Controls screen
+ * (`src/ui/away-pause.js`).
  * It stays paused on return, so nobody comes back to a fight already in motion.
  */
 
@@ -13,6 +14,7 @@ export function pauseWhenAway(game) {
     if (game.held || game.userPaused || game.titleMenu.isOpen || game.coldOpen.active || c.isModalOverlayOpen() || between || over) return;
     game.toggleUserPause();
   };
+  game.tunePanel.controls.onOpen = leave;
   window.addEventListener('blur', leave);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) leave();

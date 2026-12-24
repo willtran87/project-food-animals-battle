@@ -197,7 +197,7 @@ export const COURSE_STAGE_META = {
     arenaId: 'capital_processing_citadel',
     spawnZ: 47.0,
     bannerTitle: 'REFUSAL OF HARVEST ROUTING',
-    bannerSub: 'Capital Slaughterhouse • Smash 4 Tesla pylons. T shields your herd',
+    bannerSub: 'Capital Slaughterhouse • Smash 4 Tesla pylons. {assist} shields your herd',
     courseHud: 'COURSE 5 // CAPITAL SLAUGHTERHOUSE',
     leashHud: 'COLLAR: SEVERED // [T] HERD SHIELD',
     feral: true,
@@ -207,7 +207,7 @@ export const COURSE_STAGE_META = {
     spawnZ: 34.0,
     spawnX: 12.0,
     bannerTitle: 'SCORCHED PANTRY',
-    bannerSub: 'Ark Railyard • Two hunters are waiting. T shields your herd',
+    bannerSub: 'Ark Railyard • Two hunters are waiting. {assist} shields your herd',
     courseHud: 'COURSE 6 // ARK RAIL TERMINUS',
     leashHud: 'HERD ALPHA // [T] HERD SHIELD',
     feral: true,
@@ -410,7 +410,7 @@ export function restoreCourseCheckpoint(dir) {
     g.hazards.reset();
     deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
     dir.elMain.textContent = 'CHECKPOINT — DEFEAT CYBER-LEASHED WARDEN (1v1)';
-    g.hud.showStandoffBanner('CHECKPOINT', 'Break Glacier Parfait’s muzzle. T shields your herd');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Break Glacier Parfait’s muzzle. {assist} shields your herd');
   } else if (num === 6 && cp === 'wave_b') {
     dir.phase = 'combat';
     dir.allowSoloCombat = false;
@@ -418,7 +418,7 @@ export function restoreCourseCheckpoint(dir) {
     deployCampaignBoss(g, g.mantis, { x: 20.0, z: -32.0, hpScale: 0.52, ringColor: 0x62ffba });
     deployCampaignBoss(g, g.yeti, { x: -20.0, z: -32.0, hpScale: 0.72, appendToRivals: true, ringColor: 0x7ef6ff });
     dir.elMain.textContent = 'CHECKPOINT — COALITION 1v2 GAUNTLET';
-    g.hud.showStandoffBanner('CHECKPOINT', 'Free both rivals. T shields your herd');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Free both rivals. {assist} shields your herd');
   } else if (num === 7 && cp === 'hydra_unleashed') {
     dir.phase = 'combat';
     dir._umbilicalsSevered = 2;
@@ -642,7 +642,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         ringColor: 0x7ef6ff,
       });
       dir.cutIn.trigger(cuts.second_titan_drop);
-      g.hud.showCallout('Glacier Parfait joins in', 'It’s two against one. T shields your herd', '#ff8c64');
+      g.hud.showCallout('Glacier Parfait joins in', 'It’s two against one. {assist} shields your herd', '#ff8c64');
     } else if (dir._halfCutinShown) {
       const da = /** @type {any} */ (dir);
       da._c6WaveBElapsed = (da._c6WaveBElapsed || 0) + dt;

@@ -654,11 +654,15 @@ export function installDebugBattleHook(game) {
  * @param {string} code
  */
 export function handleGameSpecialKey(game, code) {
+  const settings = code === 'Backquote' || (code === 'Escape' && game.tunePanel.isOpen);
+  if (settings && !game.campaign?.isModalOverlayOpen?.()) {
+    game.tunePanel.toggle();
+    return;
+  }
   if (game.titleMenu?.isOpen || game.campaign?.handleSpecialKey?.(code)) return;
   const livingTotal = (game.player.isAlive ? 1 : 0) + game.rivals.filter((/** @type {any} */ r) => r.isAlive).length;
   const concluded = livingTotal <= 1 && !game.powerDirector.active && !(game.campaign?.active && game.player.isAlive);
-  if (code === 'Backquote') game.tunePanel.toggle();
-  else if (code === 'Tab') {
+  if (code === 'Tab') {
     if (concluded) game.hud.toggleKoInspect();
     else {
       game.input.lockedOn = !game.input.lockedOn;
@@ -673,13 +677,12 @@ export function handleGameSpecialKey(game, code) {
   else if (code === 'KeyB') game.toggleBattleMode();
   else if (code === 'KeyN') game.cycleArena();
   else if (code === 'KeyV') game.cycleRivalTitan();
-  else if (code === 'AimModeChanged') game._announceAimMode();
   else if (code === 'KeyH') game.hud.toggleHelp();
   else if (code === 'KeyM') {
     const muted = game.audio.toggleMute();
     game.hud.showCallout(
       muted ? 'Sound off' : 'Sound on',
-      muted ? 'Press M to turn it back on' : '',
+      muted ? 'Press {mute} to turn it back on' : '',
       '#c8dcff'
     );
   } else if (code === 'KeyG') {
@@ -687,8 +690,7 @@ export function handleGameSpecialKey(game, code) {
   } else if (code === 'F10') {
     game.hud.cycleHudMode();
   } else if (code === 'KeyP' || code === 'Escape') {
-    if (game.tunePanel.isOpen && code === 'Escape') game.tunePanel.toggle();
-    else if (concluded && code === 'Escape') game.openTitleMenu();
+    if (concluded && code === 'Escape') game.openTitleMenu();
     else game.toggleUserPause();
   } else if (code === 'Enter') {
     if (game.campaign?.active && !game.player.isAlive) game.campaign.retryCheckpointOrCourse();

@@ -21,8 +21,8 @@
     /* Prevent 3D combat canvas or 4-way Battle HUD from ever flashing during boot or behind Title Menu */
     body.boot-curtain-active #game-canvas,
     body.title-open #game-canvas,
-    body.boot-curtain-active #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#side-story-card):not(#comic-overlay):not(.tune-panel),
-    body.title-open #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#side-story-card):not(#comic-overlay):not(.tune-panel) {
+    body.boot-curtain-active #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#side-story-card):not(#comic-overlay):not(.tune-panel):not(.controls-screen),
+    body.title-open #ui-root > :not(#title-screen):not(#campaign-road-modal):not(#side-story-card):not(#comic-overlay):not(.tune-panel):not(.controls-screen) {
       opacity: 0 !important;
       visibility: hidden !important;
     }

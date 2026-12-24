@@ -30,6 +30,7 @@ npm test             # lint, typecheck, unit, smoke & perf, in order
 npm run test:campaign # the seven-course story
 npm run test:side    # the side stories
 npm run test:comic   # comic pages
+npm run test:controls # changing keys and buttons
 npm run test:coldopen # opening film start, skip, replay & fallback checks (?coldopen=1 always plays it, ?coldopen=0 never)
 ```
 
@@ -60,10 +61,12 @@ Each Titan enters the downtown arena flanked by its species-matched, half-size (
 
 ## Controls
 
+Change any key, mouse button or controller button under Settings, Controls. These are the originals:
+
 | Keyboard and mouse | Gamepad | Action |
 |---|---|---|
 | `WASD` or arrows | Left stick | Move |
-| `C` or `Ctrl` | `L3` | Sprint |
+| `C` | `L3` | Sprint |
 | `LMB` or `J` | `RB` | Attack |
 | `RMB` or `K` | `RT` | Heavy attack. Hold it to charge |
 | `Shift` or `Q` | `LB` | Block. Time it to the hit for a perfect parry |
@@ -71,9 +74,9 @@ Each Titan enters the downtown arena flanked by its species-matched, half-size (
 | `E` | `LT` | Breath (costs 42% boil) |
 | `F` | `Y` | Grapple, throw, pick things up, or finish a rival who is down |
 | `R` | `B` | Finisher (needs full boil) |
-| `T` | | Call your companion, or shield the herd in the later courses |
+| `T` | `X` | Call your companion, or shield the herd in the later courses |
 | `Tab` or `MMB` | `R3` | Switch between locking on and free aim |
-| `V` | | Switch target |
+| `V` | D-pad right | Switch target |
 | `Z` / `X` | Right stick | Turn the camera |
 | `P` or `Esc` | `Start` | Pause. The fight also pauses when you leave the window |
 | `M` | | Sound on or off |

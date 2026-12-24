@@ -4,6 +4,7 @@
  */
 
 import { placeLabel } from './hud-label-settle.js';
+import { showKeys } from './key-labels.js';
 
 /** @type {Array<{ left: number, top: number, right: number, bottom: number }>} */
 const _hudSafeRects = [];
@@ -342,7 +343,7 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt) {
       : '◆ ';
     const pctTag = typeof b.hpFrac === 'number' ? (b.hpFrac <= 0.01 ? ' ✓ DEMOLISHED!' : ` ${Math.round(b.hpFrac * 100)}%`) : '';
     const distTag = off || dist > 28 ? ` ${Math.round(dist)}m` : '';
-    const txt = `${arrow}${b.label}${pctTag}${distTag}`;
+    const txt = `${arrow}${showKeys(b.label)}${pctTag}${distTag}`;
     if (bkUi.txt.textContent !== txt) bkUi.txt.textContent = txt;
     if (typeof b.hpFrac === 'number') {
       const prev = hpMap.get(key);
