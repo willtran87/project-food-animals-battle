@@ -34,6 +34,7 @@ export class TitleMenu {
    *   onPreviewTitan?: (titanId: KB.TitanId) => void,
    *   onPreviewArena?: (arenaId: KB.ArenaId) => void,
    *   isOverlayBlocked?: () => boolean,
+   *   prepareBattle?: () => Promise<boolean> | null,
    *   onOpenArchive?: () => void,
    *   onPlayFilm?: () => void,
    *   onResetCampaign?: () => void,
@@ -59,6 +60,9 @@ export class TitleMenu {
     this.controlsOpen = false;
     this.detailsOpen = false;
     this._resetArmed = false;
+    /** Start was pressed and the battle is still being prepared */
+    this.starting = false;
+    this._startLabel = '';
     /** @type {{ l: boolean, r: boolean, lb: boolean, rb: boolean, y: boolean, go: boolean } | null} */
     this._gpPrev = null;
 
@@ -312,8 +316,13 @@ export class TitleMenu {
       resetBtn.classList.toggle('nothing-saved', story.empty);
       resetBtn.textContent = this._resetArmed ? story.erase : 'Reset story';
     }
-    const startLbl = this.el.querySelector('#title-btn-start .tsb-label');
-    if (startLbl) startLbl.textContent = isCamp ? story.start : 'ENTER THE BREACH';
+    this._startLabel = isCamp ? story.start : 'ENTER THE BREACH';
+    this._syncStartLabel();
+  }
+
+  _syncStartLabel() {
+    const label = this.el.querySelector('#title-btn-start .tsb-label');
+    if (label) label.textContent = this.starting ? 'GETTING READY...' : this._startLabel;
   }
 
   /** Scroll the stage tiles so the selected one is in view when they do not all fit. */
@@ -646,9 +655,30 @@ export class TitleMenu {
     this.el.classList.add('hidden');
   }
 
+  /** Start the battle, or hold on the title until its shaders are ready: starting early would freeze the opening. */
   launch() {
-    if (!this.isOpen) return;
+    if (!this.isOpen || this.starting) return;
     this._playUiBlip(260, 680, 0.11);
+    const preparing = this.opts.prepareBattle?.();
+    if (!preparing) {
+      this._enterBattle();
+      return;
+    }
+    this._setStarting(true);
+    preparing.then(() => {
+      this._setStarting(false);
+      if (this.isOpen && !this.opts.isOverlayBlocked?.()) this._enterBattle();
+    });
+  }
+
+  /** @param {boolean} on */
+  _setStarting(on) {
+    this.starting = on;
+    this.el.querySelector('#title-btn-start')?.setAttribute('aria-busy', String(on));
+    this._syncStartLabel();
+  }
+
+  _enterBattle() {
     this.toggleControls(false);
     this.el.classList.remove('no-intro-fade');
     this.el.classList.add('launching');

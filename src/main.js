@@ -282,6 +282,7 @@ class KaijuBattleGame {
           this.pixel.render(this.scene, 1 / 60);
         }
       },
+      prepareBattle: () => (this._shadersWarmed ? null : this.warmShadersAsync()),
       onStartBrawl: (id, arenaId, mode, rivalId) => {
         this.ensureShadersWarmed();
         if (mode === 'campaign') {

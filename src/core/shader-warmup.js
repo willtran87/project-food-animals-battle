@@ -135,6 +135,44 @@ export function yieldFrameSafe() {
   });
 }
 
+/** Camera layer that holds one object at a time while its first draw is warmed. */
+const WARM_LAYER = 30;
+
+/**
+ * Resolves once the graphics process has worked through everything sent so far. Windows compiles a shader a second
+ * time at its first draw, off this thread, so "all draws sent" can be seconds ahead of "ready to play".
+ * @param {any} r
+ */
+async function graphicsCaughtUp(r) {
+  const gl = r.getContext?.();
+  const fence = gl?.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) return;
+  gl.flush();
+  const giveUp = performance.now() + 20000;
+  while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED && performance.now() < giveUp) {
+    await new Promise((resolve) => setTimeout(resolve, 4));
+  }
+  gl.deleteSync(fence);
+}
+
+/**
+ * Draw one object by itself into the scene target, so the title screen gets a frame between two slow shaders.
+ * @param {any} pixel @param {THREE.Scene} scene @param {THREE.Object3D} rep @param {boolean} shadows
+ */
+function drawAlone(pixel, scene, rep, shadows) {
+  const r = pixel.renderer;
+  const { layers } = pixel.camera;
+  const mask = layers.mask;
+  layers.set(WARM_LAYER);
+  rep.layers.enable(WARM_LAYER);
+  r.shadowMap.needsUpdate = shadows;
+  r.setRenderTarget(pixel.rtColor);
+  r.render(scene, pixel.camera);
+  r.setRenderTarget(null);
+  rep.layers.disable(WARM_LAYER);
+  layers.mask = mask;
+}
+
 /**
  * Prepare scene visibility/culling/lights for shader warm-up and return a guaranteed idempotent restore callback.
  * @param {any} pixel @param {THREE.Scene} scene @param {() => void} showHidden @param {() => void} restoreHidden
@@ -150,6 +188,8 @@ function beginWarmSession(pixel, scene, showHidden, restoreHidden) {
   scene.traverse((o) => {
     savedCull.push([o, o.frustumCulled]);
     o.frustumCulled = false;
+    // Light counts are part of every shader, so the lights must also shine on objects drawn alone
+    if (/** @type {any} */ (o).isLight) o.layers.enable(WARM_LAYER);
   });
   pixel.clashLight.intensity = 1.0;
   pixel.beamLight.intensity = 1.0;
@@ -163,6 +203,7 @@ function beginWarmSession(pixel, scene, showHidden, restoreHidden) {
     pixel.camera.layers.set(0);
     for (let i = 0; i < savedCull.length; i++) {
       savedCull[i][0].frustumCulled = savedCull[i][1];
+      savedCull[i][0].layers.disable(WARM_LAYER);
     }
     pixel.clashLight.intensity = 0;
     pixel.beamLight.intensity = 0;
@@ -249,37 +290,32 @@ export async function runWarmUpAsync(pixel, scene, showHidden, restoreHidden, op
     const targets = collectUniqueShaderTargets(scene, opts.extraTextures || []);
     const r = pixel.renderer;
     const postMats = [pixel.composeMat, pixel.brightMat, pixel.blurMat, pixel.finalMat];
-    const totalSteps = Math.max(1, targets.reps.length + postMats.length + targets.textures.length + 1);
+    const totalSteps = Math.max(1, targets.reps.length * 2 + postMats.length + targets.textures.length + 1);
     let doneSteps = 0;
     const report = () => {
       if (onProgress && !aborted) onProgress(Math.min(0.99, doneSteps / totalSteps));
     };
 
-    // 1. Compile deduplicated scene shader representatives in small time-budgeted batches via `compileAsync`
+    // 1. Hand every scene shader to the driver in small time-budgeted batches, then wait: it links them side by side
     const hasAsync = typeof r.compileAsync === 'function';
     pixel.camera.layers.enable(1);
+    /** @type {Promise<any>[]} */
+    const pending = [];
     let idx = 0;
     while (idx < targets.reps.length) {
       if (aborted) return false;
       const sliceStart = performance.now();
-      /** @type {Promise<any>[]} */
-      const pending = [];
-      let batchCount = 0;
-      while (idx < targets.reps.length && batchCount < 3) {
+      while (idx < targets.reps.length && performance.now() - sliceStart < budgetMs) {
         const rep = targets.reps[idx++];
         if (hasAsync) pending.push(r.compileAsync(rep, pixel.camera, scene));
         else r.compile(rep, pixel.camera, scene);
-        batchCount++;
         doneSteps++;
-        if (performance.now() - sliceStart >= budgetMs) break;
       }
-      if (pending.length > 0) await Promise.all(pending);
-      if (aborted) return false;
       report();
-      if (idx < targets.reps.length && (pending.length > 0 || performance.now() - sliceStart >= budgetMs)) {
-        await yieldFrameSafe();
-      }
+      await yieldFrameSafe();
     }
+    await Promise.all(pending);
+    if (aborted) return false;
 
     // 2. Time-sliced texture pre-uploads (`initTexture`) so mid-game arena switches upload 0 textures
     if (typeof r.initTexture === 'function' && targets.textures.length > 0) {
@@ -327,10 +363,22 @@ export async function runWarmUpAsync(pixel, scene, showHidden, restoreHidden, op
     await yieldFrameSafe();
     if (aborted) return false;
 
-    // 4. Final lightweight warm render (all scene & post shaders already linked -> warms shadow depth pass & VBOs)
+    // 4. First draw of each scene shader, one per turn, waiting for the graphics process each time
+    if (pixel.rtColor && typeof r.getContext === 'function') {
+      for (let i = 0; i < targets.reps.length; i++) {
+        drawAlone(pixel, scene, targets.reps[i], i === 0);
+        await graphicsCaughtUp(r);
+        if (aborted) return false;
+        doneSteps++;
+        report();
+      }
+    }
+
+    // 5. Final full render (all scene & post shaders already drawn -> warms shadow depth pass & VBOs)
     pixel.camera.layers.set(0);
     pixel.renderer.shadowMap.needsUpdate = true;
     pixel.render(scene, 1 / 60);
+    await graphicsCaughtUp(r);
     if (aborted) return false;
 
     pixel._activeWarmAbort = null;

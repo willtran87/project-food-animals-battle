@@ -28,15 +28,11 @@
   transition: none !important;
 }
 
-/* Cinematic Launch Zoom-Surge into 3D Isometric Arena */
+/* Fade into the battle. No zoom: it made the browser redraw all 26 planes just as the fight began */
 .title-screen.launching {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.16s ease-out;
-}
-.title-screen.launching .title-stage {
-  transform: scale(1.07);
-  transition: transform 0.16s ease-out;
 }
 
 /* ---- 26-Plane Panoramic Living HD Pixel-Art Diorama Stage ---- */

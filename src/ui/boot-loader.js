@@ -8,6 +8,7 @@
 
 import { pauseWhenAway } from './away-pause.js';
 import { shouldAutoPlayColdOpen } from './cold-open.js';
+import { yieldFrameSafe } from '../core/shader-warmup.js';
 
 /**
  * Parse URL query parameters for initial boot configuration.
@@ -63,6 +64,43 @@ export function dismissBootCurtain(instant = false) {
   if (curtain.classList.contains('boot-curtain-out')) return;
   curtain.classList.add('boot-curtain-out');
   setTimeout(() => curtain.remove(), 390);
+}
+
+/** Screens that are not part of a fight */
+const NOT_BATTLE = '#title-screen, #comic-overlay, #campaign-road-modal, #side-story-card';
+
+/**
+ * Paint the battle view once under the opaque boot curtain, with every banner, prompt and bar showing. A browser
+ * prepares each kind of text, frame and glow the first time it appears, which on a first visit froze the opening
+ * second of a fight.
+ * @param {HTMLElement} uiRoot @param {HTMLElement | null} canvas
+ */
+async function paintBattleViewOnce(uiRoot, canvas) {
+  const copy = /** @type {HTMLElement} */ (uiRoot.cloneNode(false));
+  for (const part of uiRoot.children) if (!part.matches(NOT_BATTLE)) copy.append(part.cloneNode(true));
+  for (const el of copy.querySelectorAll('*')) {
+    if (!(el instanceof HTMLElement)) continue;
+    if (el.style.display === 'none') el.style.display = '';
+    if (el.style.opacity === '0') el.style.opacity = '1';
+    el.classList.remove('hidden');
+    if (!el.childNodes.length) el.textContent = '8';
+  }
+  copy.setAttribute('aria-hidden', 'true');
+  uiRoot.after(copy);
+  const parts = /** @type {HTMLElement[]} */ ([...copy.children]);
+  for (const el of parts) if (getComputedStyle(el).display === 'none') el.style.display = 'flex';
+  for (const el of canvas ? [...parts, canvas] : parts) {
+    // Outranks the page rule that hides the battle behind the curtain and the title
+    el.style.setProperty('opacity', '1', 'important');
+    el.style.setProperty('visibility', 'visible', 'important');
+  }
+  try {
+    for (let i = 0; i < 6; i++) await yieldFrameSafe();
+  } finally {
+    copy.remove();
+    canvas?.style.removeProperty('opacity');
+    canvas?.style.removeProperty('visibility');
+  }
 }
 
 /**
@@ -128,8 +166,12 @@ export function runInitialBootSequence(game, opts) {
     setProgress(100, 'Ready');
     game._syncActiveRoster();
     game.titleMenu.scene.update(1 / 60);
+    paintBattleViewOnce(game.hud.root, document.getElementById('game-canvas')).catch(() => {}).then(openTitle);
+  };
+
+  const openTitle = () => {
     game.titleMenu.el.classList.remove('no-intro-fade');
-    if (opts.coldOpen) {
+    if (opts.coldOpen && !game.titleMenu.starting) {
       // The opening film plays between the curtain and the Title Menu; shader warm-up waits so it cannot stutter
       game.coldOpen.playIntro(() => dismissBootCurtain(isWebDriver)).then(warmShaders);
     } else {

@@ -417,6 +417,10 @@
 .title-screen .title-start-btn:active {
   background: linear-gradient(180deg, #8d4d14 0 8%, #c98422 8% 48%, #e9b03f 48%);
 }
+.title-screen .title-start-btn[aria-busy='true'] {
+  cursor: progress;
+  filter: saturate(0.45) brightness(0.86);
+}
 .tsb-label {
   font-size: calc(var(--text-l) * 1.06);
   line-height: 0.9;

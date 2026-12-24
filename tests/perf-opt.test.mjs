@@ -33,6 +33,9 @@ import {
 import { updateCollapseGeometryTiered } from '../src/world/collapse-tiers.js';
 import { FxManager } from '../src/gfx/fx.js';
 import { buildBobaBasiliskRig } from '../src/titans/basilisk-model.js';
+import { buildMelonMintMantisRig } from '../src/titans/mantis-model.js';
+import { buildSandwichTortoiseRig } from '../src/titans/tortoise-model.js';
+import { buildYogurtYetiRig } from '../src/titans/yeti-model.js';
 import { buildButterbackMinionRig, buildParfaitYetiMinionRig } from '../src/titans/minion-models-a.js';
 import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../src/titans/minion-models-b.js';
 
@@ -216,6 +219,42 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../sr
   boxG.dispose();
   dummyMat.dispose();
   basicMat.dispose();
+}
+
+// 3b. Each surface shader carries only the half its material can reach (the full one froze Windows for seconds)
+{
+  /** @param {THREE.Material} mat */
+  const surface = (mat) => {
+    const sh = { uniforms: {}, vertexShader: '', fragmentShader: '#include <common>\n#include <color_fragment>\n#include <opaque_fragment>\n#include <dithering_fragment>' };
+    mat.onBeforeCompile(/** @type {any} */ (sh), /** @type {any} */ (null));
+    return sh.fragmentShader;
+  };
+  const rigs = [
+    buildSandwichTortoiseRig(),
+    buildYogurtYetiRig(),
+    buildBobaBasiliskRig(),
+    buildMelonMintMantisRig(),
+    buildButterbackMinionRig(),
+    buildParfaitYetiMinionRig(),
+    buildTapiocaBasiliskMinionRig(),
+    buildSproutMantisMinionRig(),
+  ];
+  const world = surface(WORLD_TOON);
+  assert.ok(world.includes('float caust') && !world.includes('float scarMask') && !world.includes('hitFlash *'), 'World keeps water, drops wounds');
+  for (const rig of /** @type {any[]} */ (rigs)) {
+    const skin = rig.mat || rig.material;
+    const hide = surface(skin);
+    assert.ok(hide.includes('float scarMask') && !hide.includes('float caust') && !hide.includes('vec3 cHot'), 'Hides keep wounds, drop water and magma');
+    assert.ok(!/uChar (<|>=) 0\.75/.test(hide + world), 'No version still asks which side it is on');
+    assert.ok(skin.userData.charFlag.value < 0.75, 'Characters stay on the character side');
+    rig.root.traverse((/** @type {any} */ o) => {
+      const fx = o.material === skin && o.geometry?.attributes?.aFx;
+      if (!fx) return;
+      for (let i = 0; i < fx.count; i++) assert.ok(fx.getZ(i) < 10 * 32 - 0.5, `${o.name || 'part'}: no hide may use a water or magma surface`);
+    });
+  }
+  const U = WORLD_TOON.userData;
+  for (const k of ['wound', 'boil', 'rim', 'hitFlash']) assert.equal(U[k].value, 0, `World ${k} has no shader code to show it`);
 }
 
 // 4. CityArena Dead-Material Removal, Static Freezing, Tiered Collapse & Dynamic Debris/FX Pools
