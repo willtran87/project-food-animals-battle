@@ -5,6 +5,7 @@
  */
 import { clamp, smooth } from '../core/util.js';
 import { SkinField, bakeSkinOcclusion, meshSkinField, partPatternCoord, sampleSkinSurface } from '../gfx/skin-field.js';
+import { COMPANION_SPECS } from './companion-specs.js';
 import { SKIN_SPECS } from './skin-specs.js';
 
 /** @typedef {import('./titan-skin.js').SkinSpec} SkinSpec */
@@ -29,7 +30,7 @@ import { SKIN_SPECS } from './skin-specs.js';
 
 /** @param {SkinJob} job @returns {SkinArrays} */
 export function bakeSkin(job) {
-  const spec = SKIN_SPECS[job.id];
+  const spec = SKIN_SPECS[job.id] ?? COMPANION_SPECS[job.id];
   const field = new SkinField(job.parts, { k: spec.blend, groupK: new Array(job.groups).fill(spec.digitBlend ?? 0.12) });
   return shadeAndWeigh(meshSkinField(field, spec.voxel), field, spec, job);
 }

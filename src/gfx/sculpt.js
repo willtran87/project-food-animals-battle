@@ -34,10 +34,13 @@ export function setHullCapture(on) {
  * @param {{ pos: Float32Array, col: Float32Array, flex: Float32Array, rows: number, cols: number, tile: number, matClass: number }} grid
  */
 export function markHull(b, flag, grid) {
-  if (!_hullCapture || !flag || b.lodScale < 0.99) return;
+  if (!_hullCapture || !flag) return;
   b.hullNext = true;
   b.hullGrids.push({ ...grid, group: typeof flag === 'string' ? flag : undefined });
 }
+
+/** A captured loft is only sampled, never drawn, so it keeps full detail. @param {import('./build.js').Builder} b @param {boolean | string | undefined} hull */
+const gridLod = (b, hull) => (_hullCapture && hull ? 1 : (b.lodScale ?? 1));
 
 /** Quintic C2 smootherstep (zero 1st & 2nd derivatives at endpoints). @param {number} x */
 export function smoother(x) {
@@ -209,7 +212,7 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
   );
   const curveLen = Math.max(0.5, curve.getLength());
   const midCircum = Math.max(1.2, Math.round(radiusFn(0.5) * TAU * 0.5) * 2);
-  const lod = b.lodScale ?? 1;
+  const lod = gridLod(b, opts.hull);
   const rawTSeg = opts.tubularSegs ?? 20;
   const rawRSeg = opts.radialSegs ?? 12;
   const tSeg = lod < 0.99 ? Math.max(6, Math.round(rawTSeg * lod)) : rawTSeg;
@@ -337,7 +340,7 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
  * @param {{ tile?: number, matClass?: number, glow?: number, hull?: boolean | string }} [opts]
  */
 export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = {}) {
-  const lod = b.lodScale ?? 1;
+  const lod = gridLod(b, opts.hull);
   const effAxial = lod < 0.99 ? Math.max(6, Math.round(axialSegs * lod)) : axialSegs;
   const effRadial = lod < 0.99 ? Math.max(8, Math.round(radialSegs * lod)) : radialSegs;
   // Cluster 3 hemispherical dome rings at u=0 and u=1 (matching `pushSweptTube`) so endcaps form

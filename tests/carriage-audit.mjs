@@ -6,12 +6,14 @@
  *  3. turning on the spot: head, then chest, then hips;
  *  4. resting: the weight moves from leg to leg while planted feet stay put;
  *  5. push-off: the heel peels while the ball of the foot is down, and toes never pass through the street;
- *  6. companions: planted feet lie flat and do not slide or sink, knees work, and no limb jumps between phases.
+ *  6. companions: planted feet lie flat and do not slide or sink, knees work, and no limb jumps between phases;
+ *  7. companions struck from any side, standing or running: they rock away from the blow and recover, feet stay on the street, and
+ *     nothing snaps.
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { TitanFighter } from '../src/combat/fighter.js';
-import { MINION_MODEL_SCALE, MINION_SPECS, buildMinionRigForTitan } from '../src/combat/minions.js';
+import { MINION_MODEL_SCALE, MINION_SPECS, MinionFighter, buildMinionRigForTitan } from '../src/combat/minions.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 import { buildBobaBasiliskRig } from '../src/titans/basilisk-model.js';
 import { buildMelonMintMantisRig } from '../src/titans/mantis-model.js';
@@ -125,7 +127,7 @@ for (const [id] of TITANS) {
     rig.root.updateMatrixWorld(true);
   };
   const legs = Object.keys(J).filter((k) => k.startsWith('leg'));
-  const soles = legs.map((k) => solePoint(J[k].userData.shin).sub(J[k].userData.foot.position));
+  const soles = legs.map((k) => solePoint(rig, J[k].userData.foot));
   for (const share of [0.45, 1]) {
     const speed = spec.walkSpeed * share;
     for (let i = 0; i < 90; i++) step(speed);
@@ -165,6 +167,7 @@ for (const [id] of TITANS) {
   const limbs = [...legs, 'armL', 'armR'].filter((k) => J[k]);
   for (let i = 0; i < 60; i++) step(0);
   let jump = 0;
+  let sunk = Infinity;
   let where = '';
   let prev = limbs.map((k) => [J[k].rotation.x, J[k].rotation.y, J[k].rotation.z]);
   for (const [phase, dur] of /** @type {[string, number][]} */ ([['tell', 0.42], ['active', 0.3], ['recovery', 0.45], ['idle', 0.4]])) {
@@ -173,6 +176,7 @@ for (const [id] of TITANS) {
     for (let t = 0; t < dur; t += DT) {
       m.phaseTime = t;
       step(0);
+      legs.forEach((k, n) => (sunk = Math.min(sunk, J[k].userData.foot.localToWorld(soles[n].clone()).y)));
       const now = limbs.map((k) => [J[k].rotation.x, J[k].rotation.y, J[k].rotation.z]);
       now.forEach((r, i) =>
         r.forEach((x, c) => {
@@ -184,19 +188,68 @@ for (const [id] of TITANS) {
     }
   }
   assert.ok(jump < 55, `${spec.name}: ${where} jumps ${jump.toFixed(0)} deg in one frame`);
+  assert.ok(sunk > -0.6, `${spec.name}: a foot goes ${sunk.toFixed(2)} through the street in a strike`);
+
+  const watched = [J.body, J.head, ...limbs.map((k) => J[k]), ...legs.map((k) => J[k].userData.shin)];
+  for (const share of [0, 0.7]) {
+    for (const from of [0, 0.25, 0.5, 0.75]) {
+      const f = /** @type {any} */ (new MinionFighter(0, spec, rig));
+      const speed = spec.walkSpeed * share;
+      Object.assign(f, { hp: 1e5, _maxHp: 1e5, yaw: 0, x: 0, z: 0, vx: 0, vz: speed, phase: 'idle' });
+      const tickHit = () => {
+        f.vx *= 0.9;
+        f.vz = f.vz * 0.9 + speed * 0.1;
+        f.phaseTime += DT;
+        if (f.phase === 'flinch' && f.phaseTime >= f.phaseDur) f.phase = 'idle';
+        f.updateAnimation(DT, Math.hypot(f.vx, f.vz));
+        rig.root.updateMatrixWorld(true);
+      };
+      for (let i = 0; i < 90; i++) tickHit();
+      const kx = Math.sin(from * Math.PI * 2);
+      const kz = Math.cos(from * Math.PI * 2);
+      const tilt = () => v.set(0, 1, 0).applyQuaternion(J.body.getWorldQuaternion(q)).x * kx + v.z * kz;
+      const upright = tilt();
+      f.receiveHit({ damage: 90, knockX: kx * 20, knockZ: kz * 20 });
+      assert.equal(f.phase, 'flinch', `${spec.name}: a hit no longer staggers`);
+      const label = `${spec.name}, struck toward ${from * 360} deg${share ? ' at a run' : ''}`;
+      let was = watched.map((o) => o.quaternion.clone());
+      let away = 0;
+      for (let i = 0; i < 60; i++) {
+        tickHit();
+        watched.forEach((o, n) => {
+          const turn = o.quaternion.angleTo(was[n]) * DEG;
+          assert.ok(turn < 32, `${label}: ${o.name || `joint ${n}`} snaps ${turn.toFixed(0)} deg in frame ${i}`);
+        });
+        was = watched.map((o) => o.quaternion.clone());
+        if (i < 10) away = Math.max(away, Math.asin(tilt() - upright) * DEG);
+        const heights = legs.map((k, n) => J[k].userData.foot.localToWorld(soles[n].clone()).y);
+        assert.ok(Math.min(...heights) > -0.25, `${label}: a foot sinks ${Math.min(...heights).toFixed(2)}`);
+        // The near side is unweighted for a moment; the legs it is thrown onto stay down
+        assert.ok(share || i > 15 || (Math.min(...heights) < 0.35 && Math.max(...heights) < 1.3), `${label}: feet leave the street (${heights.map((y) => y.toFixed(2))})`);
+      }
+      assert.ok(away > 7, `${label}: leans only ${away.toFixed(1)} deg away from the blow`);
+      assert.ok(share || Math.abs(tilt() - upright) < 0.05, `${label}: has not recovered after a second`);
+    }
+  }
 }
 
-/** Centre of the lowest slice of a shin. @param {THREE.Object3D} shin */
-function solePoint(shin) {
+/** Centre of the lowest slice of the hide that a foot carries, in that foot's own space. @param {any} rig @param {THREE.Object3D} foot */
+function solePoint(rig, foot) {
+  const { skeleton, geometry } = rig.skin;
+  const bone = skeleton.bones.indexOf(foot);
+  assert.ok(bone >= 0, `${rig.kind}: hide is not bound to a foot`);
+  const { position, skinIndex, skinWeight } = geometry.attributes;
   /** @type {THREE.Vector3[]} */
   const pts = [];
-  shin.traverse((o) => {
-    const pos = /** @type {any} */ (o).geometry?.attributes?.position;
-    for (let i = 0; pos && i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i));
-  });
-  const low = Math.min(...pts.map((p) => p.y));
+  for (let i = 0; i < position.count; i++) {
+    for (let k = 0; k < 4; k++) {
+      if (skinIndex.getComponent(i, k) === bone && skinWeight.getComponent(i, k) > 0.95) pts.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(skeleton.boneInverses[bone]));
+    }
+  }
+  assert.ok(pts.length > 20, `${rig.kind}: only ${pts.length} hide vertices belong to a foot`);
+  const low = pts.reduce((y, p) => Math.min(y, p.y), Infinity);
   const near = pts.filter((p) => p.y < low + 0.3);
-  return near.reduce((c, p) => c.add(p), new THREE.Vector3()).multiplyScalar(1 / near.length).setY(low);
+  return near.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / near.length).setY(low);
 }
 
-console.log('Carriage audit passed: steady heads, weighted stops, chest-led turns, resting weight shifts, heel-to-toe steps and planted companion feet.');
+console.log('Carriage audit passed: steady heads, weighted stops, chest-led turns, resting weight shifts, heel-to-toe steps, planted companion feet and companions that rock with a blow.');

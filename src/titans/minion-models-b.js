@@ -24,6 +24,7 @@ import { buildForkedTongue, pushBobaPearl, pushBotanicalLeaf, pushStrawHorn } fr
 import { pushGlandBlister, pushInsectExoskeletonLimb, pushVascularVein } from '../gfx/culinary-sculpt.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
 import { addJointBulb } from './sockets.js';
+import { beginCompanionSkin, pushPaw, weldCompanionSkin } from './companion-skin.js';
 import { createMinionShadowMesh } from './minion-models-a.js';
 import { clamp, lerp } from '../core/util.js';
 
@@ -52,6 +53,7 @@ const TAPIOCA_DRAKE_PAL = {
  * Build the half-size (`~10.8u` / `~48m`) **single-headed** quadrupedal **Tapioca Basilisk** lesser-form rig.
  */
 export function buildTapiocaBasiliskMinionRig() {
+  beginCompanionSkin();
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0xca68ff, charFlag: 0.36 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
@@ -106,7 +108,7 @@ export function buildTapiocaBasiliskMinionRig() {
           : lerpHex(TAPIOCA_DRAKE_PAL.taroDeep, TAPIOCA_DRAKE_PAL.taroBright, clamp(sa * 0.55 + 0.45, 0, 1));
         return { x: ca * rx, y, z, color: col, flex: isBelly ? 2.4 : 1.4 };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
 
     b.sym((s) => {
@@ -212,6 +214,7 @@ export function buildTapiocaBasiliskMinionRig() {
         tile: 2,
         matClass: 1,
         flex: (u) => 3.08 + u * 0.6,
+        hull: true,
       }
     );
     pushLoftedOrganism(
@@ -230,7 +233,7 @@ export function buildTapiocaBasiliskMinionRig() {
           color: sa < -0.28 ? TAPIOCA_DRAKE_PAL.cream : lerpHex(TAPIOCA_DRAKE_PAL.taroDeep, TAPIOCA_DRAKE_PAL.taroLight, clamp(sa * 0.45 + 0.52, 0, 1)),
         };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
 
     // Single central Curved Taro-Siphon Forehead Horn + caramel-cartilage dorsal head fins + curved cheek frill spikes
@@ -453,7 +456,7 @@ export function buildTapiocaBasiliskMinionRig() {
         matClass: 1,
       });
       const fz = isFront ? 0.36 : 0.24;
-      sb.ball('taroMid', 0.68, 2, side * 0.06, -1.5, fz, 0.96, 0.38, 1.18);
+      pushPaw(sb, { x: side * 0.06, y: -1.5, z: fz, w: 0.65, h: 0.26, len: 0.8, hex: TAPIOCA_DRAKE_PAL.taroMid, soleHex: TAPIOCA_DRAKE_PAL.taroDeep, tile: 2, matClass: 1 });
       for (let c = -1; c <= 1; c++) {
         const cx = side * 0.06 + c * 0.34;
         const cz = (isFront ? 0.88 : 0.76) + (c === 0 ? 0.14 : 0);
@@ -500,6 +503,7 @@ export function buildTapiocaBasiliskMinionRig() {
         tubularSegs: 12,
         radialSegs: 10,
         color: (_u, sa) => (sa < -0.25 ? TAPIOCA_DRAKE_PAL.cream : TAPIOCA_DRAKE_PAL.taroMid),
+        hull: true,
         tile: 2,
         matClass: 1,
       }
@@ -527,7 +531,7 @@ export function buildTapiocaBasiliskMinionRig() {
     tail.add(buildChar(b, false));
   }
 
-  return {
+  return weldCompanionSkin({
     kind: /** @type {const} */ ('quad_drake'),
     root,
     material: mat,
@@ -545,7 +549,7 @@ export function buildTapiocaBasiliskMinionRig() {
       legBR,
       tail,
     },
-  };
+  });
 }
 
 const SPROUT_MANTIS_PAL = {
@@ -568,6 +572,7 @@ const SPROUT_MANTIS_PAL = {
  * (2 sprouting head leaves + whole uncut netted honeydew-melon abdomen!).
  */
 export function buildSproutMantisMinionRig() {
+  beginCompanionSkin();
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.64 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
@@ -599,7 +604,7 @@ export function buildSproutMantisMinionRig() {
         const col = sa < -0.2 ? SPROUT_MANTIS_PAL.rindNet : lerpHex(SPROUT_MANTIS_PAL.rindDeep, SPROUT_MANTIS_PAL.rindMid, u);
         return { x: ca * rx, y: y + sa * ry, z, color: col };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
 
     pushSweptTube(
@@ -619,6 +624,7 @@ export function buildSproutMantisMinionRig() {
         tile: 15,
         matClass: 4,
         flex: (u) => 3.1 + u * 0.55,
+        hull: true,
       }
     );
 
@@ -652,6 +658,7 @@ export function buildSproutMantisMinionRig() {
         tile: 15,
         matClass: 4,
         flex: 2.4,
+        hull: true,
       }
     );
 
@@ -681,7 +688,7 @@ export function buildSproutMantisMinionRig() {
                 : lerpHex(SPROUT_MANTIS_PAL.rindDeep, SPROUT_MANTIS_PAL.rindMid, clamp(sa * 0.4 + 0.32, 0, 1));
         return { x: ca * rx, y: liftY + sa * ry + terg, z, color: col, flex: 2.15 };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
     pushVascularVein(b, {
       pts: [
@@ -733,7 +740,7 @@ export function buildSproutMantisMinionRig() {
           color: lerpHex(SPROUT_MANTIS_PAL.rindMid, SPROUT_MANTIS_PAL.limeBright, clamp(sa * 0.5 + 0.3, 0, 1)),
         };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
     pushOrganicScute(b, {
       x: 0,
@@ -980,7 +987,7 @@ export function buildSproutMantisMinionRig() {
   const legBL = makeStriderLeg(1, false);
   const legBR = makeStriderLeg(-1, false);
 
-  return {
+  return weldCompanionSkin({
     kind: /** @type {const} */ ('strider_mantis'),
     root,
     material: mat,
@@ -999,5 +1006,5 @@ export function buildSproutMantisMinionRig() {
       legBL,
       legBR,
     },
-  };
+  });
 }

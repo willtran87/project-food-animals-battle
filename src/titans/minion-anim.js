@@ -8,6 +8,7 @@
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { coilHold, crispStrike, stepQuantize } from './anim-curves.js';
+import { feelHit } from './minion-hit.js';
 import { driveMinionLimbs } from './minion-motion.js';
 import { computeMinionVictoryPose } from './victory.js';
 
@@ -186,6 +187,7 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   let jawOpen = 0.06 + Math.max(0, breathH) * 0.065;
   let leapY = 0;
   let squashY = 1.0;
+  const hit = feelHit(m, safeDt);
 
   if (m.phase === 'idle') {
     if (m.owner?.isAlive && m.owner.victoryActive && speedNorm < 0.35) {
@@ -220,6 +222,7 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
         rollZ += Math.sin(m.gaitPhase) * 0.04 * speedNorm;
         pitchX += 0.04;
       }
+      m._stride = { bob: bodyBobY, pitch: pitchX, roll: rollZ, squash: squashY };
     }
     rig.root.scale.setScalar(modelScale);
   } else if (m.phase === 'tell') {
@@ -259,15 +262,15 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
     jawOpen = 0.18 * settle;
     rig.root.scale.setScalar(modelScale);
   } else if (m.phase === 'flinch') {
-    // Sharp Frame-1 impact snap + lateral recoil twist
-    const recoil = 1 - smoother(p);
-    const hitOsc = p < 0.25 ? Math.sign(Math.sin(m.idleClock * 140)) * 0.06 : 0;
-    pitchX = -0.44 * recoil;
-    yawY = m.flankSign * 0.42 * recoil;
-    rollZ = m.flankSign * 0.32 * recoil + hitOsc;
-    bodyBobY = -0.26 * recoil;
-    squashY = 1 - 0.1 * recoil;
-    jawOpen = 0.68 * recoil;
+    // `feelHit` moves the body; the pose only winces
+    const wince = smoother(clamp(rawP / 0.24, 0, 1)) * (1 - smoother(clamp((rawP - 0.24) / 0.76, 0, 1)));
+    // The stride stops where it was and picks up from there, so being struck mid-run does not drop the body
+    const held = m._stride ?? { bob: bodyBobY, pitch: 0, roll: rollZ, squash: 1 };
+    bodyBobY = held.bob;
+    pitchX = held.pitch;
+    rollZ = held.roll;
+    squashY = held.squash - 0.08 * wince;
+    jawOpen = Math.max(jawOpen, 0.62 * wince);
     rig.root.scale.setScalar(modelScale);
   } else if (m.phase === 'ko') {
     // Physical KO Tumble -> 1 Asphalt Bounce -> Exhausted Side-Collapse (no awkward early shrinking!)
@@ -277,8 +280,10 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
         ? Math.sin(((rawP - 0.42) / 0.26) * Math.PI) * 0.62
         : 0;
     leapY = rawP < 0.42 ? Math.sin(fall * Math.PI) * 1.15 : bounce;
-    rollZ = smoother(clamp(rawP / 0.52, 0, 1)) * 1.48 * m.flankSign;
-    pitchX = 0.22 * smoother(fall);
+    // Topples the way it was hit; a blow from dead ahead or behind falls to its own flank
+    const over = Math.abs(hit.side) > 0.35 ? -Math.sign(hit.side) : m.flankSign;
+    rollZ = smoother(clamp(rawP / 0.52, 0, 1)) * 1.48 * over;
+    pitchX = (hit.front < -0.35 ? -0.22 : 0.22) * smoother(fall);
     bodyBobY = -smoother(clamp(rawP / 0.52, 0, 1)) * 1.42;
     squashY = Math.abs(rawP - 0.42) < 0.06 ? 0.84 : 1.0;
     jawOpen = 0.42;
@@ -298,7 +303,11 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   rig.root.position.set(m.x, m.y, m.z);
   rig.root.rotation.set(0, m.yaw, 0);
 
-  body.position.y = rig.baseBodyY + bodyBobY;
+  pitchX += hit.pitch;
+  yawY += hit.yaw;
+  rollZ += hit.roll;
+  body.position.y = rig.baseBodyY + bodyBobY + hit.sink;
+  body.position.z = hit.z;
   body.rotation.set(pitchX, yawY, rollZ);
   const invSq = 1 / Math.sqrt(Math.max(0.76, squashY));
   body.scale.set(invSq, squashY, invSq);

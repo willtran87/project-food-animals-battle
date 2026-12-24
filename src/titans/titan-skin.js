@@ -86,8 +86,8 @@ export class BulgeBone extends THREE.Bone {
  *   relief?: (p: SkinPoint) => number,
  *   paint?: (p: SkinPoint) => void,
  *   ao?: number, aoTint?: [number, number, number],
- *   toes: number
- * }} SkinSpec `toes` is how far ahead of the ankle the ball of the foot sits
+ *   toes?: number
+ * }} SkinSpec `toes` (titans) is how far ahead of the ankle the ball of the foot sits
  */
 
 /** Start recording hull lofts; `weldTitanSkin` ends the recording. */
@@ -107,23 +107,27 @@ function addHullProxy(joint, hullGroup) {
   return bone;
 }
 
+/** Every recorded hull loft mesh under `root`. @param {THREE.Object3D} root */
+function hullsOf(root) {
+  /** @type {THREE.Mesh[]} */
+  const out = [];
+  root.traverse((o) => {
+    if (o.userData.hullGrids) out.push(/** @type {THREE.Mesh} */ (o));
+  });
+  return out;
+}
+
 /**
- * Fuse every recorded hull loft of `rig` into one skinned hide.
+ * Fuse every recorded hull loft of a titan into one skinned hide.
  * @template {{ root: THREE.Object3D, mat: THREE.Material, joints: any }} R
  * @param {R} rig
  * @param {SkinSpec} spec
  * @returns {R & { skin: THREE.SkinnedMesh }}
  */
 export function weldTitanSkin(rig, spec) {
-  setHullCapture(false);
   const { root, joints: J } = rig;
-  /** @type {THREE.Mesh[]} */
-  const hullMeshes = [];
-  root.traverse((o) => {
-    if (o.userData.hullGrids) hullMeshes.push(/** @type {THREE.Mesh} */ (o));
-  });
-  const groupOn = (/** @type {THREE.Object3D} */ joint) =>
-    hullMeshes.find((m) => m.parent?.parent === joint)?.parent ?? undefined;
+  const hulls = hullsOf(root);
+  const groupOn = (/** @type {THREE.Object3D} */ joint) => hulls.find((m) => m.parent?.parent === joint)?.parent ?? undefined;
 
   /** @type {Map<THREE.Object3D, number>} */
   const chainOf = new Map();
@@ -138,10 +142,32 @@ export function weldTitanSkin(rig, spec) {
   chainOf.set(J.lowerSpineHull, /** @type {number} */ (chainOf.get(J.lowerSpine)));
 
   // Claws stay in the ankle's own mesh and bend with the hide around the same joint
+  const reach = spec.toes ?? NaN;
   for (const s of ['L', 'R']) {
-    const at = /** @type {[number, number, number]} */ ([0, 0.3 - /** @type {any} */ (rig).ikSpec.footH, spec.toes]);
-    J[`toe${s}`] = addBendBone(J[`ankle${s}`], at, (_x, _y, z) => smooth((z - spec.toes + 0.4) / 0.8), `toe${s}`);
+    const at = /** @type {[number, number, number]} */ ([0, 0.3 - /** @type {any} */ (rig).ikSpec.footH, reach]);
+    J[`toe${s}`] = addBendBone(J[`ankle${s}`], at, (_x, _y, z) => smooth((z - reach + 0.4) / 0.8), `toe${s}`);
   }
+
+  const skin = weldHide(root, rig.mat, spec, J, chainOf, new THREE.Sphere(new THREE.Vector3(0, 9, 0), 40));
+  J.pelvisHull.userData.solid = skin;
+  J.lowerSpineHull.userData.solid = skin;
+  return Object.assign(rig, { skin });
+}
+
+/**
+ * The shared weld: one `SkinnedMesh` from every recorded loft, bound to the joints `spec.chains` names.
+ * @param {THREE.Object3D} root
+ * @param {THREE.Material} mat
+ * @param {SkinSpec} spec
+ * @param {Record<string, any>} J joints by the names `spec` uses
+ * @param {Map<THREE.Object3D, number>} chainOf which chain the lofts under each joint belong to
+ * @param {THREE.Sphere} sphere cull bounds that hold in every pose
+ * @param {(boneIdx: (o: THREE.Object3D) => number) => import('./skin-bake.js').SkinArrays} [trims] called in the bind pose:
+ *   rigid parts to carry in the same mesh
+ */
+export function weldHide(root, mat, spec, J, chainOf, sphere, trims) {
+  setHullCapture(false);
+  const hullMeshes = hullsOf(root);
 
   // Helpers capture the rest rotation, so they are made before the bind pose spreads the limbs
   /** @type {THREE.Object3D[]} */
@@ -219,12 +245,14 @@ export function weldTitanSkin(rig, spec) {
   }
 
   // Pivot frames per chain in bind space
+  const hideBones = bones.length;
+  const extra = trims?.(boneIdx);
   /** @type {import('./skin-bake.js').SkinJob} */
   const job = {
     id: spec.id,
     parts,
     groups: groupKeys.length,
-    nBones: bones.length,
+    nBones: hideBones,
     chains: chains.map(({ ch, joints, bone, half }) => {
       const p = joints.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
       // Toes run forward off the end of the leg, so they do not tilt the ankle's blend
@@ -234,7 +262,8 @@ export function weldTitanSkin(rig, spec) {
         if (ch.axis) dir.set(...ch.axis);
         else if (i >= end) dir.set(0, 0, 1);
         else if (i + 1 < end) dir.subVectors(p[i + 1], at);
-        else dir.subVectors(at, p[i - 1]);
+        else if (i > 0) dir.subVectors(at, p[i - 1]);
+        else dir.set(0, 1, 0);
         if (i > 1 && i + 1 < end && !ch.axis) dir.normalize().add(_v.subVectors(at, p[i - 1]).normalize());
         return { p: at.toArray(), d: dir.normalize().toArray() };
       });
@@ -248,7 +277,7 @@ export function weldTitanSkin(rig, spec) {
     })),
   };
 
-  const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry(), rig.mat);
+  const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat);
   skin.name = 'hide';
   skin.castShadow = true;
   skin.receiveShadow = false;
@@ -256,9 +285,7 @@ export function weldTitanSkin(rig, spec) {
   skin.updateMatrixWorld(true);
   skin.bind(new THREE.Skeleton(/** @type {any} */ (bones)), new THREE.Matrix4());
   // Throws and inversions carry limbs far from the bind pose: cull against a generous fixed sphere
-  skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 9, 0), 40);
-  J.pelvisHull.userData.solid = skin;
-  J.lowerSpineHull.userData.solid = skin;
+  skin.boundingSphere = sphere;
 
   for (const r of rest) r.o.quaternion.copy(r.q);
   root.position.copy(saved.p);
@@ -268,11 +295,29 @@ export function weldTitanSkin(rig, spec) {
 
   // The hide stays hidden until its arrays land (at once in Node, from a worker during boot in the browser)
   skin.visible = false;
-  queueSkin(job, (a) => {
+  queueSkin(job, (hide) => {
+    const a = extra ? joinArrays(hide, extra) : hide;
     const geo = skin.geometry;
     for (const [name, size] of SKIN_ATTRIBUTES) geo.setAttribute(name, new THREE.BufferAttribute(a[name], size));
     geo.setIndex(new THREE.BufferAttribute(a.index, 1));
     skin.visible = true;
   });
-  return Object.assign(rig, { skin });
+  return skin;
+}
+
+/** Two sets of GPU arrays as one mesh. @param {import('./skin-bake.js').SkinArrays} a @param {import('./skin-bake.js').SkinArrays} b */
+function joinArrays(a, b) {
+  const n = a.position.length / 3;
+  const total = n + b.position.length / 3;
+  /** @type {any} */
+  const out = {};
+  for (const [name, size] of SKIN_ATTRIBUTES) {
+    out[name] = name === 'skinIndex' ? new Uint8Array(total * size) : new Float32Array(total * size);
+    out[name].set(a[name]);
+    out[name].set(b[name], n * size);
+  }
+  out.index = new (total > 65535 ? Uint32Array : Uint16Array)(a.index.length + b.index.length);
+  out.index.set(a.index);
+  for (let i = 0; i < b.index.length; i++) out.index[a.index.length + i] = b.index[i] + n;
+  return /** @type {import('./skin-bake.js').SkinArrays} */ (out);
 }

@@ -53,9 +53,15 @@ export function addBendBone(host, at, share, name) {
 }
 
 /**
- * Ankle for a leg whose foot was sculpted onto the shin. Everything below the joint follows it, over a blend `2 * soft` tall.
+ * Ankle for a leg whose foot was sculpted onto the shin. Everything below the joint follows it, over a blend `2 * soft` tall;
+ * `weldCompanionSkin` reads that `share`.
  * @param {THREE.Object3D} leg @param {THREE.Object3D} shin @param {[number, number, number]} at @param {number} [soft]
  */
 export function addAnkle(leg, shin, at, soft = 0.24) {
-  leg.userData.foot = addBendBone(shin, at, (_x, y) => smooth((at[1] + soft - y) / (2 * soft)), 'foot');
+  const foot = new THREE.Bone();
+  foot.name = 'foot';
+  foot.position.set(at[0], at[1], at[2]);
+  foot.userData.share = (/** @type {number} */ _x, /** @type {number} */ y) => smooth((at[1] + soft - y) / (2 * soft));
+  shin.add(foot);
+  leg.userData.foot = foot;
 }

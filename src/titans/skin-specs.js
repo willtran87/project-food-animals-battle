@@ -68,9 +68,9 @@ function bipedBulges(upperArm, thigh, girth, amt) {
 }
 
 /** Gaussian bump. @param {number} v @param {number} c @param {number} w */
-const bump = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
+export const bump = (v, c, w) => Math.exp(-(((v - c) / w) ** 2));
 /** Smooth 0..1 ramp from `a` to `b`. @param {number} v @param {number} a @param {number} b */
-const ramp = (v, a, b) => smooth((v - a) / (b - a));
+export const ramp = (v, a, b) => smooth((v - a) / (b - a));
 
 /** @param {number} x @param {number} y @param {number} z */
 function hash3(x, y, z) {
@@ -80,7 +80,7 @@ function hash3(x, y, z) {
 }
 
 /** Value noise in `0..1`. @param {number} x @param {number} y @param {number} z */
-function noise(x, y, z) {
+export function noise(x, y, z) {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const iz = Math.floor(z);
@@ -93,7 +93,7 @@ function noise(x, y, z) {
 }
 
 /** sRGB hex -> linear RGB triple. @param {number} hex */
-function linear(hex) {
+export function linear(hex) {
   return [16, 8, 0].map((k) => {
     const v = ((hex >> k) & 255) / 255;
     return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -101,7 +101,7 @@ function linear(hex) {
 }
 
 /** Blend a vertex toward a linear colour. @param {SkinPoint} p @param {number[]} c @param {number} t */
-function stain(p, c, t) {
+export function stain(p, c, t) {
   const k = clamp(t, 0, 1);
   p.r = lerp(p.r, c[0], k);
   p.g = lerp(p.g, c[1], k);
@@ -248,7 +248,7 @@ const SLATE = linear(0x5f7fae);
 const DUSK = linear(0x7f95c4);
 
 /** Fur tier phase: 0 just under a fringe, 1 at the hanging tips. @param {SkinPoint} p */
-function furTier(p) {
+export function furTier(p) {
   const lock = noise(p.x * 1.9 + 3, p.y * 0.3, p.z * 1.9) * 0.95 + noise(p.x * 0.6, p.y * 0.3, p.z * 0.6) * 1.1;
   const v = -p.y * 0.5 + lock;
   return v - Math.floor(v);
@@ -364,6 +364,12 @@ export const MANTIS_SKIN = {
   },
   ao: 0.6,
   aoTint: [0.6, 0.75, 0.75],
+};
+
+/** Marking colours the companions share with their titan (linear RGB). */
+export const INK = {
+  moss: MOSS, leaf: LEAF, olive: OLIVE, frost: FROST, slate: SLATE, dusk: DUSK,
+  taro: TARO, orchid: ORCHID, milk: MILK, rind: RIND, net: NET,
 };
 
 /** @type {Record<string, SkinSpec>} */

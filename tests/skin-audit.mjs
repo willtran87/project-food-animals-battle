@@ -3,7 +3,8 @@
  * Continuous Hide Audit (`tests/skin-audit.mjs`).
  * The joint audits read pivots, so they pass even when the skinned hide tears. This one poses every titan and measures the
  * deformed skin itself: sound geometry, planted soles, no torn or exploded triangles, limbs that stay inside their hide, and a
- * worker bake identical to the synchronous one.
+ * worker bake identical to the synchronous one. The companions get the same treatment: one closed hide each, limbs bound to their
+ * own joints, and nothing torn from tell to knock-out.
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -17,6 +18,7 @@ import { updateTitanAnimation } from '../src/titans/anim.js';
 import { applyTortoiseLimbRetraction } from '../src/titans/tortoise-actuation.js';
 import { bakeSkin } from '../src/titans/skin-bake.js';
 import { flushSkins, queueSkin, settleSkins } from '../src/titans/skin-queue.js';
+import { MINION_MODEL_SCALE, MINION_SPECS, MinionFighter, buildMinionRigForTitan } from '../src/combat/minions.js';
 
 /** @type {Array<[any, () => any]>} */
 const ROSTER = [
@@ -200,7 +202,116 @@ for (const [spec, build] of ROSTER) {
   console.log(`[OK] ${spec.id}: ${pos.count} vertices, ${nBones} bones, longest posed edge ${worst.toFixed(2)}`);
 }
 
-// 7. Worker path: a cloned job bakes to the same arrays, and a failed or overtaken worker falls back to this thread
+// 7. Companions
+for (const [spec] of ROSTER) {
+  const id = spec.id;
+  const rig = /** @type {any} */ (buildMinionRigForTitan(id));
+  const J = rig.joints;
+  const skin = /** @type {THREE.SkinnedMesh} */ (rig.skin);
+  const geo = skin.geometry;
+  let meshes = 0;
+  rig.root.traverse((/** @type {any} */ o) => (meshes += o.isMesh ? 1 : 0));
+  assert.ok(meshes <= 2, `${rig.kind}: ${meshes} meshes; everything but the contact shadow belongs in the hide`);
+  for (const name of Object.keys(geo.attributes)) assert.ok(geo.attributes[name].array.every(Number.isFinite), `${rig.kind}: ${name} is finite`);
+  const { position: pos, color, skinIndex, skinWeight } = geo.attributes;
+  const bones = skin.skeleton.bones;
+  for (let i = 0; i < pos.count; i++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      sum += skinWeight.getComponent(i, k);
+      assert.ok(skinIndex.getComponent(i, k) < bones.length, `${rig.kind}: vertex ${i} names a bone that is not there`);
+    }
+    assert.ok(Math.abs(sum - 1) < 1e-3, `${rig.kind}: vertex ${i} weights sum to ${sum}`);
+    assert.ok(color.getX(i) + color.getY(i) + color.getZ(i) > 0, `${rig.kind}: vertex ${i} is unpainted`);
+  }
+
+  // The hide is the largest connected piece; claws, scutes and shell are pieces of their own
+  const uses = edgesOf(geo);
+  const lead = Int32Array.from({ length: pos.count }, (_, i) => i);
+  const find = (/** @type {number} */ i) => {
+    while (lead[i] !== i) i = lead[i] = lead[lead[i]];
+    return i;
+  };
+  for (const k of uses.keys()) lead[find(Math.floor(k / 65536))] = find(k % 65536);
+  /** @type {Map<number, number>} */
+  const size = new Map();
+  for (const k of uses.keys()) size.set(find(k % 65536), (size.get(find(k % 65536)) ?? 0) + 1);
+  const hide = [...size].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  const edges = [...uses].map(([k, n]) => [Math.floor(k / 65536), k % 65536, n]);
+  assert.ok(edges.every(([a, , n]) => find(a) !== hide || n % 2 === 0), `${rig.kind}: hide is watertight`);
+
+  // That one piece runs through the trunk, the head and to the end of every limb, each part moved mostly by its own joint
+  const legs = Object.keys(J).filter((k) => k.startsWith('leg'));
+  /** @type {Array<[string, any]>} */
+  const parts = [['body', J.body], ['head', J.head], ...legs.flatMap((k) => /** @type {Array<[string, any]>} */ ([[k, J[k]], [`${k} shin`, J[k].userData.shin], [`${k} foot`, J[k].userData.foot]]))];
+  for (const k of ['armL', 'armR']) if (J[k]) parts.push([k, J[k]]);
+  const owned = new Array(bones.length).fill(0);
+  for (const i of new Set(edges.flatMap(([a, b]) => (find(a) === hide ? [a, b] : [])))) {
+    for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > 0.6) owned[skinIndex.getComponent(i, k)]++;
+  }
+  for (const [name, joint] of parts) {
+    const n = owned[bones.indexOf(joint)] ?? 0;
+    // A mantis foot is a bare point
+    assert.ok(n > (rig.kind === 'strider_mantis' && name.endsWith('foot') ? 5 : 25), `${rig.kind}: ${name} moves only ${n} vertices of the continuous hide`);
+  }
+
+  // Past the shoulder an arm goes wholly with its joint, so the hide reaches the hand in every pose
+  for (const key of ['armL', 'armR'].filter((k) => J[k])) {
+    const bone = bones.indexOf(J[key]);
+    const on = (/** @type {number} */ i) => [0, 1, 2, 3].reduce((w, k) => w + (skinIndex.getComponent(i, k) === bone ? skinWeight.getComponent(i, k) : 0), 0);
+    const shoulder = new THREE.Vector3().setFromMatrixPosition(skin.skeleton.boneInverses[bone].clone().invert());
+    const inHide = new Set(edges.flatMap(([a, b]) => (find(a) === hide ? [a, b] : [])));
+    const hand = new THREE.Vector3();
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (find(i) === hide || on(i) < 0.99) continue;
+      hand.add(v.fromBufferAttribute(pos, i));
+      n++;
+    }
+    const axis = hand.multiplyScalar(1 / n).sub(shoulder);
+    const len = axis.length();
+    axis.normalize();
+    let checked = 0;
+    for (const i of inHide) {
+      v.fromBufferAttribute(pos, i).sub(shoulder);
+      const along = v.dot(axis);
+      if (along < Math.max(2, len * 0.55) || along > len + 0.5 || v.addScaledVector(axis, -along).length() > 0.7) continue;
+      checked++;
+      assert.ok(on(i) > 0.9, `${rig.kind}: hide near the end of ${key} follows it only ${(on(i) * 100).toFixed(0)}%`);
+    }
+    assert.ok(checked > 10, `${rig.kind}: no hide found near the end of ${key} (${checked})`);
+  }
+
+  const m = /** @type {any} */ (new MinionFighter(0, MINION_SPECS[id], rig));
+  Object.assign(m, { hp: 1e5, _maxHp: 1e5, x: 0, z: 0, yaw: 0, vx: 0, vz: 0 });
+  const bind = pos.array;
+  let worst = 0;
+  for (const [phase, dur, speed] of /** @type {Array<[string, number, number]>} */ ([['idle', 0.6, 0], ['idle', 1, m.spec.walkSpeed], ['tell', 0.42, 0], ['active', 0.3, 0], ['recovery', 0.45, 0], ['idle', 0.4, 0], ['flinch', 0.26, 0], ['idle', 0.4, 0], ['ko', 1.2, 0]])) {
+    if (phase === 'flinch') m.receiveHit({ damage: 120, knockX: 16, knockZ: -16 });
+    m.phase = phase;
+    m.phaseDur = phase === 'idle' ? 0 : dur;
+    const ticks = Math.round(dur * 60);
+    for (let i = 0; i < ticks; i++) {
+      m.phaseTime = i / 60;
+      m.updateAnimation(1 / 60, speed);
+      if (i % 6 !== 3) continue;
+      const d = deform(skin, rig.root);
+      poseCount++;
+      let torn = 0;
+      for (const [a, b] of edges) {
+        const l0 = Math.hypot(bind[a * 3] - bind[b * 3], bind[a * 3 + 1] - bind[b * 3 + 1], bind[a * 3 + 2] - bind[b * 3 + 2]);
+        const l = Math.hypot(d[a * 3] - d[b * 3], d[a * 3 + 1] - d[b * 3 + 1], d[a * 3 + 2] - d[b * 3 + 2]);
+        if (l > l0 * 3 + 0.1) torn++;
+        worst = Math.max(worst, l - l0);
+      }
+      assert.ok(torn / edges.length < 0.002, `${rig.kind}/${phase}: ${torn} of ${edges.length} hide edges overstretched`);
+    }
+  }
+  assert.ok(worst < 0.9, `${rig.kind}: a hide edge stretches by ${worst.toFixed(2)} units`);
+  console.log(`[OK] ${rig.kind}: ${pos.count} vertices, ${bones.length} bones, ${size.size} pieces, longest stretch ${worst.toFixed(2)} (scale ${MINION_MODEL_SCALE.toFixed(2)})`);
+}
+
+// 8. Worker path: a cloned job bakes to the same arrays, and a failed or overtaken worker falls back to this thread
 /** @type {any} */
 let job = null;
 const g = /** @type {any} */ (globalThis);
@@ -236,4 +347,4 @@ const sync = buildMelonMintMantisRig().skin.geometry;
 for (const name of Object.keys(sync.attributes)) {
   assert.deepEqual(viaWorker.skin.geometry.attributes[name].array, sync.attributes[name].array, `worker ${name} matches the sync bake`);
 }
-console.log(`[OK] hide audit: ${ROSTER.length} titans x ${poseCount / ROSTER.length} poses, worker and fallback bakes identical`);
+console.log(`[OK] hide audit: ${ROSTER.length} titans and their companions in ${poseCount} poses, worker and fallback bakes identical`);
