@@ -2,6 +2,7 @@
 /** Full-Body Kaiju Actuation, Species Biomechanics, Pose Cross-Fading & IK (`src/titans/anim.js`). */
 import { driveArms, driveCineArms } from './arm-motion.js';
 import { carryBody } from './body-motion.js';
+import { rollFeet } from './foot-motion.js';
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { applyCoupledArmIK } from './arm-ik.js';
@@ -198,6 +199,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     updateMantisActuation(fighter, safeDt, inHitstop);
     driveCineArms(fighter, J, act, safeDt, fighter.cinePose.shellTuck || 0);
     applyFullCinePose(fighter, J, isTortoise, safeDt);
+    rollFeet(fighter, inHitstop ? 0 : safeDt, fighter.cinePose.shellTuck || 0);
     updateSecondarySprings(fighter, act, safeDt);
     updateTitanOrgansAndMuscles(fighter, safeDt, inHitstop);
     return;
@@ -602,6 +604,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     applyTortoiseHindLegShellTuck(fighter, J, shellJet.tuck, safeDt);
   }
   enforce3DGroundFloor(fighter);
+  rollFeet(fighter, inHitstop ? 0 : safeDt, shellJet.tuck, act.body?.weight || 0);
   applyCoupledArmIK(fighter);
   updateSecondarySprings(fighter, act, safeDt);
   updateTitanOrgansAndMuscles(fighter, safeDt, inHitstop);

@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Companion limb layer (`src/titans/minion-motion.js`). `minion-anim.js` decides the pose of the moment; this gives it weight:
- *  - feet plant and stay put while the body travels over them, with bent knees and a lifted, reaching swing;
+ *  - feet plant flat and stay put while the body travels over them, roll up onto the toes to push off, and reach forward to land;
  *  - arms, tail and head chase their pose instead of jumping to it, quick into a strike and loose on the way out;
  *  - the trunk rocks over the pair of legs that carries it.
  */
@@ -10,14 +10,15 @@ import { clamp, damp, smooth } from '../core/util.js';
 
 /**
  * `reach` half a stride and `lift` swing height in model units, `crouch` how far the hips drop so knees keep some bend, `duty` the
- * share of a stride each foot stays down when walking and when running, `lead` phase offset of the hind pair.
- * @type {Record<string, { reach: number, lift: number, crouch: number, duty: [number, number], lead: number, sway: number }>}
+ * share of a stride each foot stays down when walking and when running, `lead` phase offset of the hind pair, `peel` how far the heel
+ * comes up at push-off (rad).
+ * @type {Record<string, { reach: number, lift: number, crouch: number, duty: [number, number], lead: number, sway: number, peel: number }>}
  */
 const GAIT = {
-  quad_tortoise: { reach: 0.92, lift: 0.5, crouch: 0.1, duty: [0.68, 0.56], lead: 0.08, sway: 0.1 },
-  quad_drake: { reach: 1.06, lift: 0.58, crouch: 0.12, duty: [0.64, 0.5], lead: 0.12, sway: 0.13 },
-  brawler_yeti: { reach: 0.98, lift: 0.6, crouch: 0.12, duty: [0.62, 0.52], lead: 0, sway: 0.2 },
-  strider_mantis: { reach: 1.05, lift: 0.8, crouch: 0.2, duty: [0.62, 0.48], lead: 0.14, sway: 0.07 },
+  quad_tortoise: { reach: 0.92, lift: 0.5, crouch: 0.1, duty: [0.68, 0.56], lead: 0.08, sway: 0.1, peel: 0.55 },
+  quad_drake: { reach: 1.06, lift: 0.58, crouch: 0.12, duty: [0.64, 0.5], lead: 0.12, sway: 0.13, peel: 0.7 },
+  brawler_yeti: { reach: 0.98, lift: 0.6, crouch: 0.12, duty: [0.62, 0.52], lead: 0, sway: 0.2, peel: 0.75 },
+  strider_mantis: { reach: 1.05, lift: 0.8, crouch: 0.2, duty: [0.62, 0.48], lead: 0.14, sway: 0.07, peel: 0.5 },
 };
 
 const _p = new THREE.Vector3();
@@ -25,7 +26,7 @@ const _inv = new THREE.Matrix4();
 /** @type {WeakMap<object, LegPlan[]>} */
 const plans = new WeakMap();
 
-/** @typedef {{ key: string, leg: any, shin: any, hip: THREE.Vector3, sole: THREE.Vector3, up: number, low: number, upA: number, lowA: number, offset: number }} LegPlan */
+/** @typedef {{ key: string, leg: any, shin: any, foot: any, hip: THREE.Vector3, sole: THREE.Vector3, ankle: THREE.Vector3, up: number, low: number, upA: number, lowA: number, offset: number }} LegPlan */
 
 /**
  * Leg lengths and rest soles come from the sculpt itself, so every species stands on its own feet.
@@ -43,18 +44,22 @@ function legPlans(rig) {
       const shin = leg.userData.shin;
       const sole = soleOf(shin);
       const knee = shin.position;
+      const foot = leg.userData.foot;
+      const ankle = foot.position;
       // Diagonal pairs travel together; the hind foot of a pair lands a touch later
       const first = biped ? key === 'legR' : key === 'legFL' || key === 'legBR';
       return {
         key,
         leg,
         shin,
+        foot,
         hip: leg.position.clone(),
         sole,
+        ankle: ankle.clone(),
         up: Math.hypot(knee.y, knee.z),
-        low: Math.hypot(sole.y, sole.z),
+        low: Math.hypot(ankle.y, ankle.z),
         upA: Math.atan2(knee.z, -knee.y),
-        lowA: Math.atan2(sole.z, -sole.y),
+        lowA: Math.atan2(ankle.z, -ankle.y),
         offset: (first ? 0 : 0.5) + (key.startsWith('legB') ? g.lead : 0),
       };
     });
@@ -130,16 +135,31 @@ export function driveMinionLimbs(m, dt, moveSpeed, modelScale, speedNorm, rest) 
     const stride = g.reach * (0.62 + 0.38 * run) * moving;
     let fwd;
     let lift = 0;
-    if (t < duty) fwd = 1 - (2 * t) / duty;
-    else {
+    let pitch = 0;
+    const effort = moving * (0.6 + 0.4 * run);
+    if (t < duty) {
+      fwd = 1 - (2 * t) / duty;
+      pitch = g.peel * smooth((t / duty - 0.7) / 0.3) * effort;
+    } else {
       const w = (t - duty) / (1 - duty);
-      const e = smooth(w);
-      fwd = -1 + 2 * e;
-      lift = Math.sin(Math.PI * Math.pow(w, 0.8)) * g.lift * moving * (0.6 + 0.4 * run);
+      fwd = -1 + 2 * smooth(w);
+      lift = Math.sin(Math.PI * Math.pow(w, 0.8)) * g.lift * effort;
+      // Toes trail out of the push-off, then lift clear of the street before the foot comes down flat
+      pitch = effort * (g.peel * (1 - smooth(w / 0.45)) - 0.24 * smooth((w - 0.35) / 0.3) * (1 - smooth((w - 0.82) / 0.18)));
     }
-    _p.set(L.hip.x + L.shin.position.x + L.sole.x, lift + 0.03, L.hip.z + L.shin.position.z + L.sole.z + fwd * stride);
+    // The foot turns about its ball, so the ankle rides up and forward as the heel comes off
+    const dy = L.ankle.y - L.sole.y;
+    const dz = L.ankle.z - L.sole.z;
+    const cos = Math.cos(pitch);
+    const sin = Math.sin(pitch);
+    const ground = 0.03 + lift + Math.max(0, -sin) * 0.9;
+    _p.set(
+      L.hip.x + L.shin.position.x + L.sole.x,
+      ground + dy * cos - dz * sin,
+      L.hip.z + L.shin.position.z + L.sole.z + fwd * stride + dy * sin + dz * cos
+    );
     _p.applyMatrix4(_inv).sub(L.hip);
-    solve(L, _p, s.live, m, dt, s);
+    solve(L, _p, pitch, s.live, m, dt, s);
   }
 
   followPose(m, s, dt);
@@ -147,9 +167,9 @@ export function driveMinionLimbs(m, dt, moveSpeed, modelScale, speedNorm, rest) 
 
 /**
  * Two-bone solve in the leg's own fore-aft plane, blended with whatever the pose asked for.
- * @param {LegPlan} L @param {THREE.Vector3} foot @param {number} live @param {any} m @param {number} dt @param {any} s
+ * @param {LegPlan} L @param {THREE.Vector3} foot where the ankle goes, from the hip @param {number} pitch the foot's own pitch @param {number} live @param {any} m @param {number} dt @param {any} s
  */
-function solve(L, foot, live, m, dt, s) {
+function solve(L, foot, pitch, live, m, dt, s) {
   const reach = clamp(Math.hypot(foot.y, foot.z), Math.abs(L.up - L.low) + 0.05, (L.up + L.low) * 0.998);
   const toFoot = Math.atan2(foot.z, -foot.y);
   const atHip = Math.acos(clamp((L.up * L.up + reach * reach - L.low * L.low) / (2 * L.up * reach), -1, 1));
@@ -164,6 +184,11 @@ function solve(L, foot, live, m, dt, s) {
   const poseKnee = ease(s, `${L.key}k`, L.shin.rotation.x, quick, dt);
   L.leg.rotation.x = poseHip + (hip - poseHip) * live;
   L.shin.rotation.x = poseKnee + (knee - poseKnee) * live;
+  // On the ground the sole answers to the street, not to the shin; in a pounce it trails
+  const flat = pitch - m.rig.joints.body.rotation.x - L.leg.rotation.x - L.shin.rotation.x;
+  const loose = m.phase === 'active' || m.phase === 'ko' ? 0.4 : flat * 0.85;
+  const held = ease(s, `${L.key}f`, loose, quick, dt);
+  L.foot.rotation.x = clamp(held + (flat - held) * live, -1.15, 1.15);
 }
 
 /** @param {any} s @param {string} key @param {number} want @param {number} k @param {number} dt */

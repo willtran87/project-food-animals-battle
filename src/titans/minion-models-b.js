@@ -16,6 +16,7 @@
  *      sliced open golden seed hollow or dorsal leaf plumes) and shorter, simpler serrated lime-melon raptorial foreblades.
  */
 import * as THREE from 'three';
+import { addAnkle } from '../gfx/bend-bone.js';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import { pushCurvedHorn, pushMuscularLimb, pushOrganicScute } from '../gfx/anatomy.js';
 import { pushGodzillaDorsalSpines } from '../gfx/godzilla-detail.js';
@@ -470,6 +471,7 @@ export function buildTapiocaBasiliskMinionRig() {
         });
       }
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [side * 0.05, -1.22, isFront ? 0.16 : 0.08]);
     }
     return leg;
   };
@@ -968,6 +970,7 @@ export function buildSproutMantisMinionRig() {
         tipHex: SPROUT_MANTIS_PAL.claw,
       });
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [side * 0.15, -1.76, isFront ? 0.24 : -0.1], 0.08);
     }
     return leg;
   };

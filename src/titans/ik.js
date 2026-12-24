@@ -7,7 +7,8 @@
  *  - Clean airborne tuck transition during Vaulting Quake-Leaps and Surge Dashes.
  */
 import * as THREE from 'three';
-import { angleDiff, clamp, damp, lerp } from '../core/util.js';
+import { angleDiff, clamp, damp, lerp, smooth } from '../core/util.js';
+import { heelRise } from './foot-motion.js';
 import { smoother } from '../gfx/sculpt.js';
 
 const _invPelvis = new THREE.Matrix4();
@@ -371,7 +372,7 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       // 3-Phase Godzilla/Gamera Stomp Curve: deliberate knee lift (0..0.46) -> poised apex carry (0.46..0.64) -> crisp flat-sole stomp!
       const liftBell =
         f.t < 0.46
-          ? Math.sin((f.t / 0.46) * Math.PI * 0.5)
+          ? Math.pow(Math.sin((f.t / 0.46) * Math.PI * 0.5), 3) // slow start: `foot-motion.js` peels the heel off planted toes first
           : f.t < 0.64
             ? 1 - 0.04 * Math.pow((f.t - 0.46) / 0.18, 2)
             : Math.max(0, 0.96 * (1 - Math.pow((f.t - 0.64) / 0.36, 2.15)));
@@ -381,7 +382,8 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       const liftScale = (isTortoise
         ? clamp(1.0 + speed * 0.016 + momentum * 0.14, 1.0, 1.24)
         : clamp(1.02 + speed * 0.024 + momentum * 0.18 + strafeRatio * 0.12, 1.02, 1.46)) * distLiftScale * (stride ? stride.lift : 1);
-      f.wy = liftBell * ik.stepHeight * rigScale * liftScale;
+      // Push-off: the ankle rides up over toes that are still down
+      f.wy = Math.max(liftBell * ik.stepHeight * rigScale * liftScale, heelRise(rig, fighter.spec.id, f.t));
 
       // 4-Stage Vertebrate Heel-to-Toe Foot Roll (`-pitch` = toes dorsiflexed UP, `+pitch` = toes plantarflexed DOWN):
       //  1) Toe push-off / heel-peel (0..0.28) -> 2) Relaxed pendulum carry (0.28..0.70) -> 3) Heel-first strike & slap (0.70..1.0)!
@@ -646,7 +648,9 @@ export function clampPelvisForPlantedReach(fighter) {
     { f: g.feet[1], off: ik.hipOffsetR },
   ];
   for (const p of pairs) {
-    if (p.f.stepping) continue;
+    // A foot that has just begun its step lets go of the hips gradually, or the leg would jump
+    const hold = p.f.stepping ? 1 - smooth((p.f.t - 0.1) / 0.22) : 1;
+    if (hold <= 0) continue;
     _targetWorld.set(p.f.wx, p.f.wy + ik.footH * rigScale, p.f.wz);
     _targetPelvis.copy(_targetWorld).applyMatrix4(_invPelvis);
     const vx = _targetPelvis.x - p.off[0];
@@ -655,7 +659,7 @@ export function clampPelvisForPlantedReach(fighter) {
     const horizSq = vx * vx + vz * vz;
     const maxVert = horizSq < maxReach * maxReach * 0.92 ? Math.sqrt(maxReach * maxReach - horizSq) : maxReach * 0.38;
     if (-vy > maxVert) {
-      neededDrop = Math.max(neededDrop, -vy - maxVert + 0.03);
+      neededDrop = Math.max(neededDrop, (-vy - maxVert + 0.03) * hold);
     }
   }
   if (neededDrop > 0) {

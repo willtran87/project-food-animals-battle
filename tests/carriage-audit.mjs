@@ -5,7 +5,8 @@
  *  2. stopping: the trunk keeps going, rocks back a little, and comes upright, with no single-frame lurch;
  *  3. turning on the spot: head, then chest, then hips;
  *  4. resting: the weight moves from leg to leg while planted feet stay put;
- *  5. companions: planted feet do not slide or sink, knees work, and no limb jumps between phases.
+ *  5. push-off: the heel peels while the ball of the foot is down, and toes never pass through the street;
+ *  6. companions: planted feet lie flat and do not slide or sink, knees work, and no limb jumps between phases.
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -52,6 +53,10 @@ for (const [id, build] of TITANS) {
   for (let i = 0; i < 180; i++) tick(1);
   /** @type {Record<string, number[]>} */
   const w = { hipY: [], headY: [], hipYaw: [], chestYaw: [], headYaw: [] };
+  let heelUp = 0;
+  let toeLow = Infinity;
+  let toeSnap = 0;
+  let toeWas = J.toeL.rotation.x;
   for (let i = 0; i < 240; i++) {
     tick(1);
     w.hipY.push(height(J.pelvis));
@@ -59,12 +64,22 @@ for (const [id, build] of TITANS) {
     w.hipYaw.push(heading(J.pelvis));
     w.chestYaw.push(heading(J.torso));
     w.headYaw.push(heading(J.head));
+    const heel = J.ankleL.localToWorld(v.set(0, -f.rig.ikSpec.footH, -1.42)).y;
+    const ball = J.toeL.localToWorld(v.set(0, -0.3, 0)).y;
+    if (ball < 0.3) heelUp = Math.max(heelUp, heel - ball);
+    toeLow = Math.min(toeLow, ball, J.toeL.localToWorld(v.set(0, -0.3, 2)).y);
+    toeSnap = Math.max(toeSnap, Math.abs(J.toeL.rotation.x - toeWas) * DEG);
+    toeWas = J.toeL.rotation.x;
   }
   const bob = span(w.headY) / span(w.hipY);
   assert.ok(bob < 1.4, `${id}: head bobs ${bob.toFixed(2)}x as much as the hips in a walk`);
   assert.ok(span(w.headYaw) < 15, `${id}: head swings ${span(w.headYaw).toFixed(1)} deg in a straight walk`);
   assert.ok(span(w.chestYaw) < 46, `${id}: chest wrings ${span(w.chestYaw).toFixed(1)} deg per stride`);
   assert.ok(span(w.chestYaw) > 8, `${id}: chest no longer answers the stride`);
+
+  assert.ok(heelUp > 1, `${id}: heel rises only ${heelUp.toFixed(2)} while the toes are down`);
+  assert.ok(toeLow > -0.16, `${id}: toes sink ${toeLow.toFixed(2)} into the street`);
+  assert.ok(toeSnap < 28, `${id}: toes snap ${toeSnap.toFixed(0)} deg in one frame`);
 
   const before = trunk();
   const lean = [before];
@@ -110,7 +125,7 @@ for (const [id] of TITANS) {
     rig.root.updateMatrixWorld(true);
   };
   const legs = Object.keys(J).filter((k) => k.startsWith('leg'));
-  const soles = legs.map((k) => solePoint(J[k].userData.shin));
+  const soles = legs.map((k) => solePoint(J[k].userData.shin).sub(J[k].userData.foot.position));
   for (const share of [0.45, 1]) {
     const speed = spec.walkSpeed * share;
     for (let i = 0; i < 90; i++) step(speed);
@@ -119,15 +134,18 @@ for (const [id] of TITANS) {
     let slid = 0;
     let down = 0;
     let low = Infinity;
+    let level = 0;
     const knee = [];
     for (let i = 0; i < 180; i++) {
       step(speed);
       legs.forEach((k, n) => {
-        const p = J[k].userData.shin.localToWorld(soles[n].clone());
+        const p = J[k].userData.foot.localToWorld(soles[n].clone());
         low = Math.min(low, p.y);
         if (last[n] && p.y < 0.2 && last[n].y < 0.2) {
           slid += Math.abs(p.z - last[n].z);
           down++;
+          J[k].userData.foot.getWorldQuaternion(q);
+          if (v.set(0, 0, 1).applyQuaternion(q).y > -0.2 && v.y < 0.2) level++;
         }
         last[n] = p;
       });
@@ -135,7 +153,8 @@ for (const [id] of TITANS) {
     }
     const slip = slid / Math.max(1, down) / (speed * DT);
     assert.ok(down > 120, `${spec.name}: feet hardly touch the ground`);
-    assert.ok(slip < 0.25, `${spec.name}: planted feet slide at ${(slip * 100).toFixed(0)}% of its speed`);
+    assert.ok(level / down > 0.6, `${spec.name}: planted feet lie flat only ${((level / down) * 100).toFixed(0)}% of the time`);
+    assert.ok(slip < 0.15, `${spec.name}: planted feet slide at ${(slip * 100).toFixed(0)}% of its speed`);
     assert.ok(low > -0.25, `${spec.name}: feet sink ${low.toFixed(2)} into the street`);
     assert.ok(span(knee) > 25, `${spec.name}: knees stay stiff (${span(knee).toFixed(0)} deg)`);
   }
@@ -180,4 +199,4 @@ function solePoint(shin) {
   return near.reduce((c, p) => c.add(p), new THREE.Vector3()).multiplyScalar(1 / near.length).setY(low);
 }
 
-console.log('Carriage audit passed: steady heads, weighted stops, chest-led turns, resting weight shifts and planted companion feet.');
+console.log('Carriage audit passed: steady heads, weighted stops, chest-led turns, resting weight shifts, heel-to-toe steps and planted companion feet.');

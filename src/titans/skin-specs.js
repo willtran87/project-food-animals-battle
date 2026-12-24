@@ -23,10 +23,10 @@ function bipedChains(o) {
   for (const s of ['L', 'R']) {
     out.push({
       name: `leg${s}`,
-      joints: ['pelvisHull', `hip${s}`, `knee${s}`, `ankle${s}`],
-      width: [o.hip, o.knee, 0.55],
-      offset: [0.35, 0, 0.3],
-      half: [0.05, 0.1, 0],
+      joints: ['pelvisHull', `hip${s}`, `knee${s}`, `ankle${s}`, `toe${s}`],
+      width: [o.hip, o.knee, 0.55, 0.4],
+      offset: [0.35, 0, 0.3, 0],
+      half: [0.05, 0.1, 0, 0],
     });
     out.push({
       name: `arm${s}`,
@@ -211,6 +211,7 @@ function hideFolds(p) {
 export const TORTOISE_SKIN = {
   id: 'tortoise',
   voxel: 0.25,
+  toes: 0.97,
   blend: 0.34,
   bind: { armL: [0, 0, 0.8], armR: [0, 0, -0.8], hipL: [0, 0, 0.12], hipR: [0, 0, -0.12] },
   chains: bipedChains({ hip: 1.5, knee: 1.25, shoulder: 1.4, elbow: 1.1, neck: [['torso', 'neck1', 'neck2']] }),
@@ -260,6 +261,7 @@ const furry = (p) => ramp(p.r + p.g + p.b, 0.55, 1.1);
 export const YETI_SKIN = {
   id: 'yeti',
   voxel: 0.25,
+  toes: 0.94,
   blend: 0.36,
   bind: { armL: [0, 0, 0.8], armR: [0, 0, -0.8], hipL: [0, 0, 0.12], hipR: [0, 0, -0.12] },
   chains: bipedChains({ hip: 1.5, knee: 1.25, shoulder: 1.5, elbow: 1.2, neck: [['torso', 'neck1']], stubTail: true }),
@@ -299,6 +301,7 @@ const MILK = linear(0xdcb0ff);
 export const BASILISK_SKIN = {
   id: 'basilisk',
   voxel: 0.24,
+  toes: 0.93,
   blend: 0.3,
   bind: { armL: [0, 0, 0.8], armR: [0, 0, -0.8], hipL: [0, 0, 0.12], hipR: [0, 0, -0.12] },
   chains: bipedChains({
@@ -341,6 +344,7 @@ const NET = linear(0x9fdc62);
 export const MANTIS_SKIN = {
   id: 'mantis',
   voxel: 0.22,
+  toes: 0.85,
   blend: 0.24,
   bind: { armL: [0, 0, 0.8], armR: [0, 0, -0.8], hipL: [0, 0, 0.12], hipR: [0, 0, -0.12] },
   chains: bipedChains({ hip: 1.1, knee: 0.9, shoulder: 1, elbow: 0.8, neck: [['torso', 'neck1', 'neck2']] }),

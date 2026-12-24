@@ -16,6 +16,7 @@
  *      backpack showing layered granola, red berry compote, blueberries, and yogurt cream (no Pirouline wafer masts).
  */
 import * as THREE from 'three';
+import { addAnkle } from '../gfx/bend-bone.js';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import { pushCurvedHorn, pushHexCrystal, pushMuscularLimb, pushOrganicScute } from '../gfx/anatomy.js';
 import {
@@ -478,6 +479,7 @@ export function buildButterbackMinionRig() {
         });
       }
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [side * 0.05, -1.2, isFront ? 0.13 : 0.06]);
     }
     return leg;
   };
@@ -997,6 +999,7 @@ export function buildParfaitYetiMinionRig() {
         });
       }
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [0, -1.28, 0.1]);
     }
     return leg;
   };

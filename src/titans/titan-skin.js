@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, smooth } from '../core/util.js';
+import { addBendBone } from '../gfx/bend-bone.js';
 import { makeSkinPart } from '../gfx/skin-field.js';
 import { setHullCapture } from '../gfx/sculpt.js';
 import { queueSkin } from './skin-queue.js';
@@ -84,8 +85,9 @@ export class BulgeBone extends THREE.Bone {
  *   bulges?: Array<{ joint: string, driver: string, at: [number, number, number], r: number, amt: number }>,
  *   relief?: (p: SkinPoint) => number,
  *   paint?: (p: SkinPoint) => void,
- *   ao?: number, aoTint?: [number, number, number]
- * }} SkinSpec
+ *   ao?: number, aoTint?: [number, number, number],
+ *   toes: number
+ * }} SkinSpec `toes` is how far ahead of the ankle the ball of the foot sits
  */
 
 /** Start recording hull lofts; `weldTitanSkin` ends the recording. */
@@ -134,6 +136,12 @@ export function weldTitanSkin(rig, spec) {
   J.lowerSpineHull = addHullProxy(J.lowerSpine, groupOn(J.lowerSpine));
   chainOf.set(J.pelvisHull, /** @type {number} */ (chainOf.get(J.pelvis)));
   chainOf.set(J.lowerSpineHull, /** @type {number} */ (chainOf.get(J.lowerSpine)));
+
+  // Claws stay in the ankle's own mesh and bend with the hide around the same joint
+  for (const s of ['L', 'R']) {
+    const at = /** @type {[number, number, number]} */ ([0, 0.3 - /** @type {any} */ (rig).ikSpec.footH, spec.toes]);
+    J[`toe${s}`] = addBendBone(J[`ankle${s}`], at, (_x, _y, z) => smooth((z - spec.toes + 0.4) / 0.8), `toe${s}`);
+  }
 
   // Helpers capture the rest rotation, so they are made before the bind pose spreads the limbs
   /** @type {THREE.Object3D[]} */
@@ -219,12 +227,15 @@ export function weldTitanSkin(rig, spec) {
     nBones: bones.length,
     chains: chains.map(({ ch, joints, bone, half }) => {
       const p = joints.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld));
+      // Toes run forward off the end of the leg, so they do not tilt the ankle's blend
+      const end = ch.joints[p.length - 1].startsWith('toe') ? p.length - 1 : p.length;
       const frames = p.map((at, i) => {
         const dir = new THREE.Vector3();
         if (ch.axis) dir.set(...ch.axis);
-        else if (i + 1 < p.length) dir.subVectors(p[i + 1], at);
+        else if (i >= end) dir.set(0, 0, 1);
+        else if (i + 1 < end) dir.subVectors(p[i + 1], at);
         else dir.subVectors(at, p[i - 1]);
-        if (i > 1 && i + 1 < p.length && !ch.axis) dir.normalize().add(_v.subVectors(at, p[i - 1]).normalize());
+        if (i > 1 && i + 1 < end && !ch.axis) dir.normalize().add(_v.subVectors(at, p[i - 1]).normalize());
         return { p: at.toArray(), d: dir.normalize().toArray() };
       });
       return { name: ch.name, bone, half, width: ch.width, offset: ch.offset, frames };

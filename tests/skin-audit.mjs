@@ -99,17 +99,27 @@ for (const [spec, build] of ROSTER) {
     for (let i = 0; i < c.count; i++) assert.ok(c.getX(i) + c.getY(i) + c.getZ(i) > 0, `${spec.id}: unpainted vertex on ${o.name || o.parent?.name}`);
   });
 
-  // 3. Soles ride the ankle alone, so planted feet cannot smear
+  // 3. Soles ride the foot alone (heel on the ankle, front on that ankle's toes), so planted feet cannot smear
   const pos = geo.attributes.position;
   let floor = 1e9;
   for (let i = 0; i < pos.count; i++) floor = Math.min(floor, pos.getY(i));
-  const ankles = [skin.skeleton.bones.indexOf(J.ankleL), skin.skeleton.bones.indexOf(J.ankleR)];
+  const boneOf = (/** @type {any} */ o) => skin.skeleton.bones.indexOf(o);
+  const feet = [[boneOf(J.ankleL), boneOf(J.toeL)], [boneOf(J.ankleR), boneOf(J.toeR)]];
+  for (const foot of feet) assert.ok(foot.every((b) => b >= 0), `${spec.id}: hide is missing a foot joint`);
+  let toeVerts = 0;
   for (let i = 0; i < pos.count; i++) {
     if (pos.getY(i) > floor + 0.35) continue;
-    let w = 0;
-    for (let k = 0; k < 4; k++) if (ankles.includes(skinIndex.getComponent(i, k))) w += skinWeight.getComponent(i, k);
-    assert.ok(w > 0.98, `${spec.id}: sole vertex ${i} is ${(w * 100).toFixed(0)}% ankle`);
+    const foot = feet[pos.getX(i) > 0 ? 0 : 1];
+    const on = [0, 0];
+    for (let k = 0; k < 4; k++) {
+      const part = foot.indexOf(skinIndex.getComponent(i, k));
+      if (part >= 0) on[part] += skinWeight.getComponent(i, k);
+    }
+    assert.ok(on[0] + on[1] > 0.98, `${spec.id}: sole vertex ${i} is ${((on[0] + on[1]) * 100).toFixed(0)}% its own foot`);
+    if (pos.getZ(i) < J.ankleL.position.z - 0.2) assert.ok(on[0] > 0.98, `${spec.id}: heel vertex ${i} is ${(on[0] * 100).toFixed(0)}% ankle`);
+    if (on[1] > 0.9) toeVerts++;
   }
+  assert.ok(toeVerts > 20, `${spec.id}: only ${toeVerts} sole vertices follow the toes`);
 
   // 4. Deformation across the combat envelope
   const f = new TitanFighter(0, spec, rig);
