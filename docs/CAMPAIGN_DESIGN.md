@@ -82,7 +82,7 @@ Between Courses, the Issue cover header tracks four stark civilization counters 
 | **After Issue #4** | `3.12 BILLION` | `22% (FAMINE)` | `61.5% UNSTABLE` | `WAR-FRAME BAYS 71%` |
 | **After Issue #5** | `890 MILLION` | `07% (WILD BLOOM)` | `00.0% // SEVERED` | `T.A.B.S. BOOT 92%` |
 | **After Issue #6** | `41 MILLION` | `01% (WILD HARVEST)` | `FERAL HERD ALPHA` | `LOCKDOWN IMMINENT` |
-| **End of Issue #7** | `0 (SURFACE) // 0 (ARK)` | `100% POST-HUMAN WILD` | `FREE` | `SEALED (184 YRS)` |
+| **End of Issue #7** | `0 (SURFACE) // 0 (VAULT 01)` | `100% POST-HUMAN WILD` | `FREE` | `SEALED (184 YRS)` |
 
 ---
 
@@ -155,7 +155,7 @@ Between Courses, the Issue cover header tracks four stark civilization counters 
 ---
 
 ### ISSUE #3 — *"COURSE 3: PRUNING THE BATCH"*
-* **Timestamp:** `19 MONTHS BEFORE ARK LOCKDOWN`
+* **Timestamp:** `20 MONTHS BEFORE ARK LOCKDOWN`
 * **Setting:** `subterranean_hatchery` — **Underground Cloning Vat & Incubation Cavern** (Glowing amber/emerald glass bio-cylinders, overhead nutrient catwalks, conveyor trenches, subterranean rail doors).
 * **Opening Living Comic Page (4 Panels):**
   - *Panel 1:* Eerie bioluminescent cavern—rows of 45 m glass cylinders bubble gently as half-size `Mint-Sprout` and `Tapioca Drake` embryos twitch and curl inside the nutrient fluid.
@@ -170,7 +170,7 @@ Between Courses, the Issue cover header tracks four stark civilization counters 
 ---
 
 ### ISSUE #4 — *"COURSE 4: COUNTER-SERVICE"*
-* **Timestamp:** `11 MONTHS BEFORE ARK LOCKDOWN`
+* **Timestamp:** `12 MONTHS BEFORE ARK LOCKDOWN`
 * **Setting:** `dmz_strait_bridge` — **Fortified Strait Suspension Span & Fortress Island** (Towering twin-pylon military sea-bridge flanked by searchlights, flak barges, and collapsible bridge decks over churning strait water).
 * **Opening Living Comic Page (*Diagonal Cold-War Split Page*):**
   - *Panels 1 & 2 (Opposing Diagonal War-Rooms):* Left panel: Atlantic general pounding a red launch key; Right panel: Eden Bio-Architect pulling a release lever—both animated simultaneously in split-screen tension.
@@ -240,7 +240,7 @@ Between Courses, the Issue cover header tracks four stark civilization counters 
 #### Epilogue Living Comic Spread (4 Panels — *Terminal Stillness -> Living Dawn*)
 1. **Panel 1 (Exterior Mountain Vault):** The 180 m steel blast-doors of `PROJECT GREEN ARK` lock flush with a single heavy camera tremor (`THOOM.`), then fall completely, permanently still under drifting snow—Banquet Shell's claw scars etched across the concrete seal.
 2. **Panel 2 (Deep Underground — *Total Human Stillness*):** Zero camera motion, zero human movement. Empty headsets hang motionless above cold consoles while rows of small dormant mechanical war-frames wait in the dark of Larder Nine.
-   - *Green Terminal Box:* `[T.A.B.S. v1.0 // HUMAN COORDINATOR HEARTBEAT: 0 // ELAPSED: 000 YEARS]`
+   - *Green Terminal Box:* `[T.A.B.S. v1.0 // VAULT 01 HEARTBEAT: 0 // ELAPSED: 000 YEARS]`
 3. **Panel 3 (Pure Black Panel — *Single Blinking Cursor*):** Nothing moves except a solitary amber-green CRT cursor typing character-by-character:
    - *Green Terminal Box:* `[RETENTION RULE: FRIGHTENED PILOTS FOLLOW RITUALS BETTER THAN ORDERS. INITIALIZING COZY MARKET PROTOCOL... SETTING THE TABLE.]`
 4. **Panel 4 (Full-Width Borderless Double-Splash — *Full Living Ecosystem, No Text*):**

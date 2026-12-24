@@ -25,6 +25,7 @@ npm run test:setup   # one-time: install Playwright Chromium for browser tests
 npm run test:smoke   # Playwright browser WebGL pixel render, Power Move & frame-budget test
 npm run test:perf    # shader-compile & frame-time budget checks
 npm test             # everything above, in order
+npm run test:coldopen # opening film start, skip, replay & fallback checks (?coldopen=1 always plays it, ?coldopen=0 never)
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit audits, build and the smoke test on every push and PR. Pushes to `main` deploy `dist/` to GitHub Pages (`.github/workflows/pages.yml`).

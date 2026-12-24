@@ -14,3 +14,5 @@
 *.mp3 binary
 *.ogg binary
 *.wav binary
+*.mp4 binary
+*.blend binary

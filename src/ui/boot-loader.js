@@ -6,6 +6,8 @@
  * then smoothly dissolves directly into the fully assembled Title Screen (zero 4-way battle flash or pop-in).
  */
 
+import { shouldAutoPlayColdOpen } from './cold-open.js';
+
 /**
  * Parse URL query parameters for initial boot configuration.
  * @param {string} search
@@ -37,6 +39,7 @@ export function parseInitialBootParams(search, titanSpecs, arenaSpecs) {
     initialMode,
     initialRival,
     skipTitle,
+    coldOpen: !skipTitle && shouldAutoPlayColdOpen(search),
     menuMode,
     courseNum: Number(params.get('course')) || 1,
     skipComic: params.get('skipComic') === '1',
@@ -64,7 +67,7 @@ export function dismissBootCurtain(instant = false) {
 /**
  * Coordinate initial shader warm-up and Title Diorama asset readiness behind `#boot-curtain`.
  * @param {any} game
- * @param {{ skipTitle: boolean, initialMode: KB.BattleMode, courseNum: number, skipComic: boolean }} opts
+ * @param {{ skipTitle: boolean, coldOpen: boolean, initialMode: KB.BattleMode, courseNum: number, skipComic: boolean }} opts
  */
 export function runInitialBootSequence(game, opts) {
   const isWebDriver = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
@@ -124,8 +127,16 @@ export function runInitialBootSequence(game, opts) {
     game._syncActiveRoster();
     game.titleMenu.scene.update(1 / 60);
     game.titleMenu.el.classList.remove('no-intro-fade');
-    dismissBootCurtain(isWebDriver);
+    if (opts.coldOpen) {
+      // The opening film plays between the curtain and the Title Menu; shader warm-up waits so it cannot stutter
+      game.coldOpen.playIntro(() => dismissBootCurtain(isWebDriver)).then(warmShaders);
+    } else {
+      dismissBootCurtain(isWebDriver);
+      warmShaders();
+    }
+  };
 
+  const warmShaders = () => {
     // Kick off non-blocking background WebGL shader warm-up AFTER Title Diorama's WebGL context settles
     // (avoids synchronous GPU-process IPC contention during Title boot while warming battle shaders before Play)
     if (typeof game.warmShadersAsync === 'function' && !game._shadersWarmed) {
