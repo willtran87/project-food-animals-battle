@@ -10,12 +10,14 @@ import * as THREE from 'three';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyHydraDefeatHeads } from './defeat.js';
-import { slimInset } from './grip-hold.js';
+import { readHold, slimInset } from './grip-hold.js';
 import { getBasiliskVictoryHeads } from './victory.js';
 import { CLIMAX_P, flurry, groundBounce, launchOut, strikeTrack } from '../combat/powermove-timing.js';
 
 /** Where a claw rests between blows, on the 0 (folded) .. 1 (contact) line of `strikeL` / `strikeR`. */
 const CLAW_GUARD = 0.24;
+/** Root to root distance at which the Hydra's hands reach a standing rival's ribs. */
+const SIPHON_REACH = 8.85 * TITAN_SCALE;
 
 const _beamA = new THREE.Vector3();
 const _beamB = new THREE.Vector3();
@@ -458,10 +460,12 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   const slot = atk.slot;
 
   if (pm.id === 'triple_straw_siphon') {
-    // Clamp, hoist the rival off the street, drain them mid-air through all three straws, then slam them down
-    const closeK = smooth(clamp(p / 0.2, 0, 1));
-    const hoist = smooth(clamp((p - 0.17) / 0.16, 0, 1));
-    const coil = smooth(clamp((p - 0.54) / 0.05, 0, 1));
+    // Seize the ribs, haul the rival in and off the street on bent arms, drain them mid-air through all three straws,
+    // press them up, then drive them down and shove them away
+    const closeK = smooth(clamp(p / 0.16, 0, 1));
+    const seize = smooth(clamp((p - 0.07) / 0.09, 0, 1));
+    const hoist = smooth(clamp((p - 0.17) / 0.14, 0, 1));
+    const coil = smooth(clamp((p - 0.535) / 0.055, 0, 1));
     const slam = Math.pow(clamp((p - 0.595) / (CLIMAX_P - 0.595), 0, 1), 1.6);
     const post = clamp((p - CLIMAX_P) / 0.2, 0, 1);
     const slide = launchOut(post, 2.2);
@@ -469,39 +473,64 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
     const pouring = p >= 0.29 && p <= 0.56;
     const drain = clamp((p - 0.29) / 0.27, 0, 1);
     const gulp = pouring ? Math.sin(p * 96) : 0;
+    // Slow pull of the arms with each long swallow
+    const haul = Math.sin(drain * Math.PI * 4) * (1 - coil);
 
-    const lockX = dir.vic0.x - sinY * (11.6 * TITAN_SCALE);
-    const lockZ = dir.vic0.z - cosY * (11.6 * TITAN_SCALE);
+    const lockX = dir.vic0.x - sinY * SIPHON_REACH;
+    const lockZ = dir.vic0.z - cosY * SIPHON_REACH;
     atk.x = lerp(dir.atk0.x, lockX, closeK);
     atk.z = lerp(dir.atk0.z, lockZ, closeK);
     atk.y = lerp(dir.atk0.y, 0, closeK);
     atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, closeK);
 
-    vic.x = dir.vic0.x + sinY * (7.2 * slide);
-    vic.z = dir.vic0.z + cosY * (7.2 * slide);
-    vic.y = lerp(dir.vic0.y, 0, closeK) + (6.2 * hoist + 4.4 * coil) * (1 - slam) + 2.6 * groundBounce(post);
+    const inset = slimInset(vic);
+    // The arms carry the rival: how far the elbows fold sets how near it hangs, whatever the two builds are
+    if (post < 1e-4 || !dir._siphon) {
+      const h = readHold(atk, vic);
+      const rise = lerp(1.7 + 0.7 * haul, 4.1, coil);
+      const y = Math.max(0, h.shoulderY + rise - h.gripY) * hoist * (1 - slam);
+      const span = h.reach * lerp(lerp(lerp(0.94, 0.82 - 0.06 * haul, hoist), 0.98, coil), 0.78, slam);
+      const up = clamp(y + h.gripY - h.shoulderY, -span * 0.9, span * 0.9);
+      // Never nearer than the two chests allow; a slim rival can hang closer
+      const room = lerp(lerp(9.6, 9, coil) - inset * 0.65, 11.8, slam);
+      dir._siphon = { ahead: Math.max(room, h.shoulderF + Math.sqrt(span * span - up * up) - h.gripF - inset), y };
+    }
+    const drawn = smooth(clamp((p - 0.15) / 0.08, 0, 1));
+    const ahead = lerp(SIPHON_REACH, dir._siphon.ahead, drawn) + 8.4 * slide;
+    vic.x = lockX + sinY * ahead;
+    vic.z = lockZ + cosY * ahead;
+    vic.y = lerp(dir.vic0.y, 0, closeK) + dir._siphon.y + 2.6 * groundBounce(post);
     vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), closeK);
     if (post >= 0.62) dir.landBeat(10, { ground: true, power: 0.75 });
 
-    const gripW = closeK * (1 - smooth(clamp((p - 0.62) / 0.03, 0, 1)));
+    // Hands stay on through the slam and push off as the rival leaves
+    const gripW = seize * (1 - smooth(clamp((p - 0.652) / 0.03, 0, 1)));
     atk.cinePose = {
       pelvisY: lerp(-1.5 * closeK, -0.55, hoist) - 0.5 * (1 - coil) * hoist - 1.1 * slam * (1 - triumph) + gulp * 0.06,
       pelvisZ: 0.5 * slam * (1 - slide),
       torsoPitch: lerp(0.2, -0.04, hoist) - 0.22 * coil + 0.62 * slam * (1 - smooth(post)) - 0.3 * triumph,
+      torsoYaw: 0.14 * Math.sin(drain * Math.PI * 3) * (1 - coil),
       headPitch: pouring ? -0.2 : -0.18 - 0.14 * coil - 0.16 * triumph,
       headYaw: 0,
       jawOpen: pouring ? 1.04 : slam > 0 ? lerp(0.3, 1.1, triumph) : 0.45 + closeK * 0.25,
       hydraFlare: pouring ? 0.28 : lerp(0.5, 0.78, Math.max(coil * (1 - slam), triumph)),
-      hydraLunge: pouring ? 0.32 + gulp * 0.05 : -0.5 * coil * (1 - slam) + 0.5 * slam * (1 - slide) - 0.45 * triumph,
+      hydraLunge: pouring ? -0.12 + gulp * 0.05 : -0.5 * coil * (1 - slam) + 0.5 * slam * (1 - slide) - 0.45 * triumph,
       gripPartner: gripW,
-      gripHigh: true,
-      gripInset: slimInset(vic, true),
+      gripInset: inset,
+      gripUnder: hoist * (1 - slam),
       clawCurl: 1.08,
-      armLPitch: lerp(-0.55, -1.7, triumph),
-      armRPitch: lerp(-0.55, -1.7, triumph),
-      armLRoll: lerp(0.25, 0.7, triumph),
-      armRRoll: lerp(-0.25, -0.7, triumph),
+      // Reaches in with folded arms, drops them bent after the shove, then flexes both in triumph
+      armLPitch: lerp(-0.75, -1.45, triumph),
+      armRPitch: lerp(-0.6, -1.6, triumph),
+      armLRoll: lerp(0.45, 0.85, triumph),
+      armRRoll: lerp(-0.45, -0.85, triumph),
+      foreLPitch: lerp(-1.25, -1.15, triumph),
+      foreRPitch: lerp(-1.1, -1.35, triumph),
     };
+    // The rival claws at the Hydra's shoulders, loses its hold as it is drained and hangs with its arms trailing,
+    // clear of the Hydra's. The slam throws them out sideways.
+    const slack = smooth(clamp((p - 0.2) / 0.12, 0, 1));
+    const flung = (coil * 0.35 + slam) * (1 - 0.45 * smooth(post));
     vic.cinePose = {
       pelvisY: lerp(-1.6 * closeK, -0.5, hoist) - 1.4 * slam,
       pelvisPitch: 0.1 * hoist * (1 - slam) - 0.22 * slide,
@@ -511,9 +540,15 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
       jawOpen: 0.94,
       legLPitch: -0.3 - 0.35 * (1 - drain),
       legRPitch: -0.3 - 0.35 * (1 - drain),
-      gripPartner: gripW * 0.85 * (1 - drain * 0.7),
+      gripPartner: seize * 0.85 * (1 - slack),
       gripHigh: true,
       struggle: post > 0 ? 0.15 : lerp(1, 0.25, drain),
+      armLPitch: lerp(-0.95, 0.42, slack) - 0.6 * smooth(post),
+      armRPitch: lerp(-0.95, 0.56, slack) - 0.6 * smooth(post),
+      armLRoll: lerp(0.58, 0.36, slack) + 0.95 * flung,
+      armRRoll: lerp(-0.58, -0.44, slack) - 0.85 * flung,
+      foreLPitch: lerp(-0.35, -0.12, slack),
+      foreRPitch: lerp(-0.35, -0.2, slack),
     };
 
     if (pouring) dir.setCutsceneBeam(slot, 0xb668ff, 0xfff0d6, true, 1);

@@ -119,12 +119,14 @@ for (const id of Object.keys(RIGS)) {
 
 /**
  * Moves that carry a rival: both hands stay on the body from the lift until the throw, whoever is being thrown, and
- * the collision solver never has to shove the pair apart.
- * @type {Array<{ atk: string, key: 'execution' | 'landmark', from: number, to: number, high: boolean, lift: number }>}
+ * the collision solver never has to shove the pair apart. `bend` is the least middle elbow angle for arms that hold a
+ * rival close rather than at full stretch.
+ * @type {Array<{ atk: string, key: 'execution' | 'landmark', from: number, to: number, high: boolean, lift: number, bend?: number }>}
  */
 const CARRIES = [
   { atk: 'yogurt_yeti', key: 'execution', from: 0.27, to: 0.55, high: false, lift: 34 },
   { atk: 'melon_mint_mantis', key: 'execution', from: 0.25, to: 0.63, high: false, lift: 40 },
+  { atk: 'boba_basilisk', key: 'execution', from: 0.17, to: 0.63, high: false, lift: 27, bend: 50 },
   ...Object.keys(RIGS).map((atk) => ({ atk, key: /** @type {const} */ ('landmark'), from: 0.2, to: 0.5, high: true, lift: 26 })),
 ];
 for (const c of CARRIES) {
@@ -146,6 +148,8 @@ for (const c of CARRIES) {
     const hand = J.handL.position.clone();
     const spot = hand.clone();
     const last = { L: hand.clone(), R: hand.clone() };
+    /** @type {{ L: number[], R: number[] }} */
+    const bends = { L: [], R: [] };
     let topY = 0;
     for (let i = 0; i < 400 && pm.active; i++) {
       pm.update(DT);
@@ -172,7 +176,19 @@ for (const c of CARRIES) {
         if (i > 0) assert.ok(step < 4.2 * S, `${tag} hand${k} jumped ${step.toFixed(2)}u ${at}`);
         last[k].copy(hand);
         if (p < c.to) topY = Math.max(topY, near[0].y);
+        if (c.bend && p > c.from && p < c.to) {
+          const elbow = J[`forearm${k}`].getWorldPosition(near[0]);
+          const upper = J[`arm${k}`].getWorldPosition(near[1]).sub(elbow).negate();
+          bends[k].push(upper.angleTo(hand.clone().sub(elbow)) * (180 / Math.PI));
+        }
       }
+    }
+    for (const k of /** @type {const} */ (['L', 'R'])) {
+      if (!c.bend) break;
+      const sorted = bends[k].sort((a, b) => a - b);
+      const middle = sorted[sorted.length >> 1];
+      assert.ok(middle > c.bend, `${tag} arm${k} holds the rival almost straight (elbow ${middle.toFixed(0)} degrees)`);
+      assert.ok(sorted[sorted.length - 1] - sorted[0] > 40, `${tag} arm${k} never works while it holds the rival`);
     }
     assert.ok(topY > c.lift, `${tag} rival was only lifted ${topY.toFixed(1)}u`);
   }
