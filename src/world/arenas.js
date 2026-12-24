@@ -366,6 +366,8 @@ export const ARENA_SPECS = {
  * @param {number} z
  */
 export function isArenaWaterZone(arenaId, x, z) {
+  const wet = /** @type {any} */ (ARENA_SPECS[arenaId])?.water;
+  if (wet) return wet(x, z);
   if (arenaId === 'harbor_pier') {
     const onCauseway = x >= -33.5 && x <= -18.5 && Math.abs(z + 34.5) < 4.5;
     const onLighthouse = Math.hypot(x + 28.5, z + 34.5) < 7.2;
@@ -486,8 +488,8 @@ export class ArenaEnvironmentController {
   }
 
   reset() {
-    this.fx.setArenaTheme(this.city.arenaId);
-    this.pixel?.setArenaHeroLight?.(this.city.arenaId);
+    this.fx.setArenaTheme(this.city.themeId);
+    this.pixel?.setArenaHeroLight?.(this.city.themeId);
     this.setpieces.rebuildForArena(this.city.arenaId);
     this.setpieces.resetState();
     this.waterSplashAcc = 0;

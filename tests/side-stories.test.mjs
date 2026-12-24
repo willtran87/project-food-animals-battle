@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ARENA_SPECS } from '../src/world/arenas.js';
+import { STORY_ARENAS } from '../src/world/story-arenas.js';
+import { ARENA_PAL } from '../src/world/arena-arch.js';
+import { FIELD_TYPES, makePath } from '../src/campaign/story-field.js';
 import { SIDE_STORY_META, clearSideProgress, loadSideProgress, recordSideChapter } from '../src/campaign/side-save.js';
 import { YETI_STORY } from '../src/campaign/side-story-yeti.js';
 import { MANTIS_STORY } from '../src/campaign/side-story-mantis.js';
@@ -10,6 +13,76 @@ import { HYDRA_STORY } from '../src/campaign/side-story-hydra.js';
 
 /** @type {Record<string, import('../src/campaign/side-story-kit.js').SideChapter[]>} */
 const STORIES = { yogurt_yeti: YETI_STORY, melon_mint_mantis: MANTIS_STORY, boba_basilisk: HYDRA_STORY };
+
+// ---- The maps: nine of their own, larger than the shared ones, and left out of the skirmish lists
+assert.equal(new Set(Object.values(SIDE_STORY_META).flatMap((m) => m.chapters.map((c) => c.arenaId))).size, 9, 'Every chapter has its own map');
+assert.ok(!Object.keys(ARENA_SPECS).some((id) => id.startsWith('story_')), 'Story maps must stay out of the skirmish lists');
+
+/** @typedef {{ x: number, z: number, hw: number, hd: number }} Box */
+/** @type {Map<string, { rocks: Box[], houses: Box[], open: (x: number, z: number, r: number, clear?: boolean) => boolean, bounds: number[] }>} */
+const maps = new Map();
+const inside = (/** @type {Box} */ b, /** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ pad) => Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad;
+for (const spec of STORY_ARENAS) {
+  assert.ok(ARENA_SPECS[spec.theme] && !spec.theme.startsWith('story_'), `${spec.id}: unknown theme`);
+  /** @type {Box[]} */
+  const rocks = [];
+  /** Scenery a titan would bump into. @type {Box[]} */
+  const tall = [];
+  // Colours are looked up by name; a wrong one would only show up as a black shape
+  const b = new Proxy({}, {
+    get: (_, shape) => (/** @type {any[]} */ ...args) => {
+      assert.ok(args[0] in ARENA_PAL, `${spec.id}: ${String(shape)} uses an unknown colour "${args[0]}"`);
+      for (const v of args.slice(1)) assert.ok(Number.isFinite(v), `${spec.id}: ${String(shape)} has a size or place that is not a number`);
+      const [, a, h, d] = args;
+      /** @type {Record<string, any[]>} */
+      const big = { box: [a, h, d, args[4], args[5], args[6]], tbox: [a, h, d, args[6], args[7], args[8]], cyl: [a * 2, d, a * 2, args[5], args[6], args[7]], cone: [a * 2, h, a * 2, args[4], args[5], args[6]] };
+      const s = big[String(shape)];
+      if (s && Math.min(s[0], s[2]) >= 3 && s[4] + s[1] / 2 > 3 && s[4] - s[1] / 2 < 8) tall.push({ x: s[3], z: s[5], hw: s[0] / 2, hd: s[2] / 2 });
+    },
+  });
+  spec.terrain(/** @type {any} */ (b), rocks);
+  const [x0, x1, z0, z1] = spec.bounds;
+  const houses = spec.buildings.map((h) => ({ x: h.x, z: h.z, hw: h.w / 2, hd: h.d / 2 }));
+  for (const h of houses) {
+    assert.ok(h.x - h.hw >= x0 - 7 && h.x + h.hw <= x1 + 7 && h.z - h.hd >= z0 - 7 && h.z + h.hd <= z1 + 7, `${spec.id}: a building at ${h.x}, ${h.z} is out of reach`);
+    assert.ok(!spec.water?.(h.x, h.z) || spec.id === 'story_ice_road', `${spec.id}: a building at ${h.x}, ${h.z} stands in water`);
+    for (const r of rocks) assert.ok(Math.abs(h.x - r.x) >= h.hw + r.hw - 0.5 || Math.abs(h.z - r.z) >= h.hd + r.hd - 0.5, `${spec.id}: a building at ${h.x}, ${h.z} is inside a rock`);
+    for (const o of houses) if (o !== h) assert.ok(Math.abs(h.x - o.x) >= h.hw + o.hw || Math.abs(h.z - o.z) >= h.hd + o.hd, `${spec.id}: buildings at ${h.x}, ${h.z} and ${o.x}, ${o.z} overlap`);
+  }
+  // Flood the walkable ground from the first chapter's start, for a titan 5 units around
+  const [titan, i] = Object.entries(SIDE_STORY_META).flatMap(([id, m]) => m.chapters.map((c, n) => /** @type {[string, number, string]} */ ([id, n, c.arenaId]))).filter((c) => c[2] === spec.id)[0];
+  const [sx, sz] = STORIES[titan][i].spawn;
+  const cell = (/** @type {number} */ x, /** @type {number} */ z) => `${Math.round(x / 2)},${Math.round(z / 2)}`;
+  const flood = (/** @type {Box[]} */ walls, pad = 5) => {
+    const seen = new Set([cell(sx, sz)]);
+    const queue = [[Math.round(sx / 2), Math.round(sz / 2)]];
+    for (let q = queue.pop(); q; q = queue.pop()) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [cx, cz] = [q[0] + dx, q[1] + dz];
+        const [x, z] = [cx * 2, cz * 2];
+        if (seen.has(`${cx},${cz}`) || x < x0 || x > x1 || z < z0 || z > z1 || walls.some((r) => inside(r, x, z, pad))) continue;
+        seen.add(`${cx},${cz}`);
+        queue.push([cx, cz]);
+      }
+    }
+    return seen;
+  };
+  const seen = flood(rocks);
+  const clearWay = flood([...rocks, ...houses], 6);
+  /** Can a titan stand within `r` of here? With `clear`, without having to smash a way through. */
+  const near = (/** @type {number} */ x, /** @type {number} */ z, /** @type {number} */ r, clear = false) => {
+    const ground = clear ? clearWay : seen;
+    for (let ox = -r; ox <= r; ox += 2) for (let oz = -r; oz <= r; oz += 2) if (Math.hypot(ox, oz) <= r && ground.has(cell(x + ox, z + oz))) return true;
+    return false;
+  };
+  for (const k of seen) {
+    const [x, z] = k.split(',').map((v) => Number(v) * 2);
+    const hit = tall.find((t) => inside(t, x, z, 1));
+    assert.ok(!hit, `${spec.id}: titans can walk through scenery at ${hit?.x.toFixed(0)}, ${hit?.z.toFixed(0)}`);
+  }
+  maps.set(spec.id, { rocks, houses, open: near, bounds: spec.bounds });
+  for (const h of houses) assert.ok(near(h.x, h.z, 14), `${spec.id}: nobody can walk to the building at ${h.x}, ${h.z}`);
+}
 
 // ---- Every chapter can be finished, and nothing in it is missing
 const ids = new Set();
@@ -23,8 +96,46 @@ for (const [titan, story] of Object.entries(STORIES)) {
     const arena = ARENA_SPECS[meta.chapters[i].arenaId];
     assert.ok(arena, `${at}: unknown stage`);
     const buildings = /** @type {any[]} */ (arena.buildings || []);
+    const map = /** @type {NonNullable<ReturnType<typeof maps.get>>} */ (maps.get(arena.id));
+    const clear = (/** @type {string} */ what, /** @type {number} */ x, /** @type {number} */ z, reach = 6, pad = 4) => {
+      assert.ok(map.open(x, z, reach), `${at}: ${what} at ${x.toFixed(0)}, ${z.toFixed(0)} cannot be reached`);
+      assert.ok(map.open(x, z, 14, true), `${at}: no clear road to ${what} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+      const hit = [...map.houses, ...map.rocks].find((b) => inside(b, x, z, pad));
+      assert.ok(!hit, `${at}: ${what} at ${x.toFixed(0)}, ${z.toFixed(0)} is inside something at ${hit?.x}, ${hit?.z}`);
+    };
+    /** Small ones never walk through a house. */
+    const roadClear = (/** @type {Array<[number, number]>} */ pts, /** @type {string} */ what) => {
+      const path = makePath(pts);
+      for (let d = 0; d <= path.len; d += 2) {
+        const p = path.at(d);
+        const hit = [...map.houses, ...map.rocks].find((b) => inside(b, p.x, p.z, 1.5));
+        assert.ok(!hit, `${at}: ${what} runs into something at ${hit?.x}, ${hit?.z}`);
+      }
+    };
+    clear('the start', ch.spawn[0], ch.spawn[1], 2, 5);
     let rival = '';
     for (const st of ch.stages) {
+      if (st.rival) clear('the rival', st.rival.x, st.rival.z, 2, 5);
+      for (const w of st.wave || []) clear('a prototype', w.x, w.z, 4, 3);
+      for (const s of [...(st.spots || []), ...(st.options || [])]) clear(`a ${s.kind}`, s.x, s.z, 12, 2);
+      if (Array.isArray(st.at)) clear('the goal', st.at[0], st.at[1], 10, 0);
+      if (st.type === 'escort') {
+        assert.ok(st.path && st.shown && st.speed, `${at}: a convoy needs a road, a size and a speed`);
+        roadClear(st.path, 'the convoy');
+        for (const g of st.gaps || []) assert.ok(g > (st.from || 0) && g < (st.to ?? st.path.length - 1), `${at}: a break lies outside this part of the road`);
+      }
+      if (st.type === 'gather') {
+        assert.ok(st.at && st.radius && st.dens?.length && st.shelter, `${at}: cubs need a start and a shelter`);
+        for (const d of st.dens) clear('a den', d.x, d.z, 10, 3);
+      }
+      if (st.type === 'intercept') {
+        assert.ok(st.trucks?.length && st.speed, `${at}: no trucks to stop`);
+        for (const k of st.trucks) roadClear(k.path, 'a truck');
+      }
+      if (st.type === 'search') assert.ok(st.spots?.some((s) => s.live !== false), `${at}: nothing to find`);
+      if (st.type === 'vote') assert.ok((st.options?.length || 0) >= (st.need || 1) && st.options?.every((o) => o.id), `${at}: not enough to choose from`);
+      if (st.limit) assert.ok(st.limitWord, `${at}: a time limit needs a name`);
+      if (FIELD_TYPES.has(st.type)) assert.ok(st.beacon, `${at}: ${st.type} needs a marker`);
       if (st.rival) {
         assert.notEqual(st.rival.id, titan, `${at}: a titan cannot fight themselves`);
         rival = st.rival.id;

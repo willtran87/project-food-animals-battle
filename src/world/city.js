@@ -27,6 +27,7 @@ import {
 import { ARENA_SPECS } from './arenas.js';
 import { applyCityDamageArea, resetCityDestructionState } from '../combat/arena-weapon-geo.js';
 import { RuinFxManager } from './ruin-fx.js';
+import { buildStoryTerrain, themeOf } from './story-arenas.js';
 import {
   CityDebrisManager,
   advanceCompartmentStage,
@@ -53,6 +54,8 @@ export class CityArena {
     this.arenaRadius = 92;
     /** @type {KB.ArenaId} */
     this.arenaId = 'downtown_bayfront';
+    /** Map edge as `[minX, maxX, minZ, maxZ]`, set by the story maps. @type {[number, number, number, number] | null} */
+    this.bounds = null;
     this.root = new THREE.Group();
     this.arenaGroup = new THREE.Group();
     this.root.add(this.arenaGroup);
@@ -104,6 +107,11 @@ export class CityArena {
     this._buildActiveArena();
   }
 
+  /** The place whose weather and sound this arena uses. */
+  get themeId() {
+    return themeOf(this.arenaId);
+  }
+
   _disposeArenaGeometry() {
     this.arenaGroup.traverse((o) => {
       const m = /** @type {THREE.Mesh} */ (o);
@@ -123,7 +131,12 @@ export class CityArena {
   _buildActiveArena() {
     this._nextId = 1;
     const arenaSpec = ARENA_SPECS[this.arenaId] || ARENA_SPECS.downtown_bayfront;
-    if (this.arenaId === 'downtown_bayfront') {
+    const story = /** @type {any} */ (arenaSpec).terrain ? /** @type {import('./story-terrain.js').StoryArena} */ (arenaSpec) : null;
+    this.bounds = story?.bounds || null;
+    if (story) {
+      buildStoryTerrain(story, this.arenaGroup, this.staticColliders);
+      this._populateBlocks();
+    } else if (this.arenaId === 'downtown_bayfront') {
       buildGroundAndGrid(this.arenaGroup);
       this._populateBlocks();
       buildOuterDistrictAndSkyline(this.arenaGroup, this.staticColliders);
@@ -279,7 +292,7 @@ export class CityArena {
   crushStreetPropsAt(x, z, radius, punter = null, dirX = 0, dirZ = 0) {
     const pObj = typeof punter === 'number' ? (punter >= 0 ? /** @type {any} */ (this)._roster?.find((/** @type {any} */ f) => f?.slot === punter) || null : null) : punter;
     this.crushedPropsCount += crushLivedInPropsAt(
-      this.arenaId,
+      this.themeId,
       this.streetProps,
       this.propInsts,
       this.fx,
@@ -442,7 +455,10 @@ export class CityArena {
       }
     }
 
-    if (this.arenaId === 'downtown_bayfront' || this.arenaId === 'lantern_market') {
+    if (this.bounds) {
+      body.x = clamp(body.x, this.bounds[0], this.bounds[1]);
+      body.z = clamp(body.z, this.bounds[2], this.bounds[3]);
+    } else if (this.arenaId === 'downtown_bayfront' || this.arenaId === 'lantern_market') {
       body.x = clamp(body.x, -91.5, 91.5);
       body.z = clamp(body.z, -91.5, 91.5);
     } else if (this.arenaId === 'harbor_pier') {

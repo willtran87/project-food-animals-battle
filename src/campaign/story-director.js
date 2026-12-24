@@ -9,6 +9,7 @@ import { updateTitanAnimation } from '../titans/anim.js';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { resolveHeroCameraYaw } from '../combat/commands.js';
 import { ARENA_SPECS } from '../world/arenas.js';
+import { themeOf } from '../world/story-arenas.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
 import { getBuildingIntegrity } from '../world/ruin-fx.js';
 import { CampaignDirector } from './campaign-director.js';
@@ -19,6 +20,7 @@ import { SIDE_STORY_META, clearSideProgress, hasSideStory, loadSideProgress, rec
 import { YETI_STORY } from './side-story-yeti.js';
 import { MANTIS_STORY } from './side-story-mantis.js';
 import { HYDRA_STORY } from './side-story-hydra.js';
+import { FIELD_TYPES, StoryField } from './story-field.js';
 
 /** @typedef {import('./side-story-kit.js').SideChapter} SideChapter */
 /** @typedef {import('./side-story-kit.js').SideStage} SideStage */
@@ -32,6 +34,8 @@ export const SIDE_STORIES = {
 
 const STAGE_COLOR = '#ffe46c';
 const SMASH_COLOR = '#7ef4ff';
+/** Story maps are seen from further back than a normal fight. */
+const STORY_VIEW = 1.4;
 
 export class StoryDirector extends CampaignDirector {
   /** @param {any} game @param {HTMLElement} uiRoot */
@@ -50,6 +54,9 @@ export class StoryDirector extends CampaignDirector {
     /** The rival of the running chapter, kept after they stop fighting. @type {any} */
     this.sideRival = null;
     this._rivalCalm = false;
+    /** Convoys, cubs, trucks and places to visit. */
+    this.field = new StoryField(game);
+    this._leashText = '';
 
     this.sideCard = document.createElement('div');
     this.sideCard.className = 'campaign-fail-modal era-free side-card hidden';
@@ -114,9 +121,11 @@ export class StoryDirector extends CampaignDirector {
       }
       if (this.sideRival) this.sideRival._restraintMode = null;
     }
+    if (this.game.soulsCam) this.game.soulsCam.wide = 1;
     this.side = null;
     this.sideRival = null;
     this._rivalCalm = false;
+    this.field?.clear();
     /** @type {any} */ (this.game.city).hazardFoe = null;
     this._closeChapterList();
     this.uiRoot.classList.remove('mode-side-story');
@@ -130,6 +139,7 @@ export class StoryDirector extends CampaignDirector {
     g.ensureShadersWarmed?.();
     this._leaveSide();
     this.side = { id: titanId, num, chapter };
+    g.soulsCam.wide = STORY_VIEW;
     this._archiveOrigin = 'campaign';
     this._resetArmed = false;
     this.active = true;
@@ -172,7 +182,7 @@ export class StoryDirector extends CampaignDirector {
 
     g.battleMode = 'campaign';
     g.city.setArena(ar.id);
-    g.pixel.applyArenaLighting(ar.lighting, ar.id);
+    g.pixel.applyArenaLighting(ar.lighting, themeOf(ar.id));
     const me = g.roster.find((/** @type {any} */ f) => f.spec.id === side.id);
     const other = g.roster.find((/** @type {any} */ f) => f !== me);
     g.player = me;
@@ -196,6 +206,7 @@ export class StoryDirector extends CampaignDirector {
     updateTitanAnimation(me, 1 / 60, null);
     if (chapter.wild) /** @type {any} */ (g.city).campaignMode = false;
 
+    this.field.reset(chapter, fromStage);
     if (chapter.allies) spawnAlliedHerdBrood(g, chapter.allies);
     else g.minions.reset([]);
 
@@ -217,6 +228,7 @@ export class StoryDirector extends CampaignDirector {
     this.objEl.style.removeProperty('--hold-pct');
     this.objEl.style.removeProperty('--hold-frac');
     this.elCourse.textContent = `${meta.title.toUpperCase()} // ${side.num} OF ${meta.chapters.length}`;
+    this._leashText = chapter.leash;
     this.elLeash.textContent = chapter.leash;
     this.elLeash.classList.remove('warn');
     // Each opening is placed for the default view; a finisher may have left the camera facing another way
@@ -295,12 +307,16 @@ export class StoryDirector extends CampaignDirector {
     if (st.rival) this._deployRival(st);
     const fighting = g.rivals.some((/** @type {any} */ r) => r.isAlive);
     this.allowSoloCombat = !fighting;
-    /** @type {any} */ (g.city).hazardFoe = fighting && (st.keepRival || st.type === 'hold' || st.type === 'stand') ? this.sideRival : null;
+    /** @type {any} */ (g.city).hazardFoe = fighting && (st.keepRival || ['hold', 'stand', 'escort'].includes(st.type)) ? this.sideRival : null;
 
     this._waveMinions = [];
+    this.field.enter(st);
     if (st.wave) {
+      // The Hydra's earlier votes decide who turns up, and in what state
+      const { votes } = this.field;
+      const wave = st.wave.slice(0, votes.has('pearl') ? -1 : undefined).map((w) => (votes.has('straw') ? { ...w, hpScale: (w.hpScale || 1) * 0.6 } : w));
       const dormant = g.roster.find((/** @type {any} */ f) => f !== g.player && !g.rivals.includes(f) && f !== this.sideRival);
-      this._waveMinions = spawnEnemyBroodWave(g, dormant, st.wave);
+      this._waveMinions = spawnEnemyBroodWave(g, dormant, wave);
     }
     // Targets that already fell in an earlier stage do not count; ask for what is still standing.
     const kinds = st.kinds || [];
@@ -310,13 +326,15 @@ export class StoryDirector extends CampaignDirector {
     this._stageCount = 0;
     this.destroyedFacilities = 0;
     for (const b of g.city.buildings) b.isObjective = Boolean(st.kinds?.includes(b.kind));
-    if (st.leash) this.elLeash.textContent = st.leash;
+    if (st.leash) this._leashText = st.leash;
+    this.elLeash.textContent = this._leashText;
     if (st.banner) g.hud.showStandoffBanner(st.banner[0], st.banner[1]);
     this._paintGoal(st);
   }
 
   /** How far along the stage is, as `done` of `total`, plus what to show. @param {SideStage} st */
   _stageProgress(st) {
+    if (FIELD_TYPES.has(st.type)) return this.field.progress();
     const r = this.sideRival;
     if (st.type === 'smash') return { frac: this._stageCount / (this.targetFacilities || 1) || (this.targetFacilities ? 0 : 1), n: this._stageCount, t: this.targetFacilities, s: 0 };
     if (st.type === 'wave') {
@@ -362,6 +380,16 @@ export class StoryDirector extends CampaignDirector {
     if (!st) return;
     const r = this.sideRival;
     this.stageT += dt;
+    this.field.step(dt);
+    const left = st.limit ? Math.ceil(st.limit - this.stageT) : 1;
+    if (this.field.lost || left <= 0) {
+      this.field.lost = true;
+      this._failChapter();
+      return;
+    }
+    const note = this.field.status() || (st.limit ? `${st.limitWord} IN ${left}s` : this._leashText);
+    if (this.elLeash.textContent !== note) this.elLeash.textContent = note;
+    this.elLeash.classList.toggle('warn', Boolean(st.limit && left <= 20));
     if (this._cutDelay > 0) {
       this._cutDelay -= dt;
       if (this._cutDelay <= 0 && st.cut) this.cutIn.trigger(st.cut);
@@ -423,6 +451,7 @@ export class StoryDirector extends CampaignDirector {
     const p = this.game.player;
     if (!st?.beacon || this.phase !== 'combat' || !p) return [];
     const label = st.beacon;
+    if (FIELD_TYPES.has(st.type)) return this.field.beacons();
     if (st.type === 'wave') {
       return this._waveMinions.filter((m) => m.isAlive).slice(0, 4).map((m) => ({ wx: m.x, wy: 10.5, wz: m.z, label, color: SMASH_COLOR }));
     }
@@ -487,7 +516,7 @@ export class StoryDirector extends CampaignDirector {
     const { id, num, chapter } = this.side;
     const hasCp = Boolean(this.checkpointPhase);
     const name = TITAN_SPECS[/** @type {KB.TitanId} */ (id)].name;
-    const down = this.game.player.isAlive ? 'TOO MUCH' : `${name.toUpperCase()} DOWN`;
+    const down = this.field.lost ? 'TOO LATE' : this.game.player.isAlive ? 'TOO MUCH' : `${name.toUpperCase()} DOWN`;
     this.failModal.classList.toggle('era-free', chapter.free);
     this.failModal.innerHTML = `
       <div class="cfm-card">
@@ -671,7 +700,7 @@ export class StoryDirector extends CampaignDirector {
       this._pollModalGamepad(this.sideCard, '.primary', () => this._runCardAction('title'));
       const { id, num } = this.side;
       const done = num >= SIDE_STORIES[id].length;
-      g.audio?.updateScore?.(dt, { arenaId: done ? 'eden_domes' : g.city.arenaId, era: done ? 'dawn' : 'coldwar', intensity: 0.16, calm: true, collarSevered: done });
+      g.audio?.updateScore?.(dt, { arenaId: done ? 'eden_domes' : g.city.themeId, era: done ? 'dawn' : 'coldwar', intensity: 0.16, calm: true, collarSevered: done });
       return true;
     }
     if (!this.active || g.userPaused || g.powerDirector?.active) return false;

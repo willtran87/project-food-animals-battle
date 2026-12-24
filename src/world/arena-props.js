@@ -37,7 +37,8 @@ const _color = new THREE.Color();
  * @param {Array<{group:THREE.Group, rotor:THREE.Object3D, angle:number, radius:number, height:number, speed:number}>} helicopters
  */
 export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, helicopters) {
-  const aid = arenaSpec.id || 'downtown_bayfront';
+  const story = /** @type {any} */ (arenaSpec);
+  const aid = story.theme || arenaSpec.id || 'downtown_bayfront';
   const rnd = mulberry32(20261210);
   const carHexes = arenaSpec.propCarHexes;
 
@@ -45,7 +46,8 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
   const buckets = [[], [], [], []];
 
   const isCampMilitary = aid === 'atoll_proving_ground' || aid === 'capital_processing_citadel';
-  if (aid === 'wasteland_ark_railyard') {
+  if (story.props) for (const p of story.props) buckets[p.t].push(p);
+  else if (aid === 'wasteland_ark_railyard') {
     // Course 6 Linear Flanking Rail-Corridor Convoy & Barricades (keeps central `|X| < 9` kill-track crystal clear!)
     for (const sx of [-1, 1]) {
       for (const tz of [-20, 20]) {
@@ -264,7 +266,7 @@ export function buildLivedInPropsAndHelis(arenaSpec, arenaGroup, streetProps, he
   }
   for (let tier = 0; tier < 4; tier++) {
     buckets[tier] = buckets[tier].filter((it) =>
-      it.motion || (!isArenaWaterZone(aid, it.x, it.z) && !(arenaSpec.buildings || []).some((b) => Math.abs(it.x - b.x) < b.w * 0.5 + 1.4 && Math.abs(it.z - b.z) < b.d * 0.5 + 1.4))
+      it.motion || (!isArenaWaterZone(arenaSpec.id || aid, it.x, it.z) && !(arenaSpec.buildings || []).some((b) => Math.abs(it.x - b.x) < b.w * 0.5 + 1.4 && Math.abs(it.z - b.z) < b.d * 0.5 + 1.4))
     );
   }
 

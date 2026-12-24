@@ -5,32 +5,32 @@
  */
 const SIDE_KEY = 'wild-harvest-side-stories-v1';
 
-/** @typedef {{ title: string, chapters: Array<{ title: string, hook: string, arenaId: KB.ArenaId }> }} SideStoryMeta */
+/** @typedef {{ title: string, chapters: Array<{ title: string, hook: string, arenaId: KB.ArenaId, theme: KB.ArenaId }> }} SideStoryMeta */
 
 /** @type {Record<string, SideStoryMeta>} */
 export const SIDE_STORY_META = {
   yogurt_yeti: {
     title: 'The Water Keeper',
     chapters: [
-      { title: 'Night Shift', hook: 'A hospital ward needs the ice road. Something is walking out of the sea.', arenaId: 'coastal_agro_port' },
-      { title: 'The Retaliation Order', hook: 'The Premier wants the wells poisoned. Glacier-04 thinks about cups.', arenaId: 'harbor_pier' },
-      { title: 'Hold the Ridge', hook: 'Small feet, thin snow, and every gun the Ark has left.', arenaId: 'green_ark_blastgates' },
+      { title: 'Night Shift', hook: 'A hospital ward needs the ice road. Something is walking out of the sea.', arenaId: 'story_ice_road', theme: 'coastal_agro_port' },
+      { title: 'The Retaliation Order', hook: 'The Premier wants the wells poisoned. Glacier-04 thinks about cups.', arenaId: 'story_waterworks', theme: 'harbor_pier' },
+      { title: 'Hold the Ridge', hook: 'Small feet, thin snow, and every gun the Ark has left.', arenaId: 'story_ridge_road', theme: 'green_ark_blastgates' },
     ],
   },
   melon_mint_mantis: {
     title: 'Last of the Orchard',
     chapters: [
-      { title: 'Eight Quiet Vats', hook: 'There were nine seedlings. Go back down and count.', arenaId: 'subterranean_hatchery' },
-      { title: 'The Bridge', hook: 'Meet the tortoise who smells of butter. Bring eight reasons.', arenaId: 'dmz_strait_bridge' },
-      { title: 'Two Left', hook: 'The muzzle is off. Somebody small is chirping on the platform.', arenaId: 'wasteland_ark_railyard' },
+      { title: 'Eight Quiet Vats', hook: 'There were nine seedlings. Go back down and count.', arenaId: 'story_hatchery_nine', theme: 'subterranean_hatchery' },
+      { title: 'The Bridge', hook: 'Meet the tortoise who smells of butter. Bring eight reasons.', arenaId: 'story_long_bridge', theme: 'dmz_strait_bridge' },
+      { title: 'Two Left', hook: 'The muzzle is off. Somebody small is chirping on the platform.', arenaId: 'story_terminus', theme: 'wasteland_ark_railyard' },
     ],
   },
   boba_basilisk: {
     title: 'Three Voices',
     chapters: [
-      { title: 'First Vote', hook: 'Taro remembers, Pearl obeys, Straw asks. All in favor?', arenaId: 'lantern_market' },
-      { title: 'Chorus Wire', hook: 'T.A.B.S. thinks three minds are two too many.', arenaId: 'atoll_proving_ground' },
-      { title: 'The Last Table, from the Gate', hook: 'You are the final boss. Try not to win.', arenaId: 'green_ark_blastgates' },
+      { title: 'First Vote', hook: 'Taro remembers, Pearl obeys, Straw asks. All in favor?', arenaId: 'story_lantern_night', theme: 'lantern_market' },
+      { title: 'Chorus Wire', hook: 'T.A.B.S. thinks three minds are two too many.', arenaId: 'story_calibration', theme: 'atoll_proving_ground' },
+      { title: 'The Last Table, from the Gate', hook: 'You are the final boss. Try not to win.', arenaId: 'story_ark_gate', theme: 'green_ark_blastgates' },
     ],
   },
 };

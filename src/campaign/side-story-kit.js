@@ -1,9 +1,12 @@
 // @ts-check
 /** Side Dishes — small builders that keep the story scripts readable (`src/campaign/side-story-kit.js`). */
 
+/** A place to visit: a vat, a mast, a freight car, or somewhere one of the Hydra's heads wants to go. @typedef {{ kind: string, x: number, z: number, yaw?: number, id?: string, live?: boolean, say?: string, label?: string, leaves?: boolean, told?: [string, string] }} StorySpot */
+
 /**
+ * `escort`, `gather`, `intercept`, `search` and `vote` are run by `story-field.js`.
  * @typedef {{
- *   type: 'smash' | 'hold' | 'duel' | 'wave' | 'stand',
+ *   type: 'smash' | 'hold' | 'duel' | 'wave' | 'stand' | 'escort' | 'gather' | 'intercept' | 'search' | 'vote',
  *   goal: string,
  *   beacon?: string,
  *   kinds?: string[],
@@ -23,7 +26,33 @@
  *   unleash?: boolean,
  *   cut?: import('./comic-data.js').ComicCutInSpec,
  *   half?: import('./comic-data.js').ComicCutInSpec,
- *   steps?: string[]
+ *   steps?: string[],
+ *   limit?: number,
+ *   limitWord?: string,
+ *   prints?: Array<[number, number]>,
+ *   path?: Array<[number, number]>,
+ *   from?: number,
+ *   to?: number,
+ *   gaps?: number[],
+ *   who?: 'sled' | 'cub',
+ *   speed?: number,
+ *   space?: number,
+ *   scare?: number,
+ *   shy?: number,
+ *   frozen?: string,
+ *   huddle?: string,
+ *   words?: [string, string],
+ *   dens?: Array<{ x: number, z: number, n: number, say?: string }>,
+ *   shelter?: string,
+ *   trucks?: Array<{ path: Array<[number, number]>, delay: number }>,
+ *   unload?: number,
+ *   spots?: StorySpot[],
+ *   inOrder?: boolean,
+ *   quiet?: boolean,
+ *   cut2open?: boolean,
+ *   options?: StorySpot[],
+ *   need?: number,
+ *   shock?: number
  * }} SideStage
  */
 
@@ -38,6 +67,7 @@
  *   guard?: number,
  *   leash: string,
  *   allies?: KB.TitanId[],
+ *   scenery?: StorySpot[],
  *   stages: SideStage[],
  *   win: [string, string],
  *   fail: [string, string],

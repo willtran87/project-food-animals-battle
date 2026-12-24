@@ -744,7 +744,7 @@ export function syncMainMusicScore(game, dt, isTitle) {
       : 0;
   const intensity = isFailed ? 0.12 : Math.min(1, ((game.player.boil || 0) / 100) * 0.65 + combatAdd);
   game.audio.updateScore(dt, {
-    arenaId: isFailed ? 'vault_interior' : game.city.arenaId,
+    arenaId: isFailed ? 'vault_interior' : game.city.themeId,
     era,
     intensity,
     calm: isFailed || isOutroWait,

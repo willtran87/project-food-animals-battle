@@ -63,6 +63,40 @@ try {
         cut: c.cutIn.ttl > 0,
       };
     };
+    /** The next corner on the way round rocks and standing buildings, so walkers do not need to climb. */
+    w.wayTo = (/** @type {number} */ x, /** @type {number} */ z) => {
+      const { bounds, staticColliders, buildings } = g.city;
+      const boxes = [...staticColliders, ...buildings.filter((/** @type {any} */ b) => !b.destroyed).map((/** @type {any} */ b) => ({ x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2 }))];
+      const S = 4;
+      const key = (/** @type {number} */ cx, /** @type {number} */ cz) => cx * 1000 + cz;
+      const shut = (/** @type {number} */ cx, /** @type {number} */ cz) => {
+        const [px, pz] = [cx * S, cz * S];
+        return px < bounds[0] || px > bounds[1] || pz < bounds[2] || pz > bounds[3] || boxes.some((b) => Math.abs(px - b.x) < b.hw + 6 && Math.abs(pz - b.z) < b.hd + 6);
+      };
+      const from = [Math.round(g.player.x / S), Math.round(g.player.z / S)];
+      // Searched from the far end, so the first step found is the next one to take
+      const seen = new Map([[key(Math.round(x / S), Math.round(z / S)), 0]]);
+      let edge = [[Math.round(x / S), Math.round(z / S)]];
+      while (edge.length && !seen.has(key(from[0], from[1]))) {
+        /** @type {number[][]} */
+        const next = [];
+        for (const [cx, cz] of edge) {
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            const k = key(cx + dx, cz + dz);
+            const here = cx + dx === from[0] && cz + dz === from[1];
+            const close = Math.hypot((cx + dx) * S - x, (cz + dz) * S - z) < 14;
+            if (seen.has(k) || (!here && !close && shut(cx + dx, cz + dz))) continue;
+            seen.set(k, key(cx, cz));
+            next.push([cx + dx, cz + dz]);
+          }
+        }
+        edge = next;
+      }
+      const step = seen.get(key(from[0], from[1]));
+      if (!step || Math.hypot(x - g.player.x, z - g.player.z) < 9) return { x, z };
+      const cx = Math.round(step / 1000);
+      return { x: cx * S, z: (step - cx * 1000) * S };
+    };
     /** Do what the stage asks for. */
     w.finishStage = () => {
       const c = g.campaign;
@@ -76,7 +110,48 @@ try {
           w.run(0.5);
         }
       }
-      for (let i = 0; i < 160 && live(); i++) {
+      const f = c.field;
+      const p = g.player;
+      const put = (/** @type {number} */ x, /** @type {number} */ z) => Object.assign(p, { x, z, vx: 0, vz: 0 });
+      /** Walk there, leaving footprints; the cubs follow. */
+      const walk = (/** @type {number} */ x, /** @type {number} */ z) => {
+        for (let k = 0; k < 400 && live(); k++) {
+          if (Math.hypot(x - p.x, z - p.z) < 5) return;
+          const to = w.wayTo(x, z);
+          const d = Math.hypot(to.x - p.x, to.z - p.z) || 1;
+          put(p.x + ((to.x - p.x) / d) * 1.3, p.z + ((to.z - p.z) / d) * 1.3);
+          w.run(1 / 15);
+        }
+      };
+      if (st.type === 'gather') {
+        for (const m of g.minions.pool) if (m.campaignTeam === 'enemy') m.receiveHit({ damage: 4000, knockX: 0, knockZ: 0, attackerTitan: p });
+        w.run(1.5);
+        for (const den of st.dens) {
+          walk(den.x, den.z);
+          walk(st.at[0], st.at[1]);
+          for (let k = 0; k < 10 && live(); k++) w.run(0.5);
+        }
+      }
+      for (let i = 0; i < 260 && live(); i++) {
+        if (st.type === 'escort') {
+          const gap = f.gapList.find((/** @type {any} */ q) => q.st === st && q.ice < 1);
+          if (gap) put(gap.x, gap.z);
+          else put(st.shy ? 70 : 42, f.convoy.path.at(f.convoy.lead).z);
+          for (const r of g.rivals) Object.assign(r, { x: -40, z: p.z > 0 ? -120 : 80 });
+        }
+        if (st.type === 'intercept') {
+          const k = f.trucks.find((/** @type {any} */ q) => q.state === 'go' && q.x !== undefined);
+          if (k) put(k.x, k.z);
+        }
+        if (st.type === 'search' || st.type === 'vote') {
+          const s = f._left().find((/** @type {any} */ q) => q.live !== false);
+          if (s) {
+            const side = s.x > 0 ? -1 : 1;
+            put(s.x + side * 9, s.z);
+            p.yaw = Math.atan2(-side, 0);
+            if (st.cut2open && p.canAct) p.startMove('light', p.yaw);
+          }
+        }
         if (st.type === 'wave') for (const m of c._waveMinions) m.receiveHit({ damage: 400, knockX: 0, knockZ: 0, attackerTitan: g.player });
         if (st.type === 'duel') g.rival.receiveHit({ damage: 160, armorDamage: 0, balanceDamage: 0, knockX: 0, knockZ: 0, attackerX: g.player.x, attackerZ: g.player.z, clockTime: g.resolver.clockTime });
         if (st.type === 'stand') {
@@ -171,6 +246,59 @@ try {
   assert.equal(retry.failed, 'failed');
   assert.deepEqual([retry.back.phase, retry.back.side.stage, retry.back.rivals, retry.back.standing], ['combat', 1, [], true], 'The checkpoint must bring the tortoise back, standing and not fighting');
   assert.deepEqual([retry.tooMuch, retry.stamp], ['failed', 'TOO MUCH']);
+
+  // ---- Every checkpoint puts finished stages back the way they were left
+  const back = await page.evaluate((stories) => {
+    const w = /** @type {any} */ (window);
+    const g = w.__battle.game;
+    const c = g.campaign;
+    const out = [];
+    for (const [id, chapters] of stories) {
+      for (let n = 1; n <= chapters; n++) {
+        c._startChapter(id, n, true);
+        const { stages } = c.side.chapter;
+        for (let i = 1; i < stages.length; i++) {
+          c._startChapter(id, n, true, i);
+          w.run(0.3);
+          const undone = stages.slice(0, i).flatMap((/** @type {any} */ st) => (st.type === 'search' ? st.spots.filter((/** @type {any} */ q) => q.live !== false && !c.field.spots.get(q).done) : []));
+          const broken = c.field.gapList.filter((/** @type {any} */ q) => stages.indexOf(q.st) < i && q.ice < 1);
+          const votes = stages.slice(0, i).reduce((/** @type {number} */ sum, /** @type {any} */ st) => sum + (st.type === 'vote' ? st.need : 0), 0);
+          const walked = stages[i - 1].type !== 'escort' || c.field.convoy.lead > 60;
+          const ok = c.phase === 'combat' && c.stageIdx === i && !undone.length && !broken.length && c.field.votes.size === votes && walked;
+          if (!ok) out.push(`${id} ${n}.${i + 1}: ${c.phase} at ${c.stageIdx}, ${undone.length} unsearched, ${broken.length} breaks, ${c.field.votes.size}/${votes} votes`);
+        }
+      }
+    }
+    return out;
+  }, Object.entries(SIDE_STORY_META).map(([id, m]) => /** @type {[string, number]} */ ([id, m.chapters.length])));
+  assert.deepEqual(back, [], 'Checkpoints must restore finished stages');
+
+  // ---- A truck that unloads and a clock that runs out both lose the chapter, and say so
+  const late = await page.evaluate(() => {
+    const w = /** @type {any} */ (window);
+    const g = w.__battle.game;
+    const c = g.campaign;
+    const out = [];
+    for (const [id, n, i] of [['yogurt_yeti', 2, 1], ['melon_mint_mantis', 1, 0]]) {
+      c._startChapter(id, n, true, i);
+      Object.assign(g.player, { x: 88, z: 86 });
+      for (let k = 0; k < 130 && c.phase === 'combat'; k++) w.run(1);
+      out.push([c.phase, c.failModal.querySelector('.cfm-stamp').textContent]);
+    }
+    return out;
+  });
+  assert.deepEqual(late, [['failed', 'TOO LATE'], ['failed', 'TOO LATE']]);
+
+  // ---- A normal fight afterwards has its own edges, view and nothing left over
+  const plain = await page.evaluate(() => {
+    const g = /** @type {any} */ (window).__battle.game;
+    g.campaign.stopCampaign();
+    g.city.setArena('downtown_bayfront');
+    const left = [g.city.bounds, g.soulsCam.wide, g.campaign.field.flocks.size, g.campaign.field.walls.length];
+    g.campaign.startStory('boba_basilisk', 3, true);
+    return left;
+  });
+  assert.deepEqual(plain, [null, 1, 0, 0], 'Story maps must leave nothing behind');
 
   // ---- Leaving: the title keeps the titan, the chapter list replays, and Banquet's campaign is unchanged
   await page.evaluate(() => {

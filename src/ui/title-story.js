@@ -59,7 +59,7 @@ function readSideView(titanId) {
     .join('');
   return {
     stage: chapter.arenaId,
-    backdrop: allDone ? 'eden_domes' : chapter.arenaId,
+    backdrop: allDone ? 'eden_domes' : chapter.theme,
     badge: `${meta.title.toUpperCase()} ${cleared.length}/${total}${allDone ? ' ★' : ''}`,
     track,
     hook: chapter.hook,

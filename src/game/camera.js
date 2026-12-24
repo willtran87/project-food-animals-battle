@@ -29,6 +29,8 @@ export class IsometricKaijuCamera {
 
     this.look = new THREE.Vector3(0, 9.5, 0);
     this.viewHeight = 46;
+    /** How much more ground to show than in a normal fight; story maps have things to watch besides the rival. */
+    this.wide = 1;
     this.camDist = pixel.camDist || 195;
 
     this.shakeAmp = 0;
@@ -123,7 +125,7 @@ export class IsometricKaijuCamera {
 
     const span = Math.hypot(maxX - minX, maxZ - minZ);
     const minSnapVH = active.length <= 2 ? 48 : 35;
-    this.viewHeight = clamp(34 + span * 0.44, minSnapVH, 86) * (TUNE.isoZoom || 0.78);
+    this.viewHeight = clamp(34 + span * 0.44, minSnapVH, 86) * (TUNE.isoZoom || 0.78) * this.wide;
     this._applyTransform(0, 0, 0);
   }
 
@@ -380,7 +382,7 @@ export class IsometricKaijuCamera {
     const minVH = (postMatchHero ? 45.5 : isSoloSiege ? 56.0 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
     const maxVH = isThreeWayLive ? 86 : 68;
     const reqHeight = Math.max(minVH, spanDepth, spanRight / aspect) + actionPull - this.zoomPunch;
-    const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78);
+    const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78) * (inGrapple || postMatchHero ? 1 : this.wide);
     this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : postMatchHero ? 4.2 : inGrapple ? 7.8 : 5.8, dt);
 
     this._applyTransform(sx, sy, sz);

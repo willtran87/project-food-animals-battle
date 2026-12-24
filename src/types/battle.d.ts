@@ -12,7 +12,8 @@ declare namespace KB {
     | 'dmz_strait_bridge'
     | 'capital_processing_citadel'
     | 'wasteland_ark_railyard'
-    | 'green_ark_blastgates';
+    | 'green_ark_blastgates'
+    | `story_${string}`;
   type BattleMode = 'duel_1v1' | 'four_way_ffa' | 'campaign';
   type ActionPhase =
     | 'idle'
