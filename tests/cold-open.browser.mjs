@@ -121,8 +121,13 @@ const playback = {
     const { ctx, page } = await visit({ query: '?coldopen=1' });
     await phaseIs(page, 'gate');
     await curtainGone(page);
+    // Behind the film the button is still sliding up from below the screen; read early, its place would be off the page
+    await waitForFn(page, () => {
+      const r = document.querySelector('#title-btn-start')?.getBoundingClientRect();
+      return Boolean(r?.height && r.bottom <= innerHeight);
+    });
     const play = await page.evaluate(() => {
-      const r = /** @type {HTMLElement} */ (document.querySelector('[data-tact="start"], #title-btn-start, .title-start-btn')).getBoundingClientRect();
+      const r = /** @type {HTMLElement} */ (document.querySelector('#title-btn-start')).getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
     await page.mouse.dblclick(play.x, play.y);
