@@ -3,27 +3,29 @@
  * World-Space Objective Beacons, Structural Popups, Demolition Chain & Story Barks (`src/ui/hud-world-telemetry.js`).
  */
 
-/** @type {HTMLElement | null} */
-let _cutinEl = null;
-/** @type {HTMLElement | null} */
-let _objHudEl = null;
-/** @type {HTMLElement | null} */
-let _standoffEl = null;
+import { placeLabel } from './hud-label-settle.js';
 
-/** @type {Array<{ left: number, top: number, right: number, bottom: number, pushDir: 'down' | 'up' }>} */
-let _hudSafeRects = [];
+/** @type {Array<{ left: number, top: number, right: number, bottom: number }>} */
+const _hudSafeRects = [];
 
-/** @type {Array<[string, 'down' | 'up']>} */
+/** The HUD panels that world labels must not cover */
 const SAFE_SELECTORS = [
-  ['.hud-left-top', 'down'],
-  ['#top-bar-actions', 'down'],
-  ['#arena-bar', 'down'],
-  ['#campaign-obj-hud', 'down'],
-  ['#standoff-banner', 'down'],
-  ['.demo-chain-pill', 'down'],
-  ['#comic-cutin', 'down'],
-  ['.hud-bottom-left', 'up'],
+  '.hud-left-top',
+  '#top-bar-actions',
+  '#arena-bar',
+  '#campaign-obj-hud',
+  '#standoff-banner',
+  '.demo-chain-pill',
+  '#comic-cutin',
+  '.hud-bottom-left',
+  '.clash-dock',
+  '.timing-prompt',
+  '.controls-card',
+  '.manual-pill-btn',
 ];
+
+/** Panels grow and shrink as cards and event messages come and go: measure again on the next frame. */
+const _panelWatch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => (_lastSafeRectMs = -1e9));
 
 /** @type {Map<string, HTMLElement>} */
 const _safeElCache = new Map();
@@ -51,11 +53,14 @@ export function refreshHudSafeRects(W, H, scale = 1) {
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   let visMask = 0;
   for (let i = 0; i < SAFE_SELECTORS.length; i++) {
-    const sel = SAFE_SELECTORS[i][0];
+    const sel = SAFE_SELECTORS[i];
     let el = _safeElCache.get(sel) || null;
     if (!el || !el.isConnected) {
       el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel));
-      if (el) _safeElCache.set(sel, el);
+      if (el) {
+        _safeElCache.set(sel, el);
+        _panelWatch?.observe(el);
+      }
     }
     const vis = Boolean(
       el &&
@@ -75,8 +80,7 @@ export function refreshHudSafeRects(W, H, scale = 1) {
   _hudSafeRects.length = 0;
   for (let i = 0; i < SAFE_SELECTORS.length; i++) {
     if ((visMask & (1 << i)) === 0) continue;
-    const [sel, pushDir] = SAFE_SELECTORS[i];
-    const el = _safeElCache.get(sel);
+    const el = _safeElCache.get(SAFE_SELECTORS[i]);
     if (!el || typeof el.getBoundingClientRect !== 'function') continue;
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H * scale || r.right <= 0 || r.left >= W * scale) continue;
@@ -85,13 +89,15 @@ export function refreshHudSafeRects(W, H, scale = 1) {
       top: r.top / scale - 10,
       right: r.right / scale + 12,
       bottom: r.bottom / scale + 10,
-      pushDir,
     });
   }
 }
 
+/** The panels as last measured, with a margin around each. */
+export const hudSafeRects = () => _hudSafeRects;
+
 /**
- * Clamp projected screen coordinates cleanly inside top/bottom HUD safe zones & away from live HUD/cut-in panels.
+ * Keep a label's target point inside the window, below the top bar and above the bottom row.
  * @param {number} sx
  * @param {number} sy
  * @param {number} W
@@ -109,71 +115,7 @@ export function clampWorldSafe(sx, sy, W, H, marginX = 76, topPad = 112, botPad 
   const maxX = Math.max(minX, W - marginX - halfW);
   const minY = topPad + boxH * anchorY;
   const maxY = Math.max(minY, H - botPad - boxH * (1 - anchorY));
-  const x = Math.max(minX, Math.min(maxX, Math.round(sx)));
-  let y = Math.max(minY, Math.min(maxY, Math.round(sy)));
-  const topOff = boxH * anchorY;
-  const botOff = boxH * (1 - anchorY);
-  if (_hudSafeRects.length > 0) {
-    for (let i = 0; i < _hudSafeRects.length; i++) {
-      const rc = _hudSafeRects[i];
-      if (x + halfW >= rc.left && x - halfW <= rc.right && y + botOff >= rc.top && y - topOff <= rc.bottom) {
-        y = rc.pushDir === 'up' ? Math.max(minY, Math.round(rc.top - 4 - botOff)) : Math.min(maxY, Math.round(rc.bottom + 4 + topOff));
-      }
-    }
-    return { x, y };
-  }
-  if (x - halfW < 416 && y - topOff < 228) y = Math.max(y, Math.round(232 + topOff));
-  if (x + halfW > 410 && x - halfW < W - 410 && y - topOff < 142) y = Math.max(y, Math.round(146 + topOff));
-  if (x - halfW < 394 && y + botOff > H - 158) y = Math.min(y, Math.round(H - 162 - botOff));
-  if (typeof document !== 'undefined') {
-    if (!_objHudEl || !_objHudEl.isConnected) _objHudEl = document.getElementById('campaign-obj-hud');
-    if (!_standoffEl || !_standoffEl.isConnected) _standoffEl = /** @type {HTMLElement | null} */ (document.querySelector('.standoff-banner'));
-    const midX = Math.abs(x - W * 0.5) < 245 + halfW;
-    if (midX && _objHudEl && !_objHudEl.classList.contains('hidden')) y = Math.max(y, Math.round(150 + topOff));
-    if (midX && _standoffEl && _standoffEl.style.display && _standoffEl.style.display !== 'none') y = Math.max(y, Math.round(186 + topOff));
-    if (!_cutinEl || !_cutinEl.isConnected) _cutinEl = document.getElementById('comic-cutin');
-    if (_cutinEl?.classList.contains('visible') && x + halfW >= W - 446 && y - topOff <= 268) {
-      y = Math.min(maxY, Math.round(272 + topOff));
-    }
-  }
-  return { x, y };
-}
-
-/**
- * Push overlapping projected world-space labels apart vertically across 2 sorted bounded passes.
- * @param {Array<{ x: number, y: number, minDy?: number, fixed?: boolean }>} items
- * @param {number} [minDy=36]
- * @param {number} [minDx=148]
- * @param {number} [topBound=106]
- * @param {number} [botBound=660]
- */
-export function repelWorldLabels(items, minDy = 36, minDx = 148, topBound = 106, botBound = 660) {
-  if (items.length < 2) return;
-  const order = items.map((_, i) => i).sort((a, b) => items[a].y - items[b].y);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < order.length; i++) {
-      const a = items[order[i]];
-      for (let j = i + 1; j < order.length; j++) {
-        const b = items[order[j]];
-        const effDy = Math.max(minDy, a.minDy || 0, b.minDy || 0);
-        if (Math.abs(a.x - b.x) < minDx && Math.abs(a.y - b.y) < effDy) {
-          if (!b.fixed) {
-            const down = a.y + effDy;
-            if (down <= botBound || a.fixed) {
-              b.y = Math.min(botBound, down);
-            } else {
-              a.y = Math.max(topBound, b.y - effDy);
-            }
-          } else if (!a.fixed) {
-            a.y = Math.max(topBound, b.y - effDy);
-          }
-        }
-      }
-    }
-  }
-  for (const it of items) {
-    if (!it.fixed) it.y = Math.max(topBound, Math.min(botBound, it.y));
-  }
+  return { x: Math.max(minX, Math.min(maxX, Math.round(sx))), y: Math.max(minY, Math.min(maxY, Math.round(sy))) };
 }
 
 /**
@@ -201,38 +143,14 @@ export function dedupeStructPopup(popups, text, wx, wz) {
 }
 
 /**
- * Repel overlapping projected world tags/popups and apply their final `translate3d` transforms cleanly.
- * @param {Array<{ el?: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string, minDy?: number, fixed?: boolean }>} items
- * @param {number} [minDy=30]
- * @param {number} [minDx=128]
- * @param {number} [topBound=102]
- * @param {number} [W=1280]
- * @param {number} [H=720]
- */
-export function layoutWorldOverTags(items, minDy = 30, minDx = 128, topBound = 102, W = 1280, H = 720) {
-  if (items.length > 1) repelWorldLabels(items, minDy, minDx, topBound, Math.max(240, H - 82));
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!it.el || it.fixed) continue;
-    const clamped = clampWorldSafe(it.x, it.y, W, H, 68, 108, 82, it.halfW ?? 56, it.boxH ?? 22, it.anchorY ?? 1);
-    it.x = clamped.x;
-    it.y = clamped.y;
-    it.el.style.transform = `translate3d(${it.x}px, ${it.y}px, 0)${it.anchor ? ` ${it.anchor}` : ''}`;
-  }
-}
-
-/**
- * Step & project floating combat damage popups, demolition chain decay, and repelled structural popups.
+ * Step & project floating combat damage popups, demolition chain decay, and structural popups.
  * @param {any} hud
  * @param {any} pixel
  * @param {number} dt
- * @returns {Array<{ x: number, y: number }>}
  */
 export function layoutDamageAndStructPopups(hud, pixel, dt) {
   const W = pixel.W || 1280;
   const H = pixel.H || 720;
-  /** @type {Array<{ el: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string }>} */
-  const floatSlots = [];
   for (let i = 0; i < hud.pool.length; i++) {
     const p = hud.pool[i];
     if (!p.active) continue;
@@ -250,19 +168,9 @@ export function layoutDamageAndStructPopups(hud, pixel, dt) {
     p.el.style.display = 'block';
     const prog = p.age / p.dur;
     p.el.style.opacity = prog > 0.65 ? ((1 - prog) / 0.35).toFixed(2) : '1';
-    const isComic = p.el.classList.contains('pop-comic');
-    const safeFl = clampWorldSafe(hud._pt.x + p.jx, hud._pt.y - p.age * 24, W, H, 76, 98, 78, isComic ? 52 : 28, 24, 0);
-    floatSlots.push({
-      el: p.el,
-      x: safeFl.x,
-      y: safeFl.y,
-      halfW: isComic ? 52 : 28,
-      boxH: 24,
-      anchorY: 0,
-      anchor: 'translate(-50%, 0)',
-    });
+    const at = clampWorldSafe(hud._pt.x + p.jx, hud._pt.y - p.age * 24, W, H, 76, 98, 78, 28, 24, 0);
+    placeLabel(p.el, at.x, at.y, 'translate(-50%, 0%)');
   }
-  layoutWorldOverTags(floatSlots, 24, 96, 86, W, H);
   if (hud._demoChainT > 0) {
     hud._demoChainT = Math.max(0, hud._demoChainT - dt);
     if (hud.demoChainFill) hud.demoChainFill.style.transform = `scaleX(${(hud._demoChainT / 3.2).toFixed(3)})`;
@@ -271,8 +179,6 @@ export function layoutDamageAndStructPopups(hud, pixel, dt) {
       if (hud.demoChainPill) hud.demoChainPill.style.display = 'none';
     }
   }
-  /** @type {Array<{ s: any, x: number, y: number, popScale: number, op: string }>} */
-  const popItems = [];
   for (let i = 0; i < hud.structPopups.length; i++) {
     const s = hud.structPopups[i];
     if (!s.active) continue;
@@ -286,25 +192,14 @@ export function layoutDamageAndStructPopups(hud, pixel, dt) {
       s.el.style.display = 'none';
       continue;
     }
-    const safeSp = clampWorldSafe(hud._pt.x + ((i % 3) - 1) * 26, hud._pt.y - s.age * 22, W, H, 88, 108, 86, 84, 30, 1);
+    const at = clampWorldSafe(hud._pt.x, hud._pt.y - s.age * 22, W, H, 88, 108, 86, 84, 30, 1);
     const pr = s.age / s.dur;
     const isMaj = s.el.classList.contains('struct-major');
     const popScale = 1 + (1 - Math.min(1, s.age / 0.14)) * (isMaj ? 0.38 : 0.12);
-    popItems.push({ s, x: safeSp.x, y: safeSp.y, popScale, op: pr > 0.65 ? ((1 - pr) / 0.35).toFixed(2) : '1' });
+    s.el.style.display = 'block';
+    s.el.style.opacity = pr > 0.65 ? ((1 - pr) / 0.35).toFixed(2) : '1';
+    placeLabel(s.el, at.x, at.y, `scale(${popScale.toFixed(2)}) translate(-50%, -100%)`);
   }
-  if (popItems.length > 0) {
-    const comb = [...floatSlots.map((f) => ({ x: f.x, y: f.y, fixed: true })), ...popItems];
-    repelWorldLabels(comb, 26, 128, 108, Math.max(240, H - 86));
-  }
-  for (const item of popItems) {
-    const clamped = clampWorldSafe(item.x, item.y, W, H, 88, 108, 86, 84, 30, 1);
-    item.x = clamped.x;
-    item.y = clamped.y;
-    item.s.el.style.display = 'block';
-    item.s.el.style.opacity = item.op;
-    item.s.el.style.transform = `translate3d(${item.x}px, ${item.y}px, 0) translate(-50%, -100%) scale(${item.popScale.toFixed(2)})`;
-  }
-  return [...floatSlots.map((f) => ({ x: f.x, y: f.y })), ...popItems.map((p) => ({ x: p.x, y: p.y }))];
 }
 
 /**
@@ -411,9 +306,8 @@ export function createWorldTelemetryNodes(host) {
  * @param {any} player
  * @param {Array<{ bldId?: string | number, wx: number, wy: number, wz: number, label: string, color: string, hpFrac?: number }> | undefined} campaignBeacons
  * @param {number} dt
- * @param {Array<{ x: number, y: number, minDy?: number }>} [occupiedSlots]
  */
-export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt, occupiedSlots = []) {
+export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt) {
   const W = pixel.W || 1280;
   const H = pixel.H || 720;
   const ha = /** @type {any} */ (hud);
@@ -421,8 +315,6 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt, o
   const hpMap = ha._beaconHpMap || (ha._beaconHpMap = new Map());
   /** @type {Map<string, number>} */
   const flashMap = ha._beaconFlashMap || (ha._beaconFlashMap = new Map());
-  /** @type {Array<{ el: HTMLElement, x: number, y: number, op: string, minDy?: number }>} */
-  const labelSlots = [];
   for (let i = 0; i < hud.objBeacons.length; i++) {
     const bkUi = hud.objBeacons[i];
     const el = bkUi.root;
@@ -437,7 +329,8 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt, o
     const safePt = clampWorldSafe(hud._pt.x, hud._pt.y, W, H, 68, 112, 82, 68, 28, 1);
     const dist = Math.hypot(b.wx - player.x, b.wz - player.z);
     el.style.display = 'flex';
-    labelSlots.push({ el, x: safePt.x, y: safePt.y, op: off ? '0.86' : '1', minDy: 34 });
+    el.style.opacity = off ? '0.86' : '1';
+    placeLabel(el, safePt.x, safePt.y, 'translate(-50%, -100%)');
     const arrow = off
       ? hud._pt.x < 56
         ? '◄ '
@@ -496,17 +389,7 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt, o
     const safeBk = clampWorldSafe(hud._pt.x, hud._pt.y - sameActorAhead * 44, W, H, 96, 112, 86, 86, 36, 1);
     bk.el.style.display = 'block';
     const prog = bk.age / bk.dur;
-    labelSlots.push({ el: bk.el, x: safeBk.x, y: safeBk.y, op: prog > 0.78 ? ((1 - prog) / 0.22).toFixed(2) : '1', minDy: 44 });
-  }
-
-  /** @type {Array<{ x: number, y: number, minDy?: number, fixed?: boolean }>} */
-  const shared = occupiedSlots.map((s) => ({ x: s.x, y: s.y, minDy: s.minDy, fixed: true }));
-  shared.push(...labelSlots);
-  repelWorldLabels(shared, 36, 148, 106, Math.max(240, H - 86));
-  for (let i = 0; i < labelSlots.length; i++) {
-    const ls = labelSlots[i];
-    const cl = clampWorldSafe(ls.x, ls.y, W, H, 68, 108, 82, 82, 34, 1);
-    ls.el.style.opacity = ls.op;
-    ls.el.style.transform = `translate3d(${cl.x}px, ${cl.y}px, 0) translate(-50%, -100%)`;
+    bk.el.style.opacity = prog > 0.78 ? ((1 - prog) / 0.22).toFixed(2) : '1';
+    placeLabel(bk.el, safeBk.x, safeBk.y, 'translate(-50%, -100%)');
   }
 }

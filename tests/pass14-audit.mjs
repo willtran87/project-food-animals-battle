@@ -10,7 +10,6 @@ import * as THREE from 'three';
 import { IsometricKaijuCamera } from '../src/game/camera.js';
 import { isArenaWaterZone } from '../src/world/arenas.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
-import { layoutWorldOverTags } from '../src/ui/hud-world-telemetry.js';
 import { playTapePlaybackSfx, playTabsVoiceSfx } from '../src/core/narrative-audio.js';
 import { ISSUE_6_CUTINS, ISSUE_6_INTRO, ISSUE_7_CUTINS, ISSUE_7_EPILOGUE, COURSE_BONUS_LOGS } from '../src/campaign/comic-data-late.js';
 
@@ -138,12 +137,7 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   const wthSrc = readFileSync('src/gfx/weather.js', 'utf8');
   assert.ok((wthSrc.includes('Math.sin(cyc * Math.PI) * 0.35') || wthSrc.includes('dd._cycId !== cycId')) && wthSrc.includes('sx: 0.24'));
 
-  // 7. HUD Overlap Repulsion, Title Env Rain & CSS Guard
-  const fakeEl = () => /** @type {any} */ ({ style: { transform: '' } });
-  const aTag = { el: fakeEl(), x: 200, y: 240, anchor: 'translate(-50%, -100%)' };
-  const bTag = { el: fakeEl(), x: 204, y: 242, anchor: 'translate(-50%, -100%)' };
-  layoutWorldOverTags([aTag, bTag], 30, 128, 102);
-  assert.notEqual(aTag.y, bTag.y, 'layoutWorldOverTags must vertically separate colliding projected labels');
+  // 7. Title Env Rain & CSS Guard
   const titleFxSrc = readFileSync('src/ui/title-env-fx.js', 'utf8');
   assert.ok(titleFxSrc.includes('p.kind = 4') && titleFxSrc.includes('changed && this.particles'));
   const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');

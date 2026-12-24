@@ -564,6 +564,36 @@ try {
     await page.screenshot({ path: join(shotDir, '30-duel-1v1-hud.png') });
   }
 
+  // Clicking into another window pauses the fight, once; on the title screen it does nothing
+  const leaveWindow = () =>
+    page.evaluate(() => {
+      const g = /** @type {any} */ (window).__battle.game;
+      g.held = false;
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('blur'));
+      g.held = true;
+      return g.userPaused;
+    });
+  assert.equal(await leaveWindow(), true, 'Leaving the window must pause a live fight and keep it paused');
+  await page.evaluate(() => /** @type {any} */ (window).__battle.game.openTitleMenu());
+  assert.equal(await leaveWindow(), false, 'Leaving the window on the title screen must not pause anything');
+
+  // The volume slider drives the speakers, and raising it while muted brings the sound back
+  const volume = await page.evaluate(() => {
+    const g = /** @type {any} */ (window).__battle.game;
+    g.tunePanel.toggle();
+    const slider = /** @type {HTMLInputElement} */ (document.getElementById('tune-volume'));
+    const set = (/** @type {string} */ v) => {
+      slider.value = v;
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
+      return [g.audio._volume, g.audio.muted];
+    };
+    const seen = [[g.audio._volume, g.audio.muted], set('0.4'), set('0.8')];
+    g.tunePanel.toggle();
+    return seen;
+  });
+  assert.deepEqual(volume, [[1, true], [0.4, true], [0.8, false]], 'The volume slider must set the volume and unmute when raised');
+
   assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
 
   console.log(`Browser smoke passed! Worst simulation step: ${worstStepMs.toFixed(2)} ms.`);

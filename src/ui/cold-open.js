@@ -6,6 +6,8 @@
  * The film streams on its own request after boot assets are ready, so it never slows the game's own loading.
  */
 import './cold-open.css';
+import { volumeToGain } from '../core/audio.js';
+import { TUNE } from '../core/tune.js';
 
 const FILM_URL = new URL('../../cinematics/cold-open/cold-open.mp4', import.meta.url).href;
 export const COLD_OPEN_SEEN_KEY = 'wild-harvest-cold-open-v1';
@@ -152,6 +154,7 @@ export class ColdOpen {
     this._armStallTimer();
     this._showHint();
     video.muted = Boolean(this.game.audio.muted);
+    video.volume = volumeToGain(TUNE.volume);
     video.play().catch((err) => {
       // A controller press does not count as permission for sound in every browser: play it silent instead.
       if (err?.name !== 'NotAllowedError' || video !== this.video || video.muted) return;

@@ -12,12 +12,12 @@ import {
   clampWorldSafe,
   createWorldTelemetryNodes,
   dedupeStructPopup,
+  hudSafeRects,
   layoutDamageAndStructPopups,
-  layoutWorldOverTags,
   refreshHudSafeRects,
-  repelWorldLabels,
   updateBeaconsAndBarks,
 } from './hud-world-telemetry.js';
+import { placeLabel, settleLabels } from './hud-label-settle.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
@@ -87,6 +87,11 @@ export class HudWorldOverlay {
     this.barks = nodes.barks;
     this._nextBark = 0;
     this.heldPropTag = nodes.heldPropTag;
+
+    /** Everything that hangs in the world, most important first; pop-ups fit in around the rest. */
+    this._labels = [els.flankEl, ...els.overTags.map((t) => t.root), ...(this.heldPropTag ? [this.heldPropTag] : []), ...this.setpieceTags]
+      .concat(this.barks.map((b) => b.el), this.objBeacons.map((b) => b.root), this.minionTags.map((t) => t.root));
+    this._popups = [...els.floats, ...this.structPopups.map((s) => s.el)];
   }
 
   reset() {
@@ -400,7 +405,7 @@ export class HudWorldOverlay {
     pixel.W = (screen.W || 1280) / this.uiScale;
     pixel.H = (screen.H || 720) / this.uiScale;
     refreshHudSafeRects(pixel.W, pixel.H, this.uiScale);
-    const popOcc = layoutDamageAndStructPopups(this, pixel, dt);
+    layoutDamageAndStructPopups(this, pixel, dt);
 
     // 2. Range-Aware Ground-Cursor Aim Guide (Default) & Optional Rival Lock-On Reticle
     const anyRivalAlive = rivals.some((r) => r.isAlive);
@@ -499,8 +504,6 @@ export class HudWorldOverlay {
     let flankScrY = 0;
     let bestFlankUrgency = -Infinity;
 
-    /** @type {Array<{ el: HTMLElement, x: number, y: number, halfW?: number, boxH?: number, anchorY?: number, anchor?: string }>} */
-    const tagSlots = [];
     for (let i = 0; i < this.els.overTags.length; i++) {
       const tagUi = this.els.overTags[i];
       const rv = rivals[i];
@@ -534,7 +537,7 @@ export class HudWorldOverlay {
           if (vis || clampedOffscreen) {
             const rvHalfW = clampedOffscreen ? 124 : 84;
             const safeRv = clampWorldSafe(this._pt.x, this._pt.y, W, H, 68, 108, 72, rvHalfW, 28, 1);
-            tagSlots.push({ el: tagUi.root, x: safeRv.x, y: safeRv.y, halfW: rvHalfW, boxH: 28, anchorY: 1, anchor: 'translate(-50%, -100%)' });
+            placeLabel(tagUi.root, safeRv.x, safeRv.y, 'translate(-50%, -100%)');
             tagUi.root.style.opacity = clampedOffscreen ? '0.86' : '1';
             tagUi.root.classList.toggle('toppled', rv.phase === 'toppled');
             tagUi.root.classList.toggle('warn-grab', Boolean(rvGrab));
@@ -618,15 +621,13 @@ export class HudWorldOverlay {
         26,
         0.5
       );
-      const wx = safeFl.x;
-      const wy = safeFl.y;
       const mvKind = flanker.currentMove?.kind || 'heavy';
       const warnColor = mvKind === 'clinch_attempt' ? '#ff5c5c' : mvKind === 'breath' ? '#7ef6ff' : '#ffd24c';
       const tagKind = mvKind === 'clinch_attempt' ? 'Grab' : mvKind === 'breath' ? 'Beam' : mvKind === 'charge_heavy' ? 'Leap' : 'Strike';
       this.els.flankEl.style.display = 'flex';
       this.els.flankEl.style.borderColor = warnColor;
       this.els.flankEl.style.color = warnColor;
-      this.els.flankEl.style.transform = `translate3d(${wx}px, ${wy}px, 0)`;
+      placeLabel(this.els.flankEl, safeFl.x, safeFl.y, 'translate(-50%, -50%)');
       this.els.flankArrow.style.transform = `rotate(${Math.round((ang * 180) / Math.PI)}deg)`;
       const fTxt = `${tagKind} from ${flanker.spec.name}!`;
       this.els.flankText.textContent !== fTxt && (this.els.flankText.textContent = fTxt);
@@ -659,7 +660,7 @@ export class HudWorldOverlay {
       const distPlayer = Math.hypot(m.x - player.x, m.z - player.z);
       const isDimMinion = !isAlly && !isAlpha && !isOff && distPlayer > 36 && m.hp >= mMax * 0.99;
       mTag.root.style.opacity = isAlly && isOff ? '0.86' : isDimMinion ? '0.60' : '0.88';
-      tagSlots.push({ el: mTag.root, x: safeMin.x, y: safeMin.y, anchor: 'translate(-50%, -100%)' });
+      placeLabel(mTag.root, safeMin.x, safeMin.y, 'translate(-50%, -100%)');
       const dispName = isPip ? 'Pip' : isAlpha ? 'Alpha Sprout' : m.spec.name;
       const pipArrow =
         isAlly && isOff
@@ -681,24 +682,23 @@ export class HudWorldOverlay {
       }
       mTag.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, m.hp / mMax)).toFixed(3)})`;
     }
-    layoutWorldOverTags([...popOcc.map((o) => ({ x: o.x, y: o.y, fixed: true })), ...tagSlots], 32, 150, 102, pixel.W, pixel.H);
 
     const arenaEnv = /** @type {any} */ (player)?._cityRef?.arenaEnv;
     const prompts = arenaEnv && player.isAlive ? arenaEnv.getInteractivePrompts(player) : null;
     const hasSetpieceF = Boolean(prompts?.some((/** @type {any} */ pr) => pr.label.startsWith('[F')));
 
-    /** @type {Array<{ el: HTMLElement, x: number, y: number, anchor: string }>} */
-    const promptItems = [];
+    const prompt = (/** @type {HTMLElement} */ el, /** @type {string} */ anchor) => {
+      const at = clampWorldSafe(this._pt.x, this._pt.y, pixel.W, pixel.H, 100, 106, 86, 86, 28, anchor.includes('-100%') ? 1 : 0.5);
+      el.style.display = 'block';
+      placeLabel(el, at.x, at.y, anchor);
+    };
     // 4b. Diegetic Held Architectural Weapon Tag & `[F] RIP PROP` Pre-Pickup Prompt
     if (this.heldPropTag) {
-      const W = pixel.W;
-      const H = pixel.H;
       const heldLabel = player.isAlive ? /** @type {any} */ (player).heldPropLabel || '' : '';
       if (heldLabel && pixel.worldToScreen(player.x, 17.8 + (player.y || 0), player.z, this._pt)) {
-        const safeHp = clampWorldSafe(this._pt.x, this._pt.y, W, H, 100, 106, 86);
         const hTxt = `${grappleKey}: hurl ${heldLabel.toLowerCase()}`;
         if (this.heldPropTag.textContent !== hTxt) this.heldPropTag.textContent = hTxt;
-        promptItems.push({ el: this.heldPropTag, x: safeHp.x, y: safeHp.y, anchor: 'translate(-50%, -100%)' });
+        prompt(this.heldPropTag, 'translate(-50%, -100%)');
       } else {
         const cityRef = /** @type {any} */ (player)._cityRef;
         const rivalClose = rivals.some((r) => r?.isAlive && Math.hypot(r.x - player.x, r.z - player.z) <= 18.5);
@@ -707,10 +707,9 @@ export class HudWorldOverlay {
             ? findRipPromptTarget(cityRef, player, grappleKey)
             : null;
         if (grabTarget && pixel.worldToScreen(grabTarget.x, grabTarget.y, grabTarget.z, this._pt)) {
-          const safeRp = clampWorldSafe(this._pt.x, this._pt.y, W, H, 100, 106, 86);
           const gTxt = promptText(grabTarget.label);
           if (this.heldPropTag.textContent !== gTxt) this.heldPropTag.textContent = gTxt;
-          promptItems.push({ el: this.heldPropTag, x: safeRp.x, y: safeRp.y, anchor: 'translate(-50%, -100%)' });
+          prompt(this.heldPropTag, 'translate(-50%, -100%)');
         } else {
           this.heldPropTag.style.display = 'none';
         }
@@ -727,7 +726,6 @@ export class HudWorldOverlay {
       }
       const vis = pixel.worldToScreen(pr.wx, pr.wy, pr.wz, this._pt);
       if (vis) {
-        const safeSp = clampWorldSafe(this._pt.x, this._pt.y, pixel.W, pixel.H, 110, 106, 86);
         const pTxt = promptText(pr.label);
         if (el.textContent !== pTxt) el.textContent = pTxt;
         if (el.dataset.c !== pr.color) {
@@ -735,26 +733,15 @@ export class HudWorldOverlay {
           el.style.color = pr.color;
           el.style.borderColor = pr.color;
         }
-        promptItems.push({ el, x: safeSp.x, y: safeSp.y, anchor: 'translate(-50%, -50%)' });
+        prompt(el, 'translate(-50%, -50%)');
       } else {
         el.style.display = 'none';
       }
     }
-    if (promptItems.length > 0) {
-      const occPrompts = [...popOcc.map((o) => ({ x: o.x, y: o.y, fixed: true })), ...tagSlots.map((t) => ({ x: t.x, y: t.y, fixed: true })), ...promptItems];
-      repelWorldLabels(occPrompts, 32, 150, 106, Math.max(240, pixel.H - 82));
-    }
-    const W2 = pixel.W;
-    const H2 = pixel.H;
-    for (const pi of promptItems) {
-      const cl = clampWorldSafe(pi.x, pi.y, W2, H2, 100, 106, 86, 86, 28, pi.anchor.includes('-100%') ? 1 : 0.5);
-      pi.x = cl.x;
-      pi.y = cl.y;
-      pi.el.style.display = 'block';
-      pi.el.style.transform = `translate3d(${pi.x}px, ${pi.y}px, 0) ${pi.anchor}`;
-    }
-
     // 6-7. Campaign World-Space Objective Beacons & 3D World-Space Comic Story Speech Bubbles
-    updateBeaconsAndBarks(this, pixel, player, campaignBeacons, dt, [...popOcc, ...tagSlots, ...promptItems]);
+    updateBeaconsAndBarks(this, pixel, player, campaignBeacons, dt);
+
+    // 8. Every label is aimed: give each its own space, clear of the panels
+    settleLabels(this._labels, this._popups, hudSafeRects(), pixel.W, pixel.H);
   }
 }

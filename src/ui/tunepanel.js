@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Settings panel, opened with the backquote key (`src/ui/tunepanel.js`). Every change applies live.
- * Picture and comfort options come first; the fight-feel sliders sit folded away below them.
+ * Sound, picture and comfort options come first; the fight-feel sliders sit folded away below them.
  */
 import { TUNE, TUNE_META, resetTune, saveTune } from '../core/tune.js';
 
@@ -14,6 +14,7 @@ const PRESETS = {
   hd: { rows: 520, bloom: 0.85, label: 'Sharp' },
 };
 
+const SOUND = /** @type {TuneKey[]} */ (['volume']);
 const PICTURE = /** @type {TuneKey[]} */ (['pixelRows', 'bloomAmt', 'isoZoom', 'isoElevDeg']);
 const COMFORT = /** @type {TuneKey[]} */ (['hudScale', 'shakeMul', 'hitstopMul']);
 const TOGGLES = /** @type {TuneKey[]} */ (['colorblindHud']);
@@ -73,11 +74,13 @@ export class TunePanel {
     };
     const toggle = (/** @type {TuneKey} */ key) =>
       `<label class="tune-check"><input type="checkbox" data-key="${key}" ${TUNE[key] ? 'checked' : ''} />${TUNE_META[key][3]}</label>`;
-    const feel = /** @type {TuneKey[]} */ (Object.keys(TUNE_META)).filter((k) => ![...PICTURE, ...COMFORT, ...TOGGLES].includes(k));
+    const feel = /** @type {TuneKey[]} */ (Object.keys(TUNE_META)).filter((k) => ![...SOUND, ...PICTURE, ...COMFORT, ...TOGGLES].includes(k));
     const feelOpen = Boolean(this.el.querySelector('details')?.open);
 
     this.el.innerHTML = `
       <div class="tune-title">Settings<span id="tune-fps"></span><button class="ui-btn" data-tune-act="close">Close</button></div>
+      <div class="tune-heading">Sound</div>
+      ${SOUND.map(slider).join('')}
       <div class="tune-heading">Picture</div>
       <div class="tune-presets">
         ${Object.entries(PRESETS)

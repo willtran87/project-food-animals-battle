@@ -9,7 +9,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { getBiomeFootstepFx, stepCenterpieceDistress } from '../src/world/destruction-fx.js';
 import { resetCampaignBossTactics } from '../src/campaign/campaign-boss-tactics.js';
 import { resetCampaignStoryFlags } from '../src/campaign/campaign-story-beats.js';
-import { dedupeStructPopup, repelWorldLabels } from '../src/ui/hud-world-telemetry.js';
+import { dedupeStructPopup } from '../src/ui/hud-world-telemetry.js';
 import { isArenaWaterZone } from '../src/world/arenas.js';
 import { KEY_TILE } from '../src/gfx/atlas-patterns.js';
 
@@ -42,20 +42,7 @@ export function runPass15Audits(ctx) {
   assert.equal(typeof resetCampaignStoryFlags, 'function');
   assert.ok(statSync('src/campaign/comic-panel.js').size <= 34816, 'comic-panel.js must stay within 34 KB lint budget');
 
-  // 4. Unified HUD label repulsion & rapid popup deduplication
-  const stacked = [
-    { x: 500, y: 210, minDy: 34 },
-    { x: 508, y: 214, minDy: 34 },
-    { x: 514, y: 218, minDy: 44 },
-  ];
-  repelWorldLabels(stacked, 36, 148, 106, 660);
-  for (let i = 0; i < stacked.length; i++) {
-    assert.ok(stacked[i].y >= 106 && stacked[i].y <= 660, 'Repelled labels must remain inside vertical safe bounds');
-    for (let j = i + 1; j < stacked.length; j++) {
-      const req = Math.max(36, stacked[i].minDy || 0, stacked[j].minDy || 0);
-      assert.ok(Math.abs(stacked[i].y - stacked[j].y) >= req, `Stacked labels ${i}/${j} must separate by >= ${req}px`);
-    }
-  }
+  // 4. Rapid popup deduplication
   /** @type {any[]} */
   const mockPopups = [{
     active: true,

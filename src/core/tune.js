@@ -24,6 +24,8 @@ export const TUNE_DEFAULTS = {
   shakeMul: 1.25,
   pixelRows: 380,
   bloomAmt: 0.78,
+  // Sound
+  volume: 1.0,
   // HUD accessibility & presentation
   hudScale: 1.0,
   colorblindHud: 0,
@@ -47,6 +49,7 @@ export const TUNE_META = {
   shakeMul: [0.0, 2.0, 0.05, 'Screen shake'],
   pixelRows: [260, 720, 20, 'Pixel detail'],
   bloomAmt: [0.0, 1.25, 0.05, 'Glow'],
+  volume: [0.0, 1.0, 0.05, 'Volume'],
   hudScale: [0.8, 1.25, 0.05, 'Size of text and bars'],
   colorblindHud: [0, 1, 1, 'High-contrast bars for colorblind players'],
 };
@@ -75,7 +78,16 @@ try {
   /* ignore storage errors */
 }
 
+/** @type {Set<() => void>} */
+const listeners = new Set();
+
+/** Run `fn` after every settings change. @param {() => void} fn */
+export function onTuneChange(fn) {
+  listeners.add(fn);
+}
+
 export function saveTune() {
+  for (const fn of listeners) fn();
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(TUNE));

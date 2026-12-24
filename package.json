@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "lint": "node tests/lint.mjs",
     "typecheck": "tsc --noEmit -p .",
-    "test:unit": "node tests/combat.test.mjs && node tests/tactics.test.mjs && node tests/attachment-audit.mjs && node tests/gait-audit.mjs && node tests/contact-audit.mjs && node tests/motion-audit.mjs && node tests/boil-audit.mjs && node tests/skin-audit.mjs && node tests/arm-audit.mjs && node tests/carriage-audit.mjs && node tests/minion-audit.mjs && node tests/arena-audit.mjs && node tests/perf-opt.test.mjs && node tests/side-stories.test.mjs",
+    "test:unit": "node tests/combat.test.mjs && node tests/tactics.test.mjs && node tests/attachment-audit.mjs && node tests/gait-audit.mjs && node tests/contact-audit.mjs && node tests/motion-audit.mjs && node tests/boil-audit.mjs && node tests/label-audit.mjs && node tests/skin-audit.mjs && node tests/arm-audit.mjs && node tests/carriage-audit.mjs && node tests/minion-audit.mjs && node tests/arena-audit.mjs && node tests/perf-opt.test.mjs && node tests/side-stories.test.mjs",
     "test:setup": "playwright install chromium",
     "test:smoke": "node tests/smoke.browser.mjs",
     "test:campaign": "node tests/campaign.browser.mjs",

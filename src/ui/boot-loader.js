@@ -6,6 +6,7 @@
  * then smoothly dissolves directly into the fully assembled Title Screen (zero 4-way battle flash or pop-in).
  */
 
+import { pauseWhenAway } from './away-pause.js';
 import { shouldAutoPlayColdOpen } from './cold-open.js';
 
 /**
@@ -71,6 +72,7 @@ export function dismissBootCurtain(instant = false) {
  */
 export function runInitialBootSequence(game, opts) {
   const isWebDriver = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
+  pauseWhenAway(game);
 
   if (opts.skipTitle) {
     game.ensureShadersWarmed();

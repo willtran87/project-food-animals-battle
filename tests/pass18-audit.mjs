@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { clampWorldSafe, layoutWorldOverTags } from '../src/ui/hud-world-telemetry.js';
+import { clampWorldSafe } from '../src/ui/hud-world-telemetry.js';
 import { queueNeighborDominoChain, stepDebrisBounceAndSettle, stepDominoChainQueue } from '../src/world/debris-physics.js';
 
 /**
@@ -131,9 +131,6 @@ export function runPass18Audits(ctx) {
   // Behavioral HUD Telemetry Clamping
   const edgeFlank = clampWorldSafe(1275, 700, 1280, 720, 92, 108, 86, 58, 24, 0.5);
   assert.ok(edgeFlank.x <= 1280 - 92 - 58 && edgeFlank.y <= 720 - 86 - 12, 'Centered anchorY=0.5 flank badge must clamp inside safe AABB');
-  const fakeTagEl = /** @type {any} */ ({ style: { transform: '' } });
-  layoutWorldOverTags([{ el: fakeTagEl, x: 10, y: 10, halfW: 104, boxH: 22, anchorY: 1, anchor: 'translate(-50%, -100%)' }], 30, 128, 102, 1280, 720);
-  assert.ok(fakeTagEl.style.transform.includes('translate(-50%, -100%)'), 'layoutWorldOverTags must apply anchor transform with custom halfW');
 
   const hudWorldSrc = readFileSync('src/ui/hud-world.js', 'utf8');
   assert.ok(hudWorldSrc.includes("classList.toggle('warn-grab'") && hudWorldSrc.includes("classList.toggle('warn-parry'") && hudWorldSrc.includes("classList.toggle('warn-open'"), 'Reticle must toggle warn-grab, warn-parry, and warn-open classes');
