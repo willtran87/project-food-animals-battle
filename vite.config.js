@@ -2,7 +2,13 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
-  server: { port: 5205, strictPort: false, host: '127.0.0.1' },
+  server: {
+    port: 5205,
+    strictPort: false,
+    host: '127.0.0.1',
+    // Git Bash can drop a locked crash file here, and watching it stops the server.
+    watch: { ignored: ['**/*.stackdump'] },
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
