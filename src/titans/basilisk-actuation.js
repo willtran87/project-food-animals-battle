@@ -14,6 +14,9 @@ import { slimInset } from './grip-hold.js';
 import { getBasiliskVictoryHeads } from './victory.js';
 import { CLIMAX_P, flurry, groundBounce, launchOut, strikeTrack } from '../combat/powermove-timing.js';
 
+/** Where a claw rests between blows, on the 0 (folded) .. 1 (contact) line of `strikeL` / `strikeR`. */
+const CLAW_GUARD = 0.24;
+
 const _beamA = new THREE.Vector3();
 const _beamB = new THREE.Vector3();
 
@@ -533,7 +536,10 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
     const roar = smooth(clamp((p - 0.88) / 0.07, 0, 1));
 
     const vicDrive = started ? STEP * (f.landed > f.idx ? f.idx + launchOut((f.local - 0.68) / 0.32) : f.landed) : 0;
-    const atkDrive = started ? STEP * lerp(Math.max(0, f.idx - 1), f.idx, smooth(clamp(f.local / 0.5, 0, 1))) + STEP * coil : 0;
+    // A longer stride into the third blow, since both claws land square with no turned shoulder to add reach. The coil
+    // rocks back out of it.
+    const crowd = 1.1 * smooth(clamp((u * 3 - 2) / 0.6, 0, 1)) * (1 - coil);
+    const atkDrive = started ? STEP * lerp(Math.max(0, f.idx - 1), f.idx, smooth(clamp(f.local / 0.5, 0, 1))) + STEP * coil + crowd : 0;
     const baseX = dir.vic0.x - sinY * (12.6 * TITAN_SCALE);
     const baseZ = dir.vic0.z - cosY * (12.6 * TITAN_SCALE);
     atk.x = lerp(dir.atk0.x, baseX, closeK) + sinY * atkDrive;
@@ -554,6 +560,14 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
     const wind = Math.max(0, -Math.min(...heads) / 0.16);
     const tri = -coil * (1 - smash) + smash * (1 - recover);
     const hurt = f.landed / 3;
+    // Left claw, right claw, then both: each folds back beside the chest, swipes in with its own head, and returns
+    // to a bent guard. Both load up for the coil and drive in together on the smash.
+    const claw = (/** @type {number} */ own) => {
+      const blow = own + heads[2];
+      const free = CLAW_GUARD + (blow < 0 ? CLAW_GUARD * 6 : 1 - CLAW_GUARD) * blow;
+      return lerp(free * (1 - coil), 1, smash);
+    };
+    const claws = smooth(clamp((p - 0.12) / 0.08, 0, 1)) * (1 - recover);
     atk.cinePose = {
       pelvisY: -0.95 * closeK - 0.35 * bite + 0.55 * coil * (1 - smash) - 1.0 * smash * (1 - recover),
       pelvisZ: 0.45 * bite + 0.2 * Math.max(0, tri),
@@ -567,10 +581,16 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
       hydraFlare: lerp(0.56, 0.3, recover) + 0.42 * roar,
       hydraLunge: 0.34 * recover * (1 - roar) - 0.4 * roar,
       jawOpen: started ? lerp(0.62, 1.06, Math.max(coil * (1 - smash), recover)) : 0.92 * closeK,
-      armLPitch: lerp(-0.35, -1.45, closeK) + 0.5 * bite - 0.5 * roar,
-      armRPitch: lerp(-0.35, -1.45, closeK) + 0.5 * bite - 0.5 * roar,
-      armLRoll: 0.42 + 0.25 * coil,
-      armRRoll: -0.42 - 0.25 * coil,
+      strikePartner: claws,
+      strikeL: claw(heads[0]),
+      strikeR: claw(heads[1]),
+      // Runs in with folded arms, braces them against the kick of the tri-beam, then throws them open in the roar
+      armLPitch: lerp(lerp(-0.35, -0.9, closeK), -0.55, recover) - 0.75 * roar,
+      armRPitch: lerp(lerp(-0.35, -0.9, closeK), -0.7, recover) - 0.6 * roar,
+      armLRoll: lerp(0.42, 0.6, recover) + 0.2 * roar,
+      armRRoll: lerp(-0.42, -0.6, recover) - 0.2 * roar,
+      foreLPitch: lerp(lerp(-0.6, -1.6, closeK), -1.35, recover) + 0.45 * roar,
+      foreRPitch: lerp(lerp(-0.6, -1.6, closeK), -1.2, recover) + 0.3 * roar,
     };
     vic.cinePose =
       p < CLIMAX_P

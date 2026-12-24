@@ -317,6 +317,62 @@ export function applyCoupledArmIK(fighter) {
   }
 }
 
+/** Share of the full arm length a claw strike may use: the elbow keeps a slight bend even at contact. */
+const STRIKE_REACH = 0.965;
+
+/**
+ * Free claw strikes. `strikeL` / `strikeR` move each hand on its own line, from folded beside the ribs (0) round in
+ * an arc and onto the rival's chest (1). Everything is measured from the live shoulder, so the fold stays a fold
+ * however the chest leans or turns. `strikePartner` is the blend weight.
+ * @param {any} J @param {any} pAnchors @param {any} cp cinePose @param {number} sinY @param {number} cosY
+ */
+function solveClawStrikes(J, pAnchors, cp, sinY, cosY) {
+  const S = TITAN_SCALE;
+  const weight = clamp(cp.strikePartner, 0, 1);
+  for (const side of /** @type {const} */ ([1, -1])) {
+    const k = side === 1 ? 'L' : 'R';
+    const t = clamp((side === 1 ? cp.strikeL : cp.strikeR) || 0, 0, 1);
+    const land = clamp((t - 0.55) / 0.45, 0, 1);
+    const outX = cosY * side;
+    const outZ = -sinY * side;
+    J[`arm${k}`].getWorldPosition(_ptB);
+
+    sampleSurfaceTarget(pAnchors, side === 1 ? pAnchors.shoulderR : pAnchors.shoulderL, _ptA, _wNorm, 0.1);
+    sampleSurfaceTarget(pAnchors, pAnchors.chest, _wTarget, _wNorm, 0.1);
+    _ptA.lerp(_wTarget, 0.7).sub(_ptB);
+    const reach = (J[`forearm${k}`].position.length() + J[`hand${k}`].position.length()) * S * STRIKE_REACH;
+    if (_ptA.length() > reach) _ptA.setLength(reach);
+
+    const swipe = Math.sin(t * Math.PI);
+    const out = (0.55 + 1.5 * swipe) * S;
+    const ahead = 0.5 * S;
+    _wTarget.set(outX * out + sinY * ahead, (-2.3 + 0.7 * swipe) * S, outZ * out + cosY * ahead);
+    _wTarget.multiplyScalar(1 - t).addScaledVector(_ptA, t);
+    _wTarget.x += outX * swipe * 0.9 * S;
+    _wTarget.z += outZ * swipe * 0.9 * S;
+    _wTarget.add(_ptB);
+
+    // Elbow tucks behind the ribs while folded and swings out to the side as the claw comes round
+    const flare = (4 + 5 * t) * S;
+    const back = (7 - 5 * t) * S;
+    _wPole.set(_ptB.x + outX * flare - sinY * back, _ptB.y - 2.6 * S, _ptB.z + outZ * flare - cosY * back);
+    solveTwoBoneArmIK({
+      clavicle: J[`clavicle${k}`],
+      shoulder: J[`arm${k}`],
+      forearm: J[`forearm${k}`],
+      hand: J[`hand${k}`],
+      claw: J[`claw${k}`],
+      targetWorld: _wTarget,
+      poleWorld: _wPole,
+      surfaceNormal: _wNorm,
+      side,
+      weight,
+      wrapClaw: weight * 0.9 * land,
+      clawAmt: 0.25 + 0.85 * land,
+    });
+  }
+}
+
 /** @param {any} fighter */
 function _solveCoupledArmIK(fighter) {
   const rig = fighter.rig;
@@ -591,6 +647,11 @@ function _solveCoupledArmIK(fighter) {
       });
       return;
     }
+  }
+
+  if (fighter.cinePose?.strikePartner) {
+    solveClawStrikes(J, pAnchors, fighter.cinePose, sinY, cosY);
+    return;
   }
 
   // 2. POWER MOVE GRAPPLE & MAULING PUNCH CONTACT

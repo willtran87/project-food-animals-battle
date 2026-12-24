@@ -6,11 +6,12 @@
  *  2. Slams and throws arrive at speed (an eased-out landing reads as weightless).
  *  3. Every numbered hit beat fires once, in order.
  *  4. Free travel uses long strides at a titan-scale cadence, with left and right evenly spaced.
+ *  5. The Hydra's finisher is fought with the arms too: each claw folds back, then lands with its own head.
  */
 import assert from 'node:assert/strict';
 import { TITAN_SPECS } from '../src/titans/specs.js';
 import { TITAN_SCALE as S } from '../src/titans/defeat.js';
-import { enforce3DPairClearance } from '../src/titans/volumes.js';
+import { enforce3DPairClearance, sample3DBodySpheres } from '../src/titans/volumes.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 import { TitanFighter } from '../src/combat/fighter.js';
 import { PowerMoveDirector } from '../src/combat/powermoves.js';
@@ -175,6 +176,63 @@ for (const c of CARRIES) {
     }
     assert.ok(topY > c.lift, `${tag} rival was only lifted ${topY.toFixed(1)}u`);
   }
+}
+
+// The Hydra's finisher: left claw, right claw, both, then both again on the smash. Every blow starts from a folded elbow
+// and ends on the rival, whoever that is.
+for (const vicId of Object.keys(RIGS)) {
+  const atk = new TitanFighter(0, TITAN_SPECS.boba_basilisk, RIGS.boba_basilisk());
+  const vic = new TitanFighter(1, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (vicId)], RIGS[vicId]());
+  atk.resetAt(0, 6.2 * S, Math.PI);
+  vic.resetAt(0, -6.2 * S, 0);
+  updateTitanAnimation(atk, DT, null);
+  updateTitanAnimation(vic, DT, null);
+  const pm = new PowerMoveDirector({});
+  assert.equal(pm.start(atk, vic, 'apex', null), true);
+  const J = atk.rig.joints;
+  const shoulder = J.handL.position.clone();
+  const elbow = shoulder.clone();
+  const hand = shoulder.clone();
+  const last = { L: shoulder.clone(), R: shoulder.clone() };
+  /** Deepest fold of each elbow since that claw last landed, in degrees */
+  const fold = { L: 0, R: 0 };
+  /** @type {Array<{ due: () => boolean, claws: Array<'L' | 'R'>, off: number }>} */
+  const blows = [
+    { due: () => pm._beatBlowIdx >= 1, claws: ['L'], off: 2.7 },
+    { due: () => pm._beatBlowIdx >= 2, claws: ['R'], off: 2.7 },
+    { due: () => pm._beatBlowIdx >= 3, claws: ['L', 'R'], off: 2.7 },
+    { due: () => pm.climaxApplied, claws: ['L', 'R'], off: 3.7 },
+  ];
+  let landed = 0;
+  for (let i = 0; i < 400 && pm.active; i++) {
+    pm.update(DT);
+    if (!pm.spec) break;
+    updateTitanAnimation(atk, DT, null);
+    updateTitanAnimation(vic, DT, null);
+    enforce3DPairClearance(atk, vic);
+    atk.rig.root.updateMatrixWorld(true);
+    vic.rig.root.updateMatrixWorld(true);
+    const blow = blows[landed]?.due() ? blows[landed++] : null;
+    for (const k of /** @type {const} */ (['L', 'R'])) {
+      J[`arm${k}`].getWorldPosition(shoulder);
+      J[`forearm${k}`].getWorldPosition(elbow);
+      J[`hand${k}`].getWorldPosition(hand);
+      const bend = elbow.clone().sub(shoulder).angleTo(hand.clone().sub(elbow)) * (180 / Math.PI);
+      const tag = `[hydra finisher on ${vicId}] claw ${k}`;
+      if (blow?.claws.includes(k)) {
+        const off = Math.min(...sample3DBodySpheres(vic).slice(0, 10).map((s) => Math.hypot(s.x - hand.x, s.y - hand.y, s.z - hand.z) - s.r));
+        assert.ok(fold[k] > 100, `${tag} struck blow ${landed} from an elbow bent only ${fold[k].toFixed(0)} degrees`);
+        assert.ok(bend < 60, `${tag} was still bent ${bend.toFixed(0)} degrees when blow ${landed} landed`);
+        assert.ok(off < blow.off, `${tag} was ${off.toFixed(2)}u short on blow ${landed}`);
+        fold[k] = 0;
+      }
+      fold[k] = Math.max(fold[k], bend);
+      const local = J.torso.worldToLocal(hand);
+      if (i > 0) assert.ok(local.distanceTo(last[k]) < 2.2, `${tag} jumped ${local.distanceTo(last[k]).toFixed(2)}u at frame ${i}`);
+      last[k].copy(local);
+    }
+  }
+  assert.equal(landed, blows.length, `[hydra finisher on ${vicId}] only ${landed} blows landed`);
 }
 
 console.log('Motion audit passed: 16 Power Moves free of teleports, impacts held and landing at speed; long even strides on all 4 Titans.');
