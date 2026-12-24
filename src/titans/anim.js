@@ -1,6 +1,7 @@
 // @ts-check
 /** Full-Body Kaiju Actuation, Species Biomechanics, Pose Cross-Fading & IK (`src/titans/anim.js`). */
 import { driveArms, driveCineArms } from './arm-motion.js';
+import { carryBody } from './body-motion.js';
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { applyCoupledArmIK } from './arm-ik.js';
@@ -476,6 +477,10 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
 
   // Contact lean, braking skid, sticky plow, hitstop fold & asymmetric shudder
   applyContactLeanAndHitFold(fighter, act, P, inHitstop, safeDt);
+  if (!inHitstop) {
+    const held = isHoldingProp || (act._postCineSmooth || 0) > 0;
+    carryBody(fighter, J, P, act, { dt: safeDt, speed, strideChest, turnLead, squash: stepSquash, prowlTorso, idleFactor, held, tuck: shellJet.tuck });
+  }
 
   if (isTortoise) {
     ({ pelvisYaw: P.pelvisYaw, spineYaw: P.spineYaw, torsoYaw: P.torsoYaw } = clampFusedCarapaceTwist(

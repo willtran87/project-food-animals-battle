@@ -8,6 +8,7 @@
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { coilHold, crispStrike, stepQuantize } from './anim-curves.js';
+import { driveMinionLimbs } from './minion-motion.js';
 import { computeMinionVictoryPose } from './victory.js';
 
 /**
@@ -127,9 +128,6 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
   }
 
   const speedNorm = clamp(moveSpeed / Math.max(1, m.spec.walkSpeed), 0, 1.45);
-  if (speedNorm > 0.04 && m.phase === 'idle') {
-    m.gaitPhase += safeDt * (6.4 + speedNorm * 5.2);
-  }
 
   const yawDelta = angleDiff(m._prevAnimYaw ?? m.yaw, m.yaw);
   m._prevAnimYaw = m.yaw;
@@ -211,8 +209,8 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
       // Sharp footfall impact dip at each stride contact (`|bound| -> 0`) + buoyant apex!
       bodyBobY += Math.max(0, Math.abs(bound) - 0.15) * 0.34 * speedNorm - 0.05 * speedNorm;
       rollZ += bound * 0.052 * speedNorm;
-      pitchX = 0.09 * speedNorm - Math.abs(bound) * 0.045 * speedNorm;
-      squashY = 1 + bound * 0.045 * speedNorm;
+      pitchX = 0.09 * speedNorm - Math.abs(bound) * 0.02 * speedNorm;
+      squashY = 1 + (Math.abs(bound) - 0.5) * 0.04 * speedNorm;
       if (rig.kind === 'strider_mantis') {
         rollZ += Math.sin(qClock * 2.35) * 0.055 * (1 - speedNorm * 0.45);
       } else if (rig.kind === 'brawler_yeti') {
@@ -425,6 +423,8 @@ export function updateMinionFullAnimation(m, dt, moveSpeed, modelScale) {
       J.armR.rotation.set(-0.62 - sway, 0.14, -0.18);
     }
   }
+
+  driveMinionLimbs(m, safeDt, moveSpeed, modelScale, speedNorm, rig.baseBodyY);
 
   if (rig.shadowMesh) {
     rig.shadowMesh.position.y = 0.05 - m.y;

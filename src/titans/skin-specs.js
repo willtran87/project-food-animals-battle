@@ -143,6 +143,25 @@ function locate(B, p) {
   return at;
 }
 
+/**
+ * Broad light-to-dark plan that survives the play camera: bright shoulders, forearms and hands against shaded flanks and inner
+ * limbs, so an arm stands out from the body it crosses. Runs after the species markings.
+ * @param {Body} B @param {SkinPoint} p @param {number} amt @param {number} gain overall brightness of the hide
+ */
+function values(B, p, amt, gain) {
+  const a = at;
+  const torso = (1 - a.arm) * (1 - a.leg);
+  const up = ramp(p.y, B.hipY - 1, B.shoulder[1] + 1);
+  let v = 0.16 * torso * (up - 0.45) + 0.12 * Math.max(0, p.ny);
+  v -= 0.34 * torso * ramp(Math.abs(p.nx), 0.45, 0.9) * bump(p.y, (B.hipY + B.shoulder[1]) * 0.52, 3.6);
+  v += a.arm * (0.1 + 0.34 * ramp(a.fore, 0.1, 0.9) + 0.12 * a.top);
+  v += a.leg * (0.3 * ramp(a.shin, 0.55, 0.05) - 0.1 * Math.max(0, -a.out));
+  const f = (1 + v * amt) * gain;
+  p.r *= f;
+  p.g *= f;
+  p.b *= f;
+}
+
 /** Muscle & bone landmarks shared by every biped. @param {Body} B @param {SkinPoint} p */
 function anatomy(B, p) {
   const a = locate(B, p);
@@ -202,10 +221,11 @@ export const TORTOISE_SKIN = {
     const hide = ramp(p.g - p.r, -0.02, 0.05);
     const blotch = noise(p.x * 0.85 + 7, p.y * 0.7, p.z * 0.85) * 0.65 + noise(p.x * 2.1, p.y * 1.9, p.z * 2.1) * 0.35;
     // Moss saddles over the outer limbs and back, leaf-light inner faces, worn olive knees and elbows
-    stain(p, MOSS, hide * ramp(blotch, 0.5, 0.6) * (0.25 + 0.4 * Math.max(0, a.out, a.back)));
-    stain(p, LEAF, hide * 0.5 * ramp(blotch, 0.44, 0.34) * (0.5 + 0.5 * a.front));
+    stain(p, MOSS, hide * ramp(blotch, 0.5, 0.6) * (0.14 + 0.24 * Math.max(0, a.out, a.back)));
+    stain(p, LEAF, hide * 0.3 * ramp(blotch, 0.44, 0.34) * (0.5 + 0.5 * a.front));
     stain(p, OLIVE, hide * 0.55 * (a.leg * bump(a.shin, 1.03, 0.16) * a.front + a.arm * bump(a.fore, 0, 0.16)));
-    stain(p, MOSS, hide * 0.5 * a.leg * ramp(a.shin, 0.5, 0.2));
+    stain(p, LEAF, hide * 0.34 * (a.arm * ramp(a.fore, 0.2, 0.95) + a.leg * ramp(a.shin, 0.4, 0)));
+    values(TORTOISE, p, 1, 1 + 0.42 * hide);
     const f = 1 - 0.42 * hideFolds(p);
     p.r *= f;
     p.g *= f;
@@ -257,7 +277,8 @@ export const YETI_SKIN = {
     stain(p, FROST, fur * 0.45 * ramp(t, 0.2, 0.8) * ramp(t, 1, 0.9));
     // Cold bounce under the arms, belly and inner legs; darker boots and gauntlets
     stain(p, DUSK, fur * 0.3 * clamp(-p.ny * 0.9 + 0.1, 0, 1));
-    stain(p, SLATE, fur * 0.6 * (a.leg * ramp(a.shin, 0.55, 0.2) + a.arm * ramp(a.fore, 0.6, 1)));
+    stain(p, SLATE, fur * 0.62 * (a.leg * ramp(a.shin, 0.55, 0.2) + a.arm * ramp(a.fore, 0.35, 0.9)));
+    values(YETI, p, 0.8, 0.94);
   },
   ao: 0.7,
   aoTint: [0.6, 0.72, 0.95],
@@ -297,9 +318,10 @@ export const BASILISK_SKIN = {
     const run = p.z < -2.6 ? -p.z * 2.3 : a.arm > 0.5 ? (a.upper + Math.max(0, a.fore)) * 9 : p.y * 2.3;
     const side = clamp(Math.max(a.back, a.out * 0.9, p.z < -2.6 ? p.ny + 0.35 : 0) * 1.5 - 0.3, 0, 1);
     stain(p, ORCHID, hide * 0.4 * (a.front * 0.6 + Math.max(0, p.ny) * 0.5));
-    stain(p, TARO, hide * 0.8 * side * ramp(Math.sin(run + warp), 0.25, 0.7));
+    stain(p, TARO, hide * 0.46 * side * ramp(Math.sin(run + warp), 0.25, 0.7));
     stain(p, MILK, hide * 0.35 * side * bump(Math.sin(run + warp), 0.12, 0.14));
-    stain(p, TARO, hide * 0.6 * (a.leg * ramp(a.shin, 0.6, 0.25) + a.arm * ramp(a.fore, 0.65, 1)));
+    stain(p, MILK, hide * 0.24 * (a.leg * ramp(a.shin, 0.4, 0) + a.arm * ramp(a.fore, 0.2, 0.95)));
+    values(BASILISK, p, 1.1, 1 + 0.14 * hide);
   },
   ao: 0.66,
   aoTint: [0.66, 0.55, 0.85],
@@ -330,9 +352,11 @@ export const MANTIS_SKIN = {
     // Watermelon stripes run lengthwise down each plate with a pale rind edge
     const zig = noise(p.x * 0.5, p.y * 1.5, p.z * 0.5) * 1.5;
     const stripe = Math.sin(p.turn * Math.PI * 10 + zig);
-    stain(p, RIND, hide * 0.62 * ramp(stripe, 0.15, 0.5));
+    stain(p, RIND, hide * 0.4 * ramp(stripe, 0.15, 0.5));
     stain(p, NET, hide * 0.5 * bump(stripe, -0.12, 0.2));
     stain(p, NET, hide * 0.35 * (a.leg * bump(a.shin, 1.04, 0.14) * a.front + a.arm * bump(a.fore, 0, 0.14)));
+    stain(p, NET, hide * 0.3 * (a.arm * ramp(a.fore, 0.3, 1) + a.leg * ramp(a.shin, 0.35, 0)));
+    values(MANTIS, p, 1, 1 + 0.1 * hide);
   },
   ao: 0.6,
   aoTint: [0.6, 0.75, 0.75],

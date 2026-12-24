@@ -298,6 +298,13 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     float kbBy = kbBayer(gl_FragCoord.xy + uPixOff) - 0.47;
     float kbRelief = (kbPat - 1.0) * (uChar < 0.75 ? 0.30 : 0.14);
     float kbQ = sqrt(min(kbL, 4.0)) * kbS + kbRelief * kbS * 0.24 + kbBy * uShade.z * (uChar < 0.75 ? 0.44 : 0.30);
+    // Camera-locked form light: chest, arm and leg keep a lit top-left and a dark underside from every camera quadrant
+    if (uChar < 0.75) {
+      float kbForm = dot(kbN, vec3(-0.40, 0.79, 0.46));
+      // Dark hides get more light on top; pale fur keeps its headroom and gains shade instead
+      float kbPale = smoothstep(0.30, 0.72, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
+      kbQ *= mix(mix(0.80, 0.70, kbPale), mix(1.36, 1.10, kbPale), smoothstep(-0.45, 0.85, kbForm));
+    }
     float kbSpec = 0.0;
     #if NUM_DIR_LIGHTS > 0
       float kbNH = dot(kbN, normalize(directionalLights[0].direction + vec3(0.0, 0.0, 1.0)));
