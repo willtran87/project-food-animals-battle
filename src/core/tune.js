@@ -6,7 +6,7 @@
 
 export const TUNE_DEFAULTS = {
   // Pacing, speed & weight
-  timeScale: 1.0,
+  timeScale: 0.6,
   moveSpeedMul: 1.0,
   turnInertia: 1.0,
   moveAccel: 1.0,
@@ -53,13 +53,17 @@ export const TUNE_META = {
 
 export const TUNE = { ...TUNE_DEFAULTS };
 
-const STORAGE_KEY = 'kaiju-food-battle-tune-iso-v12';
+const STORAGE_KEY = 'kaiju-food-battle-tune-iso-v13';
+const PREV_STORAGE_KEY = 'kaiju-food-battle-tune-iso-v12';
 
 try {
   if (typeof localStorage !== 'undefined') {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const raw = saved || localStorage.getItem(PREV_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      // v12 stored every value on any change, so an untouched pacing of 1.0 must not mask the slower default
+      if (!saved && parsed.timeScale === 1) delete parsed.timeScale;
       for (const k of /** @type {Array<keyof typeof TUNE_DEFAULTS>} */ (Object.keys(TUNE_DEFAULTS))) {
         if (typeof parsed[k] === 'number' && Number.isFinite(parsed[k])) {
           TUNE[k] = parsed[k];
