@@ -9,7 +9,7 @@
 
 ## 1. Trilogy Continuity & Core Premise
 
-*Wild Harvest* tells the tragedy of **how humanity engineered its own extinction** through a geopolitical food-bioweapon arms race, establishing the four foundational pillars of *Harvest Friends* (`project-food-animals`) and *Harvest Protocol* (`project-harvest-protocol`):
+*Off the Menu* tells the tragedy of **how humanity engineered its own extinction** through a geopolitical food-bioweapon arms race, establishing the four foundational pillars of *Harvest Friends* (`project-food-animals`) and *Harvest Protocol* (`project-harvest-protocol`):
 
 1. **Why Macro-Organic Titans Preceded Small War-Frame Pilots:**
    - Facing resource wars and nuclear stalemate, the **Atlantic Metro Republic** and rival superpowers grew colossal 100–145 m living culinary organisms: *"Zero-fallout strategic deterrents that can flatten an enemy port today and feed a province tomorrow."*
@@ -24,7 +24,7 @@
 
 3. **"The Obedience Parameter Failed: Herd Loyalty" (Gameplay-as-Story):**
    - In *Harvest Friends*, T.A.B.S. records why control broke: *"Higher-yield lines developed preference conflicts: self-preservation, herd loyalty, and refusal of harvest routing."*
-   - In *Wild Harvest*, `[T]` begins under neural-collar compulsion as **Emergency Biomass Harvest** (consuming weakened lesser forms for Boil/vitality). In **Course 5**, ordered into a home-nation slaughterhouse to consume defective `Butterback` juveniles before its own disassembly, Banquet Shell **refuses the prompt, plants its brioche carapace between the shock-pylons and the young, hits 100% Overboil, and shatters its neural collar**—permanently transforming `[T]` into **Herd Shield & Pack Sync-Rally** and foreshadowing *Harvest Protocol*'s steadfast Dutch-Oven Tortoise (`Line 07`) holding the canteen bulkhead doors for nine days.
+   - In *Off the Menu*, `[T]` begins under neural-collar compulsion as **Emergency Biomass Harvest** (consuming weakened lesser forms for Boil/vitality). In **Course 5**, ordered into a home-nation slaughterhouse to consume defective `Butterback` juveniles before its own disassembly, Banquet Shell **refuses the prompt, plants its brioche carapace between the shock-pylons and the young, hits 100% Overboil, and shatters its neural collar**—permanently transforming `[T]` into **Herd Shield & Pack Sync-Rally** and foreshadowing *Harvest Protocol*'s steadfast Dutch-Oven Tortoise (`Line 07`) holding the canteen bulkhead doors for nine days.
 
 ---
 

@@ -1,11 +1,13 @@
-# Wild Harvest
+# Off the Menu
 
 [![CI](https://github.com/willtran87/project-food-animals-battle/actions/workflows/ci.yml/badge.svg)](https://github.com/willtran87/project-food-animals-battle/actions/workflows/ci.yml)
 [![Pages](https://github.com/willtran87/project-food-animals-battle/actions/workflows/pages.yml/badge.svg)](https://github.com/willtran87/project-food-animals-battle/actions/workflows/pages.yml)
 
 **▶ Play in the browser: https://willtran87.github.io/project-food-animals-battle/** (WebGL2 desktop browser recommended)
 
-A 4-Way Free-For-All (1v1v1v1) Godzilla / kaiju-scale heavy-commitment combat prototype set during modern-to-near-future human rule—before *Harvest Protocol* ([project-harvest-protocol](https://github.com/willtran87/project-harvest-protocol)) and *Harvest Friends*—when living giant food animals snapped and went berserk across human cities.
+Giant food animals fight across human cities. Play a seven-course story told in comic pages, nine side-story chapters for the other three titans, or a quick fight: a 1v1 duel or a 4-way brawl.
+
+The game is set during modern-to-near-future human rule, before *Harvest Protocol* ([project-harvest-protocol](https://github.com/willtran87/project-harvest-protocol)) and *Harvest Friends*, when living giant food animals snapped and went berserk across human cities.
 
 Built on a **perspective 3D-to-pixel-art** evolution of the *Harvest Protocol* engine: every Titan and downtown skyscraper is a procedural 3D organic/architectural sculpt rendered in one MRT colour + normal + depth pass with depth silhouette outlines, normal-crease highlights, ordered Bayer dithering, bloom, and sharp pixel upscaling.
 
@@ -20,11 +22,14 @@ npm run build        # static production bundle in dist/
 npm run clean        # remove dist/
 npm run lint         # syntax, // @ts-check header, and module size checks
 npm run typecheck    # TypeScript checkJs pass across src/ and tests/
-npm run test:unit    # headless combat, tactics, attachment, gait, contact, minion & arena audits
+npm run test:unit    # headless combat, movement, arena, label, wording & side-story checks
 npm run test:setup   # one-time: install Playwright Chromium for browser tests
 npm run test:smoke   # Playwright browser WebGL pixel render, Power Move & frame-budget test
 npm run test:perf    # shader-compile & frame-time budget checks
-npm test             # everything above, in order
+npm test             # lint, typecheck, unit, smoke & perf, in order
+npm run test:campaign # the seven-course story
+npm run test:side    # the side stories
+npm run test:comic   # comic pages
 npm run test:coldopen # opening film start, skip, replay & fallback checks (?coldopen=1 always plays it, ?coldopen=0 never)
 ```
 
@@ -55,19 +60,25 @@ Each Titan enters the downtown arena flanked by its species-matched, half-size (
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| `WASD` / Left Stick | Heavy Stride & Pivot (real turn-rate inertia) |
-| `C` / `Ctrl` / `L3` | Momentum Charge (plows through mid-rise structures) |
-| `LMB` / `J` / `RB` | Light Physical Strike |
-| `RMB` / `K` / `RT` | Heavy Physical Strike (Hold during wind-up: Full Quake-Slam) |
-| `Shift` / `Q` / `LB` | Plant & Brace (Time on impact: **Perfect Brace** shockwave deflect) |
-| `Space` / `A` | Sidestep / Backstep Heave (craters asphalt, no dodge-rolls) |
-| `E` / `LT` | Signature Breath Beam (`42%` Core Boil; head-on beams trigger a **Beam Clash**) |
-| `F` / `Y` | Kaiju Clinch (counters Hold-Bracing) / **Topple Execution Power Move** on `OPEN` rival |
-| `R` / `B` | **Overboil Apex Power Move** (`100%` Core Boil; freezes combat on hit-confirm) |
-| `Tab` / `MMB` | Toggle Souls 3rd-Person Lock-On |
-| `1` / `2` / `3` / `4` | Play as **Sandwich Tortoise** (`1`), **Yogurt Yeti** (`2`), **Boba Basilisk** (`3`), or **Melon Mint Mantis** (`4`) against all 3 AI rivals |
-| `V` | Switch Target Lock between Living Rivals |
-| `N` | Cycle Battleground Arena (*Downtown Bayfront* / *Harbor Pier* / *Eden Domes* / *Lantern Market*) |
-| `` ` `` (Backquote) | Live Kaiju Feel-Tuning Panel (pacing, wind-ups, inertia, hitstop, camera, pixel rows) |
+| Keyboard and mouse | Gamepad | Action |
+|---|---|---|
+| `WASD` or arrows | Left stick | Move |
+| `C` or `Ctrl` | `L3` | Sprint |
+| `LMB` or `J` | `RB` | Attack |
+| `RMB` or `K` | `RT` | Heavy attack. Hold it to charge |
+| `Shift` or `Q` | `LB` | Block. Time it to the hit for a perfect parry |
+| `Space` | `A` | Dash |
+| `E` | `LT` | Breath (costs 42% boil) |
+| `F` | `Y` | Grapple, throw, pick things up, or finish a rival who is down |
+| `R` | `B` | Finisher (needs full boil) |
+| `T` | | Call your companion, or shield the herd in the later courses |
+| `Tab` or `MMB` | `R3` | Switch between locking on and free aim |
+| `V` | | Switch target |
+| `Z` / `X` | Right stick | Turn the camera |
+| `P` or `Esc` | `Start` | Pause. The fight also pauses when you leave the window |
+| `M` | | Sound on or off |
+| `H` | | Show or hide the controls |
+| `1` to `4` | | Play as Banquet Shell, Glacier Parfait, Taro Hydra or Melon-Grove Reaper |
+| `B` | | Switch between a duel and a 4-way brawl |
+| `N` | | Next arena |
+| `` ` `` | | Settings: volume, HUD size and feel tuning |
