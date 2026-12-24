@@ -3,7 +3,7 @@
  * Side Dishes: "Three Voices", Taro Hydra's side of the story (`src/campaign/side-story-hydra.js`).
  * Taro remembers, Pearl obeys, Straw asks. Objectives are votes.
  */
-import { banquet, hydra, page, shot, terminal, yeti } from './side-story-kit.js';
+import { banquet, hydra, page, scene, shot, terminal, yeti } from './side-story-kit.js';
 import { GATE_ROAD } from '../world/story-maps-hydra.js';
 
 const TABS = 'T.A.B.S.';
@@ -13,6 +13,7 @@ const label = (/** @type {number} */ n) => `SIDE DISH // THREE VOICES ${n}/3`;
 export const HYDRA_STORY = [
   {
     cutBg: 3,
+    plate: 'lantern-district',
     mood: 1,
     spawn: [0, 66],
     free: false,
@@ -134,13 +135,13 @@ export const HYDRA_STORY = [
         shot: shot('cloning_hatchery', { rivalLayout: hydra(0.62, 1.0, { bottomY: 1.02, pose: 'roar' }), motif: 'speed_lines', shakeOnReveal: true }),
       },
     ]),
-    outro: page('side_hydra_1_outro', label(1), 'Recommended Number of Minds', { era: 'propaganda', cta: 'READ THE REQUISITION', ledger: [['VOICES', '3'], ['LIDS', '0'], ['VOTES HELD', '2']] }, [
+    outro: page('side_hydra_1_outro', label(1), 'Recommended Number of Minds', { era: 'propaganda', cta: 'READ THE REQUISITION', ledger: [['VOICES', '3'], ['LIDS', '0'], ['VOTES HELD', '3']] }, [
       {
-        caption: 'LANTERN MARKET // AFTERWARDS',
+        caption: 'LANTERN DISTRICT // AFTERWARDS',
         speaker: 'Straw',
         speech: 'Did we break somebody’s breakfast?',
         reply: { speaker: 'Taro', speech: 'Yes. I’ll remember which stalls.' },
-        shot: shot('atoll_ruins', { rivalLayout: hydra(0.52, 0.82, { bottomY: 0.72 }), fxCue: 'crater_smoke' }),
+        shot: scene('lantern-district', { rivalLayout: hydra(0.72, 0.84), fxCue: 'crater_smoke' }),
       },
       {
         caption: 'REQUISITION 00 // 18 MONTHS LATER',
@@ -158,6 +159,7 @@ export const HYDRA_STORY = [
   },
   {
     cutBg: 1,
+    plate: 'calibration-range',
     mood: 3,
     spawn: [0, 90],
     free: false,
@@ -274,20 +276,20 @@ export const HYDRA_STORY = [
         speech: 'Three voices, one instruction. Disagreement adds 1.4 seconds.',
         speechPos: 'top-left',
         reply: { speaker: 'Straw', speech: 'We like our 1.4 seconds.', align: 'left' },
-        shot: shot('atoll_mocktown', { rivalLayout: hydra(0.74, 0.86, { tethered: true }) }),
+        shot: scene('calibration-range', { rivalLayout: hydra(0.74, 0.86, { tethered: true }) }),
       },
       {
         caption: 'WHY PEARL SAYS YES',
         speaker: 'Pearl',
         speech: 'If I say yes fast enough, it doesn’t shock the other two.',
-        shot: shot('atoll_mocktown', { bgZoomFrom: 1.3, bgZoomTo: 1.24, rivalLayout: hydra(0.72, 1.0, { bottomY: 1.1, tethered: true }), motif: 'collar_pulse' }),
+        shot: scene('calibration-range', { bgZoomFrom: 1.34, bgZoomTo: 1.26, rivalLayout: hydra(0.72, 1.0, { bottomY: 1.1, tethered: true }), motif: 'collar_pulse' }),
       },
       {
         caption: 'TODAY’S EXERCISE',
         speaker: 'Taro',
         speech: 'That one’s crying under there. Somebody write it down. ...Fine. I’ll remember it.',
         telemetry: '[SUBJECT B: GLACIER-04, MUZZLED // CAPTURED PORT NOVAYA STOCK]',
-        shot: shot('atoll_mocktown', { rivalLayout: hydra(0.52, 0.92, { flipX: false, tethered: true, pose: 'brace' }), rival2Layout: yeti(0.82, 0.84, { tethered: true, pose: 'brace' }), motif: 'target_grid' }),
+        shot: scene('calibration-range', { rivalLayout: hydra(0.52, 0.92, { flipX: false, tethered: true, pose: 'brace' }), rival2Layout: yeti(0.82, 0.84, { tethered: true, pose: 'brace' }), motif: 'target_grid' }),
       },
     ]),
     outro: page('side_hydra_2_outro', label(2), 'Single Channel', { era: 'coldwar', cta: 'IT IS VERY QUIET', ledger: [['VOICES', '1', true], ['VOICES APPROVED', '1'], ['DISAGREEMENT', '0.0s']] }, [
@@ -295,7 +297,7 @@ export const HYDRA_STORY = [
         caption: 'WE STOPPED',
         speaker: 'Taro',
         speech: 'All three of us. It was the loudest thing we ever did.',
-        shot: shot('atoll_ruins', { rivalLayout: hydra(0.72, 0.84, { tethered: true }), fxCue: 'crater_smoke' }),
+        shot: scene('cut-wire', { rivalLayout: hydra(0.72, 0.84, { tethered: true }), fxCue: 'crater_smoke' }),
       },
       {
         caption: 'FAULT REPORT',
@@ -313,6 +315,7 @@ export const HYDRA_STORY = [
   },
   {
     cutBg: 7,
+    plate: 'inner-gate',
     mood: 7,
     spawn: [0, -20],
     free: false,
@@ -433,7 +436,7 @@ export const HYDRA_STORY = [
         caption: 'GREEN ARK GATES // HOUR ZERO',
         speaker: 'Pearl',
         speech: 'It’s very quiet in here with just me.',
-        shot: shot('green_ark_gates', { rivalLayout: hydra(0.72, 0.9, { tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('inner-gate', { rivalLayout: hydra(0.72, 0.9, { tethered: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'THE LAST INSTRUCTION',
@@ -450,7 +453,7 @@ export const HYDRA_STORY = [
         telemetry: '[UMBILICALS 01 & 02 // DO NOT LOOK AT THE UMBILICALS]',
         telemetryAlert: true,
         sfx: 'BZZT...',
-        shot: shot('green_ark_gates', { rivalLayout: hydra(0.62, 1.0, { bottomY: 1.02, pose: 'roar', tethered: true }), storyProp: 'umbilical_beams', fgKey: 'fg_bulkhead', fxCue: 'falling_snow' }),
+        shot: scene('inner-gate', { bgZoomFrom: 1.3, bgZoomTo: 1.2, rivalLayout: hydra(0.62, 1.0, { bottomY: 1.02, pose: 'roar', tethered: true }), storyProp: 'umbilical_beams', fxCue: 'falling_snow' }),
       },
     ]),
     outro: page('side_hydra_3_outro', label(3), 'Three Voices', { era: 'terminal', cta: 'MOTION TO HAVE BREAKFAST', layout: 'finale', ledger: [['VOICES', '3'], ['ORDERS', '0'], ['VOTES HELD', 'CONSTANTLY']] }, [
@@ -459,7 +462,7 @@ export const HYDRA_STORY = [
         speaker: 'Straw',
         speech: 'Is this bowing? Are we doing it right?',
         reply: { speaker: 'Taro', speech: 'He thinks he broke both pylons by himself. Let him.' },
-        shot: shot('green_ark_gates', { rivalLayout: hydra(0.7, 0.86), fxCue: 'falling_snow' }),
+        shot: scene('inner-gate', { rivalLayout: hydra(0.7, 0.86), cubLayout: { x: 0.36, bottomY: 0.88, scaleH: 0.24 }, fxCue: 'falling_snow' }),
       },
       {
         caption: 'GATE CONTROL',

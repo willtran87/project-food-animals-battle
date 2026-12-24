@@ -134,15 +134,15 @@ const SHAPES = {
     b.gtorus('cryoCyan', 1.8, 4.5, 0.2, 0, 11.4, 0, Math.PI / 2, 0, 0, 14);
     b.cone('contBlue', 5, 2.8, 12, 0, 15, 0);
   },
-  /** A buttery footprint. */
+  /** A buttery footprint. High enough to lie on top of a walkway, not under it. */
   print(b) {
-    b.gcyl('lanternGold', 1.15, 1.9, 1.9, 0.08, 12, 0, 0.12, 0);
-    for (const x of [-1.2, 0, 1.2]) b.gcyl('lanternGold', 1.15, 0.6, 0.6, 0.08, 8, x, 0.12, 2.4);
+    b.gcyl('lanternGold', 1.15, 1.9, 1.9, 0.08, 12, 0, 0.38, 0);
+    for (const x of [-1.2, 0, 1.2]) b.gcyl('lanternGold', 1.15, 0.6, 0.6, 0.08, 8, x, 0.38, 2.4);
   },
   /** A spot on the ground worth a look. */
   mark(b) {
     b.gtorus('lanternGold', 1.6, 6, 0.3, 0, 0.25, 0, Math.PI / 2, 0, 0, 22);
-    b.gcyl('lanternGold', 1.1, 2.6, 2.6, 0.1, 14, 0, 0.18, 0);
+    b.gcyl('lanternGold', 1.1, 2.6, 2.6, 0.1, 14, 0, 0.36, 0);
   },
   /** Where a frightened cub waits under the snow. */
   mound(b) {

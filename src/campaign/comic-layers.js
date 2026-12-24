@@ -108,15 +108,16 @@ export class ComicLayerCompositor {
     this._onAssetLoaded = onAssetLoaded || null;
   }
 
-  /** @param {string | undefined} key */
+  /** A `story-*` key is a side story's own background (`cinematics/comic-plates`). @param {string | undefined} key */
   ensureKey(key) {
-    if (!key || this.imgs[key] || !LAYER_URLS[key] || typeof Image === 'undefined') return;
+    const url = key?.startsWith('story-') ? `./comics/bg-${key}.jpg` : LAYER_URLS[key || ''];
+    if (!key || this.imgs[key] || !url || typeof Image === 'undefined') return;
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
       if (this._onAssetLoaded) this._onAssetLoaded();
     };
-    img.src = LAYER_URLS[key];
+    img.src = url;
     this.imgs[key] = img;
   }
 
@@ -180,7 +181,7 @@ export class ComicLayerCompositor {
   /** Every image one panel draws. @param {import('./comic-data.js').ComicDioramaShot} s @returns {string[]} */
   shotKeys(s) {
     /** @type {Array<string | undefined>} */
-    const keys = [s.bgKey];
+    const keys = [s.plate || s.bgKey];
     if (s.cloudLayer) keys.push('clouds');
     if (s.heroLayout) keys.push(...this.titanKeys(s.heroLayout.sprite || 'banquet_collared'));
     if (s.rivalLayout) keys.push(...this.titanKeys(s.rivalLayout.sprite, Boolean(s.rivalLayout.tethered)));
@@ -332,8 +333,9 @@ export class ComicLayerCompositor {
     const dPanY = camPanY - refPanY;
 
     const bgKey = shot.bgKey || 'atoll_crater';
-    this.ensureKey(bgKey);
-    drawCoverLayer(ctx, this.imgs[bgKey], w, h, camZoom, camPanX, camPanY);
+    const plate = shot.plate || bgKey;
+    this.ensureKey(plate);
+    drawCoverLayer(ctx, this.imgs[plate], w, h, camZoom, camPanX, camPanY, shot.plateLow);
 
     if (isStillRoom && bgKey === 'ark_dead_control') {
       const sealedQuiet = !shot.storyProp;
@@ -717,7 +719,7 @@ export class ComicLayerCompositor {
    * @param {'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
    * @param {'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'} gesture
    * @param {number} t
-   * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean }} [meta]
+   * @param {{ bgKey?: string, plate?: string, speaker?: string, tethered?: boolean, coughing?: boolean }} [meta]
    */
   paintLayeredCutIn(ctx, w, h, focus, gesture, t, meta = {}) {
     renderLayeredCutIn(this, ctx, w, h, focus, gesture, t, meta);

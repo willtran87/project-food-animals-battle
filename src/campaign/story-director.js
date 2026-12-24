@@ -157,7 +157,7 @@ export class StoryDirector extends CampaignDirector {
     this.failModal.classList.add('hidden');
     this.uiRoot.classList.add('mode-campaign', 'mode-side-story');
     this.cutIn.clear();
-    this.cutIn.setCourse(chapter.cutBg);
+    this.cutIn.setCourse(chapter.cutBg, `story-${chapter.plate}`);
     this.elBonus.textContent = '';
     this.elBonus.classList.remove('done');
 
@@ -179,6 +179,7 @@ export class StoryDirector extends CampaignDirector {
     const meta = SIDE_STORY_META[side.id];
     const ar = ARENA_SPECS[meta.chapters[side.num - 1].arenaId];
     this.layers.ensureCutInsLoaded(7);
+    this.layers.ensureKey(`story-${chapter.plate}`);
 
     g.battleMode = 'campaign';
     g.city.setArena(ar.id);

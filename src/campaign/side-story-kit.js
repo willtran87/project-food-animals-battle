@@ -59,6 +59,7 @@
 /**
  * @typedef {{
  *   cutBg: number,
+ *   plate: StoryPlate,
  *   mood: 1 | 3 | 5 | 7,
  *   spawn: [number, number],
  *   free: boolean,
@@ -88,6 +89,33 @@ export const banquet = (x, scaleH = 0.88, o = {}) => ({ x, bottomY: 0.98, scaleH
 
 /** @param {string} bgKey @param {any} [o] */
 export const shot = (bgKey, o = {}) => /** @type {any} */ ({ bgKey, bgZoomFrom: 1.12, bgZoomTo: 1.03, motionMode: 'full_living', ...o });
+
+/**
+ * The stories' own backgrounds (`public/comics/bg-story-*.jpg`, painted from the level maps by `cinematics/comic-plates`),
+ * each with the older place whose light, weather and sound it shares.
+ */
+export const STORY_PLATES = /** @type {const} */ ({
+  quay: 'cryo_hangar',
+  'ice-road': 'cryo_hangar',
+  'fallen-towers': 'cryo_hangar',
+  'far-shore': 'cryo_hangar',
+  'spore-depot': 'cryo_hangar',
+  'kettle-wells': 'cryo_hangar',
+  'ridge-road': 'green_ark_gates',
+  'ark-hatch': 'green_ark_gates',
+  'vat-gallery': 'cloning_hatchery',
+  'empty-vats': 'cloning_hatchery',
+  'radio-span': 'strait_bridge',
+  'freight-cars': 'ash_railyard',
+  'lantern-district': 'atoll_ruins',
+  'calibration-range': 'atoll_mocktown',
+  'cut-wire': 'atoll_ruins',
+  'inner-gate': 'green_ark_gates',
+});
+/** @typedef {keyof typeof STORY_PLATES} StoryPlate */
+
+/** A panel in one of the stories' own places. `plateLow` (0 to 1) lets a wide panel show the ground, not the middle. @param {StoryPlate} plate @param {any} [o] */
+export const scene = (plate, o = {}) => shot(STORY_PLATES[plate], { plate: `story-${plate}`, ...o });
 
 /** @param {string[]} tabsLines */
 export const terminal = (tabsLines) => /** @type {any} */ ({ bgKey: 'tabs_mainframe', motionMode: 'tabs_cursor', tabsLines });

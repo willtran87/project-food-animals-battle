@@ -10,6 +10,7 @@ import { SIDE_STORY_META, clearSideProgress, loadSideProgress, recordSideChapter
 import { YETI_STORY } from '../src/campaign/side-story-yeti.js';
 import { MANTIS_STORY } from '../src/campaign/side-story-mantis.js';
 import { HYDRA_STORY } from '../src/campaign/side-story-hydra.js';
+import { STORY_PLATES } from '../src/campaign/side-story-kit.js';
 
 /** @type {Record<string, import('../src/campaign/side-story-kit.js').SideChapter[]>} */
 const STORIES = { yogurt_yeti: YETI_STORY, melon_mint_mantis: MANTIS_STORY, boba_basilisk: HYDRA_STORY };
@@ -88,6 +89,8 @@ for (const spec of STORY_ARENAS) {
 const ids = new Set();
 /** @type {Map<string, string>} */
 const lines = new Map();
+/** Backgrounds of their own that a page shows. @type {Set<string>} */
+const shown = new Set();
 for (const [titan, story] of Object.entries(STORIES)) {
   const meta = SIDE_STORY_META[titan];
   assert.equal(story.length, meta.chapters.length, `${titan}: script and chapter list must match`);
@@ -164,6 +167,7 @@ for (const [titan, story] of Object.entries(STORIES)) {
       ids.add(page.id);
       assert.equal(page.panels.length, page.layout === 'finale' ? 4 : 3, `${page.id}: panel count must fit its layout`);
       for (const p of page.panels) {
+        if (p.shot.plate) shown.add(p.shot.plate.replace('story-', ''));
         for (const text of [p.speech, p.reply?.speech]) {
           if (!text) continue;
           assert.ok(text.length <= 125, `${page.id}: a balloon is too long: "${text}"`);
@@ -174,6 +178,18 @@ for (const [titan, story] of Object.entries(STORIES)) {
     }
   });
 }
+
+// ---- The stories' own backgrounds: the same size as the campaign's, each one shown on a page
+for (const plate of Object.keys(STORY_PLATES)) {
+  const jpg = readFileSync(new URL(`../public/comics/bg-story-${plate}.jpg`, import.meta.url));
+  let at = 2;
+  while (jpg[at + 1] < 0xc0 || jpg[at + 1] > 0xc2) at += 2 + jpg.readUInt16BE(at + 2);
+  assert.deepEqual([jpg.readUInt16BE(at + 7), jpg.readUInt16BE(at + 5)], [960, 540], `bg-story-${plate}.jpg must be 960 by 540`);
+  assert.ok(jpg.length < 230_000, `bg-story-${plate}.jpg is too heavy: ${jpg.length} bytes`);
+  assert.ok(shown.has(plate), `No page shows bg-story-${plate}.jpg`);
+}
+assert.ok([...shown].every((plate) => plate in STORY_PLATES), 'A page asks for a background that is not listed');
+for (const story of Object.values(STORIES)) for (const ch of story) assert.ok(ch.plate in STORY_PLATES, 'A chapter needs a background for its cut-ins');
 
 // ---- Facts shared with the campaign and the other Harvest Friends games (see "Canon" in docs/SIDE_STORIES.md)
 /** @type {Record<string, [string, string][]>} when each chapter happens, and the T.A.B.S. versions it may show */

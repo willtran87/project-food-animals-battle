@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Off the Menu — Issues #1–#4 Layered HD Pixel-Art Comic Scripts, Choreography & World-Decay Ledger (`src/campaign/comic-data.js`).
+ * Off the Menu — Issues #1–#4 Comic Scripts, Choreography & Decay Ledger (`src/campaign/comic-data.js`).
  */
 
 /**
@@ -17,6 +17,7 @@
 /**
  * @typedef {{
  *   bgKey: ComicBgKey,
+ *   plate?: string, plateLow?: number,
  *   bgZoomFrom?: number,
  *   bgZoomTo?: number,
  *   bgPanFromX?: number,

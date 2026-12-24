@@ -1,6 +1,6 @@
 // @ts-check
 /** Side Dishes: "The Water Keeper", Glacier-04's side of the story (`src/campaign/side-story-yeti.js`). */
-import { banquet, mantis, page, shot, terminal, yeti } from './side-story-kit.js';
+import { banquet, mantis, page, scene, shot, terminal, yeti } from './side-story-kit.js';
 import { ICE_ROAD, WELL_ROADS } from '../world/story-maps-yeti.js';
 
 const ME = 'Glacier-04';
@@ -12,6 +12,7 @@ const label = (/** @type {number} */ n) => `SIDE DISH // THE WATER KEEPER ${n}/3
 export const YETI_STORY = [
   {
     cutBg: 2,
+    plate: 'ice-road',
     mood: 1,
     spawn: [14, 72],
     free: false,
@@ -107,16 +108,17 @@ export const YETI_STORY = [
         speech: 'Goodnight, Snowman! Blink if you can hear us!',
         speechPos: 'top-left',
         reply: { speaker: ME, speech: 'I blink every night. Twice for Mila.', align: 'left' },
-        shot: shot('coastal_port', { bgZoomFrom: 1.3, bgZoomTo: 1.22, rivalLayout: yeti(0.78, 1.02, { bottomY: 1.08, tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('quay', { rivalLayout: yeti(0.78, 0.98, { bottomY: 1.04, tethered: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'SEAWALL SIRENS // SOMETHING IS WALKING OUT OF THE SEA',
         speaker: WARD,
+        speechPos: 'top-left',
         speech: 'Snowman? They want us off the coast tonight. We’ve got eleven beds, and the ice road is the only road left.',
-        telemetry: '[HOLD THE HARBOR UNTIL THE WARD IS ACROSS]',
+        telemetry: '[LEAD THE BEDS ACROSS // KEEP HIM AWAY FROM THEM]',
         telemetryAlert: true,
         sfx: 'THOOM...',
-        shot: shot('coastal_port', { heroLayout: banquet(0.4, 0.8), rivalLayout: yeti(0.76, 0.9, { pose: 'brace', tethered: true }), fgKey: 'fg_seawall', fxCue: 'rain_searchlights', shakeOnReveal: true }),
+        shot: scene('ice-road', { plateLow: 0.7, heroLayout: banquet(0.6, 0.46, { bottomY: 0.56, flipX: true }), rivalLayout: yeti(0.8, 0.94, { pose: 'brace', tethered: true }), fxCue: 'falling_snow', shakeOnReveal: true }),
       },
     ]),
     outro: page('side_yeti_1_outro', label(1), 'What the Ice Kept', { era: 'coldwar', cta: 'CLOSE THE NIGHT LOG', ledger: [['CUPS FILLED TODAY', '0', true], ['ICE ROAD', 'HELD'], ['WARD 6', 'ALL ACROSS']] }, [
@@ -124,25 +126,27 @@ export const YETI_STORY = [
         caption: 'THE TOWERS FELL ANYWAY',
         speaker: ME,
         speech: 'I kept the road. I could not keep the water.',
-        shot: shot('coastal_port', { rivalLayout: yeti(0.7, 0.84, { tethered: true }), fxCue: 'crater_smoke' }),
+        shot: scene('fallen-towers', { rivalLayout: yeti(0.72, 0.84, { tethered: true }), fxCue: 'crater_smoke' }),
       },
       {
         caption: 'FAR SHORE // 04:12',
         speaker: WARD,
+        speechPos: 'top-left',
         speech: 'All eleven across! Mila says you blinked three times. She’s been telling everyone.',
-        shot: shot('cryo_hangar', { rivalLayout: yeti(0.72, 0.8, { tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('far-shore', { rivalLayout: yeti(0.72, 0.8, { tethered: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'HE LOOKED BACK ONCE',
         speaker: ME,
         speech: 'The tortoise wore a collar, like mine. His eyes did not agree with his claws. I should have asked him about it.',
         reply: { speaker: PREMIER, speech: 'It can fight? Then it’s wasted on ice. Lock the muzzle.' },
-        shot: shot('coastal_port', { heroLayout: banquet(0.42, 0.6, { bottomY: 0.72 }), rivalLayout: yeti(0.63, 0.86, { tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('fallen-towers', { bgZoomFrom: 1.26, bgZoomTo: 1.16, plateLow: 0.3, heroLayout: banquet(0.42, 0.5, { bottomY: 0.66 }), rivalLayout: yeti(0.7, 0.9, { tethered: true }), fxCue: 'falling_snow' }),
       },
     ]),
   },
   {
     cutBg: 2,
+    plate: 'spore-depot',
     mood: 3,
     spawn: [0, 34],
     free: false,
@@ -246,7 +250,7 @@ export const YETI_STORY = [
         caption: 'BOREAL SPORE DEPOT // 28 MONTHS BEFORE ARK LOCKDOWN',
         speaker: PREMIER,
         speech: 'They dried our wells. Walk these frost-spores into theirs. A tap for a tap.',
-        shot: shot('cryo_hangar', { rivalLayout: yeti(0.74, 0.88, { tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('spore-depot', { rivalLayout: yeti(0.74, 0.88, { tethered: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'TARGET MAP // 31 MILLION TAPS',
@@ -260,21 +264,21 @@ export const YETI_STORY = [
         speech: 'No.',
         reply: { speaker: PREMIER, speech: 'Assets don’t say no!' },
         sfx: 'KRAAK!!',
-        shot: shot('cryo_hangar', { bgZoomFrom: 1.2, rivalLayout: yeti(0.5, 1.02, { bottomY: 1.04, pose: 'roar', tethered: true }), fxCue: 'falling_snow', motif: 'speed_lines', shakeOnReveal: true }),
+        shot: scene('spore-depot', { bgZoomFrom: 1.34, bgZoomTo: 1.26, rivalLayout: yeti(0.5, 1.02, { bottomY: 1.04, pose: 'roar', tethered: true }), fxCue: 'falling_snow', motif: 'speed_lines', shakeOnReveal: true }),
       },
     ]),
     outro: page('side_yeti_2_outro', label(2), 'Hands Down', { era: 'coldwar', cta: 'CLOSE THE FILE', ledger: [['SPORE-PODS SHIPPED', '0'], ['ATLANTIC TAPS', '31M SPARED'], ['ORDERS REFUSED', '1', true]] }, [
       {
-        caption: 'DEPOT FROZEN SOLID',
+        caption: 'KETTLE VALLEY // NOTHING DELIVERED',
         speaker: ME,
         speech: 'Nobody’s water. Not theirs, not ours. That was the whole plan.',
-        shot: shot('cryo_hangar', { rivalLayout: yeti(0.72, 0.84, { pose: 'stride', tethered: true }), fxCue: 'falling_snow' }),
+        shot: scene('kettle-wells', { rivalLayout: yeti(0.72, 0.84, { pose: 'stride', tethered: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'THE SECOND MUZZLE CREW',
         speaker: PREMIER,
         speech: 'Send the cubs in first. He’ll fight soldiers. He won’t fight those.',
-        shot: shot('cryo_hangar', { bgZoomFrom: 1.22, bgZoomTo: 1.16, broodLayout: { sprite: 'prototype_brood', x: 0.68, bottomY: 0.9, scaleH: 0.56 }, fxCue: 'falling_snow' }),
+        shot: scene('kettle-wells', { bgZoomFrom: 1.34, bgZoomTo: 1.26, broodLayout: { sprite: 'prototype_brood', x: 0.68, bottomY: 0.9, scaleH: 0.56 }, fxCue: 'falling_snow' }),
       },
       {
         caption: 'HE PUT HIS HANDS DOWN',
@@ -283,12 +287,13 @@ export const YETI_STORY = [
         telemetry: '[GLACIER-04 MUZZLED // REFUSAL LOGGED AS A FAULT]',
         telemetryAlert: true,
         sfx: 'CLICK.',
-        shot: shot('cryo_hangar', { rivalLayout: yeti(0.6, 0.92, { pose: 'brace', tethered: true }), broodLayout: { sprite: 'prototype_brood', x: 0.84, bottomY: 0.92, scaleH: 0.36 }, fxCue: 'falling_snow' }),
+        shot: scene('kettle-wells', { rivalLayout: yeti(0.6, 0.92, { pose: 'brace', tethered: true }), broodLayout: { sprite: 'prototype_brood', x: 0.84, bottomY: 0.92, scaleH: 0.36 }, fxCue: 'falling_snow' }),
       },
     ]),
   },
   {
     cutBg: 7,
+    plate: 'ridge-road',
     mood: 7,
     spawn: [30, 98],
     free: true,
@@ -389,7 +394,7 @@ export const YETI_STORY = [
         speech: 'Small feet. Thin snow. Something large on the way. I know this job.',
         telemetry: '[11 JUVENILES WAITING TO CROSS // 4 GUNS ACTIVE]',
         telemetryAlert: true,
-        shot: shot('green_ark_gates', { rivalLayout: yeti(0.52, 0.94, { pose: 'brace' }), cubLayout: { x: 0.7, bottomY: 0.9, scaleH: 0.3 }, broodLayout: { sprite: 'mint_sprouts', x: 0.86, bottomY: 0.88, scaleH: 0.34 }, fxCue: 'falling_snow' }),
+        shot: scene('ridge-road', { plateLow: 0.8, rivalLayout: yeti(0.3, 0.92, { flipX: true, pose: 'brace' }), fxCue: 'falling_snow' }),
       },
     ]),
     outro: page('side_yeti_3_outro', label(3), 'The Water Keeper', { era: 'terminal', cta: 'GOODNIGHT, WARD 6', layout: 'finale', ledger: [['CUBS ACROSS', '11 / 11'], ['RIVERS', '1'], ['WATER METERS', 'NONE']] }, [
@@ -397,7 +402,7 @@ export const YETI_STORY = [
         caption: 'LAST CUB OVER',
         speaker: ME,
         speech: 'Eleven. I counted twice.',
-        shot: shot('green_ark_gates', { rivalLayout: yeti(0.7, 0.84), cubLayout: { x: 0.36, bottomY: 0.8, scaleH: 0.28 }, fxCue: 'falling_snow' }),
+        shot: scene('ark-hatch', { rivalLayout: yeti(0.2, 0.84, { flipX: true }), fxCue: 'falling_snow' }),
       },
       {
         caption: 'ARK TRAIN 04 // LOST PROPERTY',

@@ -1,6 +1,6 @@
 // @ts-check
 /** Side Dishes: "Last of the Orchard", Melon-Grove Reaper's side of the story (`src/campaign/side-story-mantis.js`). */
-import { banquet, mantis, page, shot, yeti } from './side-story-kit.js';
+import { banquet, mantis, page, scene, shot, yeti } from './side-story-kit.js';
 import { FREIGHT } from '../world/story-maps-mantis.js';
 
 const ME = 'Reaper';
@@ -12,6 +12,7 @@ const sprouts = (/** @type {number} */ x, /** @type {number} */ scaleH = 0.4, /*
 export const MANTIS_STORY = [
   {
     cutBg: 3,
+    plate: 'vat-gallery',
     mood: 3,
     spawn: [0, 26],
     free: false,
@@ -155,7 +156,7 @@ export const MANTIS_STORY = [
         telemetryAlert: true,
         sfx: 'SKREEEE!!',
         sfxPos: 'top-left',
-        shot: shot('cloning_hatchery', { rivalLayout: mantis(0.66, 0.98, { bottomY: 1.02, pose: 'roar' }), fgKey: 'fg_hatchery', motif: 'speed_lines', shakeOnReveal: true }),
+        shot: scene('vat-gallery', { rivalLayout: mantis(0.66, 0.98, { bottomY: 1.02, pose: 'roar' }), motif: 'speed_lines', shakeOnReveal: true }),
       },
     ]),
     outro: page('side_mantis_1_outro', label(1), 'Six I Could Bury', { era: 'coldwar', cta: 'COUNT THE DAYS', ledger: [['FOUND', '6'], ['MISSING', '2', true], ['SMELL OF BUTTER', 'STRONG']] }, [
@@ -163,7 +164,7 @@ export const MANTIS_STORY = [
         caption: 'VATS SEVEN AND EIGHT // EMPTY',
         speaker: ME,
         speech: 'Six I could bury. Seven and Eight were just gone.',
-        shot: shot('cloning_hatchery', { rivalLayout: mantis(0.72, 0.82), fxCue: 'spore_plume' }),
+        shot: scene('empty-vats', { rivalLayout: mantis(0.76, 0.8) }),
       },
       {
         caption: 'A HELPFUL PHONE CALL',
@@ -182,6 +183,7 @@ export const MANTIS_STORY = [
   },
   {
     cutBg: 4,
+    plate: 'radio-span',
     mood: 3,
     spawn: [0, 58],
     free: false,
@@ -290,7 +292,7 @@ export const MANTIS_STORY = [
         caption: 'THE ONE WHO SMELLS OF BUTTER',
         speaker: ME,
         speech: 'He looked tired. I hadn’t planned for tired.',
-        shot: shot('strait_bridge', { bgZoomFrom: 1.22, heroLayout: banquet(0.66, 0.9, { flipX: true }), fxCue: 'rain_searchlights', playerPose: 'idle' }),
+        shot: scene('radio-span', { heroLayout: banquet(0.62, 0.86, { flipX: true }), fxCue: 'rain_searchlights', playerPose: 'idle' }),
       },
       {
         caption: 'EIGHT REASONS',
@@ -330,6 +332,7 @@ export const MANTIS_STORY = [
   },
   {
     cutBg: 6,
+    plate: 'freight-cars',
     mood: 5,
     spawn: [0, 88],
     free: true,
@@ -459,10 +462,11 @@ export const MANTIS_STORY = [
     ]),
     outro: page('side_mantis_3_outro', label(3), 'Last of the Orchard', { era: 'terminal', cta: 'LEAVE THE GATE OPEN', layout: 'finale', ledger: [['ROWS PLANTED', '9'], ['FENCES EATEN', '1'], ['REASONS', 'NOT TODAY']] }, [
       {
-        caption: 'FREIGHT CAR THREE',
+        caption: 'THE CARS THAT CHIRPED',
         speaker: ME,
+        speechPos: 'top-left',
         speech: 'First time I’ve opened something and been thanked.',
-        shot: shot('ash_railyard', { rivalLayout: mantis(0.74, 0.86), fgKey: 'fg_train', fxCue: 'falling_ash' }),
+        shot: scene('freight-cars', { rivalLayout: mantis(0.24, 0.62, { flipX: true }), broodLayout: sprouts(0.5, 0.26, 0.96), fxCue: 'falling_ash' }),
       },
       {
         caption: 'GREEN ARK SLOPE',

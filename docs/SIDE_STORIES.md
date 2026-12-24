@@ -42,7 +42,8 @@ Checked on 2026-12-24 against `TIMELINE.md` in the Harvest Friends continuum fol
 ## Rules for new chapters
 
 - Nobody dies. Rivals are spared, freed or outlasted.
-- Use existing art. Page and cut-in ids must be unique, and a balloon holds 125 characters at most.
+- A page in one of the story maps shows that map: `scene('ice-road')` in the kit. Anywhere else, use the campaign's art with `shot`.
+- Page and cut-in ids must be unique, and a balloon holds 125 characters at most.
 - A goal has to fit on one line (48 characters).
 - Convoys and cubs are never hurt. They stop, or hide in the snow, until the danger is gone.
 
@@ -75,6 +76,7 @@ Every chapter has its own map. Each borrows the weather, light and sound of an e
 | `src/campaign/story-actors.js` | The shapes of the small things on the map |
 | `src/world/story-maps-yeti.js`, `-mantis.js`, `-hydra.js` | The nine maps |
 | `src/world/story-terrain.js`, `story-arenas.js` | Map building pieces, and the list of maps |
+| `public/comics/bg-story-*.jpg` | Sixteen page backgrounds, painted from the maps by `cinematics/comic-plates` |
 | `src/campaign/side-save.js` | Chapter names and saved progress, kept apart from the campaign's |
 | `src/ui/title-story.js` | What the title screen shows for the picked titan |
 
