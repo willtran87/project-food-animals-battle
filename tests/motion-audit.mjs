@@ -128,7 +128,7 @@ const CARRIES = [
   { atk: 'melon_mint_mantis', key: 'execution', from: 0.25, to: 0.63, high: false, lift: 40 },
   { atk: 'boba_basilisk', key: 'execution', from: 0.17, to: 0.63, high: false, lift: 27, bend: 50 },
   { atk: 'sandwich_tortoise', key: 'execution', from: 0.2, to: 0.54, high: true, lift: 0, bend: 50 },
-  ...Object.keys(RIGS).map((atk) => ({ atk, key: /** @type {const} */ ('landmark'), from: 0.2, to: 0.5, high: true, lift: 26 })),
+  ...Object.keys(RIGS).map((atk) => ({ atk, key: /** @type {const} */ ('landmark'), from: 0.2, to: 0.5, high: true, lift: 26, bend: 38 })),
 ];
 for (const c of CARRIES) {
   for (const vicId of Object.keys(RIGS)) {
@@ -140,8 +140,15 @@ for (const c of CARRIES) {
     updateTitanAnimation(atk, DT, null);
     updateTitanAnimation(vic, DT, null);
     const pm = new PowerMoveDirector({});
-    const landmark = c.key === 'landmark' ? /** @type {any} */ ({ x: 26 * S, z: 4, w: 10, d: 10, h: 40, kind: 'concrete' }) : null;
+    // Straight behind the rival, off to one side, and behind the thrower; some of them right on top of the pair
+    const spotIdx = Object.keys(RIGS).indexOf(vicId);
+    const aim = Math.PI + [0, 0.8, -1.6, 3][spotIdx];
+    const off = [15, 26, 12, 20][spotIdx] * S;
+    const landmark = c.key === 'landmark' ? /** @type {any} */ ({ x: off * Math.sin(aim), z: 6.2 * S + off * Math.cos(aim), w: 10, d: 10, h: 40, kind: 'concrete' }) : null;
     assert.equal(pm.start(atk, vic, c.key, landmark), true);
+    let turned = 0;
+    let facing = Math.PI;
+    let flex = 0;
     const tag = `[${pm.spec?.id} on ${vicId}]`;
     const J = atk.rig.joints;
     const A = vic.rig.anchors;
@@ -162,6 +169,11 @@ for (const c of CARRIES) {
       vic.rig.root.updateMatrixWorld(true);
       const p = pm.clock / pm.spec.duration;
       const at = `at p=${p.toFixed(2)}`;
+      if (p < c.to) {
+        const now = Math.atan2(vic.x - atk.x, vic.z - atk.z);
+        turned += Math.atan2(Math.sin(now - facing), Math.cos(now - facing));
+        facing = now;
+      }
       if (p > c.from) assert.ok(shove < 2.5, `${tag} bodies overlap by ${shove.toFixed(2)}u ${at}`);
       for (const k of /** @type {const} */ (['L', 'R'])) {
         J[`hand${k}`].getWorldPosition(hand);
@@ -177,10 +189,12 @@ for (const c of CARRIES) {
         if (i > 0) assert.ok(step < 4.2 * S, `${tag} hand${k} jumped ${step.toFixed(2)}u ${at}`);
         last[k].copy(hand);
         if (p < c.to) topY = Math.max(topY, near[0].y);
-        if (c.bend && p > c.from && p < c.to) {
+        if (c.bend && p > c.from && (p < c.to || p > 0.7)) {
           const elbow = J[`forearm${k}`].getWorldPosition(near[0]);
           const upper = J[`arm${k}`].getWorldPosition(near[1]).sub(elbow).negate();
-          bends[k].push(upper.angleTo(hand.clone().sub(elbow)) * (180 / Math.PI));
+          const bend = upper.angleTo(hand.clone().sub(elbow)) * (180 / Math.PI);
+          if (p < c.to) bends[k].push(bend);
+          else flex = Math.max(flex, bend);
         }
       }
     }
@@ -189,7 +203,11 @@ for (const c of CARRIES) {
       const sorted = bends[k].sort((a, b) => a - b);
       const middle = sorted[sorted.length >> 1];
       assert.ok(middle > c.bend, `${tag} arm${k} holds the rival almost straight (elbow ${middle.toFixed(0)} degrees)`);
-      assert.ok(sorted[sorted.length - 1] - sorted[0] > 40, `${tag} arm${k} never works while it holds the rival`);
+      assert.ok(sorted[sorted.length - 1] - sorted[0] > (landmark ? 22 : 40), `${tag} arm${k} never works while it holds the rival`);
+    }
+    if (landmark) {
+      assert.ok(Math.abs(turned) > 1.7, `${tag} spun only ${(Math.abs(turned) * (180 / Math.PI)).toFixed(0)} degrees before the throw`);
+      assert.ok(flex > 60, `${tag} arms stay stiff after the throw (elbow ${flex.toFixed(0)} degrees)`);
     }
     assert.ok(topY > c.lift, `${tag} rival was only lifted ${topY.toFixed(1)}u`);
   }
