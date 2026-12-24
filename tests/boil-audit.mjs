@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { TITAN_SPECS } from '../src/titans/specs.js';
 import { TitanFighter } from '../src/combat/fighter.js';
 import { CombatResolver } from '../src/combat/clash.js';
+import { grantSmashBoil } from '../src/combat/tactics.js';
 import { CityArena } from '../src/world/city.js';
 import { FxManager } from '../src/gfx/fx.js';
 
@@ -38,6 +39,14 @@ const DT = 1 / 60;
   if (process.env.BOIL_DEBUG) console.log(`trampling: ${start} -> ${boil.toFixed(1)}`);
   assert.ok(boil > start + 5, `Wrecking the city must still charge the meter (got ${boil.toFixed(1)} from ${start})`);
   assert.ok(boil < 60, `Eight seconds of trampling filled the meter to ${boil.toFixed(1)}`);
+}
+
+// A row of boilers and silos going up at once is worth no more than the reserve
+{
+  const f = new TitanFighter(0, TITAN_SPECS.sandwich_tortoise);
+  const start = f.boil;
+  for (let i = 0; i < 10; i++) grantSmashBoil(f, 10);
+  assert.ok(f.boil > start && f.boil < start + 12, `Ten blasts at once must stay a small gain (got ${f.boil.toFixed(1)} from ${start})`);
 }
 
 // Hits: a full strike stokes the core, a kicked car only warms it

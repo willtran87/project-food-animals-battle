@@ -12,6 +12,7 @@
  */
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
+import { grantSmashBoil } from '../combat/tactics.js';
 import { ARENA_BUILDING_LAYOUT } from './city-arch.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { ArenaSetpieceManager } from './arena-setpieces.js';
@@ -659,7 +660,7 @@ export class ArenaEnvironmentController {
         const dz = f.z - bld.z;
         const d = Math.hypot(dx, dz) || 1;
         if (f === breaker) {
-          f.boil = clamp(f.boil + 10 * TUNE.boilMul, 0, 100);
+          grantSmashBoil(f, 10);
           continue;
         }
         if (d <= 14.0 + f.spec.radius) {
@@ -704,7 +705,7 @@ export class ArenaEnvironmentController {
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
       if (f === breaker) {
-        f.boil = clamp(f.boil + 8 * TUNE.boilMul, 0, 100);
+        grantSmashBoil(f, 8);
         continue;
       }
       const dx = f.x - bld.x;

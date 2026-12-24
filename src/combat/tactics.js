@@ -344,18 +344,20 @@ export function getAnatomyBreakMods(f) {
   };
 }
 
-/** Boil that trampling the city can hold in reserve, and how fast that reserve refills (per second). */
+/** Boil that wrecking the city can hold in reserve, and how fast that reserve refills (per second). */
 const SMASH_BOIL_MAX = 5;
 const SMASH_BOIL_REFILL = 1.6;
 
 /**
- * Boil for wrecking a building. Bays break on nearly every frame of a walk through a block, so the reward is
- * drawn from a reserve that refills slowly: a steady rampage warms the core, it does not fill it in seconds.
+ * Boil for wrecking a building. Bays break on nearly every frame of a walk through a block, and boilers and
+ * silos blow up along the way, so both draw on one reserve that refills slowly: a steady rampage warms the
+ * core, it does not fill it in seconds.
  * @param {TitanFighter} f
+ * @param {number} [want]
  */
-export function grantSmashBoil(f) {
+export function grantSmashBoil(f, want = 3.5) {
   const fa = /** @type {any} */ (f);
-  const got = Math.min(3.5, fa._smashBoil ?? SMASH_BOIL_MAX);
+  const got = Math.min(want, fa._smashBoil ?? SMASH_BOIL_MAX);
   fa._smashBoil = (fa._smashBoil ?? SMASH_BOIL_MAX) - got;
   f.boil = clamp(f.boil + got * TUNE.boilMul, 0, 100);
 }

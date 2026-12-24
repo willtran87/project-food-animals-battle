@@ -128,7 +128,7 @@ export function triggerDowntownTeslaChain(mgr, ob, actor, roster, clockTime) {
   mgr.reactorOverchargeT = 6.0;
   mgr.reactorVentCd = Math.max(0, mgr.reactorVentCd - 4.0);
   mgr.interactionsCount++;
-  actor.boil = clamp(actor.boil + 30 * TUNE.boilMul, 0, 100);
+  actor.boil = clamp(actor.boil + 18 * TUNE.boilMul, 0, 100);
   mgr.fx.ring(0, 0, 2.0, 15.5, 0x6ef4ff, 0.52);
   mgr.fx.ring(ob.x, ob.z, 1.4, 10.5, 0xffd24c, 0.45);
   mgr.pixel?.pulseWorldLight?.(0, 8.0, 0, 0x6ef4ff, 1.65);
@@ -136,7 +136,7 @@ export function triggerDowntownTeslaChain(mgr, ob, actor, roster, clockTime) {
   mgr.camera?.addDestructionPulse?.(ob.x, ob.z, 0.95, 0.85, 1.3, 0.01);
   mgr.audio.playTeslaArc(0.92, ob.x, ob.z);
   conductElectricHazard(mgr, 0, 0, 22.0, 28, actor, clockTime);
-  mgr.onCallout?.('TESLA REACTOR CHAIN-ARC!', `${actor.spec.name} siphons +30% Boil & overcharges the central rotunda!`, '#7ef6ff');
+  mgr.onCallout?.('TESLA REACTOR CHAIN-ARC!', `${actor.spec.name} siphons boil & overcharges the central rotunda!`, '#7ef6ff');
   for (const v of roster) {
     if (!v.isAlive || v === actor) continue;
     if (Math.hypot(v.x, v.z) < 16.5 + v.spec.radius) {

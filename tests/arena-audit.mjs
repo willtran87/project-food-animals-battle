@@ -126,7 +126,7 @@ for (const aid of ARENA_ORDER) {
   rival.resetAt(0, 4.0, 0);
   const rHp1 = rival.hp;
   assert.equal(arenaEnv.tryInteractSetpiece(player, roster, minions.pool, 2.0), true, '[F] near Tesla Pylon must fire Chain-Lightning');
-  assert.ok(player.boil >= 40 && rival.hp < rHp1, 'Tesla Chain-Arc must grant +30% Boil and electrocute rivals in the rotunda');
+  assert.ok(player.boil >= 28 && player.boil < 40 && rival.hp < rHp1, 'Tesla Chain-Arc must grant a useful but not huge Boil bonus and electrocute rivals in the rotunda');
 }
 
 // 3. Harbor Quarantine Pier: 42u Wrecking-Crane Pendulum, Freighter Cargo Container Avalanche & Ocean Slip Splashdown
