@@ -127,6 +127,7 @@ const CARRIES = [
   { atk: 'yogurt_yeti', key: 'execution', from: 0.27, to: 0.55, high: false, lift: 34 },
   { atk: 'melon_mint_mantis', key: 'execution', from: 0.25, to: 0.63, high: false, lift: 40 },
   { atk: 'boba_basilisk', key: 'execution', from: 0.17, to: 0.63, high: false, lift: 27, bend: 50 },
+  { atk: 'sandwich_tortoise', key: 'execution', from: 0.2, to: 0.54, high: true, lift: 0, bend: 50 },
   ...Object.keys(RIGS).map((atk) => ({ atk, key: /** @type {const} */ ('landmark'), from: 0.2, to: 0.5, high: true, lift: 26 })),
 ];
 for (const c of CARRIES) {
@@ -194,17 +195,17 @@ for (const c of CARRIES) {
   }
 }
 
-// The Hydra's finisher: left claw, right claw, both, then both again on the smash. Every blow starts from a folded elbow
-// and ends on the rival, whoever that is.
-for (const vicId of Object.keys(RIGS)) {
-  const atk = new TitanFighter(0, TITAN_SPECS.boba_basilisk, RIGS.boba_basilisk());
+// Free blows. The Hydra's finisher: left claw, right claw, both, then both again on the smash. The Tortoise's Jaw-Pry: a
+// two-handed shove behind the headbutt. Every blow starts from a folded elbow and ends on the rival, whoever that is.
+for (const [atkId, key, vicId] of Object.keys(RIGS).flatMap((id) => [['boba_basilisk', 'apex', id], ['sandwich_tortoise', 'execution', id]])) {
+  const atk = new TitanFighter(0, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (atkId)], RIGS[atkId]());
   const vic = new TitanFighter(1, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (vicId)], RIGS[vicId]());
   atk.resetAt(0, 6.2 * S, Math.PI);
   vic.resetAt(0, -6.2 * S, 0);
   updateTitanAnimation(atk, DT, null);
   updateTitanAnimation(vic, DT, null);
   const pm = new PowerMoveDirector({});
-  assert.equal(pm.start(atk, vic, 'apex', null), true);
+  assert.equal(pm.start(atk, vic, /** @type {any} */ (key), null), true);
   const J = atk.rig.joints;
   const shoulder = J.handL.position.clone();
   const elbow = shoulder.clone();
@@ -212,12 +213,13 @@ for (const vicId of Object.keys(RIGS)) {
   const last = { L: shoulder.clone(), R: shoulder.clone() };
   /** Deepest fold of each elbow since that claw last landed, in degrees */
   const fold = { L: 0, R: 0 };
+  const smash = { due: () => pm.climaxApplied, claws: /** @type {Array<'L' | 'R'>} */ (['L', 'R']), off: 3.7 };
   /** @type {Array<{ due: () => boolean, claws: Array<'L' | 'R'>, off: number }>} */
-  const blows = [
+  const blows = key === 'execution' ? [smash] : [
     { due: () => pm._beatBlowIdx >= 1, claws: ['L'], off: 2.7 },
     { due: () => pm._beatBlowIdx >= 2, claws: ['R'], off: 2.7 },
     { due: () => pm._beatBlowIdx >= 3, claws: ['L', 'R'], off: 2.7 },
-    { due: () => pm.climaxApplied, claws: ['L', 'R'], off: 3.7 },
+    smash,
   ];
   let landed = 0;
   for (let i = 0; i < 400 && pm.active; i++) {
@@ -234,7 +236,7 @@ for (const vicId of Object.keys(RIGS)) {
       J[`forearm${k}`].getWorldPosition(elbow);
       J[`hand${k}`].getWorldPosition(hand);
       const bend = elbow.clone().sub(shoulder).angleTo(hand.clone().sub(elbow)) * (180 / Math.PI);
-      const tag = `[hydra finisher on ${vicId}] claw ${k}`;
+      const tag = `[${atkId} ${key} on ${vicId}] claw ${k}`;
       if (blow?.claws.includes(k)) {
         const off = Math.min(...sample3DBodySpheres(vic).slice(0, 10).map((s) => Math.hypot(s.x - hand.x, s.y - hand.y, s.z - hand.z) - s.r));
         assert.ok(fold[k] > 100, `${tag} struck blow ${landed} from an elbow bent only ${fold[k].toFixed(0)} degrees`);
@@ -248,7 +250,7 @@ for (const vicId of Object.keys(RIGS)) {
       last[k].copy(local);
     }
   }
-  assert.equal(landed, blows.length, `[hydra finisher on ${vicId}] only ${landed} blows landed`);
+  assert.equal(landed, blows.length, `[${atkId} ${key} on ${vicId}] only ${landed} blows landed`);
 }
 
 console.log('Motion audit passed: 16 Power Moves free of teleports, impacts held and landing at speed; long even strides on all 4 Titans.');
