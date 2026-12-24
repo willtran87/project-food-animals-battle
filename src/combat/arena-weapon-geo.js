@@ -4,6 +4,7 @@
  * Extracted from `arena-weapons.js` so all 7 biome-authentic interactive vehicles, pods, vats & debris chunks
  * bake cleanly into single `WORLD_TOON` draw calls within the 34 KB hygiene ceiling.
  */
+import { whom } from './callout-words.js';
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -160,20 +161,20 @@ export function buildPropWeaponGeo(kind) {
  * @param {string} [bldKind=''] @returns {{ kind: PropWeaponKind, label: string, tag: string } | null} */
 export function resolveBuildingPropWeapon(bldKind = '') {
   if (bldKind === 'container_stack' || bldKind === 'desalination_tower' || bldKind === 'seawall_gate' || bldKind === 'ark_train_loader' || bldKind === 'cryo_warehouse') {
-    return { kind: 'shipping_container', label: bldKind === 'container_stack' ? '20-TON ISO SHIPPING CONTAINER' : 'CRYO CONTAINER', tag: '(FROST)' };
+    return { kind: 'shipping_container', label: bldKind === 'container_stack' ? 'SHIPPING CONTAINER' : 'CRYO CONTAINER', tag: '(FROST)' };
   }
   if (bldKind === 'geodesic_dome' || bldKind === 'seed_greenhouse' || bldKind === 'cloning_vat' || bldKind === 'hatchery_manifold' || bldKind === 'spore_tank') {
-    return { kind: 'bio_pod', label: 'BIO-GLASS SPECIMEN VAT', tag: '(ACID)' };
+    return { kind: 'bio_pod', label: 'BIO-GLASS VAT', tag: '(ACID)' };
   }
   if (bldKind === 'tea_vat_pavilion' || bldKind === 'floating_teahouse' || bldKind === 'broiler_gantry' || bldKind === 'neon_diner' || bldKind === 'ramen_stall') {
-    const lbl = bldKind === 'broiler_gantry' ? 'MOLTEN BROILER CAULDRON' : bldKind === 'neon_diner' || bldKind === 'ramen_stall' ? 'GREASE-TRAP BOILER' : 'COPPER BOBA BOILER VAT';
+    const lbl = bldKind === 'broiler_gantry' ? 'BROILER CAULDRON' : bldKind === 'neon_diner' || bldKind === 'ramen_stall' ? 'GREASE BOILER' : 'BOBA BOILER';
     return { kind: 'boba_vat', label: lbl, tag: bldKind === 'broiler_gantry' || bldKind === 'neon_diner' || bldKind === 'ramen_stall' ? '(OIL)' : '(BOBA)' };
   }
   if (bldKind === 'power_substation' || bldKind === 'proto_warframe_turret' || bldKind === 'harbor_lighthouse') {
-    return { kind: 'monorail_car', label: 'TESLA TRANSFORMER COIL', tag: '(SHOCK)' };
+    return { kind: 'monorail_car', label: 'TESLA COIL', tag: '(SHOCK)' };
   }
   if (bldKind === 'radar_mast' || bldKind === 'suspension_pylon' || bldKind === 'ark_umbilical_pylon') {
-    return { kind: 'monorail_car', label: 'ENERGIZED CONDUIT GIRDER', tag: '(SHOCK)' };
+    return { kind: 'monorail_car', label: 'CONDUIT GIRDER', tag: '(SHOCK)' };
   }
   return null;
 }
@@ -303,7 +304,7 @@ export function stepSkyscraperAvalanches(ctrl, resolver, fighters, titanScale = 
     resolver.camera?.addDestructionPulse?.(ax, az, bld.tier === 3 ? 1.15 : 0.72, bld.tier === 3 ? 0.9 : 0.5, 1.4, bld.tier === 3 ? 0.012 : 0.006);
     resolver.audio?.playMaterialDestruction?.(bld.kind, 1.1, ax, az);
     resolver.audio?.playSlabSlam?.(bld.tier, ax, az, bld.kind);
-    resolver.hud?.world?.spawnStructPopup?.(ax, 11.5, az, getMaterialComicStamp(bld.kind, 'AVALANCHE!!'), mfx.lightHex);
+    resolver.hud?.world?.spawnStructPopup?.(ax, 11.5, az, getMaterialComicStamp(bld.kind, 'RRRUMBLE!!'), mfx.lightHex);
     if (bldAny._lastBreakerSlot === 0) resolver.hud?.recordDemolitionEvent?.(1);
     if (bld.tier === 3 && !bldAny._chain) {
       bldAny._chain = true;
@@ -330,7 +331,7 @@ export function stepSkyscraperAvalanches(ctrl, resolver, fighters, titanScale = 
           clockTime: resolver.clockTime,
           unblockable: true,
         });
-        resolver.onCombatCallout?.('SKYSCRAPER AVALANCHE!', `${f.spec.name} Buried Under Falling High-Rise!`, '#ffa94d');
+        resolver.onCombatCallout?.('Building collapsed', `It fell on ${whom(f)}`, '#ffa94d');
       }
     }
     for (const m of resolver.minions?.pool || []) {
@@ -386,14 +387,14 @@ export function stepStructureMilestones(city) {
       if (nearCam) city._audio?.playStructuralGroan?.(bld.tier || 2, bld.x, bld.z, bld.kind);
       city.debris?.spawnArchitecturalDebris?.(bld.kind, bld.x, Math.max(3, bld.h * 0.38), bld.z, bld.w * 0.4, bld.d * 0.4, 0, 1, 3, 1);
       triggerBuildingRecoil(bld, 0.7, 0.7, 0.5);
-      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.62, bld.z, 'CRACKING! 50%', fx.lightHex);
+      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.62, bld.z, '50% left', fx.lightHex);
     }
     if (integ <= 0.25 && !bld._mile25) {
       bld._mile25 = true;
       if (nearCam) city._audio?.playStructuralGroan?.(3, bld.x, bld.z, bld.kind);
       city.debris?.spawnArchitecturalDebris?.(bld.kind, bld.x, Math.max(3, bld.h * 0.46), bld.z, bld.w * 0.45, bld.d * 0.45, 0, -1, 4, 1);
       triggerBuildingRecoil(bld, -0.8, 0.6, 0.75);
-      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.74, bld.z, 'CRITICAL! 25%', 0xff7040);
+      if (nearCam) city._hud?.world?.spawnStructPopup?.(bld.x, bld.h * 0.74, bld.z, '25% left', 0xff7040);
     }
   }
 }

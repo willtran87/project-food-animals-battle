@@ -126,9 +126,9 @@ export class HudWorldOverlay {
    */
   spawnStructPopup(wx, wy, wz, text, color = '#ffe68a') {
     if (!this.structPopups.length || dedupeStructPopup(this.structPopups, text, wx, wz)) return;
-    const isMajor = /DEMOLISHED|COLLAPSED|BREACHED|SHATTERED|OVERLOAD|DETONATED|AVALANCHE|SPLAT|CHAIN|!!/i.test(text);
-    const isChainBoil = text.includes('CHAIN +BOIL!');
-    let slot = isChainBoil ? this.structPopups.find((p) => p.active && /** @type {any} */ (p)._baseTxt?.includes('CHAIN +BOIL!')) || null : null;
+    const isMajor = /!!|in a row/.test(text);
+    const isChainBoil = text.includes('in a row');
+    let slot = isChainBoil ? this.structPopups.find((p) => p.active && /** @type {any} */ (p)._baseTxt?.includes('in a row')) || null : null;
     for (let k = 0; !slot && k < this.structPopups.length; k++) {
       const cand = this.structPopups[(this._nextStructPop + k) % this.structPopups.length];
       if (!cand.active || isMajor || !cand.el.classList.contains('struct-major')) {
@@ -168,12 +168,12 @@ export class HudWorldOverlay {
       p.boil = Math.min(100, (p.boil || 0) + (c >= 8 ? 10 : 6));
       p.stamina = Math.min(p.spec.maxStamina, (p.stamina || 0) + 14);
       this._pixel?.triggerFlash?.(0.08, 0xffe46c);
-      this.spawnStructPopup(p.x, 12.5, p.z, `${c}x CHAIN +BOIL!`, 0xffe46c);
+      this.spawnStructPopup(p.x, 12.5, p.z, `${c} in a row, boil up`, 0xffe46c);
     }
     if (!this.demoChainPill) return;
     if (c >= 2) {
       const tier = c >= 6 ? '3' : c >= 4 ? '2' : '1';
-      const label = c >= 6 ? `${c}x CITYBREAKER!!` : c >= 4 ? `${c}x BLOCKBUSTER RAMPAGE!` : `${c}x DEMOLITION CHAIN!`;
+      const label = `${c} smashed in a row`;
       this.demoChainPill.dataset.tier = tier;
       if (this.demoChainTxt) this.demoChainTxt.textContent = label;
       else this.demoChainPill.textContent = label;
@@ -269,27 +269,27 @@ export class HudWorldOverlay {
     const isLiberated = !isPlayer && Boolean(/** @type {any} */ (f)._campaignLiberateKo);
     switch (info.outcome) {
       case 'perfect_brace':
-        text = 'CLANG!! DEFLECT';
+        text = 'CLANG!!';
         cls = 'dmg-float pop-parry pop-comic';
         break;
       case 'perfect_evade':
-        text = 'WHOOSH!! EVADE';
+        text = 'WHOOSH!!';
         cls = 'dmg-float pop-parry pop-comic';
         break;
       case 'siphon':
-        text = `+${info.dmg} SIPHON`;
+        text = `+${info.dmg} drained`;
         cls = 'dmg-float pop-parry';
         break;
       case 'whiff_punish':
-        text = `BAM!! ${info.dmg} PUNISH`;
+        text = `BAM!! ${info.dmg}`;
         cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'braced':
-        text = info.lateMs > 0 ? `BLOCK -${info.mitPct}% (+${info.lateMs}ms)` : `BLOCK -${info.mitPct}%`;
+        text = info.lateMs > 0 ? `Blocked ${info.mitPct}%, ${info.lateMs} ms late` : `Blocked ${info.mitPct}%`;
         cls = 'dmg-float pop-block';
         break;
       case 'guard_crush':
-        text = `CRACK!! ${info.dmg} CRUSH`;
+        text = `CRACK!! ${info.dmg}`;
         cls = 'dmg-float pop-break pop-comic';
         break;
       case 'part_break':
@@ -297,24 +297,24 @@ export class HudWorldOverlay {
         cls = 'dmg-float pop-break pop-comic';
         break;
       case 'ko':
-        text = isLiberated ? 'MUZZLE SHATTERED!!' : `K.O.!! ${info.dmg}`;
+        text = isLiberated ? 'KRA-KLINK!!' : `K.O.!! ${info.dmg}`;
         cls = isLiberated ? 'dmg-float pop-liberate pop-comic' : 'dmg-float pop-break pop-comic';
         break;
       case 'topple':
-        text = `THOOM!! ${info.dmg} TOPPLED`;
+        text = `THOOM!! ${info.dmg}`;
         cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'soft_spot':
       case 'throat_backfire':
-        text = `${info.dmg}! CRIT`;
+        text = `${info.dmg}!`;
         cls = 'dmg-float pop-crit';
         break;
       case 'grab_stuffed':
-        text = `${info.dmg}! STUFFED`;
+        text = `${info.dmg}!`;
         cls = 'dmg-float pop-crit';
         break;
       case 'interrupted':
-        text = `BAM!! ${info.dmg} COUNTER`;
+        text = `BAM!! ${info.dmg}`;
         cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'armored':

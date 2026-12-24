@@ -3,6 +3,7 @@
  * Late-Course Step & Trigger Helpers (C4 DMZ Bridge, C5 Citadel, C6 Rail Terminus, C7 Green Ark)
  * + Campaign World Prompts (`src/world/campaign-setpieces-b.js`).
  */
+import { who, whom } from '../combat/callout-words.js';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { isFighterEvading } from '../combat/tactics.js';
@@ -42,14 +43,14 @@ export function triggerBridgeCableSnap(mgr, c, actor, roster, clockTime) {
     mgr.fx.ring(c.x * 0.35, sz, 1.2, 7.2, 0xffe066, 0.46);
     mgr.fx.burst(c.x * 0.35, 3.4, sz, { count: 6, colors: [0xffe066, 0x6ef4ff, 0xffffff], speed: 15, size: 0.52, life: 0.44 });
   }
-  emitSetpieceBreakFx(mgr, c.x * 0.5, 0, 11.0, 'suspension_pylon', 0xffb84d, 'CABLE SNAPPED!!', { shake: 1.25, rumble: 1.0, breakerSlot: actor?.slot ?? -1 });
+  emitSetpieceBreakFx(mgr, c.x * 0.5, 0, 11.0, 'suspension_pylon', 0xffb84d, 'TWANNNG!!', { shake: 1.25, rumble: 1.0, breakerSlot: actor?.slot ?? -1 });
   mgr.camera?.addKick?.(0, 0, -0.85, 3.6);
   mgr.audio?.playTeslaArc?.(1.0, c.x * 0.5, 0) ?? mgr.audio?.playCollapse?.(0.9, c.x * 0.5, 0);
-  mgr.onCallout?.('SUSPENSION CABLE SNAPPED!', 'High-Voltage Whip Sweeps the Strait Bridge Span!', '#ffd258');
+  mgr.onCallout?.('Bridge cable snapped', 'The live cable whips across the bridge', '#ffd258');
   for (const v of roster) {
     if (!v?.isAlive || v === actor) continue;
     if (Math.abs(v.z) < 34.0) {
-      if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Cable Snap Whip', clockTime);
+      if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'the cable', clockTime);
       else v.receiveHit({ damage: 84, armorDamage: 52, balanceDamage: 34, knockX: -Math.sign(c.x) * 12, knockZ: 0, attackerX: c.x, attackerZ: 0, clockTime });
     }
   }
@@ -74,7 +75,7 @@ export function triggerBridgeFlare(mgr, actor, roster) {
   mgr.interactionsCount++;
   mgr.fx.ring(target.x, target.z, 1.8, 13.5, 0xff8866, 1.2);
   mgr.audio?.playCollapse?.(0.55, target.x, target.z);
-  mgr.onCallout?.('NAVAL BARRAGE LOCKED!', `Off-Bridge Destroyer Batteries Firing on ${target.spec.name} in 1.2s!`, '#ff9854');
+  mgr.onCallout?.('Destroyers firing', `They’re aiming at ${whom(target)}`, '#ff9854');
 }
 
 /** @param {any} mgr @param {any} actor @param {any[]} roster @param {number} clockTime */
@@ -97,14 +98,14 @@ export function triggerArkTrainDerail(mgr, actor, roster, clockTime) {
   mgr.fx.ring(0, tz, 2.5, 22.0, 0x72f5c0, 0.62);
   mgr.fx.burst(0, 6.5, tz, { count: 28, colors: [0x72f5c0, 0xffd258, 0xffffff], speed: 26, size: 0.85, life: 0.65 });
   mgr.city?.damageArea?.(0, tz, 13.5, 2, 110, actor?.slot ?? -1);
-  emitSetpieceBreakFx(mgr, 0, tz, 6.5, 'skyrail_span', 0x72f5c0, 'DERAILED!!', { sw: 0.04, shake: 1.45, rumble: 1.35, breakerSlot: actor?.slot ?? -1 });
+  emitSetpieceBreakFx(mgr, 0, tz, 6.5, 'skyrail_span', 0x72f5c0, 'SKREEECH!!', { sw: 0.04, shake: 1.45, rumble: 1.35, breakerSlot: actor?.slot ?? -1 });
   mgr.camera?.addKick?.(0, 0, -1.0, 4.2);
   mgr.audio?.playCollapse?.(1.0, 0, tz);
-  mgr.onCallout?.('ARK SHUTTLE DERAILED!', 'Heavy Smash Hits Coalition Kill-Team & Spills Ration Crate!', '#72f5c0');
+  mgr.onCallout?.('Train derailed', 'It dropped a food crate. Grab it to heal', '#72f5c0');
   for (const v of roster) {
     if (!v?.isAlive || v === actor) continue;
     if (Math.hypot(v.x, v.z - tz) < 26.0) {
-      if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Derailment Shockwave', clockTime);
+      if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'the wreck', clockTime);
       else v.receiveHit({ damage: 145, armorDamage: 88, balanceDamage: 46, knockX: Math.sign(v.x || 1) * 14, knockZ: -10, attackerX: 0, attackerZ: tz, clockTime });
     }
   }
@@ -120,7 +121,7 @@ export function triggerArkSwitch(mgr, wx) {
   mgr.interactionsCount++;
   mgr.fx.ring(wx < 0 ? -12.5 : 12.5, 0, 1.4, 9.5, 0xffd866, 0.5);
   mgr.audio?.playCollapse?.(0.5, wx < 0 ? -12.5 : 12.5, 0);
-  mgr.onCallout?.('TRACK SWITCH THROWN!', 'Emergency Ark Shuttle Incoming on Center Kill-Track!', '#ffd866');
+  mgr.onCallout?.('Track switched', 'A train is coming down the middle', '#ffd866');
 }
 
 /** @param {any} mgr @param {any} actor */
@@ -135,7 +136,7 @@ export function triggerC5BroilerSurge(mgr, actor) {
   mgr.fx.ring(0, 0, 2.0, 18.0, 0xffaa38, 0.52);
   mgr.pixel?.pulseWorldLight?.(0, 6.5, 0, 0xff9838, 1.5);
   mgr.audio?.playTeslaArc?.(0.95, 0, 0);
-  mgr.onCallout?.('BROILER OVERDRIVE SURGE!', 'Pit Gantry Re-Ignited for 3.8s — Lure the Warden Into the Beam!', '#ffb84d');
+  mgr.onCallout?.('Broiler lit', 'Lure your rival under the beam', '#ffb84d');
 }
 
 /** @param {any} mgr @param {any} st @param {any} actor @param {any[]} roster @param {number} clockTime */
@@ -161,11 +162,11 @@ export function triggerC7SurgeValve(mgr, st, actor, roster, clockTime) {
     }
     mgr.city?.damageArea?.(p.x, p.z, 7.5, 3, 140, actor?.slot ?? -1);
   }
-  mgr.onCallout?.('GEOTHERMAL SURGE VALVE!', 'Superheated vent shocks the pylons & tethered basin (+35 Balance vs Hydra)!', '#7effea');
+  mgr.onCallout?.('Steam vent opened', 'It shocks the pylons and everyone nearby', '#7effea');
   for (const v of roster) {
     if (!v?.isAlive || v === actor || Math.hypot(v.x, v.z + 14.0) > blastR) continue;
     if (isFighterEvading(v)) {
-      rewardHazardEvade(mgr, v, 'Geothermal Surge', clockTime);
+      rewardHazardEvade(mgr, v, 'the steam', clockTime);
       continue;
     }
     const isHydra = mgr.city?.campaignMode !== false && v.spec.id === 'boba_basilisk';
@@ -200,7 +201,7 @@ export function stepC4Bridge(mgr, st, dt, roster, player, clockTime) {
       for (const v of roster) {
         if (!v?.isAlive || Math.hypot(v.x - st.flareTx, v.z - st.flareTz) > 13.5) continue;
         if (st.flareCaller === v) continue;
-        if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Destroyer Salvo', clockTime);
+        if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'the shells', clockTime);
         else v.receiveHit({ damage: isSk4 ? 82 : v === player ? 24 : 96, armorDamage: 56, balanceDamage: v === player && !isSk4 ? 12 : 38, knockX: 0, knockZ: v === player ? 6 : -10, attackerX: st.flareTx, attackerZ: st.flareTz, clockTime });
       }
       st.flareCaller = null;
@@ -227,7 +228,7 @@ export function stepC4Bridge(mgr, st, dt, roster, player, clockTime) {
       mgr.audio?.playWaterSplash?.(0.88, Math.sign(f.x) * 24.0, f.z);
       const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
       if (pusher) pusher.boil = clamp((pusher.boil || 0) + 14, 0, 100);
-      mgr.onCallout?.('STRAIT RAIL SLAM!', `${f.spec.name} crashed into the DMZ bridge guardrail!`, '#8ef6ff');
+      mgr.onCallout?.('Into the railing', `${who(f)} hit the bridge guardrail`, '#8ef6ff');
     }
   }
 }
@@ -286,7 +287,7 @@ export function stepC5Citadel(mgr, st, dt, roster, minions, player, clockTime) {
         if (Math.abs(along) < 32.0 && perp < 3.5 && (f.y || 0) < 3.8) {
           st.gantryHitMap.set(f, mgr.clock || 0);
           if (isFighterEvading(f)) {
-            rewardHazardEvade(mgr, f, 'Broiler Gantry', clockTime);
+            rewardHazardEvade(mgr, f, 'the broiler', clockTime);
             continue;
           }
           mgr.fx.spawnScar?.(f.x, f.z, st.gantryAngle, 4.4, 'scorch');
@@ -320,7 +321,7 @@ export function stepC6Railyard(mgr, st, dt, roster, minions, player, clockTime) 
       mgr.pixel?.pulseWorldLight?.(0, 7.0, 20, 0xff5a38, 1.2);
       mgr.audio?.playTabsVoice?.(true);
       mgr.audio?.playRailHorn?.();
-      mgr.onCallout?.('RAIL CROSSING ALERT (3.0s)!', 'Ark Shuttle Inbound on Center Track — Knock Bosses Onto Rails or Derail [F]!', '#ff9854');
+      mgr.onCallout?.('Train in 3 seconds', 'Knock your rivals onto the track, or derail it with {grapple}', '#ff9854');
     }
     if (st.trainCd <= 0) {
       st.trainActive = true;
@@ -332,7 +333,7 @@ export function stepC6Railyard(mgr, st, dt, roster, minions, player, clockTime) 
         st.heroMesh.rotation.set(0, 0, 0);
         st.heroMesh.visible = true;
       }
-      mgr.onCallout?.('ARK SHUTTLE INBOUND!', 'Armored Seed-Train on Center Track — [F] or Slam to Derail!', '#72f5c0');
+      mgr.onCallout?.('Here comes the train', 'Derail it with {grapple} or a slam', '#72f5c0');
     }
   } else {
     st.trainZ -= 24.0 * dt;
@@ -355,7 +356,7 @@ export function stepC6Railyard(mgr, st, dt, roster, minions, player, clockTime) 
         if (Math.abs(f.x) < 5.6 && f.z > -58 && f.z >= st.trainZ - 6.8 && f.z <= st.trainZ + 27.5) {
           st.trainHitMap?.set(f, mgr.clock || 0);
           if ((f.y || 0) >= 5.2 || isFighterEvading(f)) {
-            rewardHazardEvade(mgr, f, 'Ark Shuttle', clockTime);
+            rewardHazardEvade(mgr, f, 'the train', clockTime);
             continue;
           }
           const pushX = (f.x >= 0 ? 1 : -1) * 18;
@@ -376,7 +377,7 @@ export function stepC6Railyard(mgr, st, dt, roster, minions, player, clockTime) 
           });
           if (f !== player) {
             st.passHitBosses = (st.passHitBosses || 0) + 1;
-            mgr.onCallout?.(st.passHitBosses >= 2 ? 'DOUBLE RAILWAY IMPACT!!' : 'RAILWAY IMPACT!!', `Armored Ark Shuttle Slammed ${f.spec.name} Off the Tracks!`, '#ffe066');
+            mgr.onCallout?.(st.passHitBosses >= 2 ? 'The train hit both' : 'Hit by the train', `It knocked ${f.spec.name} off the track`, '#ffe066');
           }
         }
       }
@@ -400,7 +401,7 @@ export function stepC6Railyard(mgr, st, dt, roster, minions, player, clockTime) 
       picker.hp = Math.min(picker.spec.maxHp, picker.hp + 120);
       picker.boil = clamp(picker.boil + 25, 0, 100);
       mgr.fx.ring(picker.x, picker.z, 1.4, 12.0, 0x6effa6, 0.5);
-      mgr.onCallout?.('ARK RATION CRATE!', `${picker.spec.name} Claimed Bio-Stock (+120 HP / +25 Boil)!`, '#6effa6');
+      mgr.onCallout?.('Food crate', `${who(picker)} healed and gained boil`, '#6effa6');
       break;
     }
   }
@@ -427,7 +428,7 @@ export function stepC7GreenArk(mgr, st, dt, roster, minions, player, clockTime, 
       mgr.pixel?.pulseWorldLight?.(b.x, 4.5, b.z, 0xffe266, 1.2);
       if (isSk7) emitSetpieceBreakFx(mgr, b.x, b.z, 6.5, 'nursery_pen', 0xffe266, 'CAGE-FREE!!', { shake: 0.9, rumble: 0.75, breakerSlot: bene7?.slot ?? -1 });
       else mgr.audio?.playPipVocal?.('cheer');
-      mgr.onCallout?.(`EXTERIOR PEN ${st.freedPens.size}/2 LIBERATED!`, 'Juveniles Rallied (+60 HP • +12 Boil)!', '#ffe266');
+      mgr.onCallout?.(`Pen ${st.freedPens.size} of 2 open`, `The young are safe. ${who(bene7)} healed`, '#ffe266');
     }
   }
   const hydra = isSk7 ? null : roster.find((f) => f.spec.id === 'boba_basilisk' && f.isAlive);
@@ -475,13 +476,13 @@ export function stepC7GreenArk(mgr, st, dt, roster, minions, player, clockTime, 
         mgr.audio?.playTeslaArc?.(0.75, st.turretTx, st.turretTz);
         for (const f of roster) {
           if (!f?.isAlive || Math.hypot(f.x - st.turretTx, f.z - st.turretTz) >= (f === hydra ? 8.4 : 6.4)) continue;
-          if (isFighterEvading(f)) { rewardHazardEvade(mgr, f, 'Ark Turret Laser', clockTime); continue; }
+          if (isFighterEvading(f)) { rewardHazardEvade(mgr, f, 'the laser', clockTime); continue; }
           const isBossFriendly = !isSk7 && f === hydra;
           const dmgL = isSk7 ? 48 : isBossFriendly ? 112 : 28;
           f.receiveHit({ damage: dmgL, armorDamage: isBossFriendly ? 64 : 24, balanceDamage: isBossFriendly ? 42 : 18, knockX: 0, knockZ: isBossFriendly ? -10 : 6, attackerX: st.turretTx, attackerZ: st.turretTz, clockTime });
           if (isBossFriendly) {
             mgr.camera?.addShake?.(0.85);
-            mgr.onCallout?.('FRIENDLY FIRE LASER!', 'Baited Ark Proto-Turret Scorched Taro Hydra!', '#6ef8ff');
+            mgr.onCallout?.('Friendly fire', 'The turret’s laser hit Taro Hydra', '#6ef8ff');
           }
         }
       }

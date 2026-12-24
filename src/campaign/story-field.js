@@ -251,7 +251,7 @@ export class StoryField {
       if (Math.floor(before * 5) !== Math.floor(gap.ice * 5)) g.fx.ring(gap.x, gap.z, 2, 10, 0x9ef6ff, 0.6);
       if (gap.ice >= 1) {
         g.audio.playMaterialDestruction?.('ice', 0.5, gap.x, gap.z);
-        g.hud.showCallout('ROAD REFROZEN', st.frozen || 'They can cross here now', ICE);
+        g.hud.showCallout('Road refrozen', st.frozen || 'They can cross here now', ICE);
       }
     }
     /** @type {Array<{ x: number, z: number }>} */
@@ -474,7 +474,7 @@ export class StoryField {
           k.d = k.path.len;
           k.state = 'unload';
           g.audio.playDistressSirenSnap?.();
-          g.hud.showCallout('TRUCK AT THE WELL', 'Break it before it unloads', RED);
+          g.hud.showCallout('Truck at the well', 'Break it before it unloads', RED);
         }
       } else if ((k.left -= dt) <= 0) this.lost = true;
       const at = k.path.at(k.d);

@@ -389,7 +389,6 @@ html, body {
 #ui-root.mode-campaign .standoff-banner {
   top: 144px;
   margin-top: calc((var(--hud-scale) - 1) * 144px);
-  max-width: 400px;
 }
 .standoff-title { font-size: 32px; line-height: 1.1; color: var(--gold); }
 .standoff-sub { font-size: 18px; line-height: 1.15; color: var(--cream); }

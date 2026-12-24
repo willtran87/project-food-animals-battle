@@ -18,6 +18,7 @@ import {
   renderStatusPillsHtml,
   resolveCalloutCrestSvg,
 } from './hud-widgets.js';
+import { placeBanner } from './hud-label-settle.js';
 import { HudWorldOverlay } from './hud-world.js';
 
 const PHASES_4 = ['tell', 'commit', 'active', 'recovery'];
@@ -48,6 +49,7 @@ export class BattleHud {
     /** @type {'tactical' | 'minimal' | 'cinema'} */
     this.hudMode = 'tactical';
     this._standoffTimer = 0;
+    this._keys = GLYPHS.kb;
     this._koRevealTimer = 0;
     this.koInspectArena = false;
     this.koStatsCollapsed = false;
@@ -165,6 +167,7 @@ export class BattleHud {
     const sig = isPad ? 'pad' : 'kb';
     if (!this._changed(this.root, 'input_mode', sig)) return;
     const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+    this._keys = g;
     const u = this.ui;
     this._setHtml(u.controls, renderControlsCardHtml(isPad), sig);
     this._setHtml(u.clinchHint, renderClinchHintHtml(isPad), sig);
@@ -222,17 +225,23 @@ export class BattleHud {
   /** @param {string} title @param {string} subtitle */
   showStandoffBanner(title, subtitle) {
     this._standoffTimer = 1.65;
-    const [name, detail] = title.split(' // ');
-    this._setText(this.ui.standoffTitle, name);
-    this._setText(this.ui.standoffSub, detail ? `${detail}: ${subtitle}` : subtitle);
+    this._setText(this.ui.standoffTitle, title);
+    this._setText(this.ui.standoffSub, this._withKeys(subtitle));
     this._setDisplay(this.ui.standoffBanner, 'block');
+    placeBanner(this.ui.standoffBanner);
     if (this._changed(this.ui.standoffBanner, 'op', '1')) {
       this.ui.standoffBanner.style.opacity = '1';
     }
   }
 
+  /** Fill in `{grapple}`, `{light}` and so on with the key or button in use. @param {string} text */
+  _withKeys(text) {
+    return text.replace(/\{(\w+)\}/g, (_, k) => /** @type {any} */ (this._keys)[k] || k);
+  }
+
   /** @param {string} main @param {string} [sub=''] @param {string} [color='#ffe694'] */
   showCallout(main, sub = '', color = '#ffe694') {
+    sub = this._withKeys(sub);
     const crestSvg = resolveCalloutCrestSvg(main, sub, this._currentPlayerId);
     if (this._callouts.length > 0 && this._callouts[0].main === main && this._callouts[0].sub === sub) {
       this._callouts[0].ttl = 2.2;

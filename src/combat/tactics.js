@@ -11,6 +11,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  * @typedef {import('./clash.js').CombatResolver} CombatResolver
  */
+import { tipFor, who, whom } from './callout-words.js';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, rotateToward, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
@@ -522,14 +523,14 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
         unblockable: true,
       });
       resolver.hazards?.spawn('butter', attacker.x, attacker.z, 6.2, 10.0, defender.slot);
-      resolver.onCombatCallout?.('360° SHELL REFLECT!', 'Molten Brioche Spatter Scorched Attacker!', '#ffd45e');
+      resolver.onCombatCallout?.('Shell counter', `Hot butter splashed ${whom(attacker)}`, '#ffd45e');
     } else if (id === 'yogurt_yeti') {
       // Cryo-Catch Limb Freeze: slows attacker recovery by 40% + spawns permafrost nova!
       /** @type {any} */ (attacker).cryoSlowTimer = 2.6;
       attacker.phaseDur *= 1.38;
       resolver.hazards?.spawn('frost', defender.x + nx * 5.0, defender.z + nz * 5.0, 7.2, 11.0, defender.slot);
       resolver.fx?.ring(defender.x, defender.z, 2.0, 18.0, 0x7ef6ff, 0.45);
-      resolver.onCombatCallout?.('CRYO-CATCH NOVA!', `${attacker.spec.name} Limb Frozen (-38% Speed)!`, '#7ef6ff');
+      resolver.onCombatCallout?.('Frozen limb', `${who(attacker)} slowed down`, '#7ef6ff');
     } else if (id === 'boba_basilisk') {
       // Hydra Twin-Fang Siphon Counter: steals 16 Boil from attacker!
       const drained = Math.min(16, attacker.boil);
@@ -537,7 +538,7 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
       defender.boil = clamp(defender.boil + drained + 8, 0, 100);
       attacker.hp = Math.max(1, attacker.hp - 52);
       resolver.hazards?.spawn('tapioca', attacker.x, attacker.z, 6.0, 10.0, defender.slot);
-      resolver.onCombatCallout?.('HYDRA SIPHON PARRY!', `Outer Heads Drained ${Math.round(drained)} Core Boil!`, '#d88cff');
+      resolver.onCombatCallout?.('Boil drained', `${who(defender)} took it from ${whom(attacker)}`, '#d88cff');
     } else if (id === 'melon_mint_mantis') {
       // Flash-Step Cross-Parry: vaults 52° around attacker's flank for a guaranteed soft-spot riposte!
       const toDefYaw = Math.atan2(-nx, -nz);
@@ -548,7 +549,7 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
       defender.yaw = rotateToward(flankYaw + Math.PI, Math.atan2(attacker.x - defender.x, attacker.z - defender.z), 4.0);
       resolver.fx?.slashArc?.(defender.x, 9.5, defender.z, defender.yaw, 12.0, 0x8eff9c, false);
       resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.5);
-      resolver.onCombatCallout?.('FLASH-STEP CROSS PARRY!', 'Teleported to Exposed Flank — Riposte Ready!', '#8eff9c');
+      resolver.onCombatCallout?.('Flash step', tipFor(defender, 'You’re at their side. Strike now', `${defender.spec.name} slipped past ${whom(attacker)}`), '#8eff9c');
     }
   } else if (outcome === 'braced') {
     if (id === 'boba_basilisk' && dist <= 15.5 * TITAN_SCALE) {
@@ -665,28 +666,28 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
   resolver.pixel?.pulseWorldLight?.(rx.x, 7.5, rx.z, lightHex, 1.45);
   const title =
     rx.reaction === 'thermal_shatter'
-      ? 'THERMAL FLASH-SHATTER!'
+      ? 'Steam burst'
       : rx.reaction === 'brulee_glaze'
-        ? 'CARAMEL BRULEE GLAZE!'
+        ? 'Caramelized'
         : rx.reaction === 'grease_blaze'
-          ? 'FLAMBÉ GREASE BLAZE!'
+          ? 'Grease fire'
           : rx.reaction === 'caustic_pop'
-            ? 'CAUSTIC BOBA DETONATION!'
+            ? 'Boba blast'
             : rx.reaction === 'cryo_pearl_hail'
-              ? 'CRYO-PEARL HAIL!'
-              : 'CRYO-MINT CORROSIVE BRINE!';
+              ? 'Frozen pearls'
+              : 'Icy acid';
   const sub =
     rx.reaction === 'thermal_shatter'
-      ? 'Butter + Frost Steam Explosion (+38 Posture)!'
+      ? 'Hot butter met frost'
       : rx.reaction === 'brulee_glaze'
-        ? 'Rooted in Brittle Crust — Next Hit 1.4x!'
+        ? 'Stuck in the crust. The next hit hurts more'
         : rx.reaction === 'grease_blaze'
-          ? 'Butter + Mint-Acid Flash Fire (Armor Shred)!'
+          ? 'Hot butter met acid. It burns through armor'
           : rx.reaction === 'caustic_pop'
-            ? 'Tapioca + Acid Chain-Pop (+42 Posture Surge)!'
+            ? 'Tapioca met acid'
             : rx.reaction === 'cryo_pearl_hail'
-              ? 'Frost + Boba Detonation (+32 Posture & Deep Freeze)!'
-              : 'Armor Mitigation Reduced by 35%!';
+              ? 'Frost met tapioca'
+              : 'Frost met acid. Armor is weaker for a while';
   resolver.onCombatCallout?.(title, sub, '#ffe484');
 }
 
@@ -756,7 +757,7 @@ export function checkMutualStrikeClash(resolver, f0, f1) {
   if (hitCity > 0) {
     resolver.audio?.playMaterialDestruction?.('concrete', 0.9, mx, mz);
     if (bSlot === 0) {
-      resolver.hud?.world?.spawnStructPopup?.(mx, 9.0, mz, 'CLASH SHATTER!!', 0xffe888);
+      resolver.hud?.world?.spawnStructPopup?.(mx, 9.0, mz, 'KRAKOOM!!', 0xffe888);
       resolver.hud?.world?.recordDemolitionEvent?.(1);
     }
   }
@@ -767,7 +768,7 @@ export function checkMutualStrikeClash(resolver, f0, f1) {
   resolver.pixel?.triggerFlash(0.42, 0xfff4d0);
   resolver.audio?.playPerfectBrace();
   resolver.audio?.playImpact(1.2, 'clash');
-  resolver.onCombatCallout?.('TITANIC CLASH!', 'Mutual 180,000-Ton Collision — +24 Core Boil!', '#ffe888');
+  resolver.onCombatCallout?.('Clash', 'Both swings met. Both gain boil', '#ffe888');
   return true;
 }
 
@@ -779,13 +780,13 @@ export function checkMutualStrikeClash(resolver, f0, f1) {
 export function getSpeciesClinchPummelLabel(actor, pummelIdx) {
   switch (actor.spec.id) {
     case 'sandwich_tortoise':
-      return pummelIdx === 0 ? 'SNAPPER COLLAR-BITE!' : 'BRIOCHE CLAW RIB-GOUGE!';
+      return pummelIdx === 0 ? 'Collar bite' : 'Claw to the ribs';
     case 'yogurt_yeti':
-      return pummelIdx === 0 ? 'CRYO-KNEE GUT-SMASH!' : 'GLACIER SHORT-HOOK!';
+      return pummelIdx === 0 ? 'Knee to the gut' : 'Short hook';
     case 'boba_basilisk':
-      return pummelIdx === 0 ? 'TRIPLE-FANG NECK WRENCH!' : 'CAULDRON CROWN HEADBUTT!';
+      return pummelIdx === 0 ? 'Neck wrench' : 'Headbutt';
     case 'melon_mint_mantis':
-      return pummelIdx === 0 ? 'RAPTORIAL THORAX SAW!' : 'MANDIBLE ACID-PUNCTURE!';
+      return pummelIdx === 0 ? 'Scythe saw' : 'Acid bite';
   }
 }
 
@@ -837,10 +838,10 @@ export function triggerPerfectEvade(resolver, defender, attacker = null, sourceN
   resolver.fx?.dustPlume?.(defender.x, defender.z, 8, 9.2);
   resolver.pixel?.triggerFlash?.(0.18, 0xc8ffff);
   resolver.audio?.playPerfectBrace?.();
-  const foeName = attacker?.spec?.name || sourceName;
+  const foeName = attacker ? whom(attacker) : sourceName;
   resolver.onCombatCallout?.(
-    'PERFECT EVADE!',
-    `${defender.spec.name} Dodged ${foeName} — Press [LMB/RMB] for Riposte!`,
+    'Perfect dodge',
+    tipFor(defender, 'Strike back with {light} or {heavy}', `${defender.spec.name} dodged ${foeName}`),
     '#8ef8ff'
   );
 }
@@ -873,8 +874,8 @@ export function rewardWhiffPunish(resolver, attacker, defender) {
   const mz = (attacker.z + defender.z) * 0.5;
   resolver.fx?.clashHalo?.(mx, 10.4, mz, attacker.yaw, 10.8, 0xffdf72);
   resolver.onCombatCallout?.(
-    'WHIFF PUNISH!',
-    `${attacker.spec.name} Punished ${defender.spec.name}'s Missed Swing (1.35x Crit)!`,
+    'Punished a miss',
+    `${who(attacker)} hit ${whom(defender)} mid-recovery`,
     '#ffd85e'
   );
 }
@@ -894,8 +895,8 @@ export function rewardCounterHit(resolver, attacker, defender, outcome) {
   resolver.fx?.clashHalo?.(mx, 10.8, mz, attacker.yaw, 11.6, 0xff9a52);
   if (outcome === 'interrupted') {
     resolver.onCombatCallout?.(
-      'COUNTER-HIT!',
-      `${attacker.spec.name} Stuffed ${defender.spec.name}'s Wind-Up (1.28x Crit)!`,
+      'Counter hit',
+      `${who(attacker)} hit ${whom(defender)} mid-swing`,
       '#ffb45c'
     );
   }

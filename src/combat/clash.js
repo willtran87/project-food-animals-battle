@@ -1,5 +1,6 @@
 // @ts-check
 /** Isometric Multi-Titan Combat, Parry, Strike-Clash, Grapple & Beam-Clash Resolver (`src/combat/clash.js`). @typedef {import('./fighter.js').TitanFighter} TitanFighter */
+import { tipFor, who, whom, whose } from './callout-words.js';
 import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, lerp } from '../core/util.js';
@@ -474,7 +475,7 @@ export class CombatResolver {
       }
       if (mv.kind === 'charge_heavy' && this.hazards) {
         if (this.hazards.shatterFrostAt(sx, sz, 10.5, this._lastFighters, attacker.slot, this.clockTime)) {
-          this.onCombatCallout?.('PERMAFROST SHATTER!', 'Frost Floor Detonated (+48 DMG • +30 Posture)!', '#7ef6ff');
+          this.onCombatCallout?.('Ice shattered', 'Everyone standing on it was hit', '#7ef6ff');
         }
       }
     }
@@ -552,7 +553,7 @@ export class CombatResolver {
         }
         attacker.boil = clamp(attacker.boil + 22 * TUNE.boilMul, 0, 100);
         this._emitImpact(defender.x - nx * 2.5, 10.5, defender.z - nz * 2.5, 0.19, 1.65, attacker.spec.themeColor, nx, nz, attacker, defender);
-        this.onCombatCallout?.('DOUBLE COLLATERAL CRASH!', `${attacker.spec.name} Blasted Both Grappling Titans (+22 Boil)!`, '#ffd24c');
+        this.onCombatCallout?.('Double hit', `${who(attacker)} crashed into both grapplers`, '#ffd24c');
         return;
       }
       attacker._hitMask = 0xff;
@@ -584,7 +585,7 @@ export class CombatResolver {
       (mv.poise >= 70 || mv.damage >= 115)
     ) {
       this.grapple.reset();
-      this.onCombatCallout?.('THIRD-PARTY INTERVENTION!', `${attacker.spec.name} blasted open the clinch!`, '#ffd24c');
+      this.onCombatCallout?.('Grapple broken up', `${who(attacker)} hit them mid-hold`, '#ffd24c');
     }
 
     // 4. Seat attacker flush in limb-reach & pin striking hand via Arm IK
@@ -657,7 +658,7 @@ export class CombatResolver {
       this.camera?.addKick?.(-nx * 1.4, -nz * 1.4, -0.7, 3.8);
       this.pixel?.triggerFlash(0.38, 0xfff8d8);
       this.audio?.playPerfectBrace();
-      this.onCombatCallout?.('PERFECT PARRY!', 'Attacker Staggered — [LMB/RMB] Riposte, [F] Grab, or Flank!', '#ffe885');
+      this.onCombatCallout?.('Perfect parry', tipFor(defender, 'They’re open. Strike, or grab with {grapple}', `${defender.spec.name} parried ${whom(attacker)}`), '#ffe885');
       applySpeciesSignatureDefense(this, defender, attacker, 'perfect_brace');
       return;
     }
@@ -711,23 +712,23 @@ export class CombatResolver {
       if (attacker.isAlive) attacker.hp = Math.min(attacker.spec.maxHp, attacker.hp + 70);
       this.camera?.addKick?.(nx * 1.8, nz * 1.8, -0.95, 4.4);
       this.pixel?.triggerFlash(0.45, 0xfff0c8);
-      this.onCombatCallout?.('ANATOMY SHATTERED!', `${res.brokenZone.name} Broken (+70 HP Rally) — RIVAL OPEN!`, '#ff8a4c');
+      this.onCombatCallout?.('Armor broken', `${whose(defender)} ${res.brokenZone.name}`, '#ff8a4c');
     } else if (res.outcome === 'topple' || res.outcome === 'guard_crush') {
       this.camera?.addKick?.(nx * 1.9, nz * 1.9, -1.0, 4.8);
       if (res.outcome === 'guard_crush' && defender.phase !== 'toppled') {
         this.fx?.clashHalo?.(_impactPt.x, _impactPt.y, _impactPt.z, Math.atan2(nx, nz), 11.4, 0xffaa55);
         this.pixel?.triggerFlash?.(0.32, 0xffaa55);
-        this.onCombatCallout?.('GUARD CRUSHED!', `${defender.spec.name}'s Brace Shattered — Punish Now!`, '#ff9c4c');
+        this.onCombatCallout?.('Guard broken', tipFor(attacker, `Hit ${defender.spec.name} now`, `${whose(defender)} block gave way`), '#ff9c4c');
       } else {
-        this.onCombatCallout?.('KAIJU TOPPLED!', `${defender.spec.name} OPEN — Press [F] for POWER MOVE!`, '#ffd24c');
+        this.onCombatCallout?.('Knocked down', tipFor(attacker, `Use {grapple} on ${defender.spec.name} for a power move`, `${who(defender)} went down`), '#ffd24c');
       }
     } else if (res.outcome === 'throat_backfire') {
       this.pixel?.triggerFlash(0.35, 0xffaa44);
-      this.onCombatCallout?.('THROAT BACKFIRE!', 'Breath Wind-Up Interrupted!', '#ff7a45');
+      this.onCombatCallout?.('Breath interrupted', `${who(attacker)} hit ${whom(defender)} first`, '#ff7a45');
     } else if (res.outcome === 'grab_stuffed') {
-      this.onCombatCallout?.('GRAB STUFFED!', 'Counter-Hit Interrupted Unblockable Pounce!', '#ff9852');
+      this.onCombatCallout?.('Grab stopped', `${who(attacker)} hit ${whom(defender)} first`, '#ff9852');
     } else if (res.outcome === 'soft_spot') {
-      this.onCombatCallout?.('SOFT-SPOT COUNTER!', `${res.finalDamage} Critical Damage`);
+      this.onCombatCallout?.('Weak spot hit', `${who(attacker)} dealt ${res.finalDamage}`);
     }
   }
 

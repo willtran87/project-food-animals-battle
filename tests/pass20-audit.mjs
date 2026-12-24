@@ -78,7 +78,7 @@ export function runPass20Audits(ctx) {
     false,
     'Bounced debris chunks must still splash and sink in water'
   );
-  assert.ok(debPhysSrc.includes("'HYDRANT GEYSER!'"), 'downtown_bayfront tier-2 hydrant must emit HYDRANT GEYSER!');
+  assert.ok(debPhysSrc.includes("'FWOOSH!'"), 'downtown_bayfront tier-2 hydrant must burst with a FWOOSH!');
   const destFxSrc = readFileSync('src/world/destruction-fx.js', 'utf8');
   assert.ok(
     destFxSrc.includes('if (!handleFlyingPropWaterSplash(p, ctx))'),

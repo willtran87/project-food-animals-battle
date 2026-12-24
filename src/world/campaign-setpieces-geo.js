@@ -3,6 +3,7 @@
  * Procedural 3D Geometry Builders for all 7 Campaign Arena Setpieces (`src/world/campaign-setpieces-geo.js`).
  * Extracted from `campaign-setpieces.js` to keep modules modular and cleanly below the 34 KB ceiling.
  */
+import { who } from '../combat/callout-words.js';
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -328,7 +329,7 @@ export function rewardHazardEvade(mgr, f, label, clockTime) {
   mgr.fx?.ring?.(f.x, f.z, 1.6, 10.2, 0x8ef8ff, 0.36);
   mgr.pixel?.triggerFlash?.(0.14, 0xc8ffff);
   mgr.audio?.playPerfectBrace?.();
-  mgr.onCallout?.('PERFECT EVADE!', `${f.spec.name} Dodged ${label} (+18 Boil)!`, '#8ef8ff');
+  mgr.onCallout?.('Perfect dodge', `${who(f)} dodged ${label}`, '#8ef8ff');
 }
 
 /** @param {any} mgr */
@@ -425,7 +426,7 @@ export function onC2SeawallBreach(mgr, st, clockTime) {
     mgr.fx.ring(bx, 14.5, 1.5, 11.0, 0x7ef6ff, 0.52);
     mgr.fx.burst(bx, 4.2, 14.5, { count: 10, colors: [0x7ef6ff, 0xffffff], speed: 18, size: 0.56, life: 0.48 });
   }
-  emitSetpieceBreakFx(mgr, 0, 14.5, 4.5, 'seawall_gate', 0x6ef4ff, 'SEAWALL SHATTERED!!', { debCount: 12, girderCount: 4, shake: 1.25, rumble: 1.1 });
+  emitSetpieceBreakFx(mgr, 0, 14.5, 4.5, 'seawall_gate', 0x6ef4ff, 'KRA-SPLASH!!', { debCount: 12, girderCount: 4, shake: 1.25, rumble: 1.1 });
   mgr.audio?.playObjectiveDemolished?.('seawall_gate', 0, 14.5);
   for (const px of [-16.5, 16.5]) {
     for (const pz of [12.0, -2.0, -16.0]) {
@@ -434,7 +435,7 @@ export function onC2SeawallBreach(mgr, st, clockTime) {
     }
     mgr.fx.burst(px, 4.5, -2.0, { count: 14, colors: [0x8ef8ff, 0xffffff], speed: 18, size: 0.62, life: 0.48 });
   }
-  mgr.onCallout?.('SEAWALL BREACHED — CRYO JETS FIRED!', 'Step into Zone B & vent Cryo-Manifolds [F] toward the Reactors!', '#7ef6ff');
+  mgr.onCallout?.('Seawall breached', 'Go through and open the ice valves with {grapple}', '#7ef6ff');
 }
 
 /** @param {any} mgr @param {any} st @param {any[]} roster @param {number} clockTime */
@@ -447,7 +448,7 @@ export function stepC5PitEruption(mgr, st, roster, clockTime) {
     if ((mgr.clock || 0) - last < 3.5) continue;
     st.flensingCd.set(f, mgr.clock || 0);
     if (isFighterEvading(f)) {
-      rewardHazardEvade(mgr, f, 'Flensing Grate', clockTime);
+      rewardHazardEvade(mgr, f, 'the grate', clockTime);
       continue;
     }
     const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
@@ -469,7 +470,7 @@ export function stepC5PitEruption(mgr, st, roster, clockTime) {
       debR: 12.0,
     });
     f.receiveHit({ damage: surge ? 75 : 55, armorDamage: surge ? 40 : 30, balanceDamage: 22, knockX: 0, knockZ: 0, attackerX: 0, attackerZ: 0, clockTime });
-    mgr.onCallout?.('FLENSING PIT ERUPTION!', `${f.spec.name} crashed onto the molten slaughter grate!`, '#ff8844');
+    mgr.onCallout?.('Onto the grate', `${who(f)} landed on the burning grate`, '#ff8844');
   }
 }
 
@@ -692,7 +693,7 @@ export function resolveMinionCenterpieceAndSlide(m, city) {
 export function hitEdenSporeRoster(mgr, sp, breaker) {
   for (const v of mgr._lastRoster || []) {
     if (!v?.isAlive || v === breaker || Math.hypot(v.x - sp.x, v.z - sp.z) > 13.5 + v.spec.radius) continue;
-    if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Spore-Burst', mgr.clock || 0); continue; }
+    if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the spores', mgr.clock || 0); continue; }
     v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.2);
     const rk = radialKnock(v.x, v.z, sp.x, sp.z, 12);
     v.receiveHit?.({ damage: 44, armorDamage: 20, balanceDamage: 22, knockX: rk.x, knockZ: rk.z, attackerX: sp.x, attackerZ: sp.z, clockTime: mgr.clock || 0 });
@@ -768,11 +769,11 @@ export function triggerCryoManifoldVent(mgr, vx, actor, roster, minions, clockTi
   mgr.fx.spawnScar?.(vx, -16.0, 0, 7.5, 'frost_crater');
   mgr.camera?.addDestructionPulse?.(vx, -16.0, 1.05, 0.95, 1.4, 0.011);
   mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.92, vx, -16.0);
-  mgr.onCallout?.('CRYO-MANIFOLD VENTED!', 'Pressurized Brine-Steam Blasts North Into the Desalination Core (+16 Boil)!', '#8ef8ff');
+  mgr.onCallout?.('Ice valve opened', 'The jet blasts the desalination towers', '#8ef8ff');
   for (const v of roster) {
     if (!v?.isAlive || v === actor) continue;
     if (Math.abs(v.x - vx) < 11.5 && v.z >= -40.0 && v.z <= 8.0) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Cryo-Manifold Jet', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the ice jet', clockTime); continue; }
       v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.6);
       v.receiveHit({ damage: 78, armorDamage: 46, balanceDamage: 34, knockX: 0, knockZ: -12, attackerX: vx, attackerZ: 3.5, clockTime });
     }

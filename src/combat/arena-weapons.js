@@ -9,6 +9,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  * @typedef {import('./clash.js').CombatResolver} CombatResolver
  */
+import { oneOf, tipFor, who, whom } from './callout-words.js';
 import * as THREE from 'three';
 import { WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -200,18 +201,18 @@ export class ArenaWeaponController {
       }
       if (nearMono) {
         kind = 'monorail_car';
-        label = 'ELEVATED MONORAIL TRAIN CAR';
+        label = 'MONORAIL CAR';
         city.damageBuilding?.(nearMono, 36, Math.sin(actor.yaw), Math.cos(actor.yaw), actor.x, actor.z, actor.slot);
       } else if (nearCar) {
         if (aid === 'harbor_pier' || aid === 'coastal_agro_port') {
           kind = 'shipping_container';
-          label = 'PORT CARGO CONTAINER';
+          label = 'CARGO CONTAINER';
         } else if (aid === 'eden_domes' || aid === 'subterranean_hatchery') {
           kind = 'bio_pod';
-          label = aid === 'eden_domes' ? 'AUTONOMOUS BIO-SPECIMEN POD' : 'HATCHERY CRYO-BIO POD';
+          label = aid === 'eden_domes' ? 'SPECIMEN POD' : 'CRYO POD';
         } else if (aid === 'lantern_market') {
           kind = 'boba_vat';
-          label = 'NIGHT-MARKET BOBA BOILER VAT';
+          label = 'BOBA BOILER';
         } else if (
           aid === 'dmz_strait_bridge' ||
           aid === 'atoll_proving_ground' ||
@@ -220,10 +221,10 @@ export class ArenaWeaponController {
           aid === 'green_ark_blastgates'
         ) {
           kind = 'military_truck';
-          label = aid === 'wasteland_ark_railyard' || aid === 'green_ark_blastgates' ? 'ARK SEED-STOCK HAULER' : 'ARMORED MILITARY CONVOY TRUCK';
+          label = aid === 'wasteland_ark_railyard' || aid === 'green_ark_blastgates' ? 'SEED TRUCK' : 'ARMY TRUCK';
         } else {
           kind = 'street_bus';
-          label = 'DOWNTOWN TRANSIT BUS';
+          label = 'CITY BUS';
         }
         city.consumeStreetProp ? city.consumeStreetProp(nearCar) : city.crushStreetPropsAt?.(nearCar.x, nearCar.z, 1.8);
       } else {
@@ -262,7 +263,7 @@ export class ArenaWeaponController {
     resolver.fx?.spawnScar?.(actor.x + Math.sin(actor.yaw) * 4.0, actor.z + Math.cos(actor.yaw) * 4.0, actor.yaw, 5.2, 'crater');
     resolver.camera?.addShake(0.75);
     resolver.audio?.playMaterialDestruction?.(resolvePropAudioMaterial(kind), 0.85, actor.x, actor.z);
-    resolver.onCombatCallout?.('ARCHITECTURE WEAPONIZED!', `Ripped Up ${label} — Press [F / RMB] to Hurl!`, '#ffd86b');
+    resolver.onCombatCallout?.(`Ripped up ${oneOf(label)}`, tipFor(actor, 'Throw it with {grapple} or {heavy}', actor.spec.name), '#ffd86b');
     return true;
   }
 
@@ -319,7 +320,7 @@ export class ArenaWeaponController {
     /** @type {any} */ (actor)._propThrowTimer = 0.36;
     resolver.camera?.addShake(0.95);
     resolver.audio?.playRoar?.(actor.spec.id, 0.85);
-    resolver.onCombatCallout?.('HURLED CITY WEAPON!', `${actor.spec.name} Launched ${held.label}!`, '#ffb84d');
+    resolver.onCombatCallout?.('Thrown', `${who(actor)} threw ${oneOf(held.label)}`, '#ffb84d');
     return true;
   }
 
@@ -519,7 +520,7 @@ export class ArenaWeaponController {
         }
         if (hitBld && !hitFighter && caster?.isAlive) {
           caster.boil = clamp(caster.boil + 6 * TUNE.boilMul, 0, 100);
-          if (caster.slot === 0) resolver.hud?.world?.spawnStructPopup?.(p.x, Math.max(6, p.y + 2), p.z, 'WRECKING BALL!!', 0xffd86b);
+          if (caster.slot === 0) resolver.hud?.world?.spawnStructPopup?.(p.x, Math.max(6, p.y + 2), p.z, 'WHAM!!', 0xffd86b);
           resolver.camera?.addDestructionPulse?.(p.x, p.z, 0.95, 0.72, 1.2, 0.009);
         }
         resolver._emitImpact(p.x, Math.max(2.5, p.y), p.z, hitFighter ? 0.14 : hitBld ? 0.075 : 0, 1.55, meta.cols[0] || 0xffc864, nx, nz, caster, hitFighter);
@@ -569,7 +570,7 @@ export function checkFighterBuildingWallSplat(resolver, f, knockSpeed, shiftX, s
   }
 
   emitWallSplatFx(resolver, f, shiftX, shiftZ, hitBuilding);
-  resolver.onCombatCallout?.('HIGH-RISE WALL-SPLAT!', `${f.spec.name} Slammed Into Facade (+34 Posture)!`, '#ff944d');
+  resolver.onCombatCallout?.('Wall splat', `${who(f)} hit a building`, '#ff944d');
   return true;
 }
 
@@ -692,7 +693,7 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
       f.lastHitPopup = { dmg: bonus, outcome: 'soft_spot', mitPct: 0, lateMs: 0, relSigned: 0 };
       f.balance = clamp(f.balance + 28 * TUNE.staggerMul, 0, f.spec.maxBalance);
       emitWallSplatFx(resolver, f, 0, 0, demolished);
-      resolver.onCombatCallout?.('SKYSCRAPER WALL-SPLAT!', `-${bonus} Structural Collapse`);
+      resolver.onCombatCallout?.('Through the building', `It came down on ${whom(f)}`);
       if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
         f.triggerTopple(4.2);
       }
@@ -723,7 +724,7 @@ export function stepPostPoseCityCollisions(resolver, fighters) {
       resolver.audio?.playMaterialDestruction?.(mKind, 0.94, G.pivotX, G.pivotZ);
       resolver.audio?.playSlabSlam?.(2, G.pivotX, G.pivotZ, mKind);
       if (G.finisherActor.slot === 0) {
-        resolver.hud?.world?.spawnStructPopup?.(G.pivotX, 8.0, G.pivotZ, 'SLAM CRUSH!', 0xffe066);
+        resolver.hud?.world?.spawnStructPopup?.(G.pivotX, 8.0, G.pivotZ, 'CRUNCH!', 0xffe066);
         resolver.hud?.world?.recordDemolitionEvent?.(1);
       }
     }
@@ -756,7 +757,7 @@ export function stepPostPoseCityCollisions(resolver, fighters) {
       resolver.audio?.playMaterialDestruction?.(mKind, 0.92, G.midX, G.midZ);
       resolver.audio?.playSlabSlam?.(2, G.midX, G.midZ, mKind);
       if (bSlot === 0) {
-        resolver.hud?.world?.spawnStructPopup?.(G.midX, 8.0, G.midZ, 'WALL DRIVE!!', 0xffe066);
+        resolver.hud?.world?.spawnStructPopup?.(G.midX, 8.0, G.midZ, 'KRASH!!', 0xffe066);
         resolver.hud?.recordDemolitionEvent?.(1);
       }
     }

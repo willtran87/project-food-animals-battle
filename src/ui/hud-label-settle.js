@@ -135,3 +135,19 @@ export function settleLabels(labels, popups, panels, W, H) {
     el.style.translate = `${Math.round(x + p.dx)}px ${Math.round(y + p.dy)}px`;
   }
 }
+
+/**
+ * Put the title banner just under the story's goal panel, whose height depends on the goal.
+ * Without a goal panel the stylesheet places it.
+ * @param {HTMLElement} banner
+ */
+export function placeBanner(banner) {
+  const place = () => {
+    const goal = document.getElementById('campaign-obj-hud')?.getBoundingClientRect();
+    banner.style.top = goal?.height ? `${Math.round(goal.bottom + 6)}px` : '';
+    banner.style.marginTop = goal?.height ? '0' : '';
+  };
+  place();
+  // The goal often changes in the same step as the banner, so look again once it has.
+  requestAnimationFrame(place);
+}

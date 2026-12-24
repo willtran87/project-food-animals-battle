@@ -84,9 +84,9 @@ export function runPass19Audits(ctx) {
 
   const debPhysSrc = readFileSync('src/world/debris-physics.js', 'utf8');
   assert.ok(
-    debPhysSrc.includes("'BEACON ZAP!!'") &&
-      debPhysSrc.includes("'CRYO BLAST!!'") &&
-      debPhysSrc.includes("'FUEL BLAST!!'") &&
+    debPhysSrc.includes("'BZZAP!!'") &&
+      debPhysSrc.includes("'KRAK!!'") &&
+      debPhysSrc.includes("'KA-BOOM!!'") &&
       debPhysSrc.includes('emitBespokeObjectiveBurst') &&
       debPhysSrc.includes('stepSecondarySetpieceDistress'),
     'debris-physics.js must carry accurate prop tier tags, bespoke objective bursts & secondary distress'

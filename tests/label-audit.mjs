@@ -25,7 +25,7 @@ const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bott
 {
   const panel = { left: 0, top: 0, right: 400, bottom: 420 };
   const tags = [label('Glacier Parfait', 150), label('Tapioca Basilisk', 170), label('Butterback', 90)];
-  const pops = [label('THOOM!! 60 TOPPLED', 240, 30), label('55', 30), label('KRA-SHATTER!! 120', 230, 30), label('K.O.!! 110', 120, 30)];
+  const pops = [label('THOOM!! 60', 240, 30), label('55', 30), label('KRA-SHATTER!! 120', 230, 30), label('K.O.!! 110', 120, 30)];
   const all = [...tags, ...pops];
   all.forEach((el, i) => placeLabel(el, 330 + i * 12, 300 + (i % 3) * 8, ABOVE));
   settleLabels(tags, pops, [panel], W, H);

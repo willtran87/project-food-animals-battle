@@ -141,7 +141,7 @@ class KaijuBattleGame {
         if (picked && picked.isAlive && picked !== this.rival) {
           this.rival = picked;
           this.player._preferredTarget = picked;
-          this.hud.showCallout('TARGET LOCKED', picked.spec.name, '#ffd36e');
+          this.hud.showCallout('New target', picked.spec.name, '#ffd36e');
         }
       },
       onRematch: () => (this.campaign?.active ? this.campaign.retryCurrentCourse() : this.resetMatch()),
@@ -164,8 +164,8 @@ class KaijuBattleGame {
       onToggleMute: () => {
         const muted = this.audio.toggleMute();
         this.hud.showCallout(
-          muted ? 'AUDIO MUTED' : 'AUDIO ACTIVE',
-          muted ? 'Press [M] to unmute' : 'Procedural Kaiju WebAudio online',
+          muted ? 'Sound off' : 'Sound on',
+          muted ? 'Press M to turn it back on' : '',
           '#c8dcff'
         );
       },
@@ -441,10 +441,10 @@ class KaijuBattleGame {
     if (rivalId) this.preferredDuelRivalId = rivalId;
     this.selectPlayerTitan(this.player.spec.id, rivalId || this.rival?.spec.id);
     this.hud.showCallout(
-      this.battleMode === 'duel_1v1' ? '1 VS 1 APEX DUEL' : '4-WAY CONTAINMENT BRAWL',
+      this.battleMode === 'duel_1v1' ? '1v1 duel' : '4-way brawl',
       this.battleMode === 'duel_1v1'
         ? `${this.player.spec.name} vs. ${this.rival.spec.name}`
-        : 'All 4 Food-Animal Titans Unleashed!',
+        : 'Last one standing wins',
       '#ffd86e'
     );
   }
@@ -459,7 +459,7 @@ class KaijuBattleGame {
       const curIdx = others.indexOf(this.rival);
       const nextRival = others[(curIdx + 1) % others.length];
       this.selectPlayerTitan(this.player.spec.id, nextRival.spec.id);
-      this.hud.showCallout('1V1 RIVAL SELECTED', `${this.player.spec.name} vs. ${nextRival.spec.name}`, '#ffd36e');
+      this.hud.showCallout('New rival', `${this.player.spec.name} vs. ${nextRival.spec.name}`, '#ffd36e');
       return;
     }
     const living = this.rivals.filter((r) => r.isAlive);
@@ -471,7 +471,7 @@ class KaijuBattleGame {
       this.rival = living[(curIdx + 1) % living.length];
     }
     this.player._preferredTarget = this.rival;
-    this.hud.showCallout('TARGET LOCKED', this.rival.spec.name, '#ffd36e');
+    this.hud.showCallout('New target', this.rival.spec.name, '#ffd36e');
   }
 
   _syncActiveRoster() {
@@ -521,10 +521,10 @@ class KaijuBattleGame {
     const livingTotal = (this.player.isAlive ? 1 : 0) + this.rivals.filter((r) => r.isAlive).length;
     if (livingTotal <= 1) return;
     this.hud.showCallout(
-      this.input.lockedOn ? 'RIVAL TARGET LOCK' : 'MOUSE POINTER GUIDE',
+      this.input.lockedOn ? 'Locked on' : 'Free aim',
       this.input.lockedOn
-        ? `Locked onto ${this.rival.spec.name} — Press [Tab] for Mouse Pointer`
-        : 'Free Movement + Mouse Cursor Aiming — Press [Tab] to Lock On',
+        ? `You face ${this.rival.spec.name}. {lock} for free aim`
+        : 'Aim with the mouse. {lock} to lock on',
       '#9ef4ff'
     );
   }
@@ -605,15 +605,8 @@ class KaijuBattleGame {
     }
     this.hud.clearCallouts();
     const ar = ARENA_SPECS[this.city.arenaId] || ARENA_SPECS.downtown_bayfront;
-    const modeTitle =
-      this.battleMode === 'duel_1v1'
-        ? `1 VS 1 APEX DUEL // ${ar.name.toUpperCase()}`
-        : `${ar.name.toUpperCase()} // ${ar.timeLabel.toUpperCase()}`;
-    const modeSub =
-      this.battleMode === 'duel_1v1'
-        ? `${this.player.spec.name} vs. ${this.rival.spec.name}  •  ${ar.hookLabel}`
-        : ar.hookLabel;
-    this.hud.showStandoffBanner(modeTitle, modeSub);
+    const modeSub = this.battleMode === 'duel_1v1' ? `${this.player.spec.name} vs. ${this.rival.spec.name}` : ar.timeLabel;
+    this.hud.showStandoffBanner(ar.name.toUpperCase(), modeSub);
   }
 
   tryExecution(actor, target) {

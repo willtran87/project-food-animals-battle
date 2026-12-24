@@ -105,7 +105,7 @@ export function runPass16Audits(ctx) {
   assert.ok(
     coursesSrc.includes('_leashBonusNote') &&
       coursesSrc.includes('ENFORCER ROUTED') &&
-      coursesSrc.includes('STRAIT SPAN HELD!') &&
+      coursesSrc.includes('You held the bridge') &&
       coursesSrc.includes('_toppleBarkDone = true') &&
       coursesSrc.includes('SHATTER HYDRA')
   );

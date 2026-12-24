@@ -1,5 +1,6 @@
 // @ts-check
 /** Half-Size Lesser-Form Minions (`src/combat/minions.js`). */
+import { oneOf, who } from './callout-words.js';
 import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, rotateToward } from '../core/util.js';
@@ -309,7 +310,7 @@ export class MinionManager {
     this.fx.spawnScar?.(best.x, best.z, aimYaw, 4.6, 'crater');
     this.audio.playImpact(0.88, 'clean');
     resolver?.camera?.addShake?.(0.55);
-    resolver?.onCombatCallout?.('MINION CRUSH-PUNT!', `${titan.spec.name} Stomp-Hurled ${best.spec.name}!`, '#ffd24c');
+    resolver?.onCombatCallout?.('Punted', `${who(titan)} kicked away a ${best.spec.name}`, '#ffd24c');
     return true;
   }
 
@@ -336,13 +337,13 @@ export class MinionManager {
       owner.stamina = Math.min(owner.spec.maxStamina, owner.stamina + 35);
       owner.boil = clamp(owner.boil + 32 * TUNE.boilMul, 0, 100);
       this._spawnMinionHitFx(m, true);
-      resolver?.onCombatCallout?.('CULINARY FEAST!', `${owner.spec.name} Devoured ${m.spec.name} (+210 HP / +32 Boil)!`, '#8effb2');
+      resolver?.onCombatCallout?.('Companion eaten', `${who(owner)} ate ${m.spec.name} and healed`, '#8effb2');
       return 'consume';
     }
 
     if (m._assistCd > 0) {
       if (noConsume) {
-        resolver?.onCombatCallout?.('PIP REGROUPING', `Butterback-07 Ready in ${m._assistCd.toFixed(1)}s!`, '#ffe27a');
+        resolver?.onCombatCallout?.('Pip needs a moment', `Ready in ${Math.ceil(m._assistCd)}s`, '#ffe27a');
       }
       return 'cooldown';
     }
@@ -378,13 +379,13 @@ export class MinionManager {
       this.fx.ring(tgt.x, tgt.z, 1.2, 7.8, 0xffd866, 0.42);
       owner.boil = clamp(owner.boil + 12 * TUNE.boilMul, 0, 100);
       this.audio?.playPipVocal?.('yip');
-      resolver?.onCombatCallout?.('PIP DEMOLITION RAM!', 'Butterback-07 ("Pip") Smashed Objective (+12 Boil)!', '#8effb2');
+      resolver?.onCombatCallout?.('Pip charged in', 'Straight at the nearest target', '#8effb2');
     } else if (noConsume) {
       owner.boil = clamp(owner.boil + 10 * TUNE.boilMul, 0, 100);
       this.audio?.playPipVocal?.('yip');
-      resolver?.onCombatCallout?.('PIP SYNC-POUNCE!', `Butterback-07 ("Pip") Lunged at ${tgt.name} (+10 Boil)!`, '#8effb2');
+      resolver?.onCombatCallout?.('Pip pounced', `Straight at ${tgt.name}`, '#8effb2');
     } else {
-      resolver?.onCombatCallout?.('COMPANION SYNC-POUNCE!', `${m.spec.name} Lunged at ${tgt.name}!`, '#8effb2');
+      resolver?.onCombatCallout?.(`${m.spec.name} pounced`, `Straight at ${tgt.name}`, '#8effb2');
     }
     return 'assist';
   }

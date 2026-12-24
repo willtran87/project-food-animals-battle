@@ -180,6 +180,14 @@ try {
   );
   assert.equal(afterFirstCull.campaign?.phase, 'minions');
   assert.equal(afterFirstCull.campaign?.cutInActive, true, 'Culling first juvenile prototype must trigger Empathy Anomaly cut-in');
+  // A long title must sit on one line, clear of the goal panel above it
+  const banner = await page.evaluate(async () => {
+    /** @type {any} */ (window).__battle.game.hud.showStandoffBanner('REFUSAL OF HARVEST ROUTING', 'Hold {grapple}');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const [goal, box, title] = ['campaign-obj-hud', 'standoff-banner', 'standoff-title'].map((id) => document.getElementById(id)?.getBoundingClientRect() || new DOMRect());
+    return { gap: box.top - goal.bottom, titleH: title.height };
+  });
+  assert.ok(banner.gap >= 0 && banner.titleH < 60, `Banner must clear the goal panel: ${JSON.stringify(banner)}`);
   const leashText = await page.$eval('#camp-obj-leash', (el) => el.textContent || '');
   assert.ok(leashText.includes('98.1%'), `Expected neural leash anomaly warning, got: ${leashText}`);
   await snap('03-course1-empathy-cutin.png');

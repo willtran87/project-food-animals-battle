@@ -287,7 +287,7 @@ export function emitVolatileDetonationPayoff(env, bld, meta, kind, breaker, rad 
   fx?.weather?.pulseGust?.(bld.x - (breaker?.x || 0), bld.z - (breaker?.z || 0), 18);
   env.city?.ruinFx?.register?.(bld.x, bld.z, bld.kind, 6.2);
   env.audio?.playMaterialDestruction?.(bld.kind, 0.92, bld.x, bld.z);
-  const stamp = kind === 'shock' ? 'KA-ZAP!!' : kind === 'frost' ? 'CRYO-CRACK!!' : 'BOOM-RUPTURE!!';
+  const stamp = kind === 'shock' ? 'KA-ZAP!!' : kind === 'frost' ? 'KRAK!!' : 'KA-BOOM!!';
   if (!bld.isObjective) env.hud?.world?.spawnStructPopup?.(bld.x, 9.5, bld.z, stamp, meta.hex);
   if (!/** @type {any} */ (bld)._volDemoCounted && breaker?.slot === 0) {
     /** @type {any} */ (bld)._volDemoCounted = true;
@@ -326,8 +326,8 @@ export function conductElectricHazard(env, x, z, rad, dmg, breaker, clockTime) {
     f.receiveHit?.({ damage: dmg, armorDamage: 18, balanceDamage: 24, knockX: 0, knockZ: 0, attackerX: x, attackerZ: z, clockTime });
   }
   if (hits > 0) {
-    if (env.onCallout) env.onCallout('HYDRO-ARC CONDUCTION!', 'Electricity surges through water & oil (+35 DMG • +24 Posture)!', '#7ef6ff');
-    else env.hud?.showCallout?.('HYDRO-ARC CONDUCTION!', 'Electricity surges through water & oil (+35 DMG • +24 Posture)!', '#7ef6ff');
+    if (env.onCallout) env.onCallout('Electric shock', 'The current runs through water and oil', '#7ef6ff');
+    else env.hud?.showCallout?.('Electric shock', 'The current runs through water and oil', '#7ef6ff');
   }
 }
 
@@ -365,14 +365,14 @@ export function emitBuildingMeleeHitFx(resolver, res, sx, sy, sz, attacker, dmg)
   const hb = res.hitBld;
   if (attacker?.slot === 0 && resolver.hud?.world?.spawnStructPopup) {
     const label = full
-      ? getMaterialComicStamp(hb?.kind || res.matKind, 'BREACHED!')
+      ? getMaterialComicStamp(hb?.kind || res.matKind, 'CRASH!')
       : sheared
-        ? 'SHEARED!'
+        ? 'SHRIKK!'
         : hb
-          ? `${Math.round(dmg)} DMG (${Math.round(getBuildingIntegrity(hb) * 100)}%)`
+          ? `${Math.round(getBuildingIntegrity(hb) * 100)}% left`
           : typeof res.hpFrac === 'number'
-            ? `${Math.round(res.hpFrac * 100)}%`
-            : `${Math.round(dmg)} DMG`;
+            ? `${Math.round(res.hpFrac * 100)}% left`
+            : `${Math.round(dmg)}`;
     resolver.hud.world.spawnStructPopup(sx, Math.max(6, sy + 2.5), sz, label, full || sheared ? matFx.lightHex : 0xdbe8ff);
   }
   if (full && attacker?.slot === 0) {
@@ -413,7 +413,7 @@ export function emitBeamBuildingHitFx(resolver, endPos, bRes, dirX, dirZ, caster
     resolver.audio?.playMaterialDestruction?.(bRes.matKind || 'concrete', 0.96, endPos.x, endPos.z);
     resolver.audio?.playCollapse?.(0.85, endPos.x, endPos.z);
     if (caster?.slot === 0) {
-      resolver.hud?.world?.spawnStructPopup?.(endPos.x, Math.max(7, endPos.y + 2), endPos.z, getMaterialComicStamp(bRes.matKind, 'MELTED!!'), matFx.lightHex);
+      resolver.hud?.world?.spawnStructPopup?.(endPos.x, Math.max(7, endPos.y + 2), endPos.z, getMaterialComicStamp(bRes.matKind, 'FSSSH!!'), matFx.lightHex);
       resolver.hud?.recordDemolitionEvent?.(1);
     }
   } else if (Math.random() < prob * 0.25) {
@@ -444,13 +444,13 @@ export function applyProjectileCityStrike(resolver, fighters, ownerSlot, x, y, z
         const mc = fighters.find((f) => f.slot === ownerSlot);
         if (mc?.isAlive) mc.boil = clamp(mc.boil + boilGain, 0, 100);
         if (ownerSlot === 0) {
-          resolver.hud?.world?.spawnStructPopup?.(x, Math.max(6, y + 2), z, getMaterialComicStamp(hit.matKind, 'BREACHED!'), 0xffe46c);
+          resolver.hud?.world?.spawnStructPopup?.(x, Math.max(6, y + 2), z, getMaterialComicStamp(hit.matKind, 'CRASH!'), 0xffe46c);
           resolver.hud?.recordDemolitionEvent?.(1);
         }
       } else if ((hit.sheared || 0) > 0) {
         resolver.pixel?.pulseWorldLight?.(x, Math.max(4, y), z, matFx.lightHex, 0.85);
         resolver.camera?.addDestructionPulse?.(x, z, 0.32, 0.22, 0.35, 0.003);
-        if (ownerSlot === 0) resolver.hud?.world?.spawnStructPopup?.(x, Math.max(5.5, y + 1.5), z, 'SHEARED!', matFx.lightHex);
+        if (ownerSlot === 0) resolver.hud?.world?.spawnStructPopup?.(x, Math.max(5.5, y + 1.5), z, 'SHRIKK!', matFx.lightHex);
       } else {
         emitProjectileGlanceFx(resolver, x, y, z, dx, dz, hit.matKind || 'concrete');
       }

@@ -103,7 +103,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.soulsCam.addShake(0.85);
       g.audio.playRoar('yogurt_yeti', 1.12);
       g.hud.world?.spawnWorldBark?.(y, '❄ MY HANDS WON’T STOP—FORGIVE ME!!', 'alert', 2.9);
-      g.hud.showCallout('SPECIMEN OVERCLOCK!', 'Collar Surge — Cryo Nova Burst! Sidestep the Freeze!', '#88f4ff');
+      g.hud.showCallout('Glacier Parfait is surging', 'Keep off the ice', '#88f4ff');
     }
     return;
   }
@@ -123,7 +123,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.audio.playRoar('yogurt_yeti', 1.08);
       g.hud.world?.spawnWorldBark?.(y, '❄ COLLAR BURNING—CAN’T LOWER MY ARMS!!', 'alert', 2.9);
       if (cuts.enforcer_surge) dir.cutIn?.trigger?.(cuts.enforcer_surge);
-      g.hud.showCallout('ENFORCER LAST STAND!', 'Glacier-04 Collar Spiking — Crush Twin Towers & Break Its Charge!', '#7ef4ff');
+      g.hud.showCallout('Glacier Parfait won’t back down', 'Topple both towers and dodge the charges', '#7ef4ff');
     }
     return;
   }
@@ -167,7 +167,7 @@ export function stepCampaignBossPhases(dir, dt) {
           g.fx.ring(escort.x, escort.z, 1.0, 7.0, 0x6effa4, 0.48);
         }
         g.hud.world?.spawnWorldBark?.(alpha, 'SHRIEEEK!! SPORE FRENZY!', 'alert', 2.4);
-        g.hud.showCallout('ALPHA SPORE FRENZY!', 'Elite Mint-Sprout Alpha Surging — Smash Remaining Vats!', '#6effa4');
+        g.hud.showCallout('The alpha is in a frenzy', 'Smash the vats that are left', '#6effa4');
       }
       stepC3AlphaLeap(g, dir, alpha, p, dt);
     } else if ((dir._c3AlphaTeleT || 0) > 0) {
@@ -197,7 +197,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.audio.playRoar('melon_mint_mantis', 1.15);
       g.hud.world?.spawnWorldBark?.(m, '✦ EDEN SPIKED MY PAIN-GRID—DUCK!!', 'alert', 2.9);
       if (cuts.reaper_overdrive) dir.cutIn?.trigger?.(cuts.reaper_overdrive);
-      g.hud.showCallout('SPORE OVERDRIVE!', 'Melon-Grove Reaper Venting Corrosive Mint Gale!', '#6effa6');
+      g.hud.showCallout('Melon-Grove Reaper is surging', 'Keep off the acid', '#6effa6');
     }
     return;
   }
@@ -221,7 +221,7 @@ export function stepCampaignBossPhases(dir, dt) {
       if (freedCut) {
         dir.cutIn?.trigger?.({ focusTarget: freedSprite, ...freedCut, speaker: freedLabel, tethered: false, speakerTag: 'free' });
       }
-      g.hud.showCallout('PAIN-MUZZLE SHATTERED!', `${freedLabel.split(' //')[0]} Freed Into the Ash — Liberate the Last One!`, '#7cffb2');
+      g.hud.showCallout(`${isReaper ? 'Melon-Grove Reaper' : 'Glacier Parfait'} is free`, 'One more muzzle to break', '#7cffb2');
     }
     if (alive.length >= 2) {
       dir._tagLeadTimer = (dir._tagLeadTimer || 0) + dt;
@@ -280,7 +280,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('boba_basilisk', 1.18);
         g.hud.world?.spawnWorldBark?.(h, '❖ MACHINE FIRE IN OUR SKULLS—FREE US!!', 'alert', 3.1);
         if (cuts.hydra_unleashed) dir.cutIn?.trigger?.(cuts.hydra_unleashed);
-        g.hud.showCallout('TARO HYDRA UNLEASHED!', 'T.A.B.S. Fault-Line Overload — Shatter Its Crown-Collar!', '#e0a2ff');
+        g.hud.showCallout('Taro Hydra is unleashed', 'Break the crown-collar to free them', '#e0a2ff');
       }
       // Beat 1: Freed Melon-Grove Reaper Strafe Assist when Umbilicals severed & Hydra <= 64% HP (cleanly before 42% unleashed)!
       if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.64 && g.mantis && h.phase !== 'toppled' && ((dir.cutIn?.ttl || 0) <= 0.4 || h.hp <= maxHp * 0.48)) {
@@ -297,7 +297,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('melon_mint_mantis', 0.96);
         g.hud.world?.spawnWorldBark?.(g.mantis, '★ DEBT PAID, BANQUET—TAKE THE GATES!', 'free', 3.1);
         if (cuts.reaper_assist) dir.cutIn?.trigger?.(cuts.reaper_assist);
-        g.hud.showCallout('FREED ALLY ASSIST // REAPER!', 'Unmuzzled Melon-Grove Reaper Strafe-Fires on Taro Hydra!', '#6effb0');
+        g.hud.showCallout('Reaper is on your side', 'Covering fire on Taro Hydra', '#6effb0');
       }
       // Beat 1b: Hydra crown-crack plea at <= 18% HP after umbilicals severed
       if (severed >= 2 && !h._c7LowCrownBark && h.hp <= maxHp * 0.18) {
@@ -386,7 +386,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('yogurt_yeti', 0.92);
         g.hud.world?.spawnWorldBark?.(g.yeti, '★ HOLD THE HATCH! NOBODY TOUCHES THESE CUBS!', 'free', 3.4);
         if (cuts.allies_ridge) dir.cutIn?.trigger?.(cuts.allies_ridge);
-        g.hud.showCallout('FREED ALLIES ON THE RIDGE!', 'Glacier & Reaper Covering the Slope While You Hold the Hatch!', '#7ef4ff');
+        g.hud.showCallout('Your allies hold the ridge', 'Glacier and Reaper cover you at the hatch', '#7ef4ff');
       }
       updateTitanAnimation(g.yeti, dt, null);
       if (g.mantis?.rig?.root?.visible) updateTitanAnimation(g.mantis, dt, null);
@@ -476,7 +476,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
   const p = g.player;
   if (!p?.isAlive) return;
   if (!onlyPounce && dir.herdShieldCd > 0) {
-    g.hud.showCallout('HERD SHIELD RECHARGING', `Ready in ${dir.herdShieldCd.toFixed(1)}s — Combo Finishers trigger free Pack Pounce!`, '#ffe27a');
+    g.hud.showCallout('Herd shield not ready', `${Math.ceil(dir.herdShieldCd)}s to go. Combo finishers still send the herd in`, '#ffe27a');
     return;
   }
   const allies = g.minions.pool.filter((/** @type {any} */ m) => m.owner === p);
@@ -540,7 +540,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
   g.audio.playHerdRallyHorn();
   g.audio.playPipVocal?.('cheer');
   g.audio.playRoar(p.spec.id, 0.85);
-  g.hud.showCallout('HERD SHIELD & PACK POUNCE!', '75% Brood DR (2.6s) • +110 HP / +22 Boil — Never Devour the Young!', '#ffe066');
+  g.hud.showCallout('Herd shield up', 'The herd charges, and you heal', '#ffe066');
 }
 
 export function getCampaignObjectiveBeacons(dir) {

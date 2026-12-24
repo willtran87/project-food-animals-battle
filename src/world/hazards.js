@@ -5,6 +5,7 @@
  *  - `frost`: Jagged permafrost rime sheet with 3D protruding ice-crystal clusters that shatter on Quake-Slams.
  *  - Bakes all 3D surface bumps into 2 shared geometries + 2 materials -> ZERO extra draw calls!
  */
+import { who } from '../combat/callout-words.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FX_TIME, SHADE } from '../gfx/build.js';
@@ -568,7 +569,7 @@ export class HazardManager {
       const atk = fighters.find((c) => c?.isAlive && c.slot === h.ownerId);
       if (atk) atk.boil = Math.min(100, (atk.boil || 0) + 10);
       resolver.audio?.playCulinaryReaction?.(h.kind === 'frost' ? 'thermal_shatter' : h.kind === 'mint_acid' ? 'caustic_pop' : 'grease_blaze', f.x, f.z);
-      resolver.onCombatCallout?.('HAZARD SLAM!!', `${f.spec.name} crashed into ${h.kind.replace('_', ' ')} (+32 DMG • +22 Posture)!`, '#ffe066');
+      resolver.onCombatCallout?.('Bad landing', `${who(f)} fell in ${h.kind === 'butter' ? 'hot butter' : h.kind === 'frost' ? 'the frost' : h.kind === 'tapioca' ? 'the syrup' : 'the acid'}`, '#ffe066');
       return true;
     }
     return false;

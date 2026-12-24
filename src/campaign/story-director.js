@@ -496,7 +496,7 @@ export class StoryDirector extends CampaignDirector {
     g.titleMenu?.refreshCampaignUi?.();
     if (g.player.isAlive) g.player.beginVictory(resolveHeroCameraYaw(g, g.player));
     g.audio.playCampaignVictorySting?.(this.courseNum);
-    g.hud.showCallout(side.chapter.win[0], side.chapter.win[1], '#ffd35c');
+    g.hud.showCallout('Chapter complete', side.chapter.win[1], '#ffd35c');
   }
 
   _failChapter() {

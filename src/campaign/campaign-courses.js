@@ -160,8 +160,8 @@ export const COURSE_STAGE_META = {
   1: {
     arenaId: 'atoll_proving_ground',
     spawnZ: 36.0,
-    bannerTitle: 'COURSE 1 // YIELD CALIBRATION',
-    bannerSub: 'Atoll Proving Ground • Smash 6 Target Blocks & Collar Pylons',
+    bannerTitle: 'YIELD CALIBRATION',
+    bannerSub: 'Atoll Proving Ground • Smash 6 targets',
     courseHud: 'COURSE 1 // ATOLL PROVING GROUND',
     leashHud: 'NEURAL LEASH: 99.4% LOCKED',
     feral: false,
@@ -169,8 +169,8 @@ export const COURSE_STAGE_META = {
   2: {
     arenaId: 'coastal_agro_port',
     spawnZ: 43.0,
-    bannerTitle: 'COURSE 2 // SUPPLY CHAIN ADJUSTMENT',
-    bannerSub: 'Boreal Desalination Port • Breach Seawall & Crush Twin Cryo-Towers',
+    bannerTitle: 'SUPPLY CHAIN ADJUSTMENT',
+    bannerSub: 'Boreal Desalination Port • Break the seawall, then both towers',
     courseHud: 'COURSE 2 // BOREAL DESALINATION PORT',
     leashHud: 'NEURAL LEASH: 97.8% JAMMING RADIO',
     feral: false,
@@ -178,8 +178,8 @@ export const COURSE_STAGE_META = {
   3: {
     arenaId: 'subterranean_hatchery',
     spawnZ: 32.0,
-    bannerTitle: 'COURSE 3 // PRUNING THE BATCH',
-    bannerSub: 'Subterranean Hatchery • Shatter 8 Cloning Vats & Guardian Broods',
+    bannerTitle: 'PRUNING THE BATCH',
+    bannerSub: 'Subterranean Hatchery • Smash 8 cloning vats and beat the guards',
     courseHud: 'COURSE 3 // CLONING HATCHERY 09',
     leashHud: 'NEURAL LEASH: 89.4% STRAINED',
     feral: false,
@@ -187,8 +187,8 @@ export const COURSE_STAGE_META = {
   4: {
     arenaId: 'dmz_strait_bridge',
     spawnZ: 34.0,
-    bannerTitle: 'COURSE 4 // COUNTER-SERVICE',
-    bannerSub: 'DMZ Strait Bridge • Defeat Flagship Melon-Grove Reaper (1v1)',
+    bannerTitle: 'COUNTER-SERVICE',
+    bannerSub: 'DMZ Strait Bridge • Beat Melon-Grove Reaper',
     courseHud: 'COURSE 4 // DMZ STRAIT BRIDGE',
     leashHud: 'NEURAL LEASH: 74.2% OVERCLOCKED',
     feral: false,
@@ -196,8 +196,8 @@ export const COURSE_STAGE_META = {
   5: {
     arenaId: 'capital_processing_citadel',
     spawnZ: 47.0,
-    bannerTitle: 'COURSE 5 // REFUSAL OF HARVEST ROUTING',
-    bannerSub: 'Collar Severed! Press [T] for Herd Shield • Smash 4 Tesla Substations',
+    bannerTitle: 'REFUSAL OF HARVEST ROUTING',
+    bannerSub: 'Capital Slaughterhouse • Smash 4 Tesla pylons. T shields your herd',
     courseHud: 'COURSE 5 // CAPITAL SLAUGHTERHOUSE',
     leashHud: 'COLLAR: SEVERED // [T] HERD SHIELD',
     feral: true,
@@ -206,8 +206,8 @@ export const COURSE_STAGE_META = {
     arenaId: 'wasteland_ark_railyard',
     spawnZ: 34.0,
     spawnX: 12.0,
-    bannerTitle: 'COURSE 6 // SCORCHED PANTRY',
-    bannerSub: 'Ash-Wasteland Ark Railyard • Survive Staggered 1v2 Coalition Kill-Team',
+    bannerTitle: 'SCORCHED PANTRY',
+    bannerSub: 'Ark Railyard • Two hunters are waiting. T shields your herd',
     courseHud: 'COURSE 6 // ARK RAIL TERMINUS',
     leashHud: 'HERD ALPHA // [T] HERD SHIELD',
     feral: true,
@@ -215,8 +215,8 @@ export const COURSE_STAGE_META = {
   7: {
     arenaId: 'green_ark_blastgates',
     spawnZ: 36.0,
-    bannerTitle: 'COURSE 7 // THE LAST TABLE',
-    bannerSub: 'Project Green Ark Gates • Sever 2 Geothermal Umbilicals & Free Taro Hydra',
+    bannerTitle: 'THE LAST TABLE',
+    bannerSub: 'Green Ark Gates • Break 2 pylons and free Taro Hydra',
     courseHud: 'COURSE 7 // PROJECT GREEN ARK',
     leashHud: 'LAST SURFACE STAND // [T] HERD SHIELD',
     feral: true,
@@ -344,7 +344,7 @@ export function restoreCourseCheckpoint(dir) {
     deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
     dir.elMain.textContent = 'CHECKPOINT — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
     if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 98.1% (GAIN +12%)'; dir.elLeash.classList.add('warn'); }
-    g.hud.showStandoffBanner('CHECKPOINT // CAPTIVE SPECIMEN', 'Captive Boreal Glacier Parfait Ready (1v1)');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Beat Glacier Parfait');
   } else if (num === 2 && cp === 'siege_core') {
     dir.phase = 'siege_core';
     dir.allowSoloCombat = true;
@@ -373,7 +373,7 @@ export function restoreCourseCheckpoint(dir) {
     ]);
     dir.elMain.textContent = 'CHECKPOINT — CRUSH TWIN TOWERS & PORT ENFORCER!';
     if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 95.8% (DISTRESS BAND MUTED)'; dir.elLeash.classList.add('warn'); }
-    g.hud.showStandoffBanner('CHECKPOINT // DESALINATION CORE', 'Crush Twin Cryo-Towers & Defeat Boreal Enforcer');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Topple both towers and beat Glacier Parfait');
   } else if (num === 3 && cp === 'brood_wave2') {
     dir.phase = 'combat';
     dir._hesitationShown = true;
@@ -391,14 +391,14 @@ export function restoreCourseCheckpoint(dir) {
     ]);
     dir.elMain.textContent = 'CHECKPOINT — ELITE BROOD ALPHA & LAST 3 VATS!';
     if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 81.0% (PATTERN DOUBT!)'; dir.elLeash.classList.add('warn'); }
-    g.hud.showStandoffBanner('CHECKPOINT // HATCHERY WAVE II', 'Defeat Elite Mint-Sprout Alpha & Shatter Remaining Vats!');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Beat the alpha and smash the vats that are left');
   } else if (num === 4 && cp === 'reaper_overdrive') {
     dir.phase = 'combat';
     dir._halfCutinShown = true;
     /** @type {any} */ (dir)._barkMidDone = true;
     g.mantis.hp = Math.round((g.mantis._campaignMaxHp || g.mantis.spec.maxHp) * 0.55);
     dir.elMain.textContent = 'CHECKPOINT — REAPER OVERDRIVE (1v1)';
-    g.hud.showStandoffBanner('CHECKPOINT // SPORE OVERDRIVE', 'Finish Melon-Grove Reaper to Save Pip!');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Beat Melon-Grove Reaper to save Pip');
   } else if (num === 5 && cp === 'specimen_boss') {
     dir.phase = 'specimen_boss';
     dir.allowSoloCombat = false;
@@ -410,7 +410,7 @@ export function restoreCourseCheckpoint(dir) {
     g.hazards.reset();
     deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
     dir.elMain.textContent = 'CHECKPOINT — DEFEAT CYBER-LEASHED WARDEN (1v1)';
-    g.hud.showStandoffBanner('CHECKPOINT // SLAUGHTERHOUSE WARDEN', 'Defeat Cyber-Leashed Glacier Parfait with Your Herd!');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Break Glacier Parfait’s muzzle. T shields your herd');
   } else if (num === 6 && cp === 'wave_b') {
     dir.phase = 'combat';
     dir.allowSoloCombat = false;
@@ -418,7 +418,7 @@ export function restoreCourseCheckpoint(dir) {
     deployCampaignBoss(g, g.mantis, { x: 20.0, z: -32.0, hpScale: 0.52, ringColor: 0x62ffba });
     deployCampaignBoss(g, g.yeti, { x: -20.0, z: -32.0, hpScale: 0.72, appendToRivals: true, ringColor: 0x7ef6ff });
     dir.elMain.textContent = 'CHECKPOINT — COALITION 1v2 GAUNTLET';
-    g.hud.showStandoffBanner('CHECKPOINT // COALITION KILL-TEAM', 'Defeat Both Coalition Titans with [T] Herd Shield!');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Free both rivals. T shields your herd');
   } else if (num === 7 && cp === 'hydra_unleashed') {
     dir.phase = 'combat';
     dir._umbilicalsSevered = 2;
@@ -431,7 +431,7 @@ export function restoreCourseCheckpoint(dir) {
     g.hazards.reset();
     g.basilisk.hp = Math.round((g.basilisk._campaignMaxHp || g.basilisk.spec.maxHp) * 0.68);
     dir.elMain.textContent = 'CHECKPOINT — SHATTER TARO HYDRA’S CROWN-COLLAR!';
-    g.hud.showStandoffBanner('CHECKPOINT // UMBILICALS SEVERED', 'Shatter Taro Hydra’s Crown-Collar & Hold the Bulkhead!');
+    g.hud.showStandoffBanner('CHECKPOINT', 'Break Taro Hydra’s crown-collar, then hold the hatch');
   } else {
     return false;
   }
@@ -481,7 +481,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         dir.phase = 'minions';
         dir.phaseTimer = 0;
         dir.cutIn.trigger(cuts.phase2_minions);
-        g.hud.showCallout('PHASE II // BATCH PRUNING', 'Foreign Prototype Mini-Titans Released!', '#ffd35c');
+        g.hud.showCallout('The prototypes are loose', 'Beat them all', '#ffd35c');
         dir._waveMinions = spawnEnemyBroodWave(g, g.yeti, [
           { id: 'yogurt_yeti', x: -11.5, z: -24.5 },
           { id: 'boba_basilisk', x: 0.0, z: -27.5 },
@@ -504,11 +504,11 @@ export function stepLiveCourseEncounter(dir, dt) {
         dir.allowSoloCombat = false;
         deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
         dir.cutIn.trigger(cuts.phase3_specimen);
-        g.hud.showStandoffBanner('FINAL CALIBRATION // CAPTIVE SPECIMEN', 'Defeat Captured Boreal Glacier Parfait (1v1)');
+        g.hud.showStandoffBanner('FINAL TRIAL', 'Beat the captive, Glacier Parfait');
         dir.elMain.textContent = 'FINAL TRIAL — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
       }
     } else if (dir.phase === 'specimen_boss' && !g.yeti.isAlive && !g.powerDirector.active) {
-      dir.beginCourseVictory('YIELD CERTIFIED!', 'Course 1 Complete — Preparing Ministry Dossier...');
+      dir.beginCourseVictory('Trial passed', 'Course 1 complete');
     }
     return;
   }
@@ -533,7 +533,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         dir.allowSoloCombat = true;
         dir.cutIn.trigger(cuts.towers_exposed);
         deployCampaignBoss(g, g.yeti, { x: 0, z: -26.0, hpScale: 0.58, ringColor: 0x6af4ff });
-        g.hud.showStandoffBanner('SEAWALL BREACHED // PORT ENFORCER!', 'Crush Twin Desalination Towers & Boreal Glacier Enforcer!');
+        g.hud.showStandoffBanner('THE SEAWALL IS DOWN', 'Topple both towers and beat Glacier Parfait');
         dir._waveMinions = spawnEnemyBroodWave(g, g.basilisk, [
           { id: 'yogurt_yeti', x: -13.0, z: -22.0 },
           { id: 'boba_basilisk', x: -6.5, z: -20.5 },
@@ -547,7 +547,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       const bossAlive = g.yeti.isAlive;
       dir.elMain.textContent = `TOWERS: ${towersDown}/2 • ${bossAlive ? 'ENFORCER' : 'ENFORCER ROUTED'} • GUARDS: ${guardsAlive}`;
       if (towersDown >= 2 && !bossAlive && guardsAlive === 0 && !g.powerDirector.active) {
-        dir.beginCourseVictory('PORT LIFELINE SEVERED!', 'Course 2 Complete — Boreal Desalination Grid Offline');
+        dir.beginCourseVictory('The port is cut off', 'Course 2 complete');
       }
     }
     return;
@@ -578,10 +578,10 @@ export function stepLiveCourseEncounter(dir, dt) {
         { id: 'boba_basilisk', x: 16.5, z: -13.5, hpScale: 1.25 },
       ]);
       dir._waveMinions = Array.from(new Set(dir._waveMinions.filter((m) => m.isAlive).concat(wave2)));
-      g.hud.showCallout('ELITE MINT-SPROUT ALPHA!', 'Oversized Hatchery Brood Leader Released — Smash All 8 Vats!', '#6effa4');
+      g.hud.showCallout('The brood alpha is out', 'Beat it, and smash all 8 vats', '#6effa4');
     }
     if (vatsDown >= 8 && dir._waveMinions.every((m) => !m.isAlive)) {
-      dir.beginCourseVictory('HATCHERY PURGED!', 'Course 3 Complete — Spore Plumes Venting to Surface...');
+      dir.beginCourseVictory('The hatchery is gone', 'Course 3 complete');
     }
     return;
   }
@@ -596,7 +596,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       dir.elLeash.classList.add('warn');
     }
     if (!g.mantis.isAlive && !g.powerDirector.active) {
-      dir.beginCourseVictory('STRAIT SPAN HELD!', 'Course 4 Complete — Stratospheric Spore Drift Critical');
+      dir.beginCourseVictory('You held the bridge', 'Course 4 complete');
     }
     return;
   }
@@ -610,7 +610,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       if (!dir._halfCutinShown && pylonsDown >= 2 && pylonsDown < 4) {
         dir._halfCutinShown = true;
         if (cuts.sato_override) dir.cutIn.trigger(cuts.sato_override);
-        g.hud.showCallout('SATO OVERRIDE // CHUTE OPEN!', 'Outer Slaughterhouse Locks Dropped — Smash the Last 2 Tesla Pylons!', '#ffe266');
+        g.hud.showCallout('Sato opened the chute', 'Smash the last 2 Tesla pylons', '#ffe266');
       }
       if (pylonsDown >= 4) {
         dir.phase = 'specimen_boss';
@@ -618,11 +618,11 @@ export function stepLiveCourseEncounter(dir, dt) {
         dir.allowSoloCombat = false;
         deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
         dir.cutIn.trigger(cuts.warden_drop);
-        g.hud.showStandoffBanner('SLAUGHTERHOUSE WARDEN!', 'Shatter the Cyber-Leashed Glacier Warden’s Muzzle!');
+        g.hud.showStandoffBanner('THE WARDEN', 'Break Glacier Parfait’s muzzle');
         dir.elMain.textContent = 'BREAKOUT CLIMAX — SHATTER WARDEN’S SHOCK-MUZZLE (1v1)';
       }
     } else if (dir.phase === 'specimen_boss' && !g.yeti.isAlive && !g.powerDirector.active) {
-      dir.beginCourseVictory('WARDEN MUZZLE SHATTERED!', 'Course 5 Complete — Banquet, Pip & the Freed Herd Escape Into the Wild!');
+      dir.beginCourseVictory('The herd is free', 'Course 5 complete');
     }
     return;
   }
@@ -642,7 +642,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         ringColor: 0x7ef6ff,
       });
       dir.cutIn.trigger(cuts.second_titan_drop);
-      g.hud.showCallout('REINFORCEMENT DROP (1v2)!', 'Glacier Parfait Joined Reaper — Use [T] Herd Shield!', '#ff8c64');
+      g.hud.showCallout('Glacier Parfait joins in', 'It’s two against one. T shields your herd', '#ff8c64');
     } else if (dir._halfCutinShown) {
       const da = /** @type {any} */ (dir);
       da._c6WaveBElapsed = (da._c6WaveBElapsed || 0) + dt;
@@ -653,7 +653,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       : 'ARK RAIL GAUNTLET — SHATTER REAPER’S PAIN-MUZZLE (1v1)';
 
     if (dir._halfCutinShown && aliveRivals === 0 && !g.powerDirector.active) {
-      dir.beginCourseVictory('KILL-TEAM LIBERATED!', 'Course 6 Complete — Reaper & Glacier Unmuzzled! Following Ark Tracks North');
+      dir.beginCourseVictory('Reaper and Glacier are free', 'Course 6 complete');
     }
     return;
   }
@@ -679,8 +679,8 @@ export function stepLiveCourseEncounter(dir, dt) {
       g.audio.playCollapse(0.95, hydra.x, hydra.z);
       dir.cutIn.trigger(severed >= 2 && cuts.umbilical_two ? cuts.umbilical_two : cuts.umbilical_severed);
       g.hud.showCallout(
-        severed >= 2 ? 'ALL ARK UMBILICALS SEVERED!' : 'ARK UMBILICAL SEVERED (1/2)!',
-        severed >= 2 ? 'Taro Hydra Toppled — Press [F] to Shatter Its Crown-Collar!' : 'Geothermal Backlash Damaged Taro Hydra!',
+        severed >= 2 ? 'Both pylons are down' : 'First pylon down',
+        severed >= 2 ? 'Break Taro Hydra’s crown-collar with {grapple}' : 'The backlash hurt Taro Hydra',
         '#7dffca'
       );
     }
@@ -736,7 +736,7 @@ export function stepLiveCourseEncounter(dir, dt) {
           dirAny._c7HydraBlessBark = true;
           g.hud.world?.spawnWorldBark?.(g.basilisk, '❖ THREE VOICES WATCH THE GATE—RUN FREE, SHELL.', 'ally', 3.4);
         }
-        dir.beginCourseVictory('NURSERY BAY BREACHED!', 'All Surface Herds Escaped Into the Snow — Opening Epilogue!');
+        dir.beginCourseVictory('Every herd made it out', 'Course 7 complete');
         return;
       }
       const frac = clamp((dir._bulkheadHoldTime || 0) / 3.5, 0, 1);
@@ -761,7 +761,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       g.pixel?.pulseWorldLight?.(38.0, 10.0, -61.0, 0x6effb0, 1.65);
       if (cuts.bulkhead_climax) dir.cutIn.trigger(cuts.bulkhead_climax);
       g.hud.world?.spawnWorldBark?.(g.player, '★ TO THE EAST HATCH—HOLD THE DOOR!', 'free', 3.0);
-      g.hud.showStandoffBanner('HYDRA FREED // HOLD THE BULKHEAD!', 'Sprint to the Emerald Nursery Hatch (East Vault) & Hold [F]!');
+      g.hud.showStandoffBanner('HOLD THE HATCH', 'Run to the green hatch in the east and hold {grapple}');
       dir.elMain.textContent = 'SPRINT TO GREEN NURSERY HATCH (EAST VAULT) & HOLD [F]!';
     }
   }

@@ -102,7 +102,7 @@ export function runPass17Audits(ctx) {
   const musicSrc = readFileSync('src/core/music.js', 'utf8');
   assert.ok(musicSrc.includes("st.era !== 'skirmish'") && musicSrc.includes('st.comicClimax') && musicSrc.includes('_playBunkerHum'), 'Music must gate motif by era, lift climax brass, and hum in vaults');
   const beatsSrc = readFileSync('src/campaign/campaign-story-beats.js', 'utf8');
-  assert.ok(beatsSrc.includes('_seenAllyIds') && beatsSrc.includes("'NURSERY PEN FREED!'") && beatsSrc.includes('playTabsVoice?.(true)'), 'Story beats must handle freed-cub variety, nursery pen callout, and bonus voices');
+  assert.ok(beatsSrc.includes('_seenAllyIds') && beatsSrc.includes("'Pen open'") && beatsSrc.includes('playTabsVoice?.(true)'), 'Story beats must handle freed-cub variety, nursery pen callout, and bonus voices');
   const comicFxSrc = readFileSync('src/campaign/comic-fx.js', 'utf8');
   const cutinArtSrc = readFileSync('src/campaign/comic-cutin-art.js', 'utf8');
   assert.ok(comicFxSrc.includes("cue === 'tesla_cage'") && cutinArtSrc.includes('drawCutInZapArcs'), 'Tesla cage & zap cut-in FX must be active');

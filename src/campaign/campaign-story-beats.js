@@ -53,38 +53,38 @@ export function resetCampaignStoryFlags(dir) {
 export const COURSE_BONUS_OBJECTIVES = {
   1: {
     short: '★ BONUS: TRIGGER CENTRAL RELAY EMP [F]',
-    title: 'SATO’S TAPE CRACKED!',
-    detail: 'Telemetry Relay EMP jammed Vance’s audit (+20 Boil • +1 Yield Tier)!',
+    title: 'Relay jammed',
+    detail: 'Vance’s audit went dark. Your grade goes up',
   },
   2: {
     short: '★ BONUS: RUPTURE 2 CRYO-WAREHOUSES',
-    title: 'CRYO-CHAIN SHATTERED!',
-    detail: 'Both Port Cryo-Warehouses ruptured (+20 Boil • +1 Yield Tier)!',
+    title: 'Cold stores broken',
+    detail: 'You got both. Your grade goes up',
   },
   3: {
     short: '★ BONUS: VENT BIO-SUMP VALVE [F]',
-    title: 'STEAM COVER HELD!',
-    detail: 'Sato dropped collar gain -4% under steam cover (+25 Boil • +1 Yield Tier)!',
+    title: 'Steam cover',
+    detail: 'Sato eased your collar. Your grade goes up',
   },
   4: {
     short: '★ BONUS: SNAP HIGH-VOLTAGE BRIDGE CABLE [F]',
-    title: 'SPAN CABLE SNAPPED!',
-    detail: 'Arc whip cracked Reaper’s pain-muzzle early (+20 Boil • +1 Yield Tier)!',
+    title: 'Cable snapped',
+    detail: 'It cracked Reaper’s muzzle. Your grade goes up',
   },
   5: {
     short: '★ BONUS: SMASH A NURSERY HOLDING PEN',
-    title: 'NURSERY PENS BREACHED!',
-    detail: 'Freed Juvenile joined your Herd Pack (+25 Boil • +1 Yield Tier)!',
+    title: 'Pen open',
+    detail: 'A youngster joined your herd. Your grade goes up',
   },
   6: {
     short: '★ BONUS: DERAIL ARMORED ARK SHUTTLE [F]',
-    title: 'SEED-TRAIN DERAILED!',
-    detail: 'Shuttle wreckage stunned Kill-Team & spilled Bio-Rations (+1 Yield Tier)!',
+    title: 'Train derailed',
+    detail: 'The wreck hit your rivals. Your grade goes up',
   },
   7: {
     short: '★ BONUS: SILENCE 2 PROTO-WARFRAME TURRETS',
-    title: 'WAR-FRAME GRID SILENCED!',
-    detail: 'T.A.B.S. exterior laser battery crippled (+25 Boil • +1 Yield Tier)!',
+    title: 'Turrets silenced',
+    detail: 'The gate lasers are down. Your grade goes up',
   },
 };
 
@@ -131,8 +131,8 @@ export function stepCampaignStoryBeats(dir, dt) {
   for (const bld of g.city?.buildings || []) {
     if (OBJ_PAYOFF_KINDS.has(bld.kind) && !dir._objNotified.has(bld) && isCampBldDown(bld)) {
       dir._objNotified.add(bld);
-      const lbl = bld.kind.replace(/_/g, ' ').toUpperCase();
-      emitObjectiveDemolishedPayoff(g, bld, bld.kind === 'nursery_pen' ? 'NURSERY PEN FREED!' : `${lbl} SHATTERED!`);
+      const lbl = bld.kind.replace(/_/g, ' ');
+      emitObjectiveDemolishedPayoff(g, bld, bld.kind === 'nursery_pen' ? 'Pen open' : `${lbl[0].toUpperCase()}${lbl.slice(1)} down`);
     }
   }
 
@@ -514,7 +514,7 @@ export function stepCampaignStoryBeats(dir, dt) {
     if (penCount >= 4 && !dir._allPensAnnounced) {
       dir._allPensAnnounced = true;
       p.hp = Math.min(p.spec.maxHp, p.hp + 120);
-      g.hud?.showCallout?.('ALL 4 PENS OPEN!', 'Full Slaughterhouse Nursery Freed (+120 HP Rally)!', '#8effb2');
+      g.hud?.showCallout?.('All 4 pens are open', 'The whole nursery is free, and you heal', '#8effb2');
     }
   }
   for (const r of g.rivals || []) {
@@ -599,9 +599,9 @@ export function stepCampaignStoryBeats(dir, dt) {
         : num === 2 ? '★ CRYO-CHAIN BROKEN!'
         : num === 3 ? '★ STEAM VENTED — SATO DROPPED COLLAR GAIN!'
         : num === 5 && penCount >= 4 ? '★ ALL 4 PENS FREE!'
-        : `★ ${spec.title}`;
+        : `★ ${spec.title.toUpperCase()}!`;
       if (!hasStoryBonusBark) bark(p, bonusBark, 'free', 2.8);
-      g.hud?.showCallout?.(`★ ${spec.title}`, spec.detail, '#ffe46c');
+      g.hud?.showCallout?.(`Bonus: ${spec.title.toLowerCase()}`, spec.detail, '#ffe46c');
     }
   }
 

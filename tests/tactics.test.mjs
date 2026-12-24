@@ -230,12 +230,12 @@ function makeRoster() {
   ai.update(m, [t, y, b], resolver, 1 / 60, () => false);
   assert.notEqual(m._preferredTarget, t, 'Anti-dogpile AI must avoid piling onto a defender already under active attack');
 
-  // #13 Status Pills surface new combat states (`ARMED: DEBRIS`, `BROILER RAGE`, `WAKEUP ARMOR`)
+  // #13 Status Pills surface new combat states (`Holding debris`, `Broiler rage`, `Getup armor`)
   t.heldPropKind = 'monorail_car';
   t.wakeupArmorTimer = 0.6;
   t.armorZones[0].broken = true;
   const pills = collectFighterStatusPills(t, true).map((p) => p.label);
-  assert.ok(pills.includes('ARMED: DEBRIS') && pills.includes('WAKEUP ARMOR') && pills.includes('BROILER RAGE'));
+  assert.ok(pills.includes('Holding debris') && pills.includes('Getup armor') && pills.includes('Broiler rage'));
 }
 
 // 14: All 12 Movement & Locomotion Upgrades Audit (`src/combat/locomotion.js`, `volumes.js`, `camera.js`, `ik.js`)

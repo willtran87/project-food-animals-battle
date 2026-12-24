@@ -1,0 +1,103 @@
+// @ts-check
+/**
+ * Wording audit: every event card in `src/` is written the way `src/combat/callout-words.js` says.
+ * Reads the source, so a new card that shouts or names a fixed key fails here before anyone sees it.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { GLYPHS, resolveCalloutCrestSvg, TITAN_CRESTS } from '../src/ui/hud-widgets.js';
+import { oneOf, tipFor, who, whom, whose } from '../src/combat/callout-words.js';
+
+/** @param {string} dir @returns {string[]} */
+const walk = (dir) => readdirSync(dir).flatMap((f) => {
+  const p = join(dir, f);
+  return statSync(p).isDirectory() ? walk(p) : p.endsWith('.js') ? [p] : [];
+});
+
+/**
+ * The argument text of every call to one of `names`.
+ * @param {string} src @param {string[]} names
+ */
+function callsTo(src, names) {
+  const found = [];
+  const re = new RegExp(`\\b(${names.join('|')})(?:\\?\\.)?\\(`, 'g');
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    let depth = 1;
+    let quote = '';
+    let i = re.lastIndex;
+    for (; i < src.length && depth; i++) {
+      const c = src[i];
+      if (quote) {
+        if (c === '\\') i++;
+        else if (c === quote) quote = '';
+      } else if ('\'"`'.includes(c)) quote = c;
+      else if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) depth--;
+    }
+    found.push({ line: src.slice(0, m.index).split('\n').length, args: src.slice(re.lastIndex, i - 1) });
+  }
+  return found;
+}
+
+/** The words a player reads in a piece of code: string contents, without `${…}` or colours. @param {string} code */
+function wordsIn(code) {
+  const out = [];
+  for (const m of code.matchAll(/'((?:\\.|[^'\\])*)'|`((?:\\.|[^`\\])*)`/g)) {
+    const text = (m[1] ?? m[2]).replace(/\$\{[^}]*\}/g, '…');
+    if (/[A-Za-z]{2}/.test(text) && !/^#[0-9a-f]{3,8}$/i.test(text)) out.push(text);
+  }
+  return out;
+}
+
+const NAMES_IN_CAPS = /\b(?:T\.A\.B\.S\.|DMZ)/g;
+const keys = new Set(Object.keys(GLYPHS.kb));
+let cards = 0;
+/** @type {string[]} */
+const problems = [];
+
+/** @param {string} where @param {string} text */
+function checkCard(where, text) {
+  cards++;
+  const plain = text.replace(NAMES_IN_CAPS, '');
+  if (/[A-Z]{3,}/.test(plain)) problems.push(`${where} shouts: ${text}`);
+  if (/[!—]| \/\/ /.test(plain)) problems.push(`${where} has an exclamation mark, dash or slashes: ${text}`);
+  if (/\[[A-Z]|\bLMB\b|\bRMB\b/.test(plain)) problems.push(`${where} names a fixed key, use {grapple} and so on: ${text}`);
+  for (const m of text.matchAll(/\{(\w+)\}/g)) if (!keys.has(m[1])) problems.push(`${where} asks for an unknown key {${m[1]}}: ${text}`);
+}
+
+for (const file of walk('src')) {
+  const src = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const at = file.replace(/\\/g, '/');
+  for (const call of callsTo(src, ['showCallout', 'onCallout', 'onCombatCallout'])) {
+    for (const text of wordsIn(call.args)) checkCard(`${at}:${call.line}`, text);
+  }
+}
+
+// Cards whose words are kept in a table.
+const beats = readFileSync('src/campaign/campaign-story-beats.js', 'utf8');
+for (const m of beats.matchAll(/^ {4}(?:title|detail): '([^']+)'/gm)) checkCard('campaign-story-beats.js', m[1]);
+for (const m of readFileSync('src/world/arenas.js', 'utf8').matchAll(/\{ title: '([^']+)', sub: '([^']+)'/g)) {
+  checkCard('arenas.js', m[1]);
+  checkCard('arenas.js', m[2]);
+}
+
+assert.deepEqual(problems, [], `event cards must be plain:\n${problems.join('\n')}`);
+assert.ok(cards > 150, `the audit must find the cards it checks (found ${cards})`);
+
+// Who a card is about
+const you = { slot: 0, spec: { name: 'Banquet Shell' } };
+const rival = { slot: 2, spec: { name: 'Taro Hydra' } };
+assert.equal(`${who(you)} grabbed ${whom(rival)}`, 'You grabbed Taro Hydra');
+assert.equal(`${who(rival)} grabbed ${whom(you)}`, 'Taro Hydra grabbed you');
+assert.equal(`${whose(you)} ${whose(rival)}`, 'Your Taro Hydra’s');
+assert.equal(tipFor(rival, 'tip', 'plain'), 'plain', 'a rival’s card must not give the player a tip');
+assert.deepEqual([oneOf('CITY BUS'), oneOf('ARMY TRUCK')], ['a city bus', 'an army truck']);
+
+// The crest belongs to the first titan named, or to the player
+const crest = (/** @type {string} */ main, /** @type {string} */ sub) => resolveCalloutCrestSvg(main, sub, 'sandwich_tortoise');
+assert.equal(crest('Grapple', 'Taro Hydra grabbed Glacier Parfait'), TITAN_CRESTS.boba_basilisk);
+assert.equal(crest('Grapple', 'Glacier Parfait grabbed you'), TITAN_CRESTS.yogurt_yeti);
+assert.equal(crest('Cold store ruptured', 'Frost spreads around it'), TITAN_CRESTS.sandwich_tortoise, 'frost alone must not show the yeti');
+
+console.log(`Wording audit passed: ${cards} card lines checked.`);

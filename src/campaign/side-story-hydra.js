@@ -55,9 +55,9 @@ export const HYDRA_STORY = [
         seconds: 2,
         radius: 14,
         options: [
-          { kind: 'taro', id: 'taro', x: -62, z: 44, label: 'TARO: TEA (HEAL)', say: '“I REMEMBER THIS.” “WE’VE NEVER BEEN HERE.” “I KNOW.”', told: ['MOTION: TEA', 'Half your health back'] },
-          { kind: 'straw', id: 'straw', x: 62, z: 46, label: 'STRAW: FIREWORKS (WEAKEN THEM)', say: '“WHAT DOES THE RED STRING DO?” “STRAW, DON’T—”', told: ['MOTION: FIREWORKS', 'The retrievers arrive dazzled and hurt'] },
-          { kind: 'pearl', id: 'pearl', x: 0, z: -72, label: 'PEARL: THE LAB DOOR (LOCK ONE IN)', say: '“I DIDN’T GO HOME. I LOCKED IT. IS THAT WORSE?”', told: ['MOTION: LOCK THE DOOR', 'One retriever is stuck inside'] },
+          { kind: 'taro', id: 'taro', x: -62, z: 44, label: 'TARO: TEA (HEAL)', say: '“I REMEMBER THIS.” “WE’VE NEVER BEEN HERE.” “I KNOW.”', told: ['Motion: tea', 'Half your health back'] },
+          { kind: 'straw', id: 'straw', x: 62, z: 46, label: 'STRAW: FIREWORKS (WEAKEN THEM)', say: '“WHAT DOES THE RED STRING DO?” “STRAW, DON’T—”', told: ['Motion: fireworks', 'The retrievers arrive dazzled and hurt'] },
+          { kind: 'pearl', id: 'pearl', x: 0, z: -72, label: 'PEARL: THE LAB DOOR (LOCK ONE IN)', say: '“I DIDN’T GO HOME. I LOCKED IT. IS THAT WORSE?”', told: ['Motion: lock the door', 'One retriever is stuck inside'] },
         ],
         goal: 'EACH HEAD WANTS A PLACE. PICK TWO: {n} / {t}',
         beacon: 'A WISH',

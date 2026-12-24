@@ -4,6 +4,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  * @typedef {import('./grapple.js').GrappleController} GrappleController
  */
+import { who, whom } from './callout-words.js';
 import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
@@ -212,7 +213,7 @@ export function surgeDriveClinch(grapple, actor, wishX, wishZ) {
   R.camera?.addShake(0.85);
   R.camera?.addKick?.(dx * 1.15, dz * 1.15, -0.45, 1.8);
   R.audio?.playGrappleWrench?.(1.1);
-  R.onCombatCallout?.('SUMO SURGE-DRIVE!', `${actor.spec.name} bulldozes 120,000 tons across the street!`, '#7ef4ff');
+  R.onCombatCallout?.('Surge', `${who(actor)} drove ${whom(victim)} back`, '#7ef4ff');
   return true;
 }
 
@@ -261,7 +262,7 @@ export function braceOrCounterReverseClinch(grapple, actor) {
     R.camera?.addKick?.(sinY * 0.95, cosY * 0.95, -0.55, 2.1);
     R.audio?.playPerfectBrace?.();
     R.audio?.playGrappleWrench?.(1.2);
-    R.onCombatCallout?.('GRAPPLE COUNTER-REVERSAL!', `${actor.spec.name} whips ${victim.spec.name} 180° & steals leverage!`, '#7ef4ff');
+    R.onCombatCallout?.('Grapple reversed', `${who(actor)} swung ${whom(victim)} around`, '#7ef4ff');
     return true;
   }
 
@@ -327,11 +328,11 @@ export function stepBulldozerSlamFinisher(grapple, actor, victim, p, dt) {
       const nearBld = R.city?.findNearestIntactBuilding?.(cx, cz, 12) || preBld;
       const nearKind = nearBld?.kind || 'concrete';
       const hitBays = R.city?.damageArea(cx, cz, 8.4, 3, 155, actor.slot) || 0;
-      if (hitBays > 0) emitGrappleDemolitionFx(R, nearBld, actor, victim, cx, cz, 'SLAM-CRUSH!!', nearKind);
+      if (hitBays > 0) emitGrappleDemolitionFx(R, nearBld, actor, victim, cx, cz, 'CRUNCH!!', nearKind);
       R.fx?.spawnScar?.(cx, cz, yaw, 9.4, 'crater');
       R.fx?.clashHalo?.(cx, 6.5, cz, yaw, 11.5, actor.spec.themeColor);
       R._emitImpact(cx, 5.2, cz, 0.2, 1.9, actor.spec.themeColor, sinY, cosY, actor, victim);
-      R.onCombatCallout?.('BULLDOZER TAKEDOWN CRUSH!', `${actor.spec.name} slams 64,000 tons through ${victim.spec.name}!`, '#ffb347');
+      R.onCombatCallout?.('Takedown', `${who(actor)} landed on ${whom(victim)}`, '#ffb347');
     } else {
       actor.y = 0;
       victim.y = 0;
@@ -364,7 +365,7 @@ export function crushAirborneVictim(R, victim, dirX, dirZ, thrower = null) {
       R.audio?.playMaterialDestruction?.(res.hitBuilding?.kind || 'concrete', 0.92, victim.x, victim.z);
       R.audio?.playCollapse?.(0.75, victim.x, victim.z);
       if (bSlot === 0) {
-        R.hud?.world?.spawnStructPopup?.(victim.x, 7.5, victim.z, 'WALL CRUSH!', 0xffe066);
+        R.hud?.world?.spawnStructPopup?.(victim.x, 7.5, victim.z, 'CRUNCH!', 0xffe066);
         R.hud?.world?.recordDemolitionEvent?.(1);
       }
     }
@@ -476,7 +477,7 @@ export function stepShoveFinisher(grapple, actor, victim, p, dt) {
     R.fx?.spawnScar?.(actor.x, actor.z, grapple.throwStartYaw, 4.0, 'skid');
     R.fx?.dustPlume?.(cx, cz, 11, 11.5);
     R._emitImpact(cx, 10.4, cz, 0.13, 1.35, 0xffffff, sinY, cosY, actor, victim);
-    R.onCombatCallout?.('SEISMIC CHEST-BLAST!', 'Heavy Two-Body Posture Shock!', '#e8f6ff');
+    R.onCombatCallout?.('Shoved off', `${who(actor)} knocked ${whom(victim)} back`, '#e8f6ff');
   } else {
     actor.x += actor.knockVx * dt;
     actor.z += actor.knockVz * dt;

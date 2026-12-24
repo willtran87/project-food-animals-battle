@@ -694,8 +694,7 @@ export class CampaignDirector {
     this.game.titleMenu?.refreshCampaignUi?.();
     const unlockId = COURSE_UNLOCK_ARENA[this.courseNum];
     const unlockName = unlockId && ARENA_SPECS[unlockId]?.shortName;
-    const bonusNote = /** @type {any} */ (this)._leashBonusNote || '';
-    const extraSub = `${rec.firstClear && unlockName ? ` • Yield Grade ${this.lastGrade.grade} • ${unlockName} Unlocked in Skirmish!` : ` • Yield Grade ${this.lastGrade.grade}`}${bonusNote}`;
+    const extraSub = `, grade ${this.lastGrade.grade}.${rec.firstClear && unlockName ? ` ${unlockName} is open in Skirmish` : ''}`;
     this.elMain.textContent = `COURSE ${this.courseNum} COMPLETE (GRADE ${this.lastGrade.grade}) — OPENING ISSUE #${this.courseNum}`;
     if (this.game.player?.isAlive) {
       this.game.player.beginVictory(resolveHeroCameraYaw(this.game, this.game.player));

@@ -205,7 +205,7 @@ export function stepDominoChainQueue(chainQueue, dt, fx, pixel, city) {
     city?._audio?.playMaterialDestruction?.(nbKind, 0.85, ev.x, ev.z);
     city?._audio?.playDemolitionChain?.(ev.chainStep || 2, ev.x, ev.z);
     if (ev.breakerSlot === 0) {
-      city?._hud?.world?.spawnStructPopup?.(ev.x, 8.8, ev.z, 'DOMINO!!', ev.hex);
+      city?._hud?.world?.spawnStructPopup?.(ev.x, 8.8, ev.z, 'KRA-KRASH!!', ev.hex);
       city?._hud?.recordDemolitionEvent?.(1);
     }
   }
@@ -213,10 +213,10 @@ export function stepDominoChainQueue(chainQueue, dt, fx, pixel, city) {
 
 /** @param {string} aid @param {number} tier */
 function propSmashTag(aid, tier) {
-  if (tier === 0) return 'CAR PUNT!!';
-  if (aid === 'eden_domes' || aid === 'subterranean_hatchery') return 'POD PUNT!!';
-  if (aid === 'lantern_market') return 'CART SLAM!!';
-  return 'BARREL BLAST!!';
+  if (tier === 0) return 'WHANG!!';
+  if (aid === 'eden_domes' || aid === 'subterranean_hatchery') return 'BONK!!';
+  if (aid === 'lantern_market') return 'CRUNCH!!';
+  return 'BLAM!!';
 }
 
 /**
@@ -313,7 +313,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
       ctx.recoilBuilding?.(hitB, ndx, ndz, bonusDmg > 0 ? 0.65 : 0.45);
       if (punterObj?.slot === 0) {
         ctx.camera?.addShake?.(bonusDmg > 0 ? 0.28 : 0.18);
-        const popTxt = isBeacon ? 'BEACON ZAP!!' : isCryoProp ? 'CRYO BLAST!!' : isHydrant ? 'HYDRANT GEYSER!' : isBioProp ? 'BIO SPLASH!!' : isFuel ? 'FUEL BLAST!!' : propSmashTag(aid, p.tier);
+        const popTxt = isBeacon ? 'BZZAP!!' : isCryoProp ? 'KRAK!!' : isHydrant ? 'FWOOSH!' : isBioProp ? 'SPLASH!!' : isFuel ? 'KA-BOOM!!' : propSmashTag(aid, p.tier);
         const popHex = isBeacon ? 0x7ef6ff : isCryoProp || isHydrant ? 0x8ef4ff : isBioProp ? 0x62ff9a : isFuel ? 0xff9238 : 0xffe066;
         ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.6, p.z, popTxt, popHex);
       }
@@ -360,7 +360,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
       if (punterObj?.isAlive) {
         punterObj.boil = Math.min(100, (punterObj.boil || 0) + 2);
         if (punterObj.slot === 0) {
-          const hitLbl = isCryoProp ? 'CRYO DRUM!' : isHydrant ? 'HYDRANT GEYSER!' : isBioProp ? 'ACID VAT!' : isBeacon ? 'BEACON ZAP!' : isFuel ? 'FUEL BLAST!!' : propSmashTag(aid, p.tier);
+          const hitLbl = isCryoProp ? 'KRAK!' : isHydrant ? 'FWOOSH!' : isBioProp ? 'SPLASH!' : isBeacon ? 'BZZAP!' : isFuel ? 'KA-BOOM!!' : propSmashTag(aid, p.tier);
           const hitHex = isCryoProp || isHydrant ? 0x8ef4ff : isBioProp ? 0x66ff9e : isBeacon ? 0x7ef6ff : isFuel ? 0xff9238 : 0xffe066;
           ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.5, p.z, hitLbl, hitHex);
         }
@@ -399,7 +399,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
       chain._vz = p._vz * 0.78;
       const punterObj = p._punter && typeof p._punter === 'object' ? p._punter : null;
       if (punterObj?.slot === 0 && chain._chainDepth >= 2) {
-        ctx.hud?.world?.spawnStructPopup?.(chain.x, 2.4, chain.z, `STREET STRIKE x${chain._chainDepth}!`, 0xffe066);
+        ctx.hud?.world?.spawnStructPopup?.(chain.x, 2.4, chain.z, `Strike x${chain._chainDepth}!`, 0xffe066);
       }
       ctx.audio?.playStreetPropCrunch?.(aid, chain.tier, chain.x, chain.z);
       ctx.fx?.burst?.(chain.x, 1.0, chain.z, { count: 6, colors: [0xffe066, 0xffa83e], speed: 12, size: 0.42, life: 0.36 });

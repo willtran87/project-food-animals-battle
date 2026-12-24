@@ -1,5 +1,6 @@
 // @ts-check
 /** Centerpieces, Ships, Flora & Prompts (`src/world/arena-setpieces-dmg.js`). */
+import { who } from '../combat/callout-words.js';
 import { clamp } from '../core/util.js';
 import { TUNE } from '../core/tune.js';
 import { isFighterEvading } from '../combat/tactics.js';
@@ -111,12 +112,12 @@ export function triggerDowntownDerail(mgr, f, roster, clockTime, crashZ) {
   mgr.fx.burst(mgr.trainX, 10.5, crashZ, { count: 26, colors: [0x6ef4ff, 0xffd24c, 0xffffff], speed: 25, size: 0.82, life: 0.65 });
   mgr.camera?.addKick?.(0, 0, -0.9, 3.8);
   mgr.audio.playCollapse(0.95, mgr.trainX, crashZ);
-  emitSetpieceBreakFx(mgr, mgr.trainX, crashZ, 8.5, 'skyrail_span', 0x56f4ff, 'DERAILED!!', { sw: 0.038, shake: 1.35, rumble: 1.15, breakerSlot: f?.slot ?? -1 });
-  mgr.onCallout?.('BULLET MONORAIL DERAILED!', '4-car express train crashes off the sky-rail in an arc explosion!', '#6ef4ff');
+  emitSetpieceBreakFx(mgr, mgr.trainX, crashZ, 8.5, 'skyrail_span', 0x56f4ff, 'SKREEECH!!', { sw: 0.038, shake: 1.35, rumble: 1.15, breakerSlot: f?.slot ?? -1 });
+  mgr.onCallout?.('Monorail derailed', 'The whole train is coming down', '#6ef4ff');
   for (const v of roster) {
     if (!v.isAlive || v === f) continue;
     if (Math.hypot(v.x - mgr.trainX, v.z - crashZ) < 19.5) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Monorail Derailment', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the monorail', clockTime); continue; }
       v.receiveHit({ damage: 125, armorDamage: 82, balanceDamage: 32, knockX: 0, knockZ: 14, attackerX: mgr.trainX, attackerZ: crashZ - 4, clockTime });
     }
   }
@@ -136,11 +137,11 @@ export function triggerDowntownTeslaChain(mgr, ob, actor, roster, clockTime) {
   mgr.camera?.addDestructionPulse?.(ob.x, ob.z, 0.95, 0.85, 1.3, 0.01);
   mgr.audio.playTeslaArc(0.92, ob.x, ob.z);
   conductElectricHazard(mgr, 0, 0, 22.0, 28, actor, clockTime);
-  mgr.onCallout?.('TESLA REACTOR CHAIN-ARC!', `${actor.spec.name} siphons boil & overcharges the central rotunda!`, '#7ef6ff');
+  mgr.onCallout?.('Tesla surge', `${who(actor)} gained boil and charged the reactor`, '#7ef6ff');
   for (const v of roster) {
     if (!v.isAlive || v === actor) continue;
     if (Math.hypot(v.x, v.z) < 16.5 + v.spec.radius) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Tesla Chain-Arc', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the Tesla arc', clockTime); continue; }
       const d = Math.hypot(v.x, v.z) || 1;
       v.receiveHit({ damage: 102, armorDamage: 58, balanceDamage: 34, knockX: (v.x / d) * 12, knockZ: (v.z / d) * 12, attackerX: 0, attackerZ: 0, clockTime });
     }
@@ -162,11 +163,11 @@ export function triggerDowntownReactorVent(mgr, actor, roster, clockTime) {
   mgr.camera?.addDestructionPulse?.(0, 0, 1.05, 0.95, 1.5, 0.011);
   mgr.audio?.playMaterialDestruction?.('power_substation', oc ? 1.0 : 0.85, 0, 0);
   mgr.audio.playCollapse(0.85, 0, 0);
-  mgr.onCallout?.(oc ? 'REACTOR OVERCHARGE SURGE!' : 'FUSION REACTOR VENT SURGE!', 'Plasma-steam column erupts through the glass rotunda!', '#7ef6ff');
+  mgr.onCallout?.(oc ? 'Reactor overload' : 'Reactor vent', 'Scalding steam bursts through the dome', '#7ef6ff');
   for (const v of roster) {
     if (!v.isAlive || v === actor) continue;
     if (Math.hypot(v.x, v.z) < (oc ? 14.5 : 11.5) + v.spec.radius) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Reactor Vent', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the steam', clockTime); continue; }
       const d = Math.hypot(v.x, v.z) || 1;
       v.receiveHit({ damage: oc ? 113 : 88, armorDamage: oc ? 60 : 45, balanceDamage: oc ? 36 : 26, knockX: (v.x / d) * 11, knockZ: (v.z / d) * 11, attackerX: 0, attackerZ: 0, clockTime });
     }
@@ -192,17 +193,17 @@ export function onHarborShipBreach(mgr, isTanker, clockTime, breaker = null) {
     mgr.hazards.spawn('frost', 20.0, 34.0, 7.5, 14.0, breaker ? breaker.slot : -1);
     mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.9, 31, 34.5);
     mgr.city?.ruinFx?.register?.(31.0, 34.5, 'cryo_warehouse', 6.5);
-    emitSetpieceBreakFx(mgr, 31.0, 34.5, 6.0, 'cryo_warehouse', 0x6ef4ff, 'CRYO BREACH!!', { shake: 1.15, rumble: 1.1, breakerSlot: breaker?.slot ?? -1 });
+    emitSetpieceBreakFx(mgr, 31.0, 34.5, 6.0, 'cryo_warehouse', 0x6ef4ff, 'KRAK!!', { shake: 1.15, rumble: 1.1, breakerSlot: breaker?.slot ?? -1 });
     return;
   }
   mgr.fx.ring(31.0, -34.0, 2.5, 22.0, 0xff9438, 0.58);
   mgr.audio?.playMaterialDestruction?.('container_stack', 0.92, 32, -35);
   mgr.city?.ruinFx?.register?.(32.0, -35.0, 'container_stack', 6.8);
-  emitSetpieceBreakFx(mgr, 31.0, -34.0, 6.5, 'container_stack', 0xff9438, 'BROADSIDE!!', { shake: 1.15, rumble: 1.1, breakerSlot: breaker?.slot ?? -1 });
+  emitSetpieceBreakFx(mgr, 31.0, -34.0, 6.5, 'container_stack', 0xff9438, 'KA-BOOM!!', { shake: 1.15, rumble: 1.1, breakerSlot: breaker?.slot ?? -1 });
   for (const v of mgr._lastRoster || []) {
     if (!v?.isAlive || v === breaker || Math.hypot(v.x - 31.0, v.z - -34.0) > 19.5) continue;
     if (isFighterEvading(v)) {
-      rewardHazardEvade(mgr, v, 'Freighter Broadside', clockTime);
+      rewardHazardEvade(mgr, v, 'the ship’s blast', clockTime);
       continue;
     }
     v.receiveHit({ damage: 64, armorDamage: 38, balanceDamage: 26, knockX: -14, knockZ: 8, attackerX: 32, attackerZ: -35, clockTime });
@@ -222,7 +223,7 @@ export function stepHarborFoghornAndCrane(mgr, dt, boxX, boxZ, isWhipping) {
       (/** @type {any} */ (mgr.audio))?.playFoghorn?.() ?? mgr.audio?.playRoar?.('sandwich_tortoise', 0.34);
       if (!mgr._foghornAnnounced) {
         mgr._foghornAnnounced = true;
-        mgr.onCallout?.('LIGHTHOUSE CRYO-HORN!', 'Beacon vents cryo-tide across East Quay — smash the NW Lighthouse to trigger blackout!', '#8ef8ff');
+        mgr.onCallout?.('Lighthouse horn', 'Freezing water on the east quay. Smash the lighthouse to stop it', '#8ef8ff');
       }
     }
   }
@@ -245,8 +246,8 @@ export function stepHarborCargoAndBlackout(mgr, dt, roster, clockTime) {
       const brk = roster.find((r) => r?.isAlive && r.slot === brkSlot) || null;
       if (brk) brk.boil = clamp((brk.boil || 0) + 25 * TUNE.boilMul, 0, 100);
       conductElectricHazard(mgr, -10, -24, 34.0, 32, brk, clockTime);
-      emitSetpieceBreakFx(mgr, lh.x, lh.z, 9.0, 'harbor_lighthouse', 0x6ef4ff, 'PORT BLACKOUT!!', { shake: 1.25, rumble: 1.15, breakerSlot: brkSlot });
-      mgr.onCallout?.('HARBOR LIGHTHOUSE FELLED!', 'Port Blackout arcs across the north quay & silences tidal surges (+25 Boil)!', '#6ef4ff');
+      emitSetpieceBreakFx(mgr, lh.x, lh.z, 9.0, 'harbor_lighthouse', 0x6ef4ff, 'KRASH!!', { shake: 1.25, rumble: 1.15, breakerSlot: brkSlot });
+      mgr.onCallout?.('Lighthouse down', 'No more freezing tides', '#6ef4ff');
     }
   }
   for (const c of mgr.tumblingCargo) {
@@ -265,7 +266,7 @@ export function stepHarborCargoAndBlackout(mgr, dt, roster, clockTime) {
       if (!v.isAlive || v.slot === c.ownerSlot) continue;
       if (c.y < 13.5 && Math.hypot(v.x - c.x, v.z - c.z) < v.spec.radius + 3.4) {
         hit = true;
-        if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Cargo Avalanche', clockTime); break; }
+        if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the cargo', clockTime); break; }
         v.receiveHit({ damage: 105, armorDamage: 72, balanceDamage: 30, knockX: -14, knockZ: (c.vz / 12) * 8, attackerX: c.x + 6, attackerZ: c.z, clockTime });
         break;
       }
@@ -294,7 +295,7 @@ export function launchHarborPendulum(mgr, f, boxX, boxZ) {
   mgr.fx.ring(boxX, boxZ, 1.5, 10.5, 0xffb838, 0.42);
   mgr.pixel?.pulseWorldLight?.(boxX, 8.0, boxZ, 0xffb838, 1.25);
   mgr.audio.playCollapse(0.78, boxX, boxZ);
-  mgr.onCallout?.('40-TON WRECKING CRANE WHIPPED!', 'Suspended cryo-container sweeps 360° across the pier!', '#ffc44d');
+  mgr.onCallout?.('Crane swinging', 'Its load sweeps the whole pier', '#ffc44d');
 }
 
 export function triggerHarborShipAvalanche(mgr, actor) {
@@ -307,8 +308,8 @@ export function triggerHarborShipAvalanche(mgr, actor) {
   mgr.fx.ring(22.0, az, 2.2, 16.0, southSide ? 0x7ef6ff : 0xffa83e, 0.55);
   mgr.pixel?.pulseWorldLight?.(22.0, 8.0, az, southSide ? 0x7ef6ff : 0xffa83e, 1.45);
   mgr.onCallout?.(
-    southSide ? 'TANKER CRYO-CARGO AVALANCHE!' : 'FREIGHTER CARGO AVALANCHE!',
-    `${actor.spec.name} rocks the moored vessel — cargo rains onto the pier!`,
+    'Cargo avalanche',
+    `${who(actor)} rocked the ship. Cargo is falling on the pier`,
     southSide ? '#7ef6ff' : '#ffb84d'
   );
   for (let i = 0; i < mgr.tumblingCargo.length; i++) {
@@ -399,7 +400,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           conductElectricHazard(mgr, ob.x, ob.z, 18.0, 26, breaker, mgr.clock || 0);
           emitSetpieceBreakFx(mgr, ob.x, ob.z, 8.0, 'power_substation', 0x6ef4ff, 'KA-ZAP!!', { debCount: 7, girderCount: 4, breakerSlot: breaker?.slot ?? -1 });
           mgr.city?.ruinFx?.register?.(ob.x, ob.z, 'power_substation', 4.5);
-          mgr.onCallout?.('TESLA PYLON DEMOLISHED!', '25m arc tower shatters in a shower of sparks & steel!', '#7ef6ff');
+          mgr.onCallout?.('Tesla pylon down', '', '#7ef6ff');
         } else if (fxOk) {
           emitSetpieceHitFx(mgr, ob.x, ob.z, 9.0, 0x6ef4ff, 'power_substation');
         }
@@ -426,7 +427,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         emitCenterpieceShockwave(mgr, 0, 0, 0xffa83e, breaker, 'gantry_crane');
         mgr.audio?.playObjectiveDemolished?.('gantry_crane', 0, 0);
         mgr.city?.ruinFx?.register?.(0, 0, 'gantry_crane', 7.5);
-        mgr.onCallout?.('42M HAMMERHEAD CRANE TOPPLED!', 'Colossal port crane buckles & crashes onto the quay!', '#ffc44d');
+        mgr.onCallout?.('Crane down', 'It crashed across the quay', '#ffc44d');
       } else if (fxOk) {
         mgr.jibSpinVel = (mgr.jibSpinVel || 0.28) + (Math.random() < 0.5 ? -0.42 : 0.42);
         emitSetpieceHitFx(mgr, 0, 0, 11.0, 0xffa83e, 'gantry_crane');
@@ -456,7 +457,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         mgr.interactionsCount++;
         deb.spawnArchitecturalDebris('container_stack', 32.0, 10.0, -35.0, 8.0, 10.0, -1, 0.2, 12, 6);
         onHarborShipBreach(mgr, false, mgr.clock || 0, breaker);
-        mgr.onCallout?.('CARGO FREIGHTER BREACHED!', 'Broadside shockwave blasts across the north berth!', '#ffb84d');
+        mgr.onCallout?.('Freighter breached', 'The blast swept the north berth', '#ffb84d');
       } else if (fxOk) {
         mgr.shipRockTimer = Math.max(mgr.shipRockTimer || 0, 0.55);
         emitSetpieceHitFx(mgr, 32.0, -35.0, 7.0, 0xffb84d, 'container_stack');
@@ -476,7 +477,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         deb.spawnArchitecturalDebris('cryo_warehouse', 31.0, 8.0, 34.5, 7.0, 8.0, -1, -0.2, 10, 5);
         onHarborShipBreach(mgr, true, mgr.clock || 0, breaker);
         mgr.fx.ring(31.0, 34.5, 2.4, 18.0, 0x6ef4ff, 0.58);
-        mgr.onCallout?.('CRYO-TANKER RUPTURED!', 'Twin permafrost spills freeze the southern quay!', '#7ef4ff');
+        mgr.onCallout?.('Tanker ruptured', 'The south quay is freezing over', '#7ef4ff');
       } else if (fxOk) {
         mgr.shipRockTimer = Math.max(mgr.shipRockTimer || 0, 0.55);
         emitSetpieceHitFx(mgr, 31.0, 34.5, 7.0, 0x7ef4ff, 'cryo_warehouse');
@@ -502,7 +503,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         emitCenterpieceShockwave(mgr, 0, 0, 0x82ffc4, breaker, 'world_tree');
         mgr.audio?.playObjectiveDemolished?.('world_tree', 0, 0);
         mgr.city?.ruinFx?.register?.(0, 0, 'world_tree', 7.5);
-        mgr.onCallout?.('PRIME-HARVEST WORLD-TREE FELLED!', '46m bioluminescent crown crashes down in a nectar shower!', '#8effa8');
+        mgr.onCallout?.('The great tree fell', '', '#8effa8');
       } else if (fxOk) {
         mgr.treeShake = Math.max(mgr.treeShake || 0, 0.55);
         emitSetpieceHitFx(mgr, 0, 0, 10.0, 0x82ffc4, 'geodesic_dome');
@@ -523,8 +524,8 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           mgr.fx.dustPlume?.(pod.x, pod.z, 6, 8.5);
           mgr.audio?.playMaterialDestruction?.('bio_vat', 0.72, pod.x, pod.z);
           mgr.city?.ruinFx?.register?.(pod.x, pod.z, 'cloning_vat', 4.0);
-          emitSetpieceBreakFx(mgr, pod.x, pod.z, 3.5, 'nutrient_silo', 0xff82c4, 'SNAP-SHATTER!!', { debCount: 6, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
-          mgr.onCallout?.('CARNIVOROUS SNAP-POD SHATTERED!', 'Giant flytrap ripped apart into corrosive sap!', '#ff82c4');
+          emitSetpieceBreakFx(mgr, pod.x, pod.z, 3.5, 'nutrient_silo', 0xff82c4, 'SNAP!!', { debCount: 6, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
+          mgr.onCallout?.('Flytrap torn apart', 'It left a pool of acid', '#ff82c4');
         } else if (fxOk) {
           emitSetpieceHitFx(mgr, pod.x, pod.z, 3.5, 0xff82c4, 'bio_vat');
         }
@@ -546,7 +547,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
           mgr.fx.dustPlume?.(sp.x, sp.z, 5, 7.5);
           mgr.audio?.playMaterialDestruction?.('bio_vat', 0.65, sp.x, sp.z);
           mgr.city?.ruinFx?.register?.(sp.x, sp.z, 'geodesic_dome', 3.8);
-          emitSetpieceBreakFx(mgr, sp.x, sp.z, 3.5, 'geodesic_dome', 0xc874ff, 'SPORE-BURST!!', { debCount: 5, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
+          emitSetpieceBreakFx(mgr, sp.x, sp.z, 3.5, 'geodesic_dome', 0xc874ff, 'POOF!!', { debCount: 5, girderCount: 0, breakerSlot: breaker?.slot ?? -1 });
           hitEdenSporeRoster(mgr, sp, breaker);
         } else if (fxOk) {
           emitSetpieceHitFx(mgr, sp.x, sp.z, 3.5, 0xc874ff, 'bio_vat');
@@ -573,7 +574,7 @@ export function damageSetpieceAt(mgr, x, z, radius, dmg, breaker = null) {
         emitCenterpieceShockwave(mgr, 0, 0, 0xffbe36, breaker, 'dragon_wok');
         mgr.audio?.playObjectiveDemolished?.('dragon_wok', 0, 0);
         mgr.city?.ruinFx?.register?.(0, 0, 'dragon_wok', 8.0);
-        mgr.onCallout?.('DRAGON-FURNACE WOK SHATTERED!', '33m Temple Gong & iron cauldron rupture into a golden broth flood!', '#ffd258');
+        mgr.onCallout?.('Dragon wok shattered', 'Boiling broth floods the square', '#ffd258');
       } else if (fxOk) {
         mgr.wokRingShake = Math.max(mgr.wokRingShake || 0, 0.6);
         emitSetpieceHitFx(mgr, 0, 0, 11.0, 0xffbe36, 'dragon_wok');
@@ -627,7 +628,7 @@ export function triggerEdenTreeDrop(mgr, actor = null) {
   mgr.treeShake = 1.0;
   mgr.interactionsCount++;
   if (actor?.isAlive) actor.boil = clamp((actor.boil || 0) + 8 * TUNE.boilMul, 0, 100);
-  mgr.onCallout?.('PRIME-HARVEST NECTAR DROP!', '3 Golden Nectar Melons shaken loose — grab for +110 HP & +30% Boil!', '#8effa8');
+  mgr.onCallout?.('Nectar is falling', 'Grab a golden melon to heal', '#8effa8');
   mgr.fx.ring(0, 0, 2.2, 14.0, 0x7effa2, 0.52);
   mgr.camera?.addShake?.(0.65);
   mgr.pixel?.pulseWorldLight?.(0, 12.0, 0, 0x8effa8, 1.2);
@@ -665,12 +666,12 @@ export function triggerEdenSporePod(mgr, sp, actor, roster, minions, clockTime) 
   mgr.hazards.spawn('mint_acid', sp.x, sp.z, 6.2, 10.0, actor ? actor.slot : -1);
   mgr.fx.ring(sp.x, sp.z, 1.6, 14.5, 0xc874ff, 0.55);
   mgr.fx.burst(sp.x, 4.5, sp.z, { count: 22, colors: [0xc874ff, 0x82ffc4, 0xffe25a], speed: 20, size: 0.78, life: 0.62 });
-  mgr.onCallout?.('SPORE-BLOSSOM ERUPTION!', `${actor.spec.name} blasts a drowsy bioluminescent pollen cloud!`, '#d68eff');
+  mgr.onCallout?.('Spore burst', `${who(actor)} set off a cloud of pollen`, '#d68eff');
   for (const v of roster) {
     if (!v.isAlive || v === actor) continue;
     if (Math.hypot(v.x - sp.x, v.z - sp.z) < 14.5 + v.spec.radius) {
       if (isFighterEvading(v)) {
-        rewardHazardEvade(mgr, v, 'Spore Pollen Blast', clockTime);
+        rewardHazardEvade(mgr, v, 'the spores', clockTime);
         continue;
       }
       v.cryoSlowTimer = Math.max(v.cryoSlowTimer || 0, 2.8);
