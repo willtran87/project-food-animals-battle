@@ -141,38 +141,53 @@ export const GLYPHS = {
 /** @param {boolean} isPad */
 export function renderControlsCardHtml(isPad) {
   const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  const modeLabel = isPad ? 'GAMEPAD' : 'KB + MOUSE';
+  /** @type {Array<[string, string]>} */
+  const keys = [
+    [g.move, 'Move'],
+    [g.sprint, 'Sprint'],
+    [g.light, 'Attack'],
+    [g.heavy, 'Heavy'],
+    [g.dash, 'Dash'],
+    [g.brace, 'Parry, brace'],
+    [g.breath, 'Breath'],
+    [g.grapple, 'Grapple, throw'],
+    [g.apex, 'Finisher'],
+    ['T', 'Companion'],
+    [g.target, 'Switch target'],
+    [g.cam, 'Turn camera'],
+  ];
+  /** @type {Array<[string, string]>} */
+  const combos = [
+    [`${g.light} then ${g.heavy}`, 'Launch them skyward'],
+    [`Back + ${g.heavy}`, 'Strike while retreating'],
+    [`${g.sprint} + ${g.light}`, 'Stampede'],
+  ];
+  const row = (/** @type {string} */ cls) => (/** @type {[string, string]} */ [k, label]) => `<div${cls}><dt><kbd>${k}</kbd></dt><dd>${label}</dd></div>`;
   return `
-    <div class="controls-header">
-      <span>COMBAT MANUAL</span>
-      <span class="controls-mode-pill">${modeLabel} &bull; [H] Hide</span>
-    </div>
-    <div><kbd>${g.move}</kbd> Stride (Hold: Cruise) &nbsp; <kbd>${g.sprint}</kbd> Sprint &nbsp; <kbd>${g.cam}</kbd> Cam</div>
-    <div><kbd>${g.light}</kbd> Combo / <kbd>${g.light}</kbd>→<kbd>${g.heavy}</kbd> Launcher &nbsp; <kbd>Back+RMB</kbd> Retreat</div>
-    <div><kbd>${g.sprint}</kbd>+Atk Stampede &nbsp; <kbd>${g.dash}</kbd> Dash / Windup Feint</div>
-    <div><kbd>${g.brace}</kbd> Species Parry / Brace &nbsp; <kbd>T</kbd> Companion Assist</div>
-    <div><kbd>${g.breath}</kbd> Breath &nbsp; <kbd>${g.grapple}</kbd> Grapple / Exec / Grab Debris</div>
-    <div><kbd>${g.apex}</kbd> Overboil &nbsp; <kbd>${g.target}</kbd> Target &nbsp; <kbd>F10</kbd> HUD Mode</div>
+    <div class="controls-header"><span>Controls</span><span><kbd>H</kbd> to hide</span></div>
+    <dl class="controls-grid">${keys.map(row('')).join('')}${combos.map(row(' class="wide"')).join('')}</dl>
   `;
 }
 
 /** @param {boolean} isPad */
 export function renderClinchHintHtml(isPad) {
   const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  return `<kbd>${g.move}</kbd> Steer &bull; <kbd>${g.dash}</kbd> Surge &bull; <kbd>${g.light}</kbd> Pummel (x3 Maul) &bull; <kbd>${g.heavy}</kbd> Hurl &bull; <kbd>${g.grapple}</kbd> Slam &bull; <kbd>${g.brace}</kbd> Reverse`;
+  return [[g.move, 'Steer'], [g.dash, 'Surge'], [g.light, 'Hit, three to maul'], [g.heavy, 'Hurl'], [g.grapple, 'Slam'], [g.brace, 'Reverse']]
+    .map(([k, label]) => `<span><kbd>${k}</kbd> ${label}</span>`)
+    .join('');
 }
 
 /** @param {boolean} isPad */
 export function renderBeamHintHtml(isPad) {
   const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  return `MASH <kbd>${g.light}</kbd> / <kbd>${g.heavy}</kbd> / <kbd>${g.breath}</kbd> TO OVERPOWER BEAM CLASH!`;
+  return `Mash <kbd>${g.light}</kbd> <kbd>${g.heavy}</kbd> <kbd>${g.breath}</kbd> to push them back!`;
 }
 
 const ANGLE_META = {
-  front: { tag: 'FRONT', icon: '▲' },
-  flank: { tag: 'FLANK', icon: '◆' },
-  back: { tag: 'BACK', icon: '▼' },
-  all: { tag: 'SHELL', icon: '⬡' },
+  front: { tag: 'Front' },
+  flank: { tag: 'Flank' },
+  back: { tag: 'Back' },
+  all: { tag: 'Shell' },
 };
 
 /**
@@ -195,14 +210,11 @@ export function renderArmorChipsHtml(zones, prevBroken) {
         : cracked
           ? 'cracked'
           : 'intact';
-      const statusLabel = z.broken ? 'SHATTERED' : cracked ? `CRACK ${pct}%` : `${pct}%`;
-      return `<div class="armor-chip ${stateCls}" title="${z.name} (${meta.tag}) • -${mitPct}% dmg • Break spawns ${z.breakHazard}">
-        <div class="armor-chip-top">
-          <span class="armor-dir">${meta.icon}${meta.tag}</span>
-          <span class="armor-name">${z.name}</span>
-          <span class="armor-pct">${statusLabel}</span>
-        </div>
+      const statusLabel = z.broken ? 'Broken' : `${pct}%`;
+      return `<div class="armor-chip ${stateCls}" title="${z.name}: blocks ${mitPct}% of damage from the ${meta.tag.toLowerCase()} until it breaks">
+        <span class="armor-dir">${meta.tag}</span>
         <div class="armor-mini-track"><div class="armor-mini-fill" style="transform:scaleX(${z.broken ? 0 : ratio.toFixed(3)})"></div></div>
+        <span class="armor-pct">${statusLabel}</span>
       </div>`;
     })
     .join('');
@@ -296,39 +308,34 @@ export function renderMovesetGuideHtml(spec, isPad) {
   /** @type {Array<[string, string]>} */
   const rows = [
     ['light', g.light],
-    ['launcher', `${g.light}→${g.heavy}`],
-    ['combo_finisher', `${g.light}x3`],
-    ['backstep', `Back+${g.heavy}`],
+    ['launcher', `${g.light} ${g.heavy}`],
+    ['combo_finisher', `${g.light} x3`],
+    ['backstep', `Back ${g.heavy}`],
     ['heavy', g.heavy],
     ['charge_heavy', `Hold ${g.heavy}`],
-    ['riposte', `${g.brace}→${g.light}`],
+    ['riposte', `${g.brace} ${g.light}`],
     ['breath', g.breath],
   ];
+  const row = (/** @type {string} */ key, /** @type {any} */ mv, /** @type {string} */ cost, /** @type {string} */ note, cls = '') =>
+    `<tr${cls}><td><kbd>${key}</kbd></td><td>${mv.name}</td><td>${mv.damage}</td><td>${cost}</td><td>${note}</td></tr>`;
   const moveHtml = rows
     .map(([id, key]) => {
       const mv = spec.moves[id];
       if (!mv) return '';
-      const cost = mv.boilCost ? `${mv.boilCost}% Boil` : `${mv.staminaCost} Stam`;
-      const tag = mv.leapHeight ? 'Leap' : mv.projectile ? 'Ranged' : mv.poise >= 70 ? `Poise ${mv.poise}` : `Rng ${mv.range.toFixed(0)}m`;
-      return `<div class="mv-row">
-        <kbd>${key}</kbd>
-        <span class="mv-name">${mv.name}</span>
-        <span class="mv-stat">${mv.damage} DMG</span>
-        <span class="mv-cost">${cost}</span>
-        <span class="mv-tag">${tag}</span>
-      </div>`;
+      const note = mv.leapHeight ? 'Leaps' : mv.projectile ? 'Ranged' : `${mv.range.toFixed(0)}m`;
+      return row(key, mv, mv.boilCost ? `${mv.boilCost}% boil` : `${mv.staminaCost} stamina`, note);
     })
     .join('');
-
-  const pmExec = spec.powerMoves.execution;
-  const pmApex = spec.powerMoves.apex;
+  const { execution, apex } = spec.powerMoves;
+  const finisher = ' class="mv-finisher"';
   return `
-    <div class="mv-header">${spec.name.toUpperCase()} // BESPOKE MOVESET</div>
-    <div class="mv-list">${moveHtml}</div>
-    <div class="mv-pm-row">
-      <div><kbd>${g.grapple}</kbd> <strong>${pmExec?.name || 'Execution'}</strong> (${pmExec?.damage || 0} DMG on Toppled)</div>
-      <div><kbd>${g.apex}</kbd> <strong>${pmApex?.name || 'Overboil Apex'}</strong> (${pmApex?.damage || 0} DMG at 100% Boil)</div>
-    </div>
+    <div class="mv-header">${spec.name}'s moves</div>
+    <table class="mv-table">
+      <tr><th>Key</th><th>Move</th><th>Damage</th><th>Cost</th><th>Reach</th></tr>
+      ${moveHtml}
+      ${execution ? row(g.grapple, execution, 'Toppled rival', '', finisher) : ''}
+      ${apex ? row(g.apex, apex, '100% boil', '', finisher) : ''}
+    </table>
   `;
 }
 

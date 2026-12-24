@@ -137,7 +137,7 @@ export function runPass18Audits(ctx) {
 
   const hudWorldSrc = readFileSync('src/ui/hud-world.js', 'utf8');
   assert.ok(hudWorldSrc.includes("classList.toggle('warn-grab'") && hudWorldSrc.includes("classList.toggle('warn-parry'") && hudWorldSrc.includes("classList.toggle('warn-open'"), 'Reticle must toggle warn-grab, warn-parry, and warn-open classes');
-  assert.ok(hudWorldSrc.includes("'ALPHA SPROUT'") && hudWorldSrc.includes("isDimMinion ? '0.60' : '0.88'"), 'Minion tags must shorten Alpha Sprout & dim distant full-HP minions');
+  assert.ok(hudWorldSrc.includes("'Alpha Sprout'") && hudWorldSrc.includes("isDimMinion ? '0.60' : '0.88'"), 'Minion tags must shorten Alpha Sprout & dim distant full-HP minions');
 
   const mainCss = readFileSync('src/ui/style.css', 'utf8');
   const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');

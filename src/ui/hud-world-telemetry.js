@@ -38,8 +38,9 @@ let _lastSafeVisMask = -1;
  * Safe no-op in Node/headless environments without `document`.
  * @param {number} W
  * @param {number} H
+ * @param {number} [scale=1] zoom of the label layer; W, H and the stored rectangles are in its units
  */
-export function refreshHudSafeRects(W, H) {
+export function refreshHudSafeRects(W, H, scale = 1) {
   if (typeof document === 'undefined') {
     _hudSafeRects.length = 0;
     _safeElCache.clear();
@@ -78,12 +79,12 @@ export function refreshHudSafeRects(W, H) {
     const el = _safeElCache.get(sel);
     if (!el || typeof el.getBoundingClientRect !== 'function') continue;
     const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H || r.right <= 0 || r.left >= W) continue;
+    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H * scale || r.right <= 0 || r.left >= W * scale) continue;
     _hudSafeRects.push({
-      left: r.left - 12,
-      top: r.top - 10,
-      right: r.right + 12,
-      bottom: r.bottom + 10,
+      left: r.left / scale - 12,
+      top: r.top / scale - 10,
+      right: r.right / scale + 12,
+      bottom: r.bottom / scale + 10,
       pushDir,
     });
   }

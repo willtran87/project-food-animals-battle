@@ -1275,13 +1275,15 @@
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  background: linear-gradient(180deg, rgba(16, 25, 31, 0.94), rgba(9, 15, 19, 0.96));
-  border: 2px solid #f0c04f;
-  border-left-width: 6px;
-  box-shadow: 4px 4px 0 rgba(6, 8, 12, 0.92);
-  padding: 3px 10px 4px;
+  background: rgba(24, 27, 23, 0.94);
+  border: 2px solid var(--brass-lit);
+  box-shadow: 0 0 0 2px var(--iron-deep);
+  padding: 3px 12px 7px;
   pointer-events: none;
-  font-family: 'Silkscreen', monospace;
+  font-family: var(--game-font);
+  font-synthesis: none;
+  font-size: 16px;
+  line-height: 1.1;
 }
 
 .campaign-obj-hud.hidden {
@@ -1293,26 +1295,20 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0 14px;
   width: 100%;
 }
 
 .campaign-obj-course {
-  color: #ffd863;
-  font-size: 9.5px;
-  font-weight: 700;
+  color: var(--brass-lit);
   white-space: nowrap;
 }
 
 .campaign-obj-main {
-  color: #f8fbfc;
-  font-family: 'Pixelify Sans', system-ui, sans-serif;
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  color: var(--cream);
+  font-size: 20px;
   text-align: center;
   max-width: 100%;
-  line-height: 1.2;
   white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1321,10 +1317,7 @@
 }
 
 .campaign-obj-leash {
-  color: #7efbe0;
-  font-size: 9px;
-  padding-left: 8px;
-  border-left: 1.5px solid rgba(109, 245, 212, 0.4);
+  color: var(--ash);
   white-space: nowrap;
 }
 
@@ -1333,11 +1326,7 @@
 }
 
 .campaign-obj-bonus {
-  color: #f4d68c;
-  font-family: 'Silkscreen', monospace;
-  font-size: 8.5px;
-  letter-spacing: 0.04em;
-  opacity: 0.9;
+  color: var(--gold);
   white-space: nowrap;
 }
 
@@ -1346,8 +1335,7 @@
 }
 
 .campaign-obj-bonus.done {
-  color: #82ffba;
-  text-shadow: 0 0 8px rgba(100, 255, 172, 0.55);
+  color: #8df7b4;
 }
 
 .campaign-bonus-star {
@@ -1360,9 +1348,8 @@
 }
 
 .campaign-obj-hud.feral-broken {
-  background: linear-gradient(180deg, rgba(32, 17, 13, 0.96), rgba(18, 10, 8, 0.97));
+  background: rgba(44, 20, 13, 0.95);
   border-color: #ff8144;
-  box-shadow: 4px 4px 0 #110806, 0 0 18px rgba(255, 124, 63, 0.4);
 }
 
 .campaign-obj-hud.feral-broken .campaign-obj-leash {
@@ -1384,9 +1371,8 @@
 .camp-obj-pip {
   width: 18px;
   height: 6px;
-  background: rgba(16, 22, 34, 0.9);
-  border: 1px solid rgba(130, 165, 210, 0.55);
-  clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  background: #0b0c0a;
+  border: 1px solid var(--brass);
 }
 
 .camp-obj-pip.filled {
