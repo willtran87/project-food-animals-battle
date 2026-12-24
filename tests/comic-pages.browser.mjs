@@ -2,13 +2,19 @@
 /** Comic page checks: keyboard buttons, closing, art loading and lettering (`tests/comic-pages.browser.mjs`). */
 import assert from 'node:assert/strict';
 import { COURSE_COMIC_BUNDLES } from '../src/campaign/comic-data-late.js';
+import { HYDRA_STORY } from '../src/campaign/side-story-hydra.js';
+import { MANTIS_STORY } from '../src/campaign/side-story-mantis.js';
+import { YETI_STORY } from '../src/campaign/side-story-yeti.js';
 import { launchTestBrowser, startDistServer, waitForFn } from './test-build-helper.mjs';
 
 const distSrv = await startDistServer('');
 const { browser } = await launchTestBrowser();
 
 /** @type {any[]} */
-const spreads = Object.values(COURSE_COMIC_BUNDLES).flatMap((b) => Object.values(b).filter((/** @type {any} */ s) => s?.panels));
+const spreads = [
+  ...Object.values(COURSE_COMIC_BUNDLES).flatMap((b) => Object.values(b).filter((/** @type {any} */ s) => s?.panels)),
+  ...[...YETI_STORY, ...MANTIS_STORY, ...HYDRA_STORY].flatMap((ch) => [ch.intro, ch.outro]),
+];
 const spreadById = (/** @type {string} */ id) => spreads.find((s) => s.id === id);
 
 try {

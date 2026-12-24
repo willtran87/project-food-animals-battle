@@ -16,22 +16,6 @@ export const SHEET_FRAMES = 8;
 
 /** @typedef {'tortoise' | 'yeti' | 'hydra' | 'mantis'} PuppetKind */
 
-/** @type {Record<PuppetKind, number>} */
-const PORTRAIT_REF_FRAME = {
-  tortoise: 4,
-  hydra: 2,
-  yeti: 1,
-  mantis: 0,
-};
-
-/** @type {Record<PuppetKind, [number, number, number, number]>} */
-const PORTRAIT_CROPS = {
-  tortoise: [0.24, 0.25, 0.72, 0.52],
-  yeti: [0.20, 0.11, 0.46, 0.46],
-  hydra: [0.40, 0.08, 0.58, 0.50],
-  mantis: [0.18, 0.05, 0.54, 0.50],
-};
-
 /**
  * Subtle, zero-limb-jump living-portrait frame range `[min .. max]` per Kaiju.
  * @type {Record<PuppetKind, { min: number, max: number }>}
@@ -94,8 +78,6 @@ export class PixelPuppet {
     this.frameCanvases = [];
     this._frameCount = 0;
     /** @type {HTMLCanvasElement | null} */
-    this._portraitCache = null;
-    /** @type {HTMLCanvasElement | null} */
     this._footShadowCanvas = null;
     /** @type {import('./title-flow-gl.js').FlowGpuHandle | null} */
     this.gpuHandle = null;
@@ -116,8 +98,6 @@ export class PixelPuppet {
 
     this.emoteDur = 1.60;
     this.emoteTimer = 0;
-    /** @type {HTMLCanvasElement | null} */
-    this.portraitCanvas = null;
 
     const flowUrl = hooks.flowUrl || sheetUrl.replace('sheet-', 'flow-');
     this._loadAssets(sheetUrl, flowUrl);
@@ -161,44 +141,8 @@ export class PixelPuppet {
     return p <= 0 ? 0 : Math.sin(p * Math.PI);
   }
 
-  /** @param {HTMLCanvasElement | null} pCanvas */
-  bindPortrait(pCanvas) {
-    this.portraitCanvas = pCanvas;
-    if (this._portraitCache && pCanvas) this._drawPortrait();
-  }
-
-  _drawPortrait() {
-    const pc = this.portraitCanvas;
-    const cache = this._portraitCache;
-    if (!pc || !cache) return;
-    pc.width = 48;
-    pc.height = 48;
-    const pctx = pc.getContext('2d');
-    if (!pctx) return;
-    pctx.imageSmoothingEnabled = false;
-    pctx.clearRect(0, 0, 48, 48);
-    pctx.drawImage(cache, 0, 0);
-  }
-
-  /** @param {HTMLCanvasElement} refCv */
-  _cachePortraitFromCanvas(refCv) {
-    const cache = document.createElement('canvas');
-    cache.width = 48;
-    cache.height = 48;
-    const pctx = cache.getContext('2d');
-    if (pctx) {
-      pctx.imageSmoothingEnabled = false;
-      const [cx, cy, cw, ch] = PORTRAIT_CROPS[this.kind];
-      const fw = refCv.width;
-      const fh = refCv.height;
-      pctx.drawImage(refCv, Math.round(cx * fw), Math.round(cy * fh), Math.round(cw * fw), Math.round(ch * fh), 1, 2, 46, 46);
-    }
-    this._portraitCache = cache;
-    if (this.portraitCanvas) this._drawPortrait();
-  }
-
   /**
-   * Time-sliced atmospheric lighting on ONLY active Title-Screen frames (`range.min..max` + portrait frame),
+   * Time-sliced atmospheric lighting on ONLY active Title-Screen frames (`range.min..max`),
    * avoiding synchronous 32-frame main-thread stalls and 32 retained 480x480 DOM canvases.
    * @param {HTMLImageElement} sheetImg
    * @param {HTMLImageElement | null} flowImg
@@ -222,11 +166,9 @@ export class PixelPuppet {
     this._bakeGroundedFootShadows();
 
     const range = SUBTLE_IDLE_RANGE[this.kind];
-    const refIdx = Math.min(count - 1, PORTRAIT_REF_FRAME[this.kind] || 0);
     /** @type {number[]} */
     const neededFrames = [];
     for (let i = range.min; i <= Math.min(count - 1, range.max); i++) neededFrames.push(i);
-    if (!neededFrames.includes(refIdx)) neededFrames.push(refIdx);
 
     const flowGL = flowImg ? getSharedFlowMorphGL() : null;
     const useGpu = Boolean(flowImg && flowGL?.available);
@@ -258,7 +200,6 @@ export class PixelPuppet {
           this._applyAtmosphericLighting(id.data, cellW, cellH, alphaBuf);
           sctx.putImageData(id, 0, 0);
           if (lctx) lctx.drawImage(scratchCv, i * cellW, 0);
-          if (i === refIdx) this._cachePortraitFromCanvas(scratchCv);
           if (!useGpu) {
             const fc = document.createElement('canvas');
             fc.width = cellW;
@@ -306,11 +247,6 @@ export class PixelPuppet {
       this._footShadowCanvas.width = 0;
       this._footShadowCanvas.height = 0;
       this._footShadowCanvas = null;
-    }
-    if (this._portraitCache) {
-      this._portraitCache.width = 0;
-      this._portraitCache.height = 0;
-      this._portraitCache = null;
     }
     for (const fc of this.frameCanvases) {
       if (fc) { fc.width = 0; fc.height = 0; }

@@ -1,7 +1,22 @@
+@import '@fontsource/jersey-20/latin-400.css';
 @import '@fontsource/pixelify-sans/latin-400.css';
 @import '@fontsource/pixelify-sans/latin-700.css';
 @import '@fontsource/silkscreen/latin-400.css';
 @import '@fontsource/silkscreen/latin-700.css';
+
+/* The game's colours, sampled from the logo plaque: cast iron, antique brass, seared gold, ember */
+:root {
+  --game-font: 'Jersey 20', 'Pixelify Sans', system-ui, sans-serif;
+  --iron: #1f231f;
+  --iron-deep: #0f110e;
+  --iron-lit: #343a33;
+  --brass: #a86c24;
+  --brass-lit: #d8a83c;
+  --gold: #fce49c;
+  --cream: #f6ecd2;
+  --ash: #b9b7a2;
+  --ember: #c8401a;
+}
 
 * {
   box-sizing: border-box;

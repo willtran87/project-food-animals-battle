@@ -39,7 +39,8 @@ import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { parseInitialBootParams, runInitialBootSequence } from './ui/boot-loader.js';
 import { TunePanel } from './ui/tunepanel.js';
-import { CampaignDirector } from './campaign/campaign-director.js';
+import { ColdOpen } from './ui/cold-open.js';
+import { StoryDirector } from './campaign/story-director.js';
 import { getUnlockedSkirmishArenas } from './campaign/campaign-boss-ai.js';
 
 class KaijuBattleGame {
@@ -47,6 +48,7 @@ class KaijuBattleGame {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game-canvas'));
     const uiRoot = /** @type {HTMLElement} */ (document.getElementById('ui-root'));
     this._uiRoot = uiRoot;
+    this.coldOpen = new ColdOpen(this);
 
     this.scene = new THREE.Scene();
     this.pixel = new PixelRenderer(canvas);
@@ -149,10 +151,10 @@ class KaijuBattleGame {
         } else if (act === 'full-reset') {
           if (btn.dataset.armed !== '1') {
             btn.dataset.armed = '1';
-            btn.textContent = 'Confirm Full Game Reset?';
+            btn.textContent = 'Click again to erase everything';
           } else {
             btn.dataset.armed = '0';
-            btn.textContent = 'Reset Progress & Restart Game';
+            btn.textContent = 'Erase all story progress';
             this.campaign.clearProgressAndRestart(false, true);
           }
         }
@@ -251,7 +253,7 @@ class KaijuBattleGame {
     const { initialTitan, initialArena, initialMode, initialRival, skipTitle, menuMode } = boot;
     this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
     this.preferredDuelRivalId = initialRival;
-    this.campaign = new CampaignDirector(this, uiRoot);
+    this.campaign = new StoryDirector(this, uiRoot);
 
     this.held = false;
     this._shadersWarmed = false;
@@ -283,7 +285,7 @@ class KaijuBattleGame {
       onStartBrawl: (id, arenaId, mode, rivalId) => {
         this.ensureShadersWarmed();
         if (mode === 'campaign') {
-          this.campaign.startCourse(0, false);
+          this.campaign.startStory(id);
           this.pixel.render(this.scene, 1 / 60);
           return;
         }
@@ -305,6 +307,7 @@ class KaijuBattleGame {
       onToggleTune: () => this.tunePanel.toggle(),
       isOverlayBlocked: () => this.campaign.isModalOverlayOpen(),
       onOpenArchive: () => this.campaign.openArchiveModal('title'),
+      onPlayFilm: () => this.coldOpen.replay(),
       onResetCampaign: () => {
         this.campaign.clearProgressAndRestart(false, false);
       },
@@ -876,7 +879,7 @@ class KaijuBattleGame {
     requestAnimationFrame(this._loop);
     const dt = Math.min(0.05, (now - this._lastRaf) / 1000);
     this._lastRaf = now;
-    if (this.held) return;
+    if (this.held || this.coldOpen.active) return;
     if (this.campaign.isModalOverlayOpen()) {
       this.campaign.update(dt);
       this.tunePanel.tickFps(dt);

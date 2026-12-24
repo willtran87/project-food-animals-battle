@@ -488,7 +488,7 @@ export function stepC7GreenArk(mgr, st, dt, roster, minions, player, clockTime, 
     }
   } else if ((isSk7 || hydra) && turrets.length > 0 && st.pulseTimer >= (3.8 + (4 - Math.min(4, turrets.length)) * 1.15)) {
     const alive7 = roster.filter((f) => f?.isAlive);
-    const lTgt = isSk7 ? alive7[Math.floor(mgr.clock * 0.6) % Math.max(1, alive7.length)] : player;
+    const lTgt = isSk7 ? alive7[Math.floor(mgr.clock * 0.6) % Math.max(1, alive7.length)] : mgr.city?.hazardFoe || player;
     if (lTgt?.isAlive) {
       st.pulseTimer = 0;
       const t = turrets[Math.floor(mgr.clock) % turrets.length];

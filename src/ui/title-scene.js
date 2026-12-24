@@ -36,8 +36,7 @@ export class LivingPixelSplashScene {
    *   yetiCanvas: HTMLCanvasElement,
    *   frontCanvas: HTMLCanvasElement,
    *   fgLeft: HTMLElement,
-   *   fgRight: HTMLElement,
-   *   portraits: Record<KB.TitanId, HTMLCanvasElement | null>
+   *   fgRight: HTMLElement
    * }} els
    */
   constructor(els) {
@@ -88,10 +87,13 @@ export class LivingPixelSplashScene {
     this.shadowMantis = /** @type {HTMLElement | null} */ (els.stage.querySelector('.shadow-mantis'));
     this.mantisRig = /** @type {HTMLElement | null} */ (els.stage.querySelector('#mantis-rig'));
 
-    this.puppets.tortoise.bindPortrait(els.portraits.sandwich_tortoise);
-    this.puppets.yeti.bindPortrait(els.portraits.yogurt_yeti);
-    this.puppets.hydra.bindPortrait(els.portraits.boba_basilisk);
-    this.puppets.mantis.bindPortrait(els.portraits.melon_mint_mantis);
+    /** Each titan's clickable shape on the stage, frontmost first. @type {Array<[KB.TitanId, HTMLElement]>} */
+    this.titanEls = [
+      ['yogurt_yeti', els.yetiCanvas],
+      ['sandwich_tortoise', els.tortoiseCanvas],
+      ['melon_mint_mantis', this.mantisRig || els.mantisCanvas],
+      ['boba_basilisk', els.hydraCanvas],
+    ];
 
     window.addEventListener('mousemove', (e) => {
       const w = Math.max(1, window.innerWidth);
@@ -106,8 +108,8 @@ export class LivingPixelSplashScene {
     const imgs = [
       this.els.sky,
       this.els.cloudsFarA,
-      this.els.cityFar,
-      this.els.street,
+      this.els.cityFar.querySelector('img'),
+      this.els.street.querySelector('img'),
       this.els.fgLeft,
       this.els.fgRight,
       this.els.wingFR,
@@ -130,6 +132,22 @@ export class LivingPixelSplashScene {
     this.envFx.setArenaMood(arenaId);
   }
 
+  /** Light the titans who are in the coming fight and leave the rest in shadow. @param {KB.TitanId[]} ids */
+  setCast(ids) {
+    for (const [id, el] of this.titanEls) el.classList.toggle('is-offstage', !ids.includes(id));
+  }
+
+  /** @param {number} x @param {number} y @returns {KB.TitanId | null} the titan drawn at a viewport point */
+  titanAt(x, y) {
+    for (const [id, el] of this.titanEls) {
+      const r = el.getBoundingClientRect();
+      const mx = r.width * 0.12;
+      const my = r.height * 0.1;
+      if (x > r.left + mx && x < r.right - mx && y > r.top + my && y < r.bottom) return id;
+    }
+    return null;
+  }
+
   /**
    * @param {KB.TitanId} id
    * @param {boolean} [emote=false]
@@ -138,20 +156,18 @@ export class LivingPixelSplashScene {
     const changed = this.focusedTitan !== id;
     this.focusedTitan = id;
     this.envFx.setFocusedTitan(id);
-    this.els.tortoiseCanvas.classList.toggle('is-focused', id === 'sandwich_tortoise');
-    this.els.yetiCanvas.classList.toggle('is-focused', id === 'yogurt_yeti');
-    this.els.hydraCanvas.classList.toggle('is-focused', id === 'boba_basilisk');
-    this.els.mantisCanvas.classList.toggle('is-focused', id === 'melon_mint_mantis');
+    for (const [tid, el] of this.titanEls) el.classList.toggle('is-focused', tid === id);
 
-    const spotPos =
+    const [spotX, spotY] =
       id === 'sandwich_tortoise'
-        ? '14% 58%'
+        ? ['14%', '58%']
         : id === 'boba_basilisk'
-          ? '34% 46%'
+          ? ['34%', '46%']
           : id === 'melon_mint_mantis'
-            ? '60% 32%'
-            : '85% 56%';
-    this.els.spotlight.style.setProperty('--spot-pos', spotPos);
+            ? ['60%', '32%']
+            : ['85%', '56%'];
+    this.els.spotlight.style.setProperty('--spot-x', spotX);
+    this.els.spotlight.style.setProperty('--spot-y', spotY);
 
     if (emote && changed) {
       if (id === 'sandwich_tortoise') {

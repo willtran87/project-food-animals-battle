@@ -186,7 +186,8 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
     // Intact Desalination Towers launch visible Cryo-Mortar shells across BOTH Zone A & Zone C!
     const mortarCd = st.seawallOpen ? 4.4 : 5.2;
     const isSk = mgr.city?.campaignMode === false;
-    const alive = isSk ? roster.filter((f) => f?.isAlive) : player?.isAlive ? [player] : [];
+    const foe = mgr.city?.hazardFoe || player;
+    const alive = isSk ? roster.filter((f) => f?.isAlive) : foe?.isAlive ? [foe] : [];
     const mortarTgt = alive[Math.floor(mgr.clock * 0.7) % Math.max(1, alive.length)];
     if (st.pulseTimer >= mortarCd && mortarTgt?.isAlive) {
       const towers = mgr.city.buildings.filter((/** @type {any} */ b) => b.kind === 'desalination_tower' && !isCampBldDown(b));
@@ -231,7 +232,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
               rewardHazardEvade(mgr, f, 'Cryo-Mortar', clockTime);
               continue;
             }
-            const friendlyFire = mgr.city?.campaignMode !== false && f !== player;
+            const friendlyFire = mgr.city?.campaignMode !== false && f !== player && !mgr.city?.hazardFoe;
             const dVal = mgr.city?.campaignMode === false ? 56 : friendlyFire ? 76 : 32;
             f.receiveHit({ damage: dVal, armorDamage: friendlyFire ? 42 : 20, balanceDamage: friendlyFire ? 34 : 16, knockX: 0, knockZ: 6, attackerX: orb.x, attackerZ: orb.z, clockTime });
             if (friendlyFire) mgr.onCallout?.('FRIENDLY FIRE MORTAR!', 'Desalination Cryo-Shell Staggered the Port Enforcer!', '#8ef8ff');

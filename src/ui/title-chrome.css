@@ -1,0 +1,673 @@
+/* ---- Off the Menu title menus: the iron counter, name plates & panels (`src/ui/title-chrome.css`) ---- */
+
+/* Colours and font come from `style.css` */
+.title-screen {
+  --title-font: var(--game-font);
+  /* --u is one pixel of the 1920x1080 layout, set by `title-fit.js`; the minimums keep small windows readable */
+  --inset: max(14px, 40 * var(--u, 1px));
+  --gutter: calc(var(--pad-x, 0px) + var(--inset));
+  --text-s: max(16px, 20 * var(--u, 1px));
+  --text-m: max(18px, 24 * var(--u, 1px));
+  --text-l: max(22px, 34 * var(--u, 1px));
+  --text-panel: max(18px, 20 * var(--u, 1px));
+  --tap: max(44px, 44 * var(--u, 1px));
+}
+
+.title-screen button {
+  font-family: inherit;
+  font-weight: 400;
+  color: var(--cream);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.title-screen button:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+.title-screen.over-titan {
+  cursor: pointer;
+}
+
+.title-screen kbd {
+  display: inline-block;
+  font-family: inherit;
+  font-size: max(15px, 16 * var(--u, 1px));
+  line-height: 1;
+  padding: 0.12em 0.38em 0.18em;
+  color: var(--gold);
+  background: var(--iron-deep);
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+
+/* ---- Logo & icon buttons ---- */
+.title-top-row,
+.title-bottom-deck {
+  position: relative;
+  z-index: 20;
+  transition: opacity 0.25s ease;
+}
+.title-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+  padding: max(10px, 20 * var(--u, 1px)) var(--gutter) 0;
+  pointer-events: none;
+}
+.title-logo-canvas {
+  display: block;
+  margin: 2px 0 0 -6px;
+  width: max(260px, 760 * var(--u, 1px));
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.title-util-bar {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+.title-screen .title-util-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  background: var(--iron);
+  box-shadow: inset 0 0 0 2px var(--iron-deep), inset 0 4px 0 var(--iron-lit);
+}
+.tub-icon {
+  width: max(24px, 24 * var(--u, 1px));
+  height: max(24px, 24 * var(--u, 1px));
+}
+.title-screen .title-util-btn:hover,
+.title-screen .title-util-btn:focus-visible,
+.title-screen .title-util-btn.active {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 2px var(--brass-lit);
+}
+.title-util-btn .icon-muted,
+.title-util-btn.is-muted .icon-sound {
+  display: none;
+}
+.title-util-btn.is-muted .icon-muted {
+  display: block;
+}
+.tub-label {
+  font-size: var(--text-panel);
+  line-height: 1;
+  white-space: nowrap;
+}
+.title-screen .title-util-btn.has-label {
+  width: auto;
+  padding: 0 14px;
+}
+.title-util-btn:not(.has-label) .tub-label {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 6px 10px 7px;
+  background: var(--iron-deep);
+  color: var(--cream);
+  opacity: 0;
+  pointer-events: none;
+}
+.title-util-btn:hover .tub-label,
+.title-util-btn:focus-visible .tub-label,
+.title-util-btn.active .tub-label {
+  opacity: 1;
+}
+
+/* ---- The counter ---- */
+.title-bottom-deck {
+  background: var(--iron) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' shape-rendering='crispEdges'%3E%3Cpath fill='%23262b26' d='M9 12h6v3h-6zM51 6h3v3h-3zM75 27h9v3h-9zM30 39h3v3h-3zM12 63h9v3h-9zM60 57h6v3h-6zM87 72h3v3h-3zM39 84h9v3h-9z'/%3E%3Cpath fill='%23191c18' d='M9 15h6v3h-6zM75 30h9v3h-9zM36 21h6v3h-6zM12 66h9v3h-9zM60 60h6v3h-6zM39 87h9v3h-9zM81 48h3v3h-3z'/%3E%3C/svg%3E");
+  background-size: calc(var(--line, 3px) * 32);
+  box-shadow: 0 calc(var(--line, 3px) * -1) 0 var(--brass), 0 calc(var(--line, 3px) * -2) 0 var(--brass-lit), 0 calc(var(--line, 3px) * -3) 0 var(--iron-deep);
+}
+
+/* Name plates, one under each titan */
+.title-roster-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.title-plate {
+  --card-theme: #ffa428;
+  position: relative;
+}
+/* On wide windows the outer plates run on to the window's edge while their names stay under their titans */
+.title-roster-grid {
+  padding-inline: var(--pad-x, 0px);
+}
+.title-plate:first-child {
+  margin-left: calc(var(--pad-x, 0px) * -1);
+  padding-left: var(--pad-x, 0px);
+}
+.title-plate:last-child {
+  --plate-end: var(--pad-x, 0px);
+  margin-right: calc(var(--pad-x, 0px) * -1);
+  padding-right: var(--pad-x, 0px);
+}
+.title-plate + .title-plate {
+  box-shadow: -2px 0 0 var(--iron-deep);
+}
+/* The brass edge lights up in the fighter's colour */
+.title-plate::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--line, 3px) * -2) 0 auto;
+  height: calc(var(--line, 3px) * 2);
+  background: var(--card-theme);
+  opacity: 0;
+}
+.title-plate.selected::before {
+  opacity: 1;
+}
+.title-plate.duel-rival::before {
+  opacity: 1;
+  background: var(--ember);
+}
+.title-plate.selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--card-theme) 26%, transparent), transparent);
+}
+
+.title-screen .title-titan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: max(6px, 12 * var(--u, 1px)) 10px max(7px, 13 * var(--u, 1px));
+}
+.ttc-name {
+  font-size: var(--text-l);
+  line-height: 0.95;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 var(--iron-deep);
+}
+.ttc-epithet {
+  max-width: 100%;
+  font-size: var(--text-s);
+  line-height: 1.05;
+  color: var(--ash);
+  white-space: nowrap;
+}
+.title-titan-card:hover .ttc-name,
+.title-plate.selected .ttc-name {
+  color: var(--gold);
+}
+.title-plate.selected .ttc-epithet {
+  color: var(--cream);
+}
+
+.title-screen .title-plate-btn {
+  display: none;
+  position: absolute;
+  right: calc(var(--plate-end, 0px) + max(8px, 12 * var(--u, 1px)));
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.32em 0.5em 0.38em;
+  font-size: var(--text-s);
+  line-height: 1;
+  color: var(--cream);
+  background: var(--iron-deep);
+  box-shadow: inset 0 0 0 2px var(--iron-lit);
+}
+.title-plate.selected .plate-details,
+.title-screen[data-mode='duel_1v1'] .title-plate:not(.selected) .plate-rival {
+  display: block;
+}
+.title-screen .title-plate-btn:hover,
+.title-screen.details-open .plate-details {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 2px var(--brass-lit);
+}
+.title-screen .title-plate.duel-rival .plate-rival {
+  color: #fff;
+  background: var(--ember);
+  box-shadow: none;
+}
+
+/* ---- Mode, stage or story, and start ---- */
+.title-setup-bar {
+  display: flex;
+  align-items: center;
+  gap: max(16px, 40 * var(--u, 1px));
+  padding: max(8px, 13 * var(--u, 1px)) var(--gutter) max(10px, 16 * var(--u, 1px));
+  box-shadow: inset 0 2px 0 var(--iron-deep), inset 0 4px 0 #2b302a;
+}
+.title-mode-group {
+  display: flex;
+  flex: none;
+  background: var(--iron-deep);
+}
+.title-screen .title-mode-chip {
+  min-height: var(--tap);
+  padding: 0 max(12px, 20 * var(--u, 1px)) 2px;
+  font-size: var(--text-m);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ash);
+}
+.title-screen .title-mode-chip:hover {
+  color: var(--gold);
+}
+.title-screen .title-mode-chip.selected {
+  color: var(--iron-deep);
+  background: var(--brass-lit);
+}
+
+.title-arena-group,
+.title-campaign-tools {
+  display: flex;
+  align-items: center;
+  gap: max(12px, 22 * var(--u, 1px));
+  flex: 1;
+  min-width: 0;
+}
+.title-screen[data-mode='campaign'] .title-arena-group,
+.title-screen:not([data-mode='campaign']) .title-campaign-tools {
+  display: none;
+}
+.title-arena-chips {
+  display: flex;
+  position: relative;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.title-screen .title-arena-chip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  background: var(--iron-deep);
+}
+.title-arena-chip svg {
+  width: calc(var(--tap) * 0.727);
+  height: calc(var(--tap) * 0.727);
+  opacity: 0.62;
+}
+.title-arena-chip:hover svg,
+.title-arena-chip.selected svg {
+  opacity: 1;
+}
+.title-screen .title-arena-chip.selected {
+  box-shadow: 0 0 0 3px var(--brass-lit);
+}
+.title-arena-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 132px;
+  container-type: inline-size;
+}
+/* The hazard or story line only shows when it has room to read well */
+@container (max-width: 250px) {
+  .title-arena-hook { display: none; }
+}
+.title-arena-name {
+  font-size: var(--text-m);
+  line-height: 1;
+  white-space: nowrap;
+}
+.title-arena-hook {
+  font-size: var(--text-s);
+  line-height: 1.05;
+  color: var(--ash);
+  text-wrap: pretty;
+}
+
+.title-track {
+  display: flex;
+  flex: none;
+}
+.camp-pip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: max(32px, 32 * var(--u, 1px));
+  height: max(36px, 36 * var(--u, 1px));
+  margin-right: 8px;
+  padding-bottom: 2px;
+  font-style: normal;
+  font-size: max(22px, 22 * var(--u, 1px));
+  line-height: 1;
+  color: var(--ash);
+  background: var(--iron-deep);
+}
+.camp-pip:last-child {
+  margin-right: 0;
+}
+/* Links between issues: the story runs left to right */
+.camp-pip:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: calc(50% - 2px);
+  width: 8px;
+  height: 4px;
+  background: var(--iron-deep);
+}
+.camp-pip.cleared {
+  color: var(--iron-deep);
+  background: var(--brass-lit);
+}
+.camp-pip.cleared:not(:last-child)::after {
+  background: var(--brass-lit);
+}
+.camp-pip.gr-s {
+  background: var(--gold);
+}
+.camp-pip.active {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 3px var(--brass-lit);
+}
+
+.title-screen .title-text-btn {
+  flex: none;
+  min-height: var(--tap);
+  font-size: var(--text-s);
+  line-height: 1;
+  color: var(--cream);
+  text-decoration: underline 2px var(--brass);
+  text-underline-offset: 5px;
+}
+.title-screen .title-text-btn:hover {
+  color: var(--gold);
+  text-decoration-color: var(--gold);
+}
+.title-screen .title-text-btn.is-danger {
+  color: var(--ash);
+  text-decoration-color: var(--iron-lit);
+}
+.title-screen .title-text-btn.is-danger.nothing-saved {
+  display: none;
+}
+.title-screen .title-text-btn.is-danger.armed {
+  padding: 0 12px 2px;
+  color: #fff;
+  background: var(--ember);
+  text-decoration: none;
+}
+
+/* The one loud thing on the counter: a slab of the same seared gold as the logo lettering */
+.title-screen .title-start-btn {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: max(250px, 365 * var(--u, 1px));
+  min-height: max(56px, 82 * var(--u, 1px));
+  padding: 0.3em 1em 0.5em;
+  color: #2a1206;
+  background: linear-gradient(180deg, #fff3c0 0 8%, #fcd873 8% 42%, #e9b03f 42% 52%, #c98422 52% 86%, #8d4d14 86%);
+  box-shadow: 0 0 0 3px var(--iron-deep), 0 0 0 5px var(--brass);
+}
+.title-screen .title-start-btn:hover {
+  background: linear-gradient(180deg, #fffbe6 0 8%, #ffe794 8% 42%, #f8c654 42% 52%, #de9a30 52% 86%, #a35c1a 86%);
+}
+.title-screen .title-start-btn:active {
+  background: linear-gradient(180deg, #8d4d14 0 8%, #c98422 8% 48%, #e9b03f 48%);
+}
+.tsb-label {
+  font-size: calc(var(--text-l) * 1.06);
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.tsb-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-s);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* ---- Fighter details, opened from the selected name plate ---- */
+.title-dossier {
+  display: none;
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: calc(100% + var(--line, 3px) * 7);
+  grid-template-columns: 0.9fr 1.3fr 1.1fr 1.1fr;
+  gap: 16px 32px;
+  max-width: max(1100px, 1320 * var(--u, 1px));
+  margin: 0 auto;
+  padding: 18px 24px 20px;
+  background: var(--iron);
+  box-shadow: 0 0 0 3px var(--brass), 0 0 0 6px var(--iron-deep);
+}
+.title-screen.details-open .title-dossier {
+  display: grid;
+}
+.dos-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--text-panel);
+  line-height: 1.05;
+}
+.dos-heading {
+  font-size: max(20px, 24 * var(--u, 1px));
+  line-height: 1;
+  color: var(--gold);
+}
+.dos-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.dos-mit {
+  margin-left: auto;
+  color: var(--ash);
+  white-space: nowrap;
+}
+.dos-mit::first-letter {
+  text-transform: uppercase;
+}
+.dos-note {
+  color: var(--ash);
+  text-wrap: pretty;
+}
+.dos-pips {
+  display: grid;
+  grid-template-columns: repeat(10, 7px);
+  gap: 2px;
+  margin-left: auto;
+}
+.dos-pip {
+  height: 14px;
+  background: var(--iron-deep);
+}
+.dos-pip.lit {
+  background: var(--sel-theme);
+}
+
+/* ---- How to play ---- */
+.title-controls-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 9, 7, 0.72);
+  z-index: 68;
+}
+.title-controls-backdrop.open {
+  display: block;
+}
+.title-controls-drawer {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  width: min(93vw, max(960px, 1040 * var(--u, 1px)));
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 20px 26px 24px;
+  background: var(--iron);
+  box-shadow: 0 0 0 3px var(--brass), 0 0 0 6px var(--iron-deep);
+  z-index: 72;
+}
+.title-controls-drawer.open {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tcd-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tcd-title {
+  margin: 0;
+  font-size: var(--text-l);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--gold);
+}
+.title-screen .tcd-close-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  font-size: var(--text-panel);
+}
+.title-screen .tcd-close-btn:hover {
+  color: var(--gold);
+}
+.tcd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 36px;
+}
+.tcd-col {
+  display: flex;
+  flex-direction: column;
+}
+.tcd-heading {
+  margin-bottom: 4px;
+  font-size: max(20px, 24 * var(--u, 1px));
+  line-height: 1.1;
+  color: var(--gold);
+}
+.tcd-row {
+  display: grid;
+  grid-template-columns: 7.1em minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: var(--text-panel);
+  line-height: 1.1;
+  box-shadow: inset 0 -2px 0 var(--iron-deep);
+}
+.tcd-row:last-child {
+  box-shadow: none;
+}
+.tcd-keys {
+  white-space: nowrap;
+}
+.title-controls-drawer strong {
+  font-weight: 400;
+  color: var(--gold);
+}
+.tcd-tips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 28px;
+  padding: 16px 18px;
+  font-size: var(--text-panel);
+  line-height: 1.15;
+  background: var(--iron-deep);
+}
+
+/* ---- Hide menu [Tab]: only the way back stays ---- */
+.title-screen.art-preview .title-vignette,
+.title-screen.art-preview .title-brand,
+.title-screen.art-preview .title-bottom-deck,
+.title-screen.art-preview .title-util-btn:not(#title-btn-art) {
+  opacity: 0;
+  pointer-events: none;
+}
+.title-screen.art-preview .title-bottom-deck {
+  visibility: hidden;
+}
+.title-screen.art-preview .title-stage .is-offstage {
+  filter: none;
+}
+
+/* ---- Entrance: the counter slides up under the titans' feet ---- */
+@keyframes titleCounterRise {
+  from { transform: translateY(105%); }
+  to { transform: none; }
+}
+.title-screen:not(.hidden, .no-intro-fade, .launching) .title-bottom-deck {
+  animation: titleCounterRise 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-screen:not(.hidden, .no-intro-fade, .launching) .title-bottom-deck {
+    animation: none;
+  }
+}
+
+/* ---- Smaller windows ---- */
+@media (hover: none) {
+  .tsb-sub kbd { display: none; }
+}
+@media (max-width: 1240px) {
+  .title-screen .title-titan-card { align-items: flex-start; padding-left: var(--inset); }
+  .title-dossier { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .title-screen { --text-l: 20px; }
+  .ttc-epithet { display: none; }
+  .title-campaign-tools .title-arena-info { display: none; }
+  .title-screen .title-start-btn { width: auto; padding-inline: 16px; }
+}
+
+/* Short windows keep their text readable, so the menus take the full width instead of the picture's */
+@media (max-height: 720px) {
+  .title-screen { --gutter: var(--inset); }
+  .title-bottom-deck { --pad-x: 0px; }
+}
+
+/* Phones held sideways */
+@media (max-height: 480px) {
+  .title-screen { --text-l: 18px; --text-m: 18px; }
+  .title-screen .title-titan-card { padding-left: 8px; }
+  .title-setup-bar { gap: 10px; padding-inline: 8px; }
+  .title-screen .title-start-btn { padding-inline: 10px; }
+  .title-screen .title-plate-btn { padding: 4px 8px 5px; right: 6px; }
+  .title-arena-info { display: none; }
+  .title-dossier { bottom: 0; max-height: 92vh; overflow-y: auto; z-index: 2; }
+}
+
+/* Phones held upright: names stay under their titans, the rest stacks */
+@media (max-width: 700px) {
+  .title-top-row { flex-direction: column; align-items: center; gap: 10px; }
+  .title-logo-canvas { width: min(94vw, 520px); margin: 0; }
+  .title-screen .title-titan-card { align-items: center; padding: 10px 1px 44px; }
+  .ttc-name { white-space: normal; text-align: center; font-size: clamp(14px, 4.3vw, 24px); min-height: 2lh; }
+  .title-screen .title-plate-btn { top: auto; bottom: 10px; right: 50%; transform: translateX(50%); }
+  .title-setup-bar { flex-direction: column; align-items: stretch; gap: 12px; }
+  .title-mode-group { justify-content: stretch; }
+  .title-screen .title-mode-chip { flex: 1; font-size: 20px; }
+  .title-arena-group,
+  .title-campaign-tools { flex: none; min-height: 50px; }
+  .title-campaign-tools { flex-wrap: wrap; justify-content: space-between; }
+  .title-arena-info { display: flex; }
+  .title-screen .title-start-btn { min-height: 64px; }
+  .title-dossier { grid-template-columns: 1fr; bottom: 0; max-height: 80vh; overflow-y: auto; z-index: 2; }
+  .tcd-grid,
+  .tcd-tips { grid-template-columns: 1fr; }
+}

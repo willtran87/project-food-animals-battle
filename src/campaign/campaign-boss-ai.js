@@ -539,7 +539,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
   g.fx.burst(p.x, 5.2, p.z, { count: 14, colors: [0xffe478, 0x8effb8, 0xffb84d], speed: 14, size: 0.55, life: 0.48 });
   g.audio.playHerdRallyHorn();
   g.audio.playPipVocal?.('cheer');
-  g.audio.playRoar('sandwich_tortoise', 0.85);
+  g.audio.playRoar(p.spec.id, 0.85);
   g.hud.showCallout('HERD SHIELD & PACK POUNCE!', '75% Brood DR (2.6s) • +110 HP / +22 Boil — Never Devour the Young!', '#ffe066');
 }
 
