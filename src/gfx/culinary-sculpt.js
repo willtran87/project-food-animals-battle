@@ -292,6 +292,7 @@ export function pushInsectExoskeletonLimb(b, o) {
       tile: 15,
       matClass: 4,
       flex: (u) => (u < 0.11 || u > 0.89 ? 2.52 : 1.32),
+      hull: true,
     }
   );
 

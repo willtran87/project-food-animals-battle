@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { getPatternAtlas } from '../gfx/atlas-patterns.js';
+import { flushSkins, settleSkins } from '../titans/skin-queue.js';
 
 /**
  * Fast deterministic FNV-1a 32-bit string hash for custom `ShaderMaterial` source deduplication.
@@ -52,6 +53,7 @@ export function getShaderPermutationKey(obj, mat) {
     m.blending ?? 1,
     m.depthWrite !== false ? 1 : 0,
     m.toneMapped !== false ? 1 : 0,
+    o.isSkinnedMesh ? 1 : 0,
     o.isInstancedMesh ? 1 : 0,
     o.isInstancedMesh && o.instanceColor ? 1 : 0,
     o.receiveShadow ? 1 : 0,
@@ -178,6 +180,7 @@ function beginWarmSession(pixel, scene, showHidden, restoreHidden) {
  * @param {Array<THREE.Texture | null | undefined>} [extraTextures]
  */
 export function runWarmUpSync(pixel, scene, showHidden, restoreHidden, extraTextures = []) {
+  flushSkins();
   const t0 = performance.now();
   const restore = beginWarmSession(pixel, scene, showHidden, restoreHidden);
   try {
@@ -226,8 +229,16 @@ export async function runWarmUpAsync(pixel, scene, showHidden, restoreHidden, op
   const t0 = performance.now();
   const budgetMs = opts.batchBudgetMs ?? 8;
   const onProgress = opts.onProgress;
-  const restore = beginWarmSession(pixel, scene, showHidden, restoreHidden);
   let aborted = false;
+  // Titan hides are still baking in workers: a sync warm-up may overtake this wait, so stay abortable
+  pixel._activeWarmAbort?.();
+  pixel._activeWarmAbort = () => {
+    aborted = true;
+  };
+  await settleSkins();
+  if (aborted) return false;
+  pixel._activeWarmAbort = null;
+  const restore = beginWarmSession(pixel, scene, showHidden, restoreHidden);
 
   pixel._activeWarmAbort = () => {
     aborted = true;

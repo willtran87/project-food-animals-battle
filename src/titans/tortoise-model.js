@@ -61,6 +61,8 @@ const PAL = {
 };
 
 import { TITAN_SCALE } from './defeat.js';
+import { beginTitanSkin, weldTitanSkin } from './titan-skin.js';
+import { TORTOISE_SKIN } from './skin-specs.js';
 
 export function buildSandwichTortoiseRig() {
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0xff8c1a, charFlag: 0.5 });
@@ -68,6 +70,7 @@ export function buildSandwichTortoiseRig() {
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
   root.scale.setScalar(TITAN_SCALE);
+  beginTitanSkin();
 
   const footShadowL = createFootShadowMesh();
   const footShadowR = createFootShadowMesh();
@@ -115,7 +118,7 @@ export function buildSandwichTortoiseRig() {
           color: lerpHex(baseScale, PAL.bellyDeep, isVentral * 0.85),
         };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     b.sym((s) => {
       pushOrganicScute(b, {
@@ -292,7 +295,7 @@ export function buildSandwichTortoiseRig() {
         ribAmp: 0.05,
         color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.1) * 0.85, 0, 1)),
         tile: 2,
-        matClass: 1,
+        matClass: 1, hull: true,
         imbricatedEnd: i < 4,
       }
     );
@@ -387,7 +390,7 @@ export function buildSandwichTortoiseRig() {
         const ventral = clamp((sa - 0.15) / 0.7, 0, 1);
         return { x: ca * rx, y, z: sa * rz, color: lerpHex(PAL.scaleTop, PAL.belly, ventral) };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     pushTortoisePlastronAndBridge(b, PAL, 'waist');
     lowerSpine.add(buildChar(b, false));
@@ -430,7 +433,7 @@ export function buildSandwichTortoiseRig() {
           flex: mus.flex * 0.5,
         };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
 
     // Authentic Segmented Chelonian Plastron Breastplate + Wraparound Marginal Brioche-Crust Shell Bridges!
@@ -776,7 +779,7 @@ export function buildSandwichTortoiseRig() {
         ribAmp: 0.065,
         color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.36) * 1.45, 0, 1)),
         tile: 2,
-        matClass: 1,
+        matClass: 1, hull: true,
         flex: (u) => 3.05 + u * 0.42,
       }
     );
@@ -832,7 +835,7 @@ export function buildSandwichTortoiseRig() {
         ribAmp: 0.07,
         color: (_u, sa) => lerpHex(PAL.scaleTop, PAL.belly, clamp((-sa - 0.36) * 1.45, 0, 1)),
         tile: 2,
-        matClass: 1,
+        matClass: 1, hull: true,
         flex: (u) => 3.48 + u * 0.42,
       }
     );
@@ -1093,7 +1096,7 @@ export function buildSandwichTortoiseRig() {
     tailTip: mkAnchor(tails[4], 0, 0.15, -3.05),
   };
 
-  return {
+  return weldTitanSkin({
     root,
     mat,
     footShadowL,
@@ -1165,5 +1168,5 @@ export function buildSandwichTortoiseRig() {
       carapace,
       spire,
     },
-  };
+  }, TORTOISE_SKIN);
 }

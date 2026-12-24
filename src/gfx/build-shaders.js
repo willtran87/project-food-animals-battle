@@ -97,6 +97,7 @@ export function createToonMaterial(opts = {}) {
         `#include <common>
 attribute vec4 aFx;
 varying vec4 vFx;
+flat varying float vFxBand;
 uniform vec3 uSway;
 uniform float uTime;
 uniform float uMuscleFlex;
@@ -106,23 +107,26 @@ uniform vec2 uPeristalsis;`
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+// Swells use the bind-space normal attribute: objectNormal is already posed on skinned hides
 vFx = aFx;
+// Unblended channel: a hide triangle running from muscle (1.x) to gullet (3.x) must not light up as an organ (2.x)
+vFxBand = floor(aFx.w);
 if (aFx.w >= 1.0 && aFx.w < 2.0) {
   float mw = aFx.w - 1.0;
   float tremor = uMuscleFlex > 0.62 ? sin(uTime * 38.0 + position.y * 5.8 + position.x * 3.2) * 0.055 * (uMuscleFlex - 0.62) : 0.0;
-  transformed += objectNormal * (mw * (uMuscleFlex * 0.58 + tremor));
+  transformed += normal * (mw * (uMuscleFlex * 0.58 + tremor));
 } else if (aFx.w >= 2.0 && aFx.w < 3.0) {
   float ow = aFx.w - 2.0;
   float wave = sin(uOrganPulse.y + position.y * 1.45 + position.x * 1.1);
   float beat = pow(0.5 + 0.5 * wave, 1.45);
-  transformed += objectNormal * (ow * uOrganPulse.x * beat * 0.74);
+  transformed += normal * (ow * uOrganPulse.x * beat * 0.74);
 } else if (aFx.w >= 3.0 && aFx.w < 4.0) {
   float pu = aFx.w - 3.0;
   float dWave = pu - fract(uPeristalsis.y);
   if (dWave > 0.5) dWave -= 1.0;
   if (dWave < -0.5) dWave += 1.0;
   float bolus = exp(-dWave * dWave * 22.0);
-  transformed += objectNormal * (bolus * uPeristalsis.x * 0.82);
+  transformed += normal * (bolus * uPeristalsis.x * 0.82);
 }`
       )
       .replace(
@@ -141,6 +145,7 @@ if (aFx.w > 0.0 && aFx.w < 0.98) {
         '#include <common>',
         `#include <common>
 varying vec4 vFx;
+flat varying float vFxBand;
 uniform sampler2D uPat;
 uniform float uTime;
 uniform float uWound;
@@ -422,7 +427,7 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     outgoingLight += diffuseColor.rgb * mix(uCool, uWarm, 0.52) * (max(0.0, -kbWy) * 0.14);
   }
 }
-if (vFx.w >= 2.0 && vFx.w < 3.0) {
+if (vFx.w >= 2.0 && vFx.w < 3.0 && vFxBand > 1.5 && vFxBand < 2.5) {
   float ow = vFx.w - 2.0;
   float beat = pow(0.5 + 0.5 * sin(uOrganPulse.y + vFx.y * 2.1), 1.4);
   outgoingLight += uBoilColor * ow * (0.10 + uOrganPulse.x * 0.36 * beat);

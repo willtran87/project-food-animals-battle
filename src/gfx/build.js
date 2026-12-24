@@ -57,6 +57,11 @@ export class Builder {
     this.solid = [];
     /** @type {THREE.BufferGeometry[]} */
     this.glow = [];
+    /** Body-hull lofts awaiting `weldTitanSkin` (geometry + recorded grids). @type {THREE.BufferGeometry[]} */
+    this.hull = [];
+    /** @type {import('./skin-field.js').HullGrid[]} */
+    this.hullGrids = [];
+    this.hullNext = false;
     this.inlineGlow = false;
     this.keepNonIndexed = false;
     this.subdiv = false;
@@ -391,6 +396,17 @@ export class Builder {
       }
       group.add(mesh);
       group.userData.solid = mesh;
+    }
+    if (this.hull.length) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.hull, false), mat);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = receive;
+      mesh.userData.hullGrids = this.hullGrids;
+      group.add(mesh);
+      group.userData.hull = mesh;
+      for (const g of this.hull) g.dispose();
+      this.hull = [];
+      this.hullGrids = [];
     }
     if (this.glow.length) {
       const geo = mergeGeometries(this.glow, false);

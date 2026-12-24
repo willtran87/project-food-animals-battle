@@ -1,5 +1,6 @@
 // @ts-check
 /** Full-Body Kaiju Actuation, Species Biomechanics, Pose Cross-Fading & IK (`src/titans/anim.js`). */
+import { driveArms, driveCineArms } from './arm-motion.js';
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { applyCoupledArmIK } from './arm-ik.js';
@@ -194,6 +195,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     act._wasCine = true;
     updateBasiliskHydraHeads(fighter, safeDt, inHitstop);
     updateMantisActuation(fighter, safeDt, inHitstop);
+    driveCineArms(fighter, J, act, safeDt, fighter.cinePose.shellTuck || 0);
     applyFullCinePose(fighter, J, isTortoise, safeDt);
     updateSecondarySprings(fighter, act, safeDt);
     updateTitanOrgansAndMuscles(fighter, safeDt, inHitstop);
@@ -554,69 +556,20 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   if (J.brow) J.brow.rotation.x = damp(J.brow.rotation.x, P.browPitch, kLimb, safeDt);
   J.jaw.rotation.x = damp(J.jaw.rotation.x, P.jawOpen, directSnap ? 52 : 26, safeDt);
 
-  // 30% Scapular Rhythm + Respiratory Clavicle Heave: shoulders elevate subtly on deep inhalations & follow arm reach!
-  const scapL = clamp((-P.armLPitch - 0.55) * 0.24, -0.2, 0.3);
-  const scapR = clamp((-P.armRPitch - 0.55) * 0.24, -0.2, 0.3);
-  const breathHeave = fighter.isAlive ? clamp(breathDeep * 0.26, -0.075, 0.085) : 0;
-  if (J.clavicleL) {
-    J.clavicleL.rotation.y = damp(J.clavicleL.rotation.y, P.clavLYaw - scapL * 0.52, kLimb, safeDt);
-    J.clavicleL.rotation.z = damp(J.clavicleL.rotation.z, scapL * 0.28 + breathHeave, kLimb, safeDt);
-  }
-  if (J.clavicleR) {
-    J.clavicleR.rotation.y = damp(J.clavicleR.rotation.y, P.clavRYaw + scapR * 0.52, kLimb, safeDt);
-    J.clavicleR.rotation.z = damp(J.clavicleR.rotation.z, -scapR * 0.28 - breathHeave, kLimb, safeDt);
-  }
-
-  const prevArmLPitch = J.armL.rotation.x;
-  const prevArmRPitch = J.armR.rotation.x;
-  J.armL.rotation.set(
-    directSnap ? damp(J.armL.rotation.x, P.armLPitch, kLimb, safeDt) : springJoint(act.jVel, 'al', J.armL.rotation.x, P.armLPitch, 18, 0.56, safeDt),
-    damp(J.armL.rotation.y, P.armLYaw || 0, kLimb, safeDt),
-    damp(J.armL.rotation.z, P.armLRoll, kLimb, safeDt)
-  );
-  J.armR.rotation.set(
-    directSnap ? damp(J.armR.rotation.x, P.armRPitch, kLimb, safeDt) : springJoint(act.jVel, 'ar', J.armR.rotation.x, P.armRPitch, 18, 0.56, safeDt),
-    damp(J.armR.rotation.y, P.armRYaw || 0, kLimb, safeDt),
-    damp(J.armR.rotation.z, P.armRRoll, kLimb, safeDt)
-  );
-  // 2-Link Pendulum Elbow & Wrist Follow-Through during neutral locomotion (eliminates rigid mannequin elbow locks!)
-  const isNeutralSwing = fighter.isAlive && fighter.phase === 'idle';
-  const armVelL = isNeutralSwing ? clamp((J.armL.rotation.x - prevArmLPitch) / safeDt, -5.5, 5.5) : 0;
-  const armVelR = isNeutralSwing && hb < 0.25 ? clamp((J.armR.rotation.x - prevArmRPitch) / safeDt, -5.5, 5.5) : 0;
-  act.pendL = damp(act.pendL || 0, -armVelL * 0.085, 11, safeDt);
-  act.pendR = damp(act.pendR || 0, -armVelR * 0.085, 11, safeDt);
-  const pScale = fighter.spec.id === 'melon_mint_mantis' ? 0.35 : 1.0;
-  const pendForeL = (act.pendL || 0) * pScale;
-  const pendForeR = (act.pendR || 0) * pScale;
-
-  J.forearmL.rotation.set(
-    damp(J.forearmL.rotation.x, P.foreLPitch + pendForeL, kLimb, safeDt),
-    damp(J.forearmL.rotation.y, 0, kLimb, safeDt),
-    damp(J.forearmL.rotation.z, P.foreLRoll || 0, kLimb, safeDt)
-  );
-  J.forearmR.rotation.set(
-    damp(J.forearmR.rotation.x, P.foreRPitch + pendForeR, kLimb, safeDt),
-    damp(J.forearmR.rotation.y, 0, kLimb, safeDt),
-    damp(J.forearmR.rotation.z, P.foreRRoll || 0, kLimb, safeDt)
-  );
-  const wristRestRoll = isNeutralSwing ? 0.1 * idleFactor : 0;
-  if (J.handL) {
-    J.handL.rotation.set(
-      damp(J.handL.rotation.x, P.handLPitch + pendForeL * 0.68, kLimb, safeDt),
-      damp(J.handL.rotation.y, 0, kLimb, safeDt),
-      damp(J.handL.rotation.z, -wristRestRoll + pendForeL * 0.32, kLimb, safeDt)
-    );
-  }
-  if (J.handR) {
-    J.handR.rotation.set(
-      damp(J.handR.rotation.x, P.handRPitch + pendForeR * 0.68, kLimb, safeDt),
-      damp(J.handR.rotation.y, 0, kLimb, safeDt),
-      damp(J.handR.rotation.z, wristRestRoll - pendForeR * 0.32, kLimb, safeDt)
-    );
-  }
-  const breathFlex = isNeutralSwing ? -breath * 0.065 * idleFactor : 0;
-  if (J.clawL) J.clawL.rotation.x = damp(J.clawL.rotation.x, P.clawLCurl + breathFlex, directSnap ? 52 : 26, safeDt);
-  if (J.clawR) J.clawR.rotation.x = damp(J.clawR.rotation.x, P.clawRCurl + breathFlex, directSnap ? 52 : 26, safeDt);
+  driveArms(fighter, J, P, act, {
+    dt: safeDt,
+    kLimb,
+    directSnap,
+    hardSnap: useDirectSnap,
+    breath,
+    breathDeep,
+    idleFactor,
+    sprint: sprintBlend,
+    carry: hb,
+    stride: strideArm,
+    time: evalTime,
+    tuck: shellJet.tuck,
+  });
 
   const isActiveTailWhip =
     fighter.phase === 'active' &&

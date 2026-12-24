@@ -17,6 +17,28 @@ const _nrm = new THREE.Vector3();
 const _bin = new THREE.Vector3();
 const _pt = new THREE.Vector3();
 
+let _hullCapture = false;
+
+/**
+ * While on, lofts flagged as body hull are recorded for `weldTitanSkin` as well as built, so one continuous
+ * skinned hide can replace the separate limb segments. @param {boolean} on
+ */
+export function setHullCapture(on) {
+  _hullCapture = on;
+}
+
+/**
+ * Record a loft grid as body hull and route its geometry to `builder.hull` (no-op outside capture).
+ * @param {import('./build.js').Builder} b
+ * @param {boolean | string | undefined} flag `true`, or a smooth-union group name for small digits
+ * @param {{ pos: Float32Array, col: Float32Array, flex: Float32Array, rows: number, cols: number, tile: number, matClass: number }} grid
+ */
+export function markHull(b, flag, grid) {
+  if (!_hullCapture || !flag || b.lodScale < 0.99) return;
+  b.hullNext = true;
+  b.hullGrids.push({ ...grid, group: typeof flag === 'string' ? flag : undefined });
+}
+
 /** Quintic C2 smootherstep (zero 1st & 2nd derivatives at endpoints). @param {number} x */
 export function smoother(x) {
   const t = clamp(x, 0, 1);
@@ -148,7 +170,8 @@ export function pushCustomSculpt(
   }
 
   g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4));
-  (glowMul ? b.glow : b.solid).push(g);
+  (glowMul ? b.glow : b.hullNext ? b.hull : b.solid).push(g);
+  b.hullNext = false;
   if (g !== indexedGeo) indexedGeo.dispose();
 }
 
@@ -173,7 +196,8 @@ export function pushCustomSculpt(
  *   flex?: number | ((u: number) => number),
  *   glow?: number,
  *   upHint?: [number, number, number],
- *   imbricatedEnd?: boolean
+ *   imbricatedEnd?: boolean,
+ *   hull?: boolean | string
  * }} opts
  */
 export function pushSweptTube(b, controlPts, radiusFn, opts) {
@@ -297,6 +321,7 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(indices);
+  markHull(b, opts.hull, { pos, col, flex: flexArr, rows, cols, tile, matClass });
   pushCustomSculpt(b, geo, col, tile, matClass, flexArr, glow, false, uvs);
 }
 
@@ -309,7 +334,7 @@ export function pushSweptTube(b, controlPts, radiusFn, opts) {
  * @param {number} axialSegs
  * @param {number} radialSegs
  * @param {(u: number, ang: number, ca: number, sa: number) => { x: number, y: number, z: number, color: number, flex?: number }} evalVertex
- * @param {{ tile?: number, matClass?: number, glow?: number }} [opts]
+ * @param {{ tile?: number, matClass?: number, glow?: number, hull?: boolean | string }} [opts]
  */
 export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = {}) {
   const lod = b.lodScale ?? 1;
@@ -441,5 +466,6 @@ export function pushLoftedOrganism(b, axialSegs, radialSegs, evalVertex, opts = 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(indices);
+  markHull(b, opts.hull, { pos, col, flex: flexArr, rows, cols, tile: opts.tile ?? 2, matClass: opts.matClass ?? 1 });
   pushCustomSculpt(b, geo, col, opts.tile ?? 2, opts.matClass ?? 1, flexArr, opts.glow ?? 0, false, uvs);
 }

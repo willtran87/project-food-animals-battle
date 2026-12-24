@@ -19,6 +19,8 @@ import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
 import { addJointBulb, createFootShadowMesh, measureSurfaceSocket } from './sockets.js';
 import { clamp, lerp } from '../core/util.js';
 import { TITAN_SCALE } from './defeat.js';
+import { beginTitanSkin, weldTitanSkin } from './titan-skin.js';
+import { BASILISK_SKIN } from './skin-specs.js';
 
 const PAL = {
   taroDeep: 0x421d70,
@@ -58,6 +60,7 @@ export function buildBobaBasiliskRig() {
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
   root.scale.setScalar(TITAN_SCALE);
+  beginTitanSkin();
 
   const footShadowL = createFootShadowMesh();
   const footShadowR = createFootShadowMesh();
@@ -91,7 +94,7 @@ export function buildBobaBasiliskRig() {
         const hideCol = lerpHex(PAL.taroDeep, PAL.taroBright, clamp(u * 0.65 + 0.25 - sa * 0.14, 0, 1));
         return { x: ca * rx, y, z: sa * rz, color: lerpHex(hideCol, PAL.creamShade, bellyT * 0.94) };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     b.sym((s) => {
       pushGlossyBobaPearl(b, s * 2.06, 0.35, -0.45, 0.34);
@@ -232,7 +235,7 @@ export function buildBobaBasiliskRig() {
         radialSegs: 12,
         color: (_u, sa) => (sa < -0.26 ? PAL.cream : lerpHex(PAL.taroDeep, PAL.taroBright, clamp(sa * 0.45 + 0.55, 0, 1))),
         tile: 2,
-        matClass: 1,
+        matClass: 1, hull: true,
         imbricatedEnd: i < 4,
       }
     );
@@ -296,7 +299,7 @@ export function buildBobaBasiliskRig() {
           flex: bellyT > 0.28 ? 2.15 : 1.3,
         };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     pushBasiliskGastrostegeAndYCollar(b, PAL, 'waist');
     lowerSpine.add(buildChar(b, false));
@@ -328,7 +331,7 @@ export function buildBobaBasiliskRig() {
         }
         return { x: ca * rx, y, z: sa * rz + u * 0.34, color, flex: mus.flex * 0.48 };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     pushBasiliskGastrostegeAndYCollar(b, PAL);
 
@@ -547,7 +550,7 @@ export function buildBobaBasiliskRig() {
             return lerpHex(PAL.taroDeep, PAL.taroBright, clamp(0.55 + sa * 0.32, 0, 1));
           },
           tile: 2,
-          matClass: 1,
+          matClass: 1, hull: true,
           upHint: [0, 0, -1],
           flex: (u) => 3.05 + u * 0.42,
         }
@@ -581,7 +584,7 @@ export function buildBobaBasiliskRig() {
             return lerpHex(PAL.taroMid, PAL.taroLight, clamp(0.52 + sa * 0.28, 0, 1));
           },
           tile: 2,
-          matClass: 1,
+          matClass: 1, hull: true,
           upHint: [0, 0, -1],
           flex: (u) => 3.48 + u * 0.42,
         }
@@ -792,7 +795,7 @@ export function buildBobaBasiliskRig() {
     tailTip: mkAnchor(tails[4], 0, 0.18, -2.5),
   };
 
-  return {
+  return weldTitanSkin({
     root,
     mat,
     footShadowL,
@@ -884,5 +887,5 @@ export function buildBobaBasiliskRig() {
         broken: makeGroupProxy([pearlCollar.broken], false),
       },
     },
-  };
+  }, BASILISK_SKIN);
 }

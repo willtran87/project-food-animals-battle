@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, TAU } from '../core/util.js';
 import { Builder } from './build.js';
-import { lerpHex, pushCustomSculpt, pushLoftedOrganism, pushSweptTube, smoother } from './sculpt.js';
+import { lerpHex, markHull, pushCustomSculpt, pushLoftedOrganism, pushSweptTube, smoother } from './sculpt.js';
 
 const _c = new THREE.Color();
 const _up = new THREE.Vector3();
@@ -227,6 +227,7 @@ export function pushMuscularLimb(b, opts) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setIndex(indices);
+  markHull(b, true, { pos, col, flex: flexArr, rows, cols, tile, matClass });
   pushCustomSculpt(b, geo, col, tile, matClass, flexArr, 0, false, uvs);
 }
 
@@ -435,7 +436,7 @@ export function pushAnatomicalFoot(b, o) {
           : lerpHex(o.skinPadHex, o.skinTopHex, clamp(sa * 0.72 + 0.42, 0, 1));
       return { x, y, z, color: col, flex: u > 0.55 ? 1.35 : 0 };
     },
-    { tile: o.tile ?? 2, matClass: o.matClass ?? 1 }
+    { tile: o.tile ?? 2, matClass: o.matClass ?? 1, hull: 'digits' }
   );
 
   // Dorsal tarsal ankle-guard scute overlapping the ankle-to-foot bridge

@@ -24,6 +24,55 @@ import {
 } from './titan-detail.js';
 
 /**
+ * Turn a one-piece claw bank into fingers with a knuckle and a middle joint each. All fingers stay in one skinned mesh, so the
+ * hand costs the same draw call as before; `clawBank` is still the parent that curls the whole hand.
+ * @param {THREE.Group} clawBank
+ * @param {Array<{ root: number[], mid: number[], across: number, verts: number }>} digits in vertex order
+ */
+function jointFingers(clawBank, digits) {
+  const holder = clawBank.children[clawBank.children.length - 1];
+  const mesh = /** @type {THREE.Mesh} */ (holder.userData.solid);
+  const pos = mesh.geometry.attributes.position;
+  const index = new Uint8Array(pos.count * 4);
+  const weight = new Float32Array(pos.count * 4);
+  /** @type {THREE.Bone[]} */
+  const bones = [];
+  let v = 0;
+  clawBank.userData.fingers = digits.map((d, i) => {
+    const knuckle = new THREE.Bone();
+    const tip = new THREE.Bone();
+    knuckle.position.fromArray(d.root);
+    tip.position.set(d.mid[0] - d.root[0], d.mid[1] - d.root[1], d.mid[2] - d.root[2]);
+    knuckle.add(tip);
+    holder.add(knuckle);
+    bones.push(knuckle, tip);
+    const span = d.root[1] - d.mid[1];
+    for (const end = v + d.verts; v < end; v++) {
+      const t = clamp((d.root[1] - pos.getY(v)) / span - 0.65, 0, 0.7) / 0.7;
+      index[v * 4] = i * 2;
+      index[v * 4 + 1] = i * 2 + 1;
+      weight[v * 4 + 1] = t * t * (3 - 2 * t);
+      weight[v * 4] = 1 - weight[v * 4 + 1];
+    }
+    return { knuckle, tip, across: d.across };
+  });
+  mesh.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
+  mesh.geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+  const skin = new THREE.SkinnedMesh(mesh.geometry, mesh.material);
+  skin.name = 'fingers';
+  skin.castShadow = mesh.castShadow;
+  skin.receiveShadow = mesh.receiveShadow;
+  holder.remove(mesh);
+  holder.add(skin);
+  holder.userData.solid = skin;
+  clawBank.updateWorldMatrix(true, true);
+  skin.bind(new THREE.Skeleton(bones), skin.matrixWorld);
+  mesh.geometry.computeBoundingSphere();
+  skin.boundingSphere = /** @type {THREE.Sphere} */ (mesh.geometry.boundingSphere).clone();
+  skin.boundingSphere.radius *= 1.6;
+}
+
+/**
  * Build a muscular palm (`hand`) with an opposable inner grapple thumb talon and an articulated
  * 3- or 4-finger curved talon bank (`clawBank`) ready for `arm-ik.js` surface-normal gripping!
  *
@@ -116,7 +165,10 @@ export function buildArticulatedClawHand(buildChar, pal, o) {
     const spread = o.fingerSpread ?? 0.72;
     const cLen = o.clawLen ?? 1.76;
     const cZ = o.clawZ ?? 0.28;
+    /** @type {Array<{ root: number[], mid: number[], across: number, verts: number }>} */
+    const digits = [];
     for (let i = 0; i < nF; i++) {
+      const first = cb.solid.length;
       const tNorm = nF > 1 ? (i / (nF - 1)) * 2 - 1 : 0; // -1..+1 across knuckle arch
       const fx = (i - (nF - 1) * 0.5) * spread;
       const archY = (1 - tNorm * tNorm) * 0.12;
@@ -136,8 +188,15 @@ export function buildArticulatedClawHand(buildChar, pal, o) {
         tipHex: o.clawTipHex,
         keel: 0.28,
       });
+      digits.push({
+        root: [fx, archY, 0],
+        mid: [fx * 1.1, archY - fLen * 0.46, 0.55],
+        across: tNorm,
+        verts: cb.solid.slice(first).reduce((n, g) => n + g.attributes.position.count, 0),
+      });
     }
     clawBank.add(buildChar(cb, false));
+    jointFingers(clawBank, digits);
   }
 
   return { hand, clawBank };
