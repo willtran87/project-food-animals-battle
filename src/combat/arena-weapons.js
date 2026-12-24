@@ -16,7 +16,7 @@ import { clamp } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
 import { enforce3DCityClearance } from '../titans/volumes.js';
 import { buildPropWeaponGeo, checkHurledPropSetpieceHit, emitWaterImpactSplash, getPropWeaponMeta, resolveBuildingPropWeapon, resolvePropAudioMaterial, stepSkyscraperAvalanches } from './arena-weapon-geo.js';
-import { isFighterEvading, triggerPerfectEvade } from './tactics.js';
+import { grantSmashBoil, isFighterEvading, triggerPerfectEvade } from './tactics.js';
 import { applyProjectileCityStrike, conductElectricHazard, getMaterialComicStamp } from '../world/destruction-fx.js';
 import { emitWallSplatFx } from '../world/ruin-fx.js';
 
@@ -654,7 +654,7 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     } else {
       demAny._brokenByWalk = true;
     }
-    f.boil = clamp(f.boil + 3.5 * TUNE.boilMul, 0, 100);
+    grantSmashBoil(f);
     const isPlayer = f.slot === 0;
     if (isCombatSmash) {
       const camMul = isPlayer ? 1.0 : 0.45;

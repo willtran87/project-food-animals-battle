@@ -379,7 +379,7 @@ export class KaijuRivalAI {
             self.updateBraceInput(true, true, resolver.clockTime);
             this.thinkTimer = 1.1;
           }
-        } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.72) {
+        } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.9) {
           self.startMove('apex_starter', toFoeYaw);
           this.thinkTimer = 1.85;
         } else if (foeBracing && dist < 23.5 && facingErr < 0.68 && this.rnd() < 0.78) {
@@ -392,7 +392,7 @@ export class KaijuRivalAI {
           self.boil >= 42 &&
           facingErr < 0.46 &&
           ((foe.currentMove?.kind === 'breath' && (foe.phase === 'commit' || foe.phase === 'active')) ||
-            (dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
+            ((self.boil < 100 || dist > 33) && dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
         ) {
           self.startMove('breath', toFoeYaw);
           this.thinkTimer = 2.05;
@@ -433,6 +433,11 @@ export class KaijuRivalAI {
     if (otherAttackerActive) {
       radial = dist > 28 ? 0.35 : -0.32;
       tangent = 0.92;
+    } else if (self.boil >= 100 && dist > 19) {
+      // Full meter and a clear lane: save it from the beam and close in for the finisher
+      radial = 0.92;
+      tangent = 0.2;
+      charge = dist > 27 && self.stamina > 42;
     } else if (dist > idealMax) {
       radial = 0.92;
       tangent = 0.26;

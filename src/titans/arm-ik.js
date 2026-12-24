@@ -9,7 +9,7 @@
  *  - Guides close-range strikes & sticky contact plows directly onto the defender's 3D surface anchors.
  */
 import * as THREE from 'three';
-import { clamp } from '../core/util.js';
+import { clamp, smooth } from '../core/util.js';
 import { TITAN_SCALE } from './defeat.js';
 
 const _invClav = new THREE.Matrix4();
@@ -212,8 +212,9 @@ export function solveTwoBoneArmIK(opts) {
  * @param {THREE.Vector3} outPos
  * @param {THREE.Vector3} outNorm
  * @param {number} [palmOffset=0.18]
+ * @param {number} [under=0] 0 = palms press from the side, 1 = palms follow the true surface and can carry from below
  */
-function sampleSurfaceTarget(pAnchors, anchorObj, outPos, outNorm, palmOffset = 0.18) {
+function sampleSurfaceTarget(pAnchors, anchorObj, outPos, outNorm, palmOffset = 0.18, under = 0) {
   anchorObj.getWorldPosition(outPos);
   if (pAnchors.torsoCore) {
     pAnchors.torsoCore.getWorldPosition(_corePos);
@@ -222,10 +223,32 @@ function sampleSurfaceTarget(pAnchors, anchorObj, outPos, outNorm, palmOffset = 
     _corePos.z -= 2.5;
   }
   outNorm.subVectors(outPos, _corePos);
-  outNorm.y *= 0.45; // Keep palm normal predominantly horizontal around cylindrical torso/shoulders
+  outNorm.y *= 0.45 + 0.55 * under; // Keep palm normal predominantly horizontal around cylindrical torso/shoulders
   if (outNorm.lengthSq() < 1e-4) outNorm.set(0, 0, 1);
   else outNorm.normalize();
   outPos.addScaledVector(outNorm, palmOffset);
+}
+
+/**
+ * Carry `_wTarget` from the ribs over the front of the belly and back out to the ribs as a held rival turns
+ * upside down, so neither hand crosses the other or passes through the body.
+ * @param {any} pAnchors @param {number} roll 0..1 @param {1 | -1} side
+ * @param {number} rightX @param {number} rightZ carrier's lateral axis
+ */
+function walkGripAcrossBelly(pAnchors, roll, side, rightX, rightZ) {
+  const w = smooth(1 - Math.abs(roll * 2 - 1));
+  pAnchors.ribL.getWorldPosition(_ptA);
+  pAnchors.ribR.getWorldPosition(_ptB);
+  const half = _ptA.distanceTo(_ptB) * 0.5;
+  _ptA.add(_ptB).multiplyScalar(0.5);
+  pAnchors.chest.getWorldPosition(_ptB);
+  // Belly depth toward the carrier, whose facing is (-rightZ, rightX)
+  const depth = (_ptB.x - _ptA.x) * rightZ - (_ptB.z - _ptA.z) * rightX;
+  _ptA.x += rightZ * depth + rightX * side * half * 0.6;
+  _ptA.z += -rightX * depth + rightZ * side * half * 0.6;
+  _wTarget.lerp(_ptA, w);
+  _hx.set(rightZ, 0, -rightX);
+  _wNorm.lerp(_hx, w).normalize();
 }
 
 /**
@@ -627,17 +650,28 @@ function _solveCoupledArmIK(fighter) {
     const gWeight = clamp(fighter.cinePose.gripPartner, 0, 1);
     const highGrip = fighter.cinePose.gripHigh;
     const rearGrip = fighter.cinePose.gripRear;
+    const under = fighter.cinePose.gripUnder || 0;
+    const clawAmt = fighter.cinePose.gripClaw;
+    const seat = 0.06 - (fighter.cinePose.gripInset || 0);
+    // Rival cartwheeling in the grip (0 upright .. 1 upside down): past halfway its ribs have traded sides
+    const roll = clamp(fighter.cinePose.gripRoll || 0, 0, 1);
+    const flipped = roll > 0.5;
     const anchorL = rearGrip
       ? pAnchors.backRimL || pAnchors.ribL
       : highGrip
         ? pAnchors.collarR || pAnchors.shoulderR
-        : pAnchors.ribR;
+        : flipped
+          ? pAnchors.ribL
+          : pAnchors.ribR;
     const anchorR = rearGrip
       ? pAnchors.backRimR || pAnchors.ribR
       : highGrip
         ? pAnchors.collarL || pAnchors.shoulderL
-        : pAnchors.ribL;
-    sampleSurfaceTarget(pAnchors, anchorL, _wTarget, _wNorm, 0.06);
+        : flipped
+          ? pAnchors.ribR
+          : pAnchors.ribL;
+    sampleSurfaceTarget(pAnchors, anchorL, _wTarget, _wNorm, seat, under);
+    if (roll > 0) walkGripAcrossBelly(pAnchors, roll, 1, rightX, rightZ);
     setPole(1, 12.6, 10.8);
     solveTwoBoneArmIK({
       clavicle: J.clavicleL,
@@ -651,8 +685,10 @@ function _solveCoupledArmIK(fighter) {
       side: 1,
       weight: gWeight,
       wrapClaw: gWeight * 0.95,
+      clawAmt,
     });
-    sampleSurfaceTarget(pAnchors, anchorR, _wTarget, _wNorm, 0.06);
+    sampleSurfaceTarget(pAnchors, anchorR, _wTarget, _wNorm, seat, under);
+    if (roll > 0) walkGripAcrossBelly(pAnchors, roll, -1, rightX, rightZ);
     setPole(-1, 12.6, 10.8);
     solveTwoBoneArmIK({
       clavicle: J.clavicleR,
@@ -666,6 +702,7 @@ function _solveCoupledArmIK(fighter) {
       side: -1,
       weight: gWeight,
       wrapClaw: gWeight * 0.95,
+      clawAmt,
     });
     return;
   }

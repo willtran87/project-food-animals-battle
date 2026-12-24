@@ -344,6 +344,22 @@ export function getAnatomyBreakMods(f) {
   };
 }
 
+/** Boil that trampling the city can hold in reserve, and how fast that reserve refills (per second). */
+const SMASH_BOIL_MAX = 5;
+const SMASH_BOIL_REFILL = 1.6;
+
+/**
+ * Boil for wrecking a building. Bays break on nearly every frame of a walk through a block, so the reward is
+ * drawn from a reserve that refills slowly: a steady rampage warms the core, it does not fill it in seconds.
+ * @param {TitanFighter} f
+ */
+export function grantSmashBoil(f) {
+  const fa = /** @type {any} */ (f);
+  const got = Math.min(3.5, fa._smashBoil ?? SMASH_BOIL_MAX);
+  fa._smashBoil = (fa._smashBoil ?? SMASH_BOIL_MAX) - got;
+  f.boil = clamp(f.boil + got * TUNE.boilMul, 0, 100);
+}
+
 /**
  * Step passive broken-anatomy effects, cryo-limb slow decay, wakeup armor, and leaking culinary trails.
  * @param {TitanFighter} f
@@ -356,6 +372,7 @@ export function stepFighterTacticalState(f, resolver, dt) {
   if (fa._brineShredTimer > 0) fa._brineShredTimer = Math.max(0, fa._brineShredTimer - dt);
   if (fa.wakeupArmorTimer > 0) fa.wakeupArmorTimer = Math.max(0, fa.wakeupArmorTimer - dt);
   if (fa.rootGlazeTimer > 0) fa.rootGlazeTimer = Math.max(0, fa.rootGlazeTimer - dt);
+  fa._smashBoil = Math.min(SMASH_BOIL_MAX, (fa._smashBoil ?? SMASH_BOIL_MAX) + SMASH_BOIL_REFILL * dt);
 
   const mods = getAnatomyBreakMods(f);
   if (mods.passiveBoilPerSec > 0 && f.isAlive) {

@@ -5,6 +5,7 @@
  */
 import { angleDiff, clamp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE as S } from '../titans/defeat.js';
+import { readHold, slimInset } from '../titans/grip-hold.js';
 import { CLIMAX_P, groundBounce, launchOut } from './powermove-timing.js';
 
 /** @param {number} a @param {number} b @param {number} t */
@@ -22,6 +23,9 @@ const BEAM = {
 
 /** Release point of the hammer throw on the choreography clock. */
 const RELEASE_P = 0.55;
+/** How high the spin carries the rival's feet, and how much of the arms' reach the hold uses. */
+const LIFT_Y = 7.4;
+const HOLD_REACH = 0.97;
 
 /**
  * @param {any} dir PowerMoveDirector
@@ -53,12 +57,13 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
   const rAtk0 = dir.entrySep * 0.22;
   const rVic0 = dir.entrySep * 0.78;
   const rAtkEnd = 2.45 * S;
-  const rVicEnd = 12.9 * S;
 
   const bldX = dir.landmark ? dir.landmark.x : comX + sinY * (18 * S);
   const bldZ = dir.landmark ? dir.landmark.z : comZ + cosY * (18 * S);
-  const relX = comX + sinY * rVicEnd;
-  const relZ = comZ + cosY * rVicEnd;
+  // Where the hands let go: arm's length, which differs with both builds
+  const rel = dir._release || { r: 12.9 * S, y: LIFT_Y };
+  const relX = comX + sinY * rel.r;
+  const relZ = comZ + cosY * rel.r;
   const impX = lerp(relX, bldX, 0.76);
   const impZ = lerp(relZ, bldZ, 0.76);
 
@@ -77,7 +82,13 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
     const cSin = Math.sin(curYaw);
     const cCos = Math.cos(curYaw);
     const curRAtk = lerp(rAtk0, rAtkEnd, reach);
-    const curRVic = lerp(rVic0, rVicEnd, reach);
+    // The rival closes to arm's length during the wind-up and swings out there for the whole spin
+    const h = readHold(atk, vic, true);
+    const lift = lerp(dir.vic0.y, LIFT_Y, smooth(clamp((u - 0.22) / 0.78, 0, 1)));
+    const span = h.reach * HOLD_REACH;
+    const rise = clamp(lift + h.gripY - h.shoulderY, -span * 0.8, span * 0.8);
+    const armsLength = h.shoulderF + Math.sqrt(span * span - rise * rise) - h.gripF - curRAtk;
+    const curRVic = lerp(rVic0, armsLength, smooth(clamp(u / 0.26, 0, 1)));
 
     atk.x = comX - cSin * curRAtk;
     atk.z = comZ - cCos * curRAtk;
@@ -88,10 +99,11 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
     vic.x = comX + cSin * curRVic;
     vic.z = comZ + cCos * curRVic;
     // Centrifugal lift: the feet leave the street as the spin picks up
-    vic.y = lerp(dir.vic0.y, 7.4, smooth(clamp((u - 0.22) / 0.78, 0, 1)));
+    vic.y = lift;
+    dir._release = { r: curRVic, y: lift };
     vic.yaw = wrapAngle(curYaw + Math.PI);
 
-    const grabIn = smooth(clamp(p / 0.08, 0, 1));
+    const grabIn = smooth(clamp((p - 0.02) / 0.11, 0, 1));
     const letGo = 1 - smooth(clamp((p - (RELEASE_P - 0.045)) / 0.045, 0, 1));
     atk.cinePose = {
       pelvisY: -1.7 * grabIn + 0.55 * spin,
@@ -102,6 +114,7 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
       headPitch: -0.26 * spin,
       gripPartner: grabIn * letGo,
       gripHigh: true,
+      gripInset: slimInset(vic, true),
       jawOpen: lerp(0.4, 1.0, spin),
     };
     vic.cinePose = {
@@ -131,11 +144,13 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
   vic.x = lerp(relX, impX, drive);
   vic.z = lerp(relZ, impZ, drive);
   // Slams in high on the facade, hangs in the hole, then drops with the rubble
-  vic.y = fall <= 0 ? 7.4 + Math.sin(fly * Math.PI * 0.75) * 3.4 : lerp(9.8, 0, Math.pow(smooth(clamp((fall - 0.12) / 0.5, 0, 1)), 1.5)) + groundBounce((fall - 0.62) / 0.38) * 1.5;
+  vic.y = fall <= 0 ? lerp(rel.y, LIFT_Y, fly) + Math.sin(fly * Math.PI * 0.75) * 3.4 : lerp(9.8, 0, Math.pow(smooth(clamp((fall - 0.12) / 0.5, 0, 1)), 1.5)) + groundBounce((fall - 0.62) / 0.38) * 1.5;
   vic.yaw = wrapAngle(dir.stageYaw + Math.PI + drive * 0.42 * dir.hemiSign);
   if (fall >= 0.62) dir.landBeat(10, { ground: true, power: 0.9, side: dir.hemiSign });
 
   atk.cinePose = {
+    // Open hands brush the rival as it leaves: a trace of grip keeps the outstretched arms from shoving it
+    gripPartner: fly < 0.45 ? 0.002 : 0,
     pelvisY: lerp(-1.15, lerp(-1.75, -0.7, settle), follow),
     pelvisPitch: lerp(-0.24, 0, follow),
     torsoPitch: lerp(-0.4, lerp(0.5, -0.12, settle), follow),

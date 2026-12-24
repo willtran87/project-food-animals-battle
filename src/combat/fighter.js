@@ -764,7 +764,8 @@ export class TitanFighter {
     this.hp = Math.max(0, this.hp - finalDamage);
     this.damageTaken += finalDamage;
     const mitPct = hitZone ? Math.round(hitZone.mitigation * 100) : 0;
-    this.boil = clamp(this.boil + 10 * TUNE.boilMul, 0, 100);
+    // A full strike stokes the core; a stray car or one beam tick only warms it
+    this.boil = clamp(this.boil + 10 * Math.min(1, hit.damage / 110) * TUNE.boilMul, 0, 100);
     const massK = clamp(175000 / Math.max(90000, this.spec.weightTons), 0.78, 1.2);
     this.knockVx += hit.knockX * massK;
     this.knockVz += hit.knockZ * massK;

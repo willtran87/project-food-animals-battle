@@ -116,4 +116,65 @@ for (const id of Object.keys(RIGS)) {
   assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 4, `[${id}] walks with a limp (step gaps ${gaps.join(',')})`);
 }
 
+/**
+ * Moves that carry a rival: both hands stay on the body from the lift until the throw, whoever is being thrown, and
+ * the collision solver never has to shove the pair apart.
+ * @type {Array<{ atk: string, key: 'execution' | 'landmark', from: number, to: number, high: boolean, lift: number }>}
+ */
+const CARRIES = [
+  { atk: 'yogurt_yeti', key: 'execution', from: 0.27, to: 0.55, high: false, lift: 34 },
+  { atk: 'melon_mint_mantis', key: 'execution', from: 0.25, to: 0.63, high: false, lift: 40 },
+  ...Object.keys(RIGS).map((atk) => ({ atk, key: /** @type {const} */ ('landmark'), from: 0.2, to: 0.5, high: true, lift: 26 })),
+];
+for (const c of CARRIES) {
+  for (const vicId of Object.keys(RIGS)) {
+    if (vicId === c.atk) continue;
+    const atk = new TitanFighter(0, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (c.atk)], RIGS[c.atk]());
+    const vic = new TitanFighter(1, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (vicId)], RIGS[vicId]());
+    atk.resetAt(0, 6.2 * S, Math.PI);
+    vic.resetAt(0, -6.2 * S, 0);
+    updateTitanAnimation(atk, DT, null);
+    updateTitanAnimation(vic, DT, null);
+    const pm = new PowerMoveDirector({});
+    const landmark = c.key === 'landmark' ? /** @type {any} */ ({ x: 26 * S, z: 4, w: 10, d: 10, h: 40, kind: 'concrete' }) : null;
+    assert.equal(pm.start(atk, vic, c.key, landmark), true);
+    const tag = `[${pm.spec?.id} on ${vicId}]`;
+    const J = atk.rig.joints;
+    const A = vic.rig.anchors;
+    const sides = c.high ? [A.collarL || A.shoulderL, A.collarR || A.shoulderR] : [A.ribL, A.ribR];
+    const hand = J.handL.position.clone();
+    const spot = hand.clone();
+    const last = { L: hand.clone(), R: hand.clone() };
+    let topY = 0;
+    for (let i = 0; i < 400 && pm.active; i++) {
+      pm.update(DT);
+      if (!pm.spec) break;
+      updateTitanAnimation(atk, DT, null);
+      updateTitanAnimation(vic, DT, null);
+      const shove = enforce3DPairClearance(atk, vic);
+      atk.rig.root.updateMatrixWorld(true);
+      vic.rig.root.updateMatrixWorld(true);
+      const p = pm.clock / pm.spec.duration;
+      const at = `at p=${p.toFixed(2)}`;
+      if (p > c.from) assert.ok(shove < 2.5, `${tag} bodies overlap by ${shove.toFixed(2)}u ${at}`);
+      for (const k of /** @type {const} */ (['L', 'R'])) {
+        J[`hand${k}`].getWorldPosition(hand);
+        const near = sides.map((side) => side.getWorldPosition(spot.clone()));
+        let gap = Math.min(...near.map((at0) => hand.distanceTo(at0)));
+        // While a rival is turned over in the grip the hands walk across its belly, between the two ribs
+        if (Math.abs(vic.rig.joints.pelvis.rotation.z) > 0.3) {
+          spot.addVectors(near[0], near[1]).multiplyScalar(0.5);
+          gap = Math.min(gap, hand.distanceTo(spot) - near[0].distanceTo(near[1]) * 0.5);
+        }
+        if (p > c.from && p < c.to) assert.ok(gap < 2.4, `${tag} hand${k} is ${gap.toFixed(2)}u off the body ${at}`);
+        const step = hand.distanceTo(last[k]);
+        if (i > 0) assert.ok(step < 4.2 * S, `${tag} hand${k} jumped ${step.toFixed(2)}u ${at}`);
+        last[k].copy(hand);
+        if (p < c.to) topY = Math.max(topY, near[0].y);
+      }
+    }
+    assert.ok(topY > c.lift, `${tag} rival was only lifted ${topY.toFixed(1)}u`);
+  }
+}
+
 console.log('Motion audit passed: 16 Power Moves free of teleports, impacts held and landing at speed; long even strides on all 4 Titans.');

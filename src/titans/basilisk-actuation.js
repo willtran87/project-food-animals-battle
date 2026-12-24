@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyHydraDefeatHeads } from './defeat.js';
+import { slimInset } from './grip-hold.js';
 import { getBasiliskVictoryHeads } from './victory.js';
 import { CLIMAX_P, flurry, groundBounce, launchOut, strikeTrack } from '../combat/powermove-timing.js';
 
@@ -491,6 +492,7 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
       hydraLunge: pouring ? 0.32 + gulp * 0.05 : -0.5 * coil * (1 - slam) + 0.5 * slam * (1 - slide) - 0.45 * triumph,
       gripPartner: gripW,
       gripHigh: true,
+      gripInset: slimInset(vic, true),
       clawCurl: 1.08,
       armLPitch: lerp(-0.55, -1.7, triumph),
       armRPitch: lerp(-0.55, -1.7, triumph),

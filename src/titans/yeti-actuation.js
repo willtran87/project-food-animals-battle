@@ -1,13 +1,15 @@
 // @ts-check
 /**
  * Glacier Parfait (`yogurt_yeti`) Power Move choreography (`src/titans/yeti-actuation.js`):
- *  - `skyscraper_suplex`: heave, weightless bridge, full-speed drop, bounce.
+ *  - `skyscraper_suplex`: heave, overhead hold, hurled down over the bridge, bounce. The rival hangs from the
+ *    Yeti's hands: its path is solved from the grip, so the hold cannot drift off the body.
  *  - `glacier_avalanche_beatdown`: chest-drum, pounce, three hooks, two-fist overhead hammer, cryo blast.
  */
 import { clamp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { CLIMAX_P, flurry, groundBounce, hangSlam, launchOut } from '../combat/powermove-timing.js';
 import { lerpAngle } from '../combat/powermove-shared.js';
 import { TITAN_SCALE as S } from './defeat.js';
+import { readHold, slimInset } from './grip-hold.js';
 
 const ICE = [0x7ef4ff, 0xffffff, 0xe6456a];
 
@@ -30,12 +32,20 @@ export function choreographYetiPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   return false;
 }
 
+/** Swing angles of the held rival around the shoulders, 0 = straight ahead. */
+const OVERHEAD = 1.62;
+const OVER_BACK = 2.5;
+/** Upper-arm pitch at the end of the throw: past straight overhead, trailing over the back. */
+const ARMS_THROWN = -4.1;
+
 /** @param {any} dir @param {any} atk @param {any} vic @param {number} p @param {number} sinY @param {number} cosY */
 function suplex(dir, atk, vic, p, sinY, cosY) {
   const lockX = dir.vic0.x - sinY * (11.1 * S);
   const lockZ = dir.vic0.z - cosY * (11.1 * S);
+  const gripInset = slimInset(vic);
 
   if (p < 0.26) {
+    dir._carry = null;
     const k = smooth(p / 0.26);
     const kTurn = smooth(clamp(p / 0.14, 0, 1));
     const kClose = smooth(clamp((p - 0.06) / 0.2, 0, 1));
@@ -57,7 +67,7 @@ function suplex(dir, atk, vic, p, sinY, cosY) {
       torsoPitch: 0.16 * kClose + 0.1 * load,
       headPitch: -0.18 * kClose,
       gripPartner: kClose,
-      gripHigh: false,
+      gripInset,
       clawCurl: 1.12,
       jawOpen: 0.3 + 0.3 * load,
     };
@@ -74,44 +84,68 @@ function suplex(dir, atk, vic, p, sinY, cosY) {
   }
 
   if (p < CLIMAX_P) {
-    const arc = hangSlam((p - 0.26) / (CLIMAX_P - 0.26), 0.62, 0.52, 1.55);
-    const ang = arc * Math.PI;
-    const horiz = Math.cos(ang) * lerp(11.1 * S, 17.6 * S, arc);
+    const TOP = 0.52;
+    const arc = hangSlam((p - 0.26) / (CLIMAX_P - 0.26), 0.62, TOP, 1.55);
+    const lift = clamp(arc / TOP, 0, 1);
+    const drop = clamp((arc - TOP) / (1 - TOP), 0, 1);
     atk.x = lockX;
     atk.z = lockZ;
     atk.y = 0;
     atk.yaw = dir.stageYaw;
 
-    vic.x = lockX + sinY * horiz;
-    vic.z = lockZ + cosY * horiz;
-    vic.y = (1 - arc) * 4.2 + Math.pow(Math.max(0, Math.sin(ang)), lerp(0.72, 1, arc)) * (23.4 * S) + arc * 2.4;
+    // Swing the gripped ribs around the shoulders at arm's length: out in front, straight up, then over the back
+    const h = readHold(atk, vic);
+    if (!dir._carry) {
+      const f = (vic.x - atk.x) * sinY + (vic.z - atk.z) * cosY + h.gripF - h.shoulderF;
+      const y = vic.y + h.gripY - h.shoulderY;
+      dir._carry = { ang: Math.atan2(y, f), len: Math.hypot(f, y) };
+    }
+    const swing = lerp(dir._carry.ang, OVERHEAD, lift) + (OVER_BACK - OVERHEAD) * drop;
+    const len = lerp(dir._carry.len, h.reach * 0.94, smooth(clamp(lift / 0.6, 0, 1)));
+    const heldF = h.shoulderF + Math.cos(swing) * len - h.gripF;
+    const heldY = h.shoulderY + Math.sin(swing) * len - h.gripY;
+
+    // The arms run out of reach before the ground does, so the rival is hurled down the last stretch.
+    // It travels outward first and falls second, which carries it around the Yeti's head instead of through it.
+    const hurl = smooth(clamp((drop - 0.18) / 0.6, 0, 1));
+    const fall = Math.pow(clamp((drop - 0.45) / 0.55, 0, 1), 1.4);
+    const fwd = lerp(heldF, -17.6 * S, hurl);
+    vic.x = lockX + sinY * fwd;
+    vic.z = lockZ + cosY * fwd;
+    vic.y = lerp(heldY, 2.4, fall);
     vic.yaw = wrapAngle(dir.stageYaw + Math.PI);
 
-    const bridge = Math.sin(arc * Math.PI * 0.86);
-    const drop = smooth(clamp((arc - 0.52) / 0.48, 0, 1));
+    // Once the hands let go, the arms keep swinging the way they threw
+    const armThrow = -2.42 * lift + (ARMS_THROWN + 2.42) * smooth(clamp(drop / 0.8, 0, 1));
+    const heave = Math.sin(clamp(lift / 0.8, 0, 1) * Math.PI * 0.5);
+    const back = lerp(0.5 * smooth(lift), 1, smooth(drop));
     atk.cinePose = {
-      pelvisY: -1.25 - bridge * 0.35 - drop * 0.1,
-      squashY: 1.08 - 0.04 * drop,
-      pelvisPitch: lerp(-0.48 * bridge, -0.52, drop),
-      torsoPitch: lerp(-0.56 * bridge, -0.62, drop),
-      headPitch: 0.28 * bridge,
-      armLPitch: -2.42 * arc,
-      armRPitch: -2.42 * arc,
+      pelvisY: lerp(lerp(-1.75, -0.5, heave), -1.35, smooth(drop)),
+      squashY: 1 + 0.08 * heave - 0.04 * drop,
+      pelvisPitch: -0.52 * back,
+      torsoPitch: -0.62 * back,
+      headPitch: -0.2 * lift,
+      armLPitch: armThrow,
+      armRPitch: armThrow,
       foreLPitch: -0.55,
       foreRPitch: -0.55,
-      gripPartner: 1 - smooth(clamp((arc - 0.42) / 0.2, 0, 1)),
-      gripHigh: false,
+      gripPartner: 1 - smooth(clamp((drop - 0.42) / 0.3, 0, 1)),
+      gripInset,
+      gripUnder: lift,
+      gripClaw: lerp(1.08, -0.3, hurl),
       jawOpen: 0.92,
     };
-    // Forward somersault: plastron faces the Yeti below, back faces the sky, limbs tucked
+    // Tipped flat over the Yeti's head: belly down on the palms, back to the sky, arms thrown past its head
     vic.cinePose = {
-      pelvisY: -1.1 * arc,
-      pelvisPitch: 1.92 * arc,
-      torsoPitch: 0.24 * Math.sin(ang),
-      armLPitch: 0.58,
-      armRPitch: 0.58,
-      legLPitch: -1.25,
-      legRPitch: -1.25,
+      pelvisY: -0.5 * lift - 0.6 * drop,
+      pelvisPitch: lerp(1.42 * lift, 1.92, drop),
+      torsoPitch: 0.2 * Math.sin(arc * Math.PI),
+      armLPitch: lerp(0.45, -2.05, lift),
+      armRPitch: lerp(0.45, -2.05, lift),
+      armLRoll: lerp(0.58, 0.8, lift),
+      armRRoll: lerp(-0.58, -0.8, lift),
+      legLPitch: lerp(-0.95, -0.5, lift),
+      legRPitch: lerp(-0.95, -0.5, lift),
       jawOpen: 0.86,
     };
     return;
@@ -141,12 +175,13 @@ function suplex(dir, atk, vic, p, sinY, cosY) {
     pelvisPitch: lerp(-0.52, 0, rise),
     torsoPitch: lerp(-0.62, 0.1 - 0.24 * roar, rise),
     headPitch: -0.24 * roar,
-    armLPitch: lerp(-2.42, -0.72, rise),
-    armRPitch: lerp(-2.42, -0.72, rise),
+    armLPitch: lerp(ARMS_THROWN, -0.72, rise),
+    armRPitch: lerp(ARMS_THROWN, -0.72, rise),
     armLRoll: lerp(0.25, 0.62, roar),
     armRRoll: lerp(-0.25, -0.62, roar),
     foreLPitch: -0.55,
     foreRPitch: -0.55,
+    clawCurl: lerp(-0.3, 0.95, rise),
     jawOpen: lerp(0.9, 0.42 + 0.6 * roar, rise),
   };
   vic.cinePose = {

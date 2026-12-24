@@ -659,11 +659,10 @@ export class ArenaEnvironmentController {
         const dz = f.z - bld.z;
         const d = Math.hypot(dx, dz) || 1;
         if (f === breaker) {
-          f.boil = clamp(f.boil + 16 * TUNE.boilMul, 0, 100);
+          f.boil = clamp(f.boil + 10 * TUNE.boilMul, 0, 100);
           continue;
         }
         if (d <= 14.0 + f.spec.radius) {
-          f.boil = clamp(f.boil + 10 * TUNE.boilMul, 0, 100);
           f.balance = clamp(f.balance + 24 * TUNE.staggerMul, 0, f.spec.maxBalance);
           f.receiveHit({
             damage: 36,
@@ -705,7 +704,7 @@ export class ArenaEnvironmentController {
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
       if (f === breaker) {
-        f.boil = clamp(f.boil + 12 * TUNE.boilMul, 0, 100);
+        f.boil = clamp(f.boil + 8 * TUNE.boilMul, 0, 100);
         continue;
       }
       const dx = f.x - bld.x;

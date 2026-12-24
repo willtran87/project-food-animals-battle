@@ -16,6 +16,13 @@ import { applyTortoiseHindLegShellTuck } from './tortoise-actuation.js';
 import { enforce3DGroundFloor } from './volumes.js';
 
 /**
+ * The grip solver writes quaternions, and Three reads those back as angles in -180..180. An arm swung past
+ * overhead would then unwind a full circle to reach a pose written as -240, so take the reading nearest the target.
+ * @param {number} angle @param {number} target
+ */
+const nearestTurn = (angle, target) => angle - Math.PI * 2 * Math.round((angle - target) / (Math.PI * 2));
+
+/**
  * Full-Skeleton Power Move Actuation (`applyFullCinePose`) + World-Space Arm IK Grip!
  * @param {any} fighter
  * @param {any} J
@@ -127,8 +134,10 @@ export function applyFullCinePose(fighter, J, _isTortoise, realDt) {
   const wantRollR = lerp(cp.armRRoll ?? (isVictim ? -0.58 : -0.25), 0.76, shellTuck);
   const wantForeL = lerp(cp.foreLPitch ?? (isVictim ? -0.35 + flailArm * 0.35 : -0.42), -1.32, shellTuck);
   const wantForeR = lerp(cp.foreRPitch ?? (isVictim ? -0.35 - flailArm * 0.35 : -0.42), -1.32, shellTuck);
-  J.armL.rotation.x = damp(J.armL.rotation.x, wantArmL + flailArm + hitArm, kArm, dt);
-  J.armR.rotation.x = damp(J.armR.rotation.x, wantArmR - flailArm + hitArm, kArm, dt);
+  const armTargetL = wantArmL + flailArm + hitArm;
+  const armTargetR = wantArmR - flailArm + hitArm;
+  J.armL.rotation.x = damp(nearestTurn(J.armL.rotation.x, armTargetL), armTargetL, kArm, dt);
+  J.armR.rotation.x = damp(nearestTurn(J.armR.rotation.x, armTargetR), armTargetR, kArm, dt);
   J.armL.rotation.y = damp(J.armL.rotation.y, 0, k, dt);
   J.armR.rotation.y = damp(J.armR.rotation.y, 0, k, dt);
   J.armL.rotation.z = damp(J.armL.rotation.z, wantRollL, kArm, dt);
@@ -167,7 +176,7 @@ export function applyFullCinePose(fighter, J, _isTortoise, realDt) {
 
   if (shellTuck > 0.02) {
     applyTortoiseHindLegShellTuck(fighter, J, shellTuck, dt);
-  } else if ((fighter.y || 0) < 0.85 && Math.abs(cp.pelvisPitch || 0) < 0.65 && (cp.pelvisY || 0) > -2.8) {
+  } else if ((fighter.y || 0) < 0.85 && Math.abs(cp.pelvisPitch || 0) < 0.65 && Math.abs(cp.pelvisRoll || 0) < 0.65 && (cp.pelvisY || 0) > -2.8) {
     stepPlantedGait(fighter, dt, null);
     applyPlantedLegIK(fighter);
     // Feather out hyper-folded two-bone leg IK when a victim's pelvis is crushed deep (`pelvisY < -1.05`)
