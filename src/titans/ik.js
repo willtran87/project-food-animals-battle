@@ -17,6 +17,43 @@ const _qKneeW = new THREE.Quaternion();
 const _qFootW = new THREE.Quaternion();
 const _eFootW = new THREE.Euler(0, 0, 0, 'YXZ');
 
+/**
+ * Long-stride profile per species for free travel. A titan's legs reach ~8u from the hip, so steps cover most of
+ * that and cadence falls out of speed (~2-3 steps/s) instead of scurrying at 6-8.
+ *  - `reach`: half-stride as a share of grounded leg reach
+ *  - `swing` / `minSwing`: seconds a foot spends in the air, at a crawl and at full charge
+ *  - `vault`: how far the hips rise over the planted leg and sink between steps
+ *  - `lift`: knee height
+ * @type {Record<string, { reach: number, swing: number, minSwing: number, vault: number, lift: number }>}
+ */
+const STRIDE = {
+  sandwich_tortoise: { reach: 0.56, swing: 0.5, minSwing: 0.33, vault: 0.26, lift: 1.08 }, // ponderous stomp
+  yogurt_yeti: { reach: 0.59, swing: 0.47, minSwing: 0.3, vault: 0.32, lift: 0.94 }, // rolling lope
+  boba_basilisk: { reach: 0.57, swing: 0.44, minSwing: 0.29, vault: 0.18, lift: 0.88 }, // low glide
+  melon_mint_mantis: { reach: 0.52, swing: 0.34, minSwing: 0.23, vault: 0.16, lift: 0.98 }, // quick, high-stepping stalk
+};
+
+/**
+ * Live stride for free travel, or null when footwork belongs to combat (attacks, brace, grapple, knockback).
+ * @param {any} fighter @param {number} speed @param {number} knockSpeed @param {number} strafeRatio @param {number} turnSpeed
+ */
+function getLongStride(fighter, speed, knockSpeed, strafeRatio, turnSpeed) {
+  const st = STRIDE[fighter.spec?.id];
+  if (!st || fighter.phase !== 'idle' || fighter.currentMove || speed < 3 || knockSpeed > 2) return null;
+  const ik = fighter.rig.ikSpec;
+  const S = fighter.rig.root?.scale?.y || 1;
+  const leg = (ik.L1 + ik.L2) * 0.985;
+  const vert = ik.hipY + (ik.hipOffsetL ? ik.hipOffsetL[1] : 0) - ik.footH;
+  const reach = Math.sqrt(Math.max(2.5, leg * leg - vert * vert)) * S;
+  const w = smoother(clamp((speed - 3) / 11, 0, 1));
+  const half = reach * st.reach * lerp(0.5, 1, w) * (1 - strafeRatio * 0.38) * (1 - 0.42 * clamp((turnSpeed - 0.9) / 2.4, 0, 1));
+  const swing = Math.max(st.minSwing, st.swing - speed * 0.0062);
+  // Double support left over once stance covers the full stride: keeps left and right exactly half a cycle apart
+  const dwell = clamp(((2 * half) / speed - swing) * 0.5, 0.015, 0.4);
+  // Reach further ahead than the foot is allowed to trail, or the shin folds flat over a planted sole
+  return { half, ahead: half * 1.36, back: half * 0.64, swing, dwell, w, vault: st.vault, lift: st.lift };
+}
+
 /** @param {any} fighter */
 export function createGaitState(fighter) {
   const spec = fighter.rig?.ikSpec;
@@ -69,6 +106,9 @@ export function createGaitState(fighter) {
     landingSquash: 0,
     landingVel: 0,
     gallopPhase: 0,
+    vaultY: 0,
+    sinceLand: 9,
+    striding: false,
     initialized: true,
   };
 }
@@ -109,6 +149,9 @@ export function snapGaitFeet(fighter) {
   g.powerStepKey = '';
   g.landingSquash = 0;
   g.landingVel = 0;
+  g.vaultY = 0;
+  g.sinceLand = 9;
+  g.striding = false;
 }
 
 /**
@@ -209,6 +252,16 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
     return;
   }
 
+  const stride = getLongStride(fighter, speed, knockSpeed, strafeRatio, turnSpeed);
+  if (stride && !g.striding) {
+    // Push off with whichever foot is already trailing
+    const along = (/** @type {any} */ f) => (f.wx - fighter.x) * totVx + (f.wz - fighter.z) * totVz;
+    g.nextLead = along(g.feet[0]) <= along(g.feet[1]) ? 0 : 1;
+    g.sinceLand = 9;
+  }
+  g.striding = Boolean(stride);
+  g.sinceLand = (g.sinceLand || 0) + dt;
+
   let steppingCount = 0;
   let minStepProg = 1;
   let stanceBias = 0;
@@ -231,6 +284,7 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       f.wy = 0;
       f.wyaw = f.toYaw;
       f.anklePitch = 0;
+      g.sinceLand = 0;
 
       const isGrappling = fighter.phase === 'clinch' || fighter.phase === 'grapple';
       const weight = clamp(
@@ -249,6 +303,20 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
     } else {
       const rigScale = rig.root?.scale?.y || 1;
       const isTortoise = fighter.spec?.id === 'sandwich_tortoise';
+
+      // Long strides keep aiming at where the hip will be, so launches lengthen and turns bend the step mid-swing
+      if (stride && f.t < 0.62) {
+        const sideSign = f.idx === 0 ? 1 : -1;
+        const ahead = (1 - f.t) * f.stepDur + stride.ahead / speed;
+        const aimYaw = fighter.yaw + clamp((fighter.angVel || 0) * f.stepDur * 0.6, -0.42, 0.42);
+        const aSin = Math.sin(aimYaw);
+        const aCos = Math.cos(aimYaw);
+        const wide = f.homeX * (1 + strafeRatio * 0.16);
+        const aimK = 1 - Math.exp(-13 * dt);
+        f.toX += (fighter.x + totVx * ahead + aCos * wide + aSin * (f.homeZ + sideSign * 0.1) - f.toX) * aimK;
+        f.toZ += (fighter.z + totVz * ahead - aSin * wide + aCos * (f.homeZ + sideSign * 0.1) - f.toZ) * aimK;
+        f.toYaw += angleDiff(f.toYaw, aimYaw) * aimK;
+      }
 
       // Keep in-flight landing target strictly inside grounded leg reach of the predicted touchdown hip (prevents braking/pivot over-reach)!
       if (f.t < 0.96) {
@@ -312,7 +380,7 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
       const distLiftScale = clamp(stepDist / (2.65 * rigScale), 0.45, 1.0);
       const liftScale = (isTortoise
         ? clamp(1.0 + speed * 0.016 + momentum * 0.14, 1.0, 1.24)
-        : clamp(1.02 + speed * 0.024 + momentum * 0.18 + strafeRatio * 0.12, 1.02, 1.46)) * distLiftScale;
+        : clamp(1.02 + speed * 0.024 + momentum * 0.18 + strafeRatio * 0.12, 1.02, 1.46)) * distLiftScale * (stride ? stride.lift : 1);
       f.wy = liftBell * ik.stepHeight * rigScale * liftScale;
 
       // 4-Stage Vertebrate Heel-to-Toe Foot Roll (`-pitch` = toes dorsiflexed UP, `+pitch` = toes plantarflexed DOWN):
@@ -339,6 +407,11 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
   if (steppingCount === 0) {
     g.stanceArcY = damp(g.stanceArcY || 0, 0, 12, dt);
   }
+
+  // Inverted-pendulum vault: hips ride up over the planted leg and sink into double support
+  const vaultAmp = stride ? stride.vault * stride.w : 0;
+  const vaultBell = steppingCount > 0 ? Math.sin(clamp(minStepProg, 0, 1) * Math.PI) : 0;
+  g.vaultY = damp(g.vaultY || 0, vaultAmp * (vaultBell * 1.8 - 0.55), 16, dt);
 
   const rigScale = rig.root?.scale?.y || 1;
   const mv = fighter.currentMove;
@@ -400,12 +473,46 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
         : speed > 22
           ? 0.54
           : 0.66;
+  // Feet left wide by a long stride gather fast, before the hips can rotate past them
+  let stretch = 0;
+  if (!stride && !isGrappling) {
+    for (const f of g.feet) {
+      if (f.stepping) continue;
+      const ex = fighter.x + rightX * f.homeX + sinY * f.homeZ - f.wx;
+      const ez = fighter.z + rightZ * f.homeX + cosY * f.homeZ - f.wz;
+      stretch = Math.max(stretch, clamp((Math.hypot(ex, ez) / rigScale - 1.9) / 2.2, 0, 1));
+    }
+  }
   const allowOverlapStep =
-    (speed > 11.8 || turnSpeed > 1.15 || isCombatStance || (isGrappling && (speed > 3.2 || turnSpeed > 0.55))) &&
+    (stretch > 0.2 || speed > 11.8 || turnSpeed > 1.15 || isCombatStance || (isGrappling && (speed > 3.2 || turnSpeed > 0.55))) &&
     steppingCount === 1 &&
-    minStepProg > overlapGate;
+    minStepProg > lerp(overlapGate, 0.34, stretch);
 
-  if ((steppingCount === 0 || allowOverlapStep) && fighter.phase !== 'toppled') {
+  if (stride) {
+    const foot = g.feet[g.nextLead];
+    const behind = -((foot.wx - fighter.x) * totVx + (foot.wz - fighter.z) * totVz) / speed;
+    const twisted = Math.abs(angleDiff(foot.wyaw, fighter.yaw)) > 0.5;
+    const due = steppingCount === 0 && (g.sinceLand >= stride.dwell || twisted || behind > stride.back * 1.2);
+    const late = steppingCount === 1 && minStepProg > 0.74 && behind > stride.back * 1.5;
+    if (!foot.stepping && (due || late)) {
+      const sideSign = foot.idx === 0 ? 1 : -1;
+      // First step from a standstill is short and quick, so the other foot is not dragged behind
+      const swing = stride.swing * (g.sinceLand > 1 ? 0.62 : 1);
+      const lead = swing + stride.ahead / speed;
+      const wide = foot.homeX * (1 + strafeRatio * 0.16);
+      const zOff = foot.homeZ + sideSign * 0.1;
+      foot.fromX = foot.wx;
+      foot.fromZ = foot.wz;
+      foot.fromYaw = foot.wyaw;
+      foot.toX = fighter.x + totVx * lead + rightX * wide + sinY * zOff;
+      foot.toZ = fighter.z + totVz * lead + rightZ * wide + cosY * zOff;
+      foot.toYaw = fighter.yaw;
+      foot.stepDur = swing;
+      foot.t = 0;
+      foot.stepping = true;
+      g.nextLead = 1 - foot.idx;
+    }
+  } else if ((steppingCount === 0 || allowOverlapStep) && fighter.phase !== 'toppled') {
     let pick = /** @type {typeof g.feet[0] | null} */ (null);
     let worstScore = 0;
 
@@ -440,13 +547,13 @@ export function stepPlantedGait(fighter, dt, onFootstep) {
     if (pick) {
       const isTortoise = fighter.spec?.id === 'sandwich_tortoise';
       const sideSign = pick.idx === 0 ? 1 : -1;
-      const stepDur = isGrappling
+      const stepDur = (1 - 0.52 * stretch) * (isGrappling
         ? clamp(0.24 - speed * 0.008 - turnSpeed * 0.038, 0.12, 0.24)
         : isCombatStance && speed < 8
           ? 0.16
           : isTortoise
             ? clamp(0.46 - speed * 0.011 - turnSpeed * 0.052, 0.19, 0.46)
-            : clamp(0.5 - speed * 0.011 - turnSpeed * 0.058, 0.16, 0.5);
+            : clamp(0.5 - speed * 0.011 - turnSpeed * 0.058, 0.16, 0.5));
       // True Symmetric Stride Prediction bounded by comfortable grounded leg reach (`maxTotalLead`):
       // Leads far enough ahead of `V * stepDur` to land in front of the moving hip, while guaranteeing
       // 100% grounded sole contact even if the fighter brakes abruptly from full sprint to a dead stop mid-step!

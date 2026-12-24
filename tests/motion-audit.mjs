@@ -1,0 +1,119 @@
+// @ts-check
+/**
+ * Motion quality audit (`tests/motion-audit.mjs`):
+ *  1. All 16 Power Moves: no single-frame teleport for either Titan, tempo-warped clock never skips the climax,
+ *     impact hold is real, the scene ends, and damage lands exactly once.
+ *  2. Slams and throws arrive at speed (an eased-out landing reads as weightless).
+ *  3. Every numbered hit beat fires once, in order.
+ *  4. Free travel uses long strides at a titan-scale cadence, with left and right evenly spaced.
+ */
+import assert from 'node:assert/strict';
+import { TITAN_SPECS } from '../src/titans/specs.js';
+import { TITAN_SCALE as S } from '../src/titans/defeat.js';
+import { enforce3DPairClearance } from '../src/titans/volumes.js';
+import { updateTitanAnimation } from '../src/titans/anim.js';
+import { TitanFighter } from '../src/combat/fighter.js';
+import { PowerMoveDirector } from '../src/combat/powermoves.js';
+import { CLIMAX_P, flurry, hangSlam, powerMoveTempo, strikeTrack } from '../src/combat/powermove-timing.js';
+import { buildSandwichTortoiseRig } from '../src/titans/tortoise-model.js';
+import { buildYogurtYetiRig } from '../src/titans/yeti-model.js';
+import { buildBobaBasiliskRig } from '../src/titans/basilisk-model.js';
+import { buildMelonMintMantisRig } from '../src/titans/mantis-model.js';
+
+const DT = 1 / 60;
+/** @type {Record<string, () => any>} */
+const RIGS = {
+  sandwich_tortoise: buildSandwichTortoiseRig,
+  yogurt_yeti: buildYogurtYetiRig,
+  boba_basilisk: buildBobaBasiliskRig,
+  melon_mint_mantis: buildMelonMintMantisRig,
+};
+
+// Tempo curves keep each scene at its authored length before impact holds are added
+for (const id of ['default', 'skyscraper_suplex', 'banquet_crater_press', 'twin_scythe_skyscraper_bisection']) {
+  let time = 0;
+  for (let i = 0; i < 4000; i++) time += 1 / 4000 / powerMoveTempo(id, (i + 0.5) / 4000);
+  assert.ok(Math.abs(time - 1) < 0.01, `[${id}] tempo curve changes scene length (${time.toFixed(3)}x)`);
+}
+assert.ok(hangSlam(1) - hangSlam(0.98) > 0.03, 'hangSlam must arrive at speed');
+for (let i = 1; i <= 600; i++) {
+  const step = Math.abs(flurry(i / 600, 3).swing - flurry((i - 1) / 600, 3).swing);
+  assert.ok(step < 0.08, `flurry swing jumped ${step.toFixed(3)} at ${i}`);
+  const track = Math.abs(strikeTrack(i / 600, 3, 1) - strikeTrack((i - 1) / 600, 3, 1));
+  assert.ok(track < 0.06, `strikeTrack jumped ${track.toFixed(3)} at ${i}`);
+}
+
+/** Least speed (units / frame) the moving body must carry into contact. @type {Record<string, number>} */
+const IMPACT_SPEED = { skyscraper_suplex: 1.8, mint_wing_izuna_piledriver: 1.3, triple_straw_siphon: 0.8, landmark: 0.8 };
+
+for (const id of Object.keys(RIGS)) {
+  for (const key of ['execution', 'apex', 'landmark', 'beam_win']) {
+    const spec = TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (id)];
+    const vicId = id === 'yogurt_yeti' ? 'sandwich_tortoise' : 'yogurt_yeti';
+    const atk = new TitanFighter(0, spec, RIGS[id]());
+    const vic = new TitanFighter(1, TITAN_SPECS[vicId], RIGS[vicId]());
+    const gap = key === 'beam_win' ? 14 : 6.2;
+    atk.resetAt(0, gap * S, Math.PI);
+    vic.resetAt(0, -gap * S, 0);
+    updateTitanAnimation(atk, DT, null);
+    updateTitanAnimation(vic, DT, null);
+    const hp0 = vic.hp;
+    const pm = new PowerMoveDirector({});
+    const landmark = key === 'landmark' ? /** @type {any} */ ({ x: 26 * S, z: 4, w: 10, d: 10, h: 40, kind: 'concrete' }) : null;
+    assert.equal(pm.start(atk, vic, /** @type {any} */ (key), landmark), true);
+    const pmSpec = spec.powerMoves[key];
+    const label = `${id} ${pmSpec.id}`;
+
+    /** @type {number[]} */
+    const speed = [];
+    let climaxFrame = -1;
+    let heldFrames = 0;
+    let lastBeat = -1;
+    let frames = 0;
+    for (; frames < 400 && pm.active; frames++) {
+      const a0 = [atk.x, atk.y || 0, atk.z];
+      const v0 = [vic.x, vic.y || 0, vic.z];
+      pm.update(DT);
+      assert.ok(pm._beatBlowIdx >= lastBeat || !pm.active, `[${label}] hit beats ran out of order`);
+      lastBeat = pm._beatBlowIdx;
+      if (climaxFrame < 0 && pm.climaxApplied) {
+        climaxFrame = frames;
+        assert.ok(Math.abs(pm.clock / pmSpec.duration - CLIMAX_P) < 1e-6, `[${label}] climax pose was skipped`);
+      } else if (climaxFrame >= 0 && pm._hold > 0 && frames < climaxFrame + 14) heldFrames++;
+      updateTitanAnimation(atk, DT, null);
+      updateTitanAnimation(vic, DT, null);
+      enforce3DPairClearance(atk, vic);
+      const dA = Math.hypot(atk.x - a0[0], (atk.y || 0) - a0[1], atk.z - a0[2]);
+      const dV = Math.hypot(vic.x - v0[0], (vic.y || 0) - v0[1], vic.z - v0[2]);
+      assert.ok(dA < 1.85 * S, `[${label}] attacker jumped ${dA.toFixed(2)}u at frame ${frames}`);
+      assert.ok(dV < 1.95 * S, `[${label}] victim jumped ${dV.toFixed(2)}u at frame ${frames}`);
+      speed.push(dV);
+    }
+    assert.equal(pm.active, false, `[${label}] never finished`);
+    assert.ok(heldFrames >= 4, `[${label}] impact hold lasted only ${heldFrames} frames`);
+    assert.equal(vic.hp, hp0 - pmSpec.damage, `[${label}] damage must land exactly once`);
+    const need = IMPACT_SPEED[pmSpec.id] ?? IMPACT_SPEED[key];
+    if (need) {
+      const into = speed.slice(climaxFrame - 5, climaxFrame).reduce((a, b) => a + b, 0) / 5;
+      assert.ok(into >= need, `[${label}] victim reached impact at ${into.toFixed(2)}u/frame, needs ${need}`);
+    }
+  }
+
+  // Cadence and rhythm across a steady walk
+  const f = new TitanFighter(0, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (id)], RIGS[id]());
+  f.resetAt(0, 0, 0);
+  /** @type {number[]} */
+  const steps = [];
+  for (let i = 0; i < 360; i++) {
+    f.update({ dt: DT, wishX: 0, wishZ: 1, targetYaw: 0, charge: false });
+    updateTitanAnimation(f, DT, () => {
+      if (i >= 120) steps.push(i);
+    });
+  }
+  const cadence = steps.length / 4;
+  assert.ok(cadence >= 1.6 && cadence <= 4.2, `[${id}] walks at ${cadence.toFixed(1)} steps/s`);
+  const gaps = steps.slice(1).map((v, i) => v - steps[i]);
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 4, `[${id}] walks with a limp (step gaps ${gaps.join(',')})`);
+}
+
+console.log('Motion audit passed: 16 Power Moves free of teleports, impacts held and landing at speed; long even strides on all 4 Titans.');

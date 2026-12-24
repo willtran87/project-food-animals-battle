@@ -575,8 +575,9 @@ function _solveCoupledArmIK(fighter) {
     const pw = clamp(fighter.cinePose.punchPartner, 0, 1);
     const swing = fighter.cinePose.punchSwing || 0;
     // Alternating left/right 3D surface-aimed mauling blows directly onto victim's chin & chest!
-    const lThrust = clamp(0.5 + swing * 0.65, 0, 1);
-    const rThrust = clamp(0.5 - swing * 0.65, 0, 1);
+    const both = Boolean(fighter.cinePose.punchBoth);
+    const lThrust = both ? 1 : clamp(0.5 + swing * 0.65, 0, 1);
+    const rThrust = both ? 1 : clamp(0.5 - swing * 0.65, 0, 1);
 
     sampleSurfaceTarget(pAnchors, pAnchors.shoulderR, _ptA, _wNorm, 0.1);
     sampleSurfaceTarget(pAnchors, pAnchors.chin, _wTarget, _hx, 0.1);

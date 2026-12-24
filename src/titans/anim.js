@@ -13,11 +13,11 @@ import { applySpeciesLocomotionAndIdles, blendPoseTransition } from './locomotio
 import {
   applyContactLeanAndHitFold,
   applyCoupledGrapplePose,
-  applyFullCinePose,
   ensureActuationState,
   springJoint,
   updateSecondarySprings,
 } from './grapple-anim.js';
+import { applyFullCinePose } from './cine-pose.js';
 import { applyPlantedLegIK, clampPelvisForPlantedReach, snapGaitFeet, stepPlantedGait } from './ik.js';
 import { clampFusedCarapaceTwist, enforce3DGroundFloor } from './volumes.js';
 import { updateBasiliskHydraHeads } from './basilisk-actuation.js';
@@ -282,6 +282,13 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     }
   }
 
+  // Whole-body inertia: tons of mass tip into a launch, get carried past a stop, then rock back upright
+  const freeMove = fighter.isAlive && fighter.phase === 'idle' && !fighter.currentMove;
+  const accel = freeMove ? fighter._gait?.accelFwd || 0 : 0;
+  act.leanV = (act.leanV || 0) + (accel * 0.105 - 42 * (act.lean || 0) - 6.8 * (act.leanV || 0)) * safeDt;
+  act.lean = clamp((act.lean || 0) + act.leanV * safeDt, -0.2, 0.22);
+  const lean = act.lean;
+
   const speedBankFactor = smoother(clamp((speed - 5.5) / 15.0, 0, 1));
   const wantBank = clamp(-(fighter.angVel || 0) * 0.015 * speedBankFactor, -0.055, 0.055);
   act.bankRoll = damp(act.bankRoll, wantBank, 9.5, safeDt);
@@ -292,8 +299,13 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   const { evalPNorm, evalTime, isSteppedPhase } = getPixelSteppedPoseTiming(fighter, rawPNorm, speed);
 
   const strideDiffZ = gait
-    ? ((gait.feet[0].wz - gait.feet[1].wz) * Math.cos(fighter.yaw) + (gait.feet[0].wx - gait.feet[1].wx) * Math.sin(fighter.yaw)) * 0.085
+    ? ((gait.feet[0].wz - gait.feet[1].wz) * Math.cos(fighter.yaw) + (gait.feet[0].wx - gait.feet[1].wx) * Math.sin(fighter.yaw)) * 0.036
     : 0;
+  // The chest answers the hips a beat late, and the arms a beat after that
+  act.strideChest = damp(act.strideChest || 0, strideDiffZ, 13, safeDt);
+  act.strideArm = damp(act.strideArm || 0, act.strideChest, 12, safeDt);
+  const strideChest = act.strideChest;
+  const strideArm = act.strideArm * 1.2;
   // Non-metronomic golden-ratio harmonic idle prowl wave so breathing/weight-shifting never feels looped!
   const pArg = evalTime * 1.92 + fighter.slot * 1.9;
   const prowl = Math.sin(pArg) * 0.76 + Math.sin(pArg * 1.618 + 1.1) * 0.24;
@@ -332,31 +344,31 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   const breathClaw = -breath * 0.065 * idleFactor;
   const P = {
     pelvisX: (gait ? gait.hipSwayX : 0) + prowl * 0.28 * idleFactor,
-    pelvisY: hipBaseY + stepSquash + breathDeep * 0.62 - athleticCrouch - Math.abs(prowl) * 0.1 * idleFactor,
+    pelvisY: hipBaseY + stepSquash + breathDeep * 0.62 - athleticCrouch - Math.abs(prowl) * 0.1 * idleFactor - Math.abs(lean) * 3.2,
     pelvisZ: sprintBlend * 0.24 + momentum * 0.18,
-    pelvisPitch: -0.01 + sprintBlend * 0.06 + momentum * 0.05,
-    pelvisYaw: strideDiffZ * 0.62 - turnLead * 0.14,
+    pelvisPitch: -0.01 + sprintBlend * 0.06 + momentum * 0.05 + lean * 0.24,
+    pelvisYaw: strideDiffZ * 0.4 - turnLead * 0.14,
     pelvisRoll: (gait ? -gait.hipSwayX * 0.06 : 0) + contra * 0.06 + act.bankRoll * 0.35 - prowl * 0.025 * idleFactor,
     wantSquashY: 1.0,
-    spinePitch: (isTortoise ? 0.01 : 0.015) - spineBreath * 0.08 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.09,
-    spineYaw: -strideDiffZ * 1.08 + turnLead * 0.24 + prowlSpine * 0.12 * idleFactor,
+    spinePitch: (isTortoise ? 0.01 : 0.015) - spineBreath * 0.08 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.09 + lean * 0.42,
+    spineYaw: -strideChest * 0.44 + turnLead * 0.24 + prowlSpine * 0.12 * idleFactor,
     spineRoll: (gait ? gait.hipSwayX * 0.05 : 0) - contra * 0.045 + act.bankRoll * 0.55 + prowlSpine * 0.025 * idleFactor,
-    torsoPitch: (isTortoise ? 0.015 : 0.02) - spineBreath * 0.13 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.11,
-    torsoYaw: -strideDiffZ * 1.32 + turnLead * 0.34 + prowlTorso * 0.18 * idleFactor,
+    torsoPitch: (isTortoise ? 0.015 : 0.02) - spineBreath * 0.13 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.11 + lean * 0.4,
+    torsoYaw: -strideChest * 0.58 + turnLead * 0.34 + prowlTorso * 0.18 * idleFactor,
     torsoRoll: -contra * 0.03,
-    neck1Pitch: 0.02 + neckBreath * 0.26 - sprintBlend * 0.06 - momentum * 0.05 + stepSquash * 0.13,
-    neck1Yaw: gazeYaw * 0.48 + turnLead * 0.58 + strideDiffZ * 0.38 - prowlTorso * 0.1 * idleFactor,
+    neck1Pitch: 0.02 + neckBreath * 0.26 - sprintBlend * 0.06 - momentum * 0.05 + stepSquash * 0.13 - lean * 0.45,
+    neck1Yaw: gazeYaw * 0.48 + turnLead * 0.58 + strideChest * 0.32 - prowlTorso * 0.1 * idleFactor,
     neck2Pitch: 0.01 + gazePitch * 0.45 - sprintBlend * 0.05 - momentum * 0.04 + headStepLag * 0.35,
-    neck2Yaw: gazeYaw * 0.58 + turnLead * 0.72 + strideDiffZ * 0.24,
+    neck2Yaw: gazeYaw * 0.58 + turnLead * 0.72 + strideChest * 0.26,
     headPitch: -0.02 + gazePitch * 0.55 - neckBreath * 0.12 - sprintBlend * 0.05 + stepSquash * 0.08 + headStepLag * 0.65 + Math.cos(evalTime * 2.8) * 0.045 * idleFactor,
     headYaw: turnLead * 1.06 + prowl * 0.11 * idleFactor,
     headRoll: contra * 0.035,
     browPitch: 0.1 + sprintBlend * 0.2 + momentum * 0.18,
     jawOpen: 0.12 + Math.max(0, breath) * (0.1 + exertion * 0.11) + sprintBlend * 0.26 + momentum * 0.22,
-    clavLYaw: strideDiffZ * 0.36 + turnLead * 0.14 - breath * 0.036 * idleFactor,
-    clavRYaw: strideDiffZ * 0.36 + turnLead * 0.14 + breath * 0.036 * idleFactor,
-    armLPitch: strideDiffZ * armPump - 0.48 + prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
-    armRPitch: -strideDiffZ * armPump - 0.48 - prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
+    clavLYaw: strideArm * 0.36 + turnLead * 0.14 - breath * 0.036 * idleFactor,
+    clavRYaw: strideArm * 0.36 + turnLead * 0.14 + breath * 0.036 * idleFactor,
+    armLPitch: strideArm * armPump - 0.48 + prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
+    armRPitch: -strideArm * armPump - 0.48 - prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
     armLYaw: 0,
     armRYaw: 0,
     armLRoll: (isTortoise ? 0.32 : 0.28) + breath * 0.034 * idleFactor,
@@ -376,7 +388,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   applySpeciesLocomotionAndIdles(
     fighter,
     gait,
-    { speed, sprintBlend, momentum, boilRatio, woundRatio, idleFactor, prowl, strideDiffZ },
+    { speed, sprintBlend, momentum, boilRatio, woundRatio, idleFactor, prowl, strideDiffZ: strideArm },
     P
   );
 

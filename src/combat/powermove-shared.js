@@ -1,0 +1,215 @@
+// @ts-check
+/**
+ * Power Moves every Titan shares: the landmark hammer-throw and the beam-clash overpower
+ * (`src/combat/powermove-shared.js`). Species finishers live in `src/titans/*-actuation.js`.
+ */
+import { angleDiff, clamp, lerp, smooth, wrapAngle } from '../core/util.js';
+import { TITAN_SCALE as S } from '../titans/defeat.js';
+import { CLIMAX_P, groundBounce, launchOut } from './powermove-timing.js';
+
+/** @param {number} a @param {number} b @param {number} t */
+export function lerpAngle(a, b, t) {
+  return wrapAngle(a + angleDiff(a, b) * clamp(t, 0, 1));
+}
+
+/** Beam outer / core colours by species. @type {Record<string, [number, number]>} */
+const BEAM = {
+  sandwich_tortoise: [0xffbe2a, 0xfff8cf],
+  boba_basilisk: [0xb668ff, 0xfff0d6],
+  melon_mint_mantis: [0x4ee878, 0xf2ffb8],
+  yogurt_yeti: [0x68eeff, 0xffffff],
+};
+
+/** Release point of the hammer throw on the choreography clock. */
+const RELEASE_P = 0.55;
+
+/**
+ * @param {any} dir PowerMoveDirector
+ * @param {KB.PowerMoveSpec} pm
+ * @param {any} atk @param {any} vic
+ * @param {number} p @param {number} sinY @param {number} cosY
+ * @returns {boolean}
+ */
+export function choreographSharedPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
+  if (pm.trigger === 'landmark') {
+    hammerThrow(dir, atk, vic, p, sinY, cosY);
+    return true;
+  }
+  if (pm.trigger === 'beam_win') {
+    beamOverpower(dir, atk, vic, p, sinY, cosY);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Winds up against the turn, spins faster and faster, and lets go at top speed so the rival leaves the
+ * hands already flying and hits the building at the climax.
+ * @param {any} dir @param {any} atk @param {any} vic @param {number} p @param {number} sinY @param {number} cosY
+ */
+function hammerThrow(dir, atk, vic, p, sinY, cosY) {
+  const comX = lerp(dir.atk0.x, dir.vic0.x, 0.22);
+  const comZ = lerp(dir.atk0.z, dir.vic0.z, 0.22);
+  const rAtk0 = dir.entrySep * 0.22;
+  const rVic0 = dir.entrySep * 0.78;
+  const rAtkEnd = 2.45 * S;
+  const rVicEnd = 12.9 * S;
+
+  const bldX = dir.landmark ? dir.landmark.x : comX + sinY * (18 * S);
+  const bldZ = dir.landmark ? dir.landmark.z : comZ + cosY * (18 * S);
+  const relX = comX + sinY * rVicEnd;
+  const relZ = comZ + cosY * rVicEnd;
+  const impX = lerp(relX, bldX, 0.76);
+  const impZ = lerp(relZ, bldZ, 0.76);
+
+  let totalTurn = angleDiff(dir.pairYaw, dir.stageYaw);
+  if (totalTurn * dir.hemiSign < Math.PI * 0.68) totalTurn += dir.hemiSign * Math.PI * 2;
+  if (Math.abs(totalTurn) > Math.PI * 1.45) totalTurn -= Math.sign(totalTurn) * Math.PI * 2;
+  const turnDir = Math.sign(totalTurn) || dir.hemiSign;
+
+  if (p < RELEASE_P) {
+    const u = p / RELEASE_P;
+    // Small counter-rotation first, then a building spin that is fastest at the moment of release
+    const coil = Math.sin(clamp(u / 0.3, 0, 1) * Math.PI) * 0.16;
+    const spin = Math.pow(u, 1.75);
+    const reach = smooth(clamp(u * 1.15, 0, 1));
+    const curYaw = wrapAngle(dir.pairYaw + totalTurn * spin - turnDir * coil);
+    const cSin = Math.sin(curYaw);
+    const cCos = Math.cos(curYaw);
+    const curRAtk = lerp(rAtk0, rAtkEnd, reach);
+    const curRVic = lerp(rVic0, rVicEnd, reach);
+
+    atk.x = comX - cSin * curRAtk;
+    atk.z = comZ - cCos * curRAtk;
+    atk.y = lerp(dir.atk0.y, 0, clamp(p * 4, 0, 1));
+    atk.angVel = turnDir * lerp(1.2, 5.2, spin);
+    atk.yaw = lerpAngle(dir.atk0.yaw, curYaw, clamp(p * 8, 0, 1));
+
+    vic.x = comX + cSin * curRVic;
+    vic.z = comZ + cCos * curRVic;
+    // Centrifugal lift: the feet leave the street as the spin picks up
+    vic.y = lerp(dir.vic0.y, 7.4, smooth(clamp((u - 0.22) / 0.78, 0, 1)));
+    vic.yaw = wrapAngle(curYaw + Math.PI);
+
+    const grabIn = smooth(clamp(p / 0.08, 0, 1));
+    const letGo = 1 - smooth(clamp((p - (RELEASE_P - 0.045)) / 0.045, 0, 1));
+    atk.cinePose = {
+      pelvisY: -1.7 * grabIn + 0.55 * spin,
+      pelvisPitch: -0.24 * spin,
+      pelvisRoll: -turnDir * 0.1 * spin,
+      torsoPitch: lerp(0.16 * grabIn, -0.4, spin),
+      torsoYaw: turnDir * (0.24 * letGo - 0.3 * coil),
+      headPitch: -0.26 * spin,
+      gripPartner: grabIn * letGo,
+      gripHigh: true,
+      jawOpen: lerp(0.4, 1.0, spin),
+    };
+    vic.cinePose = {
+      pelvisPitch: 0.74 * smooth(u),
+      pelvisRoll: turnDir * 0.26 * spin,
+      torsoPitch: 0.08 * spin,
+      headPitch: -0.92 * spin,
+      legLPitch: -0.75 * spin,
+      legRPitch: -0.55 * spin,
+      jawOpen: 0.88,
+    };
+    return;
+  }
+
+  // Flight carries the release speed; the climax is the wall
+  const fly = clamp((p - RELEASE_P) / (CLIMAX_P - RELEASE_P), 0, 1);
+  const fall = clamp((p - CLIMAX_P) / 0.2, 0, 1);
+  const follow = launchOut((p - RELEASE_P) / 0.14, 2.4);
+  const settle = smooth(clamp((p - 0.74) / 0.2, 0, 1));
+  atk.x = comX - sinY * rAtkEnd + sinY * 2.2 * follow;
+  atk.z = comZ - cosY * rAtkEnd + cosY * 2.2 * follow;
+  atk.y = 0;
+  atk.angVel = 0;
+  atk.yaw = dir.stageYaw;
+
+  const drive = Math.pow(fly, 1.12);
+  vic.x = lerp(relX, impX, drive);
+  vic.z = lerp(relZ, impZ, drive);
+  // Slams in high on the facade, hangs in the hole, then drops with the rubble
+  vic.y = fall <= 0 ? 7.4 + Math.sin(fly * Math.PI * 0.75) * 3.4 : lerp(9.8, 0, Math.pow(smooth(clamp((fall - 0.12) / 0.5, 0, 1)), 1.5)) + groundBounce((fall - 0.62) / 0.38) * 1.5;
+  vic.yaw = wrapAngle(dir.stageYaw + Math.PI + drive * 0.42 * dir.hemiSign);
+  if (fall >= 0.62) dir.landBeat(10, { ground: true, power: 0.9, side: dir.hemiSign });
+
+  atk.cinePose = {
+    pelvisY: lerp(-1.15, lerp(-1.75, -0.7, settle), follow),
+    pelvisPitch: lerp(-0.24, 0, follow),
+    torsoPitch: lerp(-0.4, lerp(0.5, -0.12, settle), follow),
+    torsoYaw: -turnDir * 0.42 * follow * (1 - settle),
+    headPitch: lerp(-0.26, -0.2, follow),
+    armLPitch: lerp(-1.5, lerp(-1.15, -1.35, settle), follow),
+    armRPitch: lerp(-1.5, lerp(-0.35, -1.35, settle), follow),
+    armLRoll: lerp(0.2, 0.66, settle),
+    armRRoll: lerp(-0.2, -0.66, settle),
+    clawCurl: lerp(-0.45, 0.9, settle),
+    jawOpen: lerp(0.76, 1.04, settle),
+  };
+  vic.cinePose = {
+    pelvisY: -1.85 * smooth(fall),
+    pelvisPitch: lerp(0.74, 0.34, smooth(clamp(fly * 0.5 + fall * 0.8, 0, 1))),
+    torsoPitch: lerp(0.08, 0.22, fall),
+    headPitch: lerp(-0.92, 0.1, smooth(clamp(fly * 0.6 + fall, 0, 1))),
+    legLPitch: -0.7,
+    legRPitch: -0.45,
+  };
+}
+
+/**
+ * The winner walks the beam forward in three heaves while the rival digs in and loses ground each time,
+ * until the last surge breaks the stance and throws them flat.
+ * @param {any} dir @param {any} atk @param {any} vic @param {number} p @param {number} sinY @param {number} cosY
+ */
+function beamOverpower(dir, atk, vic, p, sinY, cosY) {
+  const turn = clamp(p * 4, 0, 1);
+  const heaveU = clamp(p / CLIMAX_P, 0, 1) * 3;
+  const heaveIdx = Math.min(2, Math.floor(heaveU));
+  const push = launchOut((heaveU - heaveIdx - 0.25) / 0.75, 2.2);
+  const ground = (heaveIdx + push) / 3;
+  const surge = 1 - Math.abs(push * 2 - 1);
+
+  const blown = clamp((p - CLIMAX_P) / 0.18, 0, 1);
+  const slide = launchOut(blown, 2);
+  const after = smooth(clamp((p - 0.84) / 0.14, 0, 1));
+
+  atk.x = dir.atk0.x + sinY * 2.6 * ground;
+  atk.z = dir.atk0.z + cosY * 2.6 * ground;
+  atk.y = lerp(dir.atk0.y, 0, turn);
+  atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, turn);
+
+  vic.x = dir.vic0.x + sinY * (3.4 * ground + 10.5 * slide);
+  vic.z = dir.vic0.z + cosY * (3.4 * ground + 10.5 * slide);
+  vic.y = lerp(dir.vic0.y, 0, turn) + Math.sin(blown * Math.PI) * 4.6;
+  vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), turn);
+
+  const [outer, core] = BEAM[atk.spec.id] || BEAM.yogurt_yeti;
+  if (p < 0.8) dir.setCutsceneBeam(atk.slot, outer, core, false, p < CLIMAX_P ? lerp(0.5, 1, ground) : 1);
+  else dir.clearCutsceneBeam(atk.slot);
+  if (blown >= 1) dir.landBeat(10, { ground: true, power: 1 });
+
+  atk.cinePose = {
+    pelvisY: lerp(-1.15 - 0.3 * surge, -0.6, after),
+    pelvisZ: 0.4 * surge,
+    torsoPitch: lerp(0.16 + 0.2 * surge, -0.16, after),
+    headPitch: -0.22,
+    headYaw: 0,
+    armLPitch: lerp(-0.55 + 0.4 * surge, -1.5, after),
+    armRPitch: lerp(-0.55 + 0.4 * surge, -1.5, after),
+    armLRoll: 0.5,
+    armRRoll: -0.5,
+    jawOpen: 1.04,
+  };
+  vic.cinePose = {
+    pelvisY: blown > 0 ? lerp(-1.5, -2.0, blown) : -0.9 - 0.7 * ground,
+    pelvisPitch: -0.36 * slide,
+    torsoPitch: blown > 0 ? lerp(-0.1, -0.42, slide) : lerp(0.34, -0.06, ground),
+    headPitch: lerp(0.12, -0.4, Math.max(ground * 0.6, slide)),
+    armLPitch: lerp(-1.25, -0.6, slide),
+    armRPitch: lerp(-1.25, -0.6, slide),
+    jawOpen: 0.84,
+    struggle: blown > 0 ? 0.25 : 0.35 + 0.65 * ground,
+  };
+}

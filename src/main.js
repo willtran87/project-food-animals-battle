@@ -693,9 +693,10 @@ class KaijuBattleGame {
       if (pmAtk && pmVic) enforce3DPairClearance(pmAtk, pmVic);
       this.minions.updateDuringPowerMove(unscaledDt, pmAtk, pmVic);
       this.powerDirector.resolve3DCityImpact();
-      this.city.update(unscaledDt);
-      this.hazards.update(unscaledDt);
-      this.fx.update(unscaledDt);
+      const wDt = this.powerDirector.worldDt(unscaledDt);
+      this.city.update(wDt);
+      this.hazards.update(wDt);
+      this.fx.update(wDt);
       this.powerDirector.syncBeams(this.activeRoster);
       this.soulsCam.update(this.player, this.rivals, true, 0, unscaledDt);
       this.audio?.setListener?.(this.soulsCam.look.x, this.soulsCam.look.z, Math.cos(this.soulsCam.yaw), -Math.sin(this.soulsCam.yaw));
