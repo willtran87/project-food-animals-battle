@@ -341,7 +341,7 @@ export function updateBeaconsAndBarks(hud, pixel, player, campaignBeacons, dt) {
             ? '▲ '
             : '▼ '
       : '◆ ';
-    const pctTag = typeof b.hpFrac === 'number' ? (b.hpFrac <= 0.01 ? ' ✓ DEMOLISHED!' : ` ${Math.round(b.hpFrac * 100)}%`) : '';
+    const pctTag = typeof b.hpFrac === 'number' ? (b.hpFrac <= 0.01 ? ' ✓ Destroyed' : ` ${Math.round(b.hpFrac * 100)}%`) : '';
     const distTag = off || dist > 28 ? ` ${Math.round(dist)}m` : '';
     const txt = `${arrow}${showKeys(b.label)}${pctTag}${distTag}`;
     if (bkUi.txt.textContent !== txt) bkUi.txt.textContent = txt;

@@ -171,6 +171,11 @@ export class InputManager {
     return keysOf(action).some((code) => this.keys.has(code) || (code === 'ShiftLeft' && this.keys.has('ShiftRight')));
   }
 
+  /** Held on the keyboard, mouse or controller. @param {string} action */
+  holding(action) {
+    return this.held(action) || this._padDown.has(padOf(action) ?? -1);
+  }
+
   /** @param {string} action */
   buffer(action) {
     this.bufferedUntil[action] = this.time + BUFFER_SEC;

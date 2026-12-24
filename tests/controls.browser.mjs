@@ -124,17 +124,20 @@ try {
   await page.keyboard.press('Escape');
 
   // ---- Story text is written with the original keys and shown with the player's
-  await page.evaluate(() => {
+  const first = await page.evaluate(() => {
     const B = /** @type {any} */ (window).__battle;
     B.game.held = true;
     B.game.campaign.startCourse(5, true);
+    const text = document.getElementById('camp-obj-leash')?.textContent || '';
     B.step(1 / 60, 30, true);
+    return text;
   });
-  const goal = () => page.$$eval('#camp-obj-leash, #comic-cutin-sub', (els) => els.map((el) => el.textContent?.match(/\[[^\]]+\] HERD/)?.[0] || el.textContent));
-  assert.deepEqual(await goal(), ['[A] HERD', '[A] HERD']);
+  assert.ok(/ shields your herd$/.test(first) && !first.includes('{'), `The goal panel must name keys before the first step: ${first}`);
+  const goal = () => page.evaluate(() => ['camp-obj-leash', 'comic-cutin-sub'].map((id) => document.getElementById(id)?.textContent?.match(/\S+ (?:shields|HERD)/)?.[0]));
+  assert.deepEqual(await goal(), ['A shields', '[A] HERD']);
   await page.keyboard.press('KeyY');
   await step(2);
-  assert.deepEqual(await goal(), ['[T] HERD', '[T] HERD'], 'Story text must follow the device in use');
+  assert.deepEqual(await goal(), ['T shields', '[T] HERD'], 'Story text must follow the device in use');
 
   // ---- Reset
   await page.evaluate(() => document.querySelector('.pause-link[data-open-controls]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));

@@ -528,15 +528,15 @@ export class StoryField {
     const st = this.st;
     if (st?.type === 'escort') {
       const c = this.convoy;
-      if (c.halt === 'huddle') return st.words?.[0] || 'TOO SCARED TO MOVE // LEAD THE FIGHT AWAY';
-      if (c.halt === 'gap') return st.words?.[1] || 'ROAD BROKEN AHEAD // STAND THERE TO REFREEZE IT';
-      if (c.halt === 'shy') return 'YOU ARE TOO CLOSE // GIVE THEM ROOM';
-      return c.nerve < 0.75 ? 'FRIGHTENED // LEAD THE FIGHT AWAY FROM THEM' : '';
+      if (c.halt === 'huddle') return st.words?.[0] || 'Too scared to move. Lead the fight away';
+      if (c.halt === 'gap') return st.words?.[1] || 'Road broken ahead. Stand there to refreeze it';
+      if (c.halt === 'shy') return 'You are too close. Give them room';
+      return c.nerve < 0.75 ? 'Frightened. Lead the fight away from them' : '';
     }
     if (st?.type === 'gather') {
       const hiding = this.cubs.filter((c) => c.state === 'hide').length;
       const along = this.cubs.filter((c) => c.state === 'follow').length;
-      return hiding ? `${hiding} HIDING IN THE SNOW // GO BACK FOR THEM` : along ? `${along} WALKING IN YOUR FOOTPRINTS` : '';
+      return hiding ? `${hiding} hiding in the snow. Go back for them` : along ? `${along} walking in your footprints` : '';
     }
     return '';
   }
@@ -548,30 +548,30 @@ export class StoryField {
     const mark = (/** @type {number} */ wx, /** @type {number} */ wz, /** @type {string} */ label, color = GOLD, wy = 8) => ({ wx, wy, wz, label, color });
     if (st.type === 'escort') {
       const c = this.convoy;
-      const out = this._gaps(st).filter((/** @type {any} */ g) => g.ice < 1).slice(0, 1).map((/** @type {any} */ g) => mark(g.x, g.z, `BROKEN ICE ${Math.round(g.ice * 100)}%`, ICE));
+      const out = this._gaps(st).filter((/** @type {any} */ g) => g.ice < 1).slice(0, 1).map((/** @type {any} */ g) => mark(g.x, g.z, `Broken ice ${Math.round(g.ice * 100)}%`, ICE));
       const i = clamp(c.in, 0, c.n - 1);
       const at = c.path.at(Math.min(c.lead - i * c.space, c.goal));
-      out.push(mark(at.x, at.z, st.beacon || 'CONVOY', c.nerve < 0.75 ? RED : GOLD, 6));
+      out.push(mark(at.x, at.z, st.beacon || 'Convoy', c.nerve < 0.75 ? RED : GOLD, 6));
       return out;
     }
     if (st.type === 'gather') {
       const seen = new Set();
       const out = [];
       for (const c of this.cubs) {
-        if (c.state === 'hide') out.push(mark(c.x, c.z, 'HIDING', RED, 4));
+        if (c.state === 'hide') out.push(mark(c.x, c.z, 'Hiding', RED, 4));
         if (c.state !== 'wait' || seen.has(c.den)) continue;
         seen.add(c.den);
-        out.push(mark(c.den.x, c.den.z, st.beacon || 'CUBS'));
+        out.push(mark(c.den.x, c.den.z, st.beacon || 'Cubs'));
       }
-      if (this.cubs.some((c) => c.state === 'follow')) out.unshift(mark(/** @type {number[]} */ (st.at)[0], /** @type {number[]} */ (st.at)[1], st.shelter || 'SHELTER', ICE));
+      if (this.cubs.some((c) => c.state === 'follow')) out.unshift(mark(/** @type {number[]} */ (st.at)[0], /** @type {number[]} */ (st.at)[1], st.shelter || 'Shelter', ICE));
       return out.slice(0, 5);
     }
     if (st.type === 'intercept') {
-      return this.trucks.filter((k) => k.state === 'go' || k.state === 'unload').map((k) => mark(k.x, k.z, k.state === 'unload' ? `UNLOADING ${Math.ceil(k.left)}s` : st.beacon || 'TRUCK', k.state === 'unload' ? RED : GOLD, 7));
+      return this.trucks.filter((k) => k.state === 'go' || k.state === 'unload').map((k) => mark(k.x, k.z, k.state === 'unload' ? `Unloading ${Math.ceil(k.left)}s` : st.beacon || 'Truck', k.state === 'unload' ? RED : GOLD, 7));
     }
     const p = this.g.player;
     return this._left()
       .filter((s) => !st.quiet || (s.live !== false && this.spots.get(s).chirp > 1.7 && Math.hypot(s.x - p.x, s.z - p.z) < 62))
-      .map((s) => mark(s.x, s.z, st.quiet ? '♪' : s.label || st.beacon || 'HERE', s.id === 'pearl' ? '#f4f6ff' : s.id === 'straw' ? RED : GOLD, 13));
+      .map((s) => mark(s.x, s.z, st.quiet ? '♪' : s.label || st.beacon || 'Here', s.id === 'pearl' ? '#f4f6ff' : s.id === 'straw' ? RED : GOLD, 13));
   }
 }

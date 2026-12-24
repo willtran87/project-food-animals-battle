@@ -52,37 +52,37 @@ export function resetCampaignStoryFlags(dir) {
 /** @type {Record<number, { short: string, title: string, detail: string }>} */
 export const COURSE_BONUS_OBJECTIVES = {
   1: {
-    short: '★ BONUS: TRIGGER CENTRAL RELAY EMP [F]',
+    short: 'Bonus: jam the central relay ({grapple})',
     title: 'Relay jammed',
     detail: 'Vance’s audit went dark. Your grade goes up',
   },
   2: {
-    short: '★ BONUS: RUPTURE 2 CRYO-WAREHOUSES',
+    short: 'Bonus: break 2 cold stores',
     title: 'Cold stores broken',
     detail: 'You got both. Your grade goes up',
   },
   3: {
-    short: '★ BONUS: VENT BIO-SUMP VALVE [F]',
+    short: 'Bonus: open the center valve ({grapple})',
     title: 'Steam cover',
     detail: 'Sato eased your collar. Your grade goes up',
   },
   4: {
-    short: '★ BONUS: SNAP HIGH-VOLTAGE BRIDGE CABLE [F]',
+    short: 'Bonus: snap a bridge cable ({grapple})',
     title: 'Cable snapped',
     detail: 'It cracked Reaper’s muzzle. Your grade goes up',
   },
   5: {
-    short: '★ BONUS: SMASH A NURSERY HOLDING PEN',
+    short: 'Bonus: smash open a nursery pen',
     title: 'Pen open',
     detail: 'A youngster joined your herd. Your grade goes up',
   },
   6: {
-    short: '★ BONUS: DERAIL ARMORED ARK SHUTTLE [F]',
+    short: 'Bonus: derail the armored train ({grapple})',
     title: 'Train derailed',
     detail: 'The wreck hit your rivals. Your grade goes up',
   },
   7: {
-    short: '★ BONUS: SILENCE 2 PROTO-WARFRAME TURRETS',
+    short: 'Bonus: silence 2 gate turrets',
     title: 'Turrets silenced',
     detail: 'The gate lasers are down. Your grade goes up',
   },
@@ -561,8 +561,8 @@ export function stepCampaignStoryBeats(dir, dt) {
       if (num === 1) {
         hasStoryBonusBark = true;
         if (dir.elLeash) {
-          dir._leashBonusNote = ' • SATO AUDIT HIDDEN';
-          dir.elLeash.textContent = 'NEURAL LEASH: JAMMED (SATO AUDIT HIDDEN)';
+          dir._leashBonusNote = 'audit blocked';
+          dir.elLeash.textContent = 'Collar control: jammed, audit blocked';
         }
         bark(p, '⚡ SATO (WHISPERED): “AUDIT LOG SCRUBBED—RUN CLEAR.”', 'comms', 2.8);
         scheduleNarAudio(() => g.audio?.playSatoComms?.(false), 340);
@@ -573,8 +573,8 @@ export function stepCampaignStoryBeats(dir, dt) {
       } else if (num === 3) {
         hasStoryBonusBark = true;
         if (dir.elLeash) {
-          dir._leashBonusNote = ' • SATO -4% MERCY VENT';
-          dir.elLeash.textContent = 'NEURAL LEASH: 85.4% (STEAM COVER -4%)';
+          dir._leashBonusNote = 'eased by Sato';
+          dir.elLeash.textContent = 'Collar control: 85.4%, eased by Sato';
         }
         bark(p, '⚡ SATO (COUGHING): “DROPPING YOUR GAIN—STAY IN THE STEAM!”', 'comms', 2.9);
         scheduleNarAudio(() => g.audio?.playSatoComms?.(true), 340);
@@ -606,11 +606,11 @@ export function stepCampaignStoryBeats(dir, dt) {
   }
 
   if (dir.elBonus) {
-    const progSuffix = num === 2 ? ` (${c2Count}/2)` : num === 5 ? ` (${penCount}/4)` : num === 7 ? ` (${c7Count}/2)` : '';
+    const progSuffix = num === 2 ? `, ${c2Count} done` : num === 7 ? `, ${c7Count} done` : '';
     const nextTxt = dir.bonusDone
       ? num === 5
-        ? `★ BONUS COMPLETE — PENS OPEN (${penCount}/4)`
-        : `★ BONUS COMPLETE — +1 YIELD TIER`
+        ? `Bonus done. Pens open: ${penCount} of 4`
+        : 'Bonus done. Your grade goes up'
       : `${spec.short}${progSuffix}`;
     if (dir.elBonus.textContent !== nextTxt) dir.elBonus.textContent = nextTxt;
     dir.elBonus.classList.toggle('done', Boolean(dir.bonusDone));

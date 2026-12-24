@@ -98,10 +98,10 @@ export class CampaignDirector {
     this.objEl.id = 'campaign-obj-hud';
     this.objEl.innerHTML = `
       <div class="campaign-obj-meta">
-        <span class="campaign-obj-course" id="camp-obj-course">COURSE 1 // YIELD CALIBRATION</span>
-        <span class="campaign-obj-leash" id="camp-obj-leash">NEURAL LEASH: 99.4%</span>
+        <span class="campaign-obj-course" id="camp-obj-course">Course 1</span>
+        <span class="campaign-obj-leash" id="camp-obj-leash">Collar control: 99.4%</span>
       </div>
-      <span class="campaign-obj-main" id="camp-obj-main">DEMOLISH TARGET STRUCTURES: 0 / 6</span>
+      <span class="campaign-obj-main" id="camp-obj-main">Smash the targets: 0 of 6</span>
       <div class="camp-obj-pips" id="camp-obj-pips"></div>
       <span class="campaign-obj-bonus" id="camp-obj-bonus"></span>
     `;
@@ -498,7 +498,7 @@ export class CampaignDirector {
       this.objEl.classList.remove('hidden');
       this._tagObjectiveBuildings();
       if (this.courseNum === 4 && this.elLeash) {
-        this.elLeash.textContent = 'NEURAL LEASH: 61.5% INSULATION CRACKING';
+        this.elLeash.textContent = 'Collar control: 61.5%, cracking';
         this.elLeash.classList.add('warn');
       }
       const g = this.game;
@@ -696,7 +696,7 @@ export class CampaignDirector {
     const unlockId = COURSE_UNLOCK_ARENA[this.courseNum];
     const unlockName = unlockId && ARENA_SPECS[unlockId]?.shortName;
     const extraSub = `, grade ${this.lastGrade.grade}.${rec.firstClear && unlockName ? ` ${unlockName} is open in Skirmish` : ''}`;
-    this.elMain.textContent = `COURSE ${this.courseNum} COMPLETE (GRADE ${this.lastGrade.grade}) — OPENING ISSUE #${this.courseNum}`;
+    this.elMain.textContent = `Course ${this.courseNum} complete, grade ${this.lastGrade.grade}`;
     if (this.game.player?.isAlive) {
       this.game.player.beginVictory(resolveHeroCameraYaw(this.game, this.game.player));
     }
@@ -773,8 +773,8 @@ export class CampaignDirector {
     if (!g.player.isAlive && this.phase !== 'failed') {
       this.phase = 'failed';
       this._clearCampaignFx();
-      this.elMain.textContent = `COURSE ${this.courseNum} FAILED`;
-      this.elLeash.textContent = this.collarSevered ? 'ALPHA DOWN' : 'SIGNAL LOST';
+      this.elMain.textContent = `Course ${this.courseNum} failed`;
+      this.elLeash.textContent = this.collarSevered ? 'You are down' : 'Signal lost';
       this.elLeash.classList.add('warn');
       g.audio?.playDefeatSting?.();
       g.audio?.playPipVocal?.('whimper');

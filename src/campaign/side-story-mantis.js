@@ -16,16 +16,16 @@ export const MANTIS_STORY = [
     mood: 3,
     spawn: [0, 26],
     free: false,
-    leash: 'SEEDLING NINE // OFF THE LEASH, UNDERGROUND',
+    leash: 'Seedling Nine, off the leash',
     stages: [
       {
         type: 'smash',
         kinds: ['hatchery_manifold'],
         count: 4,
         limit: 110,
-        limitWord: 'BURN LINES LIGHT',
-        goal: 'CUT EDEN’S BURN LINES: {n} / {t}',
-        beacon: 'BURN LINE',
+        limitWord: 'Burn lines light',
+        goal: 'Cut Eden’s burn lines: {n} of {t}',
+        beacon: 'Burn line',
         banner: ['EIGHT QUIET VATS', 'Hatchery 09 • Cut the burn line at the end of each gallery before they light'],
         cut: {
           id: 'side_m1_start',
@@ -61,9 +61,9 @@ export const MANTIS_STORY = [
           { kind: 'vat', x: -14, z: 66, say: 'SIX. I HAVE YOU. I HAVE YOU.', leaves: true },
         ],
         seconds: 1.8,
-        goal: 'GO TO EACH ONE. SAY GOODBYE: {n} / {t}',
-        beacon: 'VAT',
-        leash: 'SEEDLING NINE // LOOKING FOR EIGHT',
+        goal: 'Go to each vat and say goodbye: {n} of {t}',
+        beacon: 'Vat',
+        leash: 'Seedling Nine, looking for eight',
         cut: {
           id: 'side_m1_vats',
           kicker: 'Reaper // At the First Door',
@@ -89,8 +89,8 @@ export const MANTIS_STORY = [
       },
       {
         type: 'wave',
-        goal: 'CHASE OFF THE SCAVENGERS: {n} / {t}',
-        beacon: 'SCAVENGER',
+        goal: 'Chase off the scavengers: {n} of {t}',
+        beacon: 'Scavenger',
         wave: [
           { id: 'yogurt_yeti', x: -12, z: 6, hpScale: 1.5 },
           { id: 'boba_basilisk', x: 12, z: 6, hpScale: 1.5 },
@@ -119,8 +119,8 @@ export const MANTIS_STORY = [
         inOrder: true,
         seconds: 1.8,
         prints: [[-62, 0], [-30, 0], [-4, -4], [0, -34], [0, -78]],
-        goal: 'SEVEN, EIGHT, AND THE BUTTER: {n} / {t}',
-        beacon: 'SEVEN & EIGHT',
+        goal: 'Find Seven, Eight and the butter: {n} of {t}',
+        beacon: 'Seven and Eight',
         cut: {
           id: 'side_m1_listen',
           kicker: 'Reaper // Very Quiet',
@@ -133,7 +133,7 @@ export const MANTIS_STORY = [
         },
       },
     ],
-    win: ['SIX FOUND. TWO MISSING.', 'And the whole cavern smells of butter'],
+    win: ['Six found, two missing', 'And the whole cavern smells of butter'],
     fail: ['EDEN MINISTRY: “Flagship seedling down. Light the burn lines.”', 'TIP: One burn line waits at the end of each gallery. Sprint back through the middle to reach the next.'],
     intro: page('side_mantis_1_intro', label(1), 'Eight Quiet Vats', { era: 'coldwar', cta: 'GO BACK DOWN', ledger: [['SEEDLINGS PLANTED', '9'], ['TALKING THROUGH GLASS', '9'], ['MINISTRY PLAN', 'CLASSIFIED', true]] }, [
       {
@@ -188,11 +188,11 @@ export const MANTIS_STORY = [
     spawn: [0, 58],
     free: false,
     restraint: 'muzzle',
-    leash: 'EDEN PAIN-MUZZLE: LOCKED // REASONS: 8',
+    leash: 'Pain-muzzle: locked. Reasons: 8',
     stages: [
       {
         type: 'duel',
-        goal: 'BREAK THE TORTOISE’S GUARD: {n}%',
+        goal: 'Break the tortoise’s guard: {n}% left',
         rival: { id: 'sandwich_tortoise', x: 0, z: -14, hp: 0.9, overload: true },
         spareAt: 0.4,
         banner: ['THE BRIDGE', 'Long Strait Bridge • The tortoise who smells of butter (1v1)'],
@@ -230,9 +230,9 @@ export const MANTIS_STORY = [
           { kind: 'mast', x: 14, z: -44, say: '“...came out of the smoke holding something. Wouldn’t let a soul near it...”' },
           { kind: 'mast', x: -14, z: -104, say: '“...two sprouts. Not a scratch on them. Night log is on its collar channel...”' },
         ],
-        goal: 'FIND THE VOICE IN THE STATIC: {n} / {t}',
-        beacon: 'RADIO MAST',
-        leash: 'EDEN PAIN-MUZZLE: PICKING UP ANOTHER CHANNEL',
+        goal: 'Find the voice in the static: {n} of {t}',
+        beacon: 'Radio mast',
+        leash: 'Pain-muzzle: picking up another channel',
         cut: {
           id: 'side_m2_static',
           kicker: 'Atlantic Relay // Open Channel',
@@ -262,9 +262,9 @@ export const MANTIS_STORY = [
         radius: 17,
         seconds: 5,
         calm: true,
-        goal: 'STAY CLOSE. LISTEN TO HIS COLLAR: {s}s',
-        beacon: 'LISTEN',
-        leash: 'EDEN PAIN-MUZZLE: SIGNAL LOST',
+        goal: 'Stay close. Listen to his collar: {s}s',
+        beacon: 'Listen',
+        leash: 'Pain-muzzle: signal lost',
         cut: {
           id: 'side_m2_listen',
           priority: true,
@@ -279,7 +279,7 @@ export const MANTIS_STORY = [
         },
       },
     ],
-    win: ['BLADES DOWN', 'Seven always did chirp when she couldn’t sleep'],
+    win: ['Blades down', 'Seven always did chirp when she couldn’t sleep'],
     fail: ['EDEN MINISTRY: “Disappointing. Send the next seedling.” ...There is no next seedling.', 'TIP: He guards more than he chases. Circle him and strike after his tail whip.'],
     intro: page('side_mantis_2_intro', label(2), 'The Bridge', { era: 'coldwar', cta: 'STEP ONTO THE SPAN', ledger: [['REASONS', '8'], ['DAYS WAITED', '241'], ['DOUBTS', '0']] }, [
       {
@@ -336,12 +336,12 @@ export const MANTIS_STORY = [
     mood: 5,
     spawn: [0, 88],
     free: true,
-    leash: 'MUZZLE: OFF // [T] HERD SHIELD',
+    leash: 'Muzzle off. {assist} shields your herd',
     allies: ['melon_mint_mantis', 'sandwich_tortoise'],
     stages: [
       {
         type: 'duel',
-        goal: 'CRACK GLACIER’S MUZZLE: {n}%',
+        goal: 'Crack Glacier’s muzzle: {n}% left',
         rival: { id: 'yogurt_yeti', x: 0, z: 44, hp: 0.7, overload: true },
         frees: true,
         banner: ['TWO LEFT', 'Ark Freight Terminus • Crack Glacier-04’s muzzle, then find the cars that chirp'],
@@ -374,8 +374,8 @@ export const MANTIS_STORY = [
         spots: FREIGHT.map((car) => ({ kind: 'car', ...car, say: car.live ? '' : 'SILENT CAR: COLD BOMBS!' })),
         quiet: true,
         cut2open: true,
-        goal: 'CUT OPEN THE CARS THAT CHIRP: {n} / {t}',
-        beacon: 'FREIGHT CAR',
+        goal: 'Cut open the cars that chirp: {n} of {t}',
+        beacon: 'Freight car',
         steps: ['✦ SEED CORN. AND TWO CHICKENS, VERY CALM ABOUT ALL THIS.', '✦ CUBS! MIND YOUR EARS, MIND THE BLADES!', '✦ MORE CUBS! WHO PACKS LIKE THIS?!', '✦ LAST ONE. HELLO, YOU. HELLO.'],
         cut: {
           id: 'side_m3_cars',
@@ -405,9 +405,9 @@ export const MANTIS_STORY = [
         at: [0, -108],
         radius: 13,
         dens: FREIGHT.filter((car) => car.live).map((car) => ({ x: car.x + 9, z: car.z, n: 2 })),
-        goal: 'LEAD THEM TO THE GRASS: {n} / {t}',
-        beacon: 'FREED',
-        shelter: 'THE GRASS',
+        goal: 'Lead them to the grass: {n} of {t}',
+        beacon: 'Freed',
+        shelter: 'The grass',
         wave: [
           { id: 'boba_basilisk', x: -28, z: -62, hpScale: 1.4 },
           { id: 'yogurt_yeti', x: 29, z: 20, hpScale: 1.4 },
@@ -436,7 +436,7 @@ export const MANTIS_STORY = [
         },
       },
     ],
-    win: ['EVERY CAR OPEN', 'Seven and Eight supervised'],
+    win: ['Every car open', 'Seven and Eight supervised'],
     fail: ['SEVEN: “Chirp.” EIGHT: “Chirp.” (Get up. You promised us grass.)', 'TIP: Stand still and watch for the green rings. A car that makes no sound is a trap.'],
     intro: page('side_mantis_3_intro', label(3), 'Two Left', { era: 'mutiny', cta: 'OPEN THE CARS', ledger: [['REASONS', '6'], ['ALIVE', '2 (LOUD)'], ['MUZZLE', 'OFF']] }, [
       {

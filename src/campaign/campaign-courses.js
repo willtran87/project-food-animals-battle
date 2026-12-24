@@ -9,6 +9,7 @@ import { TUNE } from '../core/tune.js';
 import { updateTitanAnimation } from '../titans/anim.js';
 import { MINION_MODEL_SCALE } from '../combat/minions.js';
 import { ARENA_SPECS } from '../world/arenas.js';
+import { writeStory } from '../ui/key-labels.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { resolveBroodSlot, stepCampaignBossPhases } from './campaign-boss-ai.js';
 import { preClearCheckpointBuilding, resetCampaignBossTactics } from './campaign-boss-tactics.js';
@@ -155,6 +156,9 @@ export function deployCampaignBoss(game, boss, opts) {
 
 export { executeHerdShieldRally } from './campaign-boss-ai.js';
 
+/** The parts of a goal that are still to do, as short sentences. @param {(string | false)[]} parts */
+const whatIsLeft = (...parts) => parts.filter(Boolean).join('. ');
+
 /** @type {Record<number, { arenaId: KB.ArenaId, spawnZ: number, spawnX?: number, bannerTitle: string, bannerSub: string, courseHud: string, leashHud: string, feral: boolean }>} */
 export const COURSE_STAGE_META = {
   1: {
@@ -162,8 +166,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 36.0,
     bannerTitle: 'YIELD CALIBRATION',
     bannerSub: 'Atoll Proving Ground • Smash 6 targets',
-    courseHud: 'COURSE 1 // ATOLL PROVING GROUND',
-    leashHud: 'NEURAL LEASH: 99.4% LOCKED',
+    courseHud: 'Course 1: Atoll Proving Ground',
+    leashHud: 'Collar control: 99.4%',
     feral: false,
   },
   2: {
@@ -171,8 +175,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 43.0,
     bannerTitle: 'SUPPLY CHAIN ADJUSTMENT',
     bannerSub: 'Boreal Desalination Port • Break the seawall, then both towers',
-    courseHud: 'COURSE 2 // BOREAL DESALINATION PORT',
-    leashHud: 'NEURAL LEASH: 97.8% JAMMING RADIO',
+    courseHud: 'Course 2: Boreal Desalination Port',
+    leashHud: 'Collar control: 97.8%, radio jammed',
     feral: false,
   },
   3: {
@@ -180,8 +184,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 32.0,
     bannerTitle: 'PRUNING THE BATCH',
     bannerSub: 'Subterranean Hatchery • Smash 8 cloning vats and beat the guards',
-    courseHud: 'COURSE 3 // CLONING HATCHERY 09',
-    leashHud: 'NEURAL LEASH: 89.4% STRAINED',
+    courseHud: 'Course 3: Cloning Hatchery 09',
+    leashHud: 'Collar control: 89.4%, straining',
     feral: false,
   },
   4: {
@@ -189,8 +193,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 34.0,
     bannerTitle: 'COUNTER-SERVICE',
     bannerSub: 'DMZ Strait Bridge • Beat Melon-Grove Reaper',
-    courseHud: 'COURSE 4 // DMZ STRAIT BRIDGE',
-    leashHud: 'NEURAL LEASH: 74.2% OVERCLOCKED',
+    courseHud: 'Course 4: DMZ Strait Bridge',
+    leashHud: 'Collar control: 74.2%, overheating',
     feral: false,
   },
   5: {
@@ -198,8 +202,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 47.0,
     bannerTitle: 'REFUSAL OF HARVEST ROUTING',
     bannerSub: 'Capital Slaughterhouse • Smash 4 Tesla pylons. {assist} shields your herd',
-    courseHud: 'COURSE 5 // CAPITAL SLAUGHTERHOUSE',
-    leashHud: 'COLLAR: SEVERED // [T] HERD SHIELD',
+    courseHud: 'Course 5: Capital Slaughterhouse',
+    leashHud: 'Collar off. {assist} shields your herd',
     feral: true,
   },
   6: {
@@ -208,8 +212,8 @@ export const COURSE_STAGE_META = {
     spawnX: 12.0,
     bannerTitle: 'SCORCHED PANTRY',
     bannerSub: 'Ark Railyard • Two hunters are waiting. {assist} shields your herd',
-    courseHud: 'COURSE 6 // ARK RAIL TERMINUS',
-    leashHud: 'HERD ALPHA // [T] HERD SHIELD',
+    courseHud: 'Course 6: Ark Rail Terminus',
+    leashHud: 'You lead the herd. {assist} shields them',
     feral: true,
   },
   7: {
@@ -217,8 +221,8 @@ export const COURSE_STAGE_META = {
     spawnZ: 36.0,
     bannerTitle: 'THE LAST TABLE',
     bannerSub: 'Green Ark Gates • Break 2 pylons and free Taro Hydra',
-    courseHud: 'COURSE 7 // PROJECT GREEN ARK',
-    leashHud: 'LAST SURFACE STAND // [T] HERD SHIELD',
+    courseHud: 'Course 7: Project Green Ark',
+    leashHud: 'Last stand. {assist} shields your herd',
     feral: true,
   },
 };
@@ -265,19 +269,19 @@ export function stageCourseArenaAndActors(dir, num) {
   dir.objEl.style.removeProperty('--hold-pct');
   dir.objEl.style.removeProperty('--hold-frac');
   dir.elCourse.textContent = meta.courseHud;
-  dir.elLeash.textContent = meta.leashHud;
+  writeStory(dir.elLeash, meta.leashHud);
   dir.elLeash.classList.remove('warn');
 
   if (num === 1) {
     dir.targetFacilities = 6;
     dir.allowSoloCombat = true;
     g.minions.reset([g.player]);
-    dir.elMain.textContent = 'PHASE I — DEMOLISH 6 TARGETS (RADAR MASTS GUIDE CRUISER): 0 / 6';
+    dir.elMain.textContent = 'Smash the targets: 0 of 6. Radar masts aim the warship';
   } else if (num === 2) {
     dir.targetFacilities = 4;
     dir.allowSoloCombat = true;
     g.minions.reset([g.player]);
-    dir.elMain.textContent = 'ZONE A — BREACH SEAWALL GATES & SILOS: 0 / 4';
+    dir.elMain.textContent = 'Break the seawall gates and cold stores: 0 of 4';
   } else if (num === 3) {
     dir.targetFacilities = 8;
     dir.allowSoloCombat = true;
@@ -286,31 +290,31 @@ export function stageCourseArenaAndActors(dir, num) {
       { id: 'melon_mint_mantis', x: -12.0, z: 8.0 },
       { id: 'boba_basilisk', x: 12.0, z: 8.0 },
     ]);
-    dir.elMain.textContent = 'SHATTER CLONING VATS: 0 / 8 • CLEAR BROODS';
+    dir.elMain.textContent = 'Smash the cloning vats: 0 of 8. Beat the guards';
   } else if (num === 4) {
     dir.targetFacilities = 0;
     dir.allowSoloCombat = false;
     deployCampaignBoss(g, g.mantis, { x: 0, z: -30.0, hpScale: 0.9, ringColor: 0x62ffba });
     // Vance is holding Pip (07) hostage inside Pen 04 during Course 4 — Banquet fights alone on the DMZ span!
     g.minions.reset([g.mantis]);
-    dir.elMain.textContent = '1v1 APEX CLASH — DEFEAT MELON-GROVE REAPER (PIP IN PEN 04)';
+    dir.elMain.textContent = 'Beat Melon-Grove Reaper to save Pip';
   } else if (num === 5) {
     dir.targetFacilities = 4;
     dir.allowSoloCombat = true;
     spawnAlliedHerdBrood(g, ['sandwich_tortoise', 'melon_mint_mantis']);
-    dir.elMain.textContent = 'PHASE I — SMASH 4 TESLA RESTRAINT PYLONS: 0 / 4';
+    dir.elMain.textContent = 'Smash the Tesla pylons: 0 of 4';
   } else if (num === 6) {
     dir.targetFacilities = 0;
     dir.allowSoloCombat = false;
     spawnAlliedHerdBrood(g, ['sandwich_tortoise', 'melon_mint_mantis']);
     deployCampaignBoss(g, g.mantis, { x: 4.0, z: -28.0, hpScale: 0.82, ringColor: 0x62ffba });
-    dir.elMain.textContent = 'ARK RAIL GAUNTLET — DEFEAT PAIN-MUZZLED REAPER (1v1)';
+    dir.elMain.textContent = 'Break Melon-Grove Reaper’s muzzle';
   } else if (num === 7) {
     dir.targetFacilities = 2;
     dir.allowSoloCombat = false;
     spawnAlliedHerdBrood(g, ['sandwich_tortoise', 'melon_mint_mantis', 'yogurt_yeti']);
     deployCampaignBoss(g, g.basilisk, { x: 0, z: -30.0, hpScale: 1.0, ringColor: 0xc28cff });
-    dir.elMain.textContent = 'SEVER 2 ARK UMBILICAL PYLONS (0/2) & DEFEAT TARO HYDRA';
+    dir.elMain.textContent = 'Break the pylons: 0 of 2. Then free Taro Hydra';
   }
 
   g.soulsCam.snapTo(g.player, g.rivals);
@@ -342,8 +346,8 @@ export function restoreCourseCheckpoint(dir) {
     }
     g.hazards.reset();
     deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
-    dir.elMain.textContent = 'CHECKPOINT — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
-    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 98.1% (GAIN +12%)'; dir.elLeash.classList.add('warn'); }
+    dir.elMain.textContent = 'Beat the captive, Glacier Parfait';
+    if (dir.elLeash) { dir.elLeash.textContent = 'Collar control: 98.1%, power up 12%'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT', 'Beat Glacier Parfait');
   } else if (num === 2 && cp === 'siege_core') {
     dir.phase = 'siege_core';
@@ -371,8 +375,8 @@ export function restoreCourseCheckpoint(dir) {
       { id: 'boba_basilisk', x: -6.5, z: -20.5 },
       { id: 'melon_mint_mantis', x: 13.0, z: -22.0 },
     ]);
-    dir.elMain.textContent = 'CHECKPOINT — CRUSH TWIN TOWERS & PORT ENFORCER!';
-    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 95.8% (DISTRESS BAND MUTED)'; dir.elLeash.classList.add('warn'); }
+    dir.elMain.textContent = 'Topple both towers and beat Glacier Parfait';
+    if (dir.elLeash) { dir.elLeash.textContent = 'Collar control: 95.8%, distress calls muted'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT', 'Topple both towers and beat Glacier Parfait');
   } else if (num === 3 && cp === 'brood_wave2') {
     dir.phase = 'combat';
@@ -389,15 +393,15 @@ export function restoreCourseCheckpoint(dir) {
       { id: 'yogurt_yeti', x: -12.0, z: -16.0, hpScale: 1.25 },
       { id: 'boba_basilisk', x: 16.5, z: -13.5, hpScale: 1.25 },
     ]);
-    dir.elMain.textContent = 'CHECKPOINT — ELITE BROOD ALPHA & LAST 3 VATS!';
-    if (dir.elLeash) { dir.elLeash.textContent = 'NEURAL LEASH: 81.0% (PATTERN DOUBT!)'; dir.elLeash.classList.add('warn'); }
+    dir.elMain.textContent = 'Beat the alpha and smash the vats that are left';
+    if (dir.elLeash) { dir.elLeash.textContent = 'Collar control: 81.0%, doubts growing'; dir.elLeash.classList.add('warn'); }
     g.hud.showStandoffBanner('CHECKPOINT', 'Beat the alpha and smash the vats that are left');
   } else if (num === 4 && cp === 'reaper_overdrive') {
     dir.phase = 'combat';
     dir._halfCutinShown = true;
     /** @type {any} */ (dir)._barkMidDone = true;
     g.mantis.hp = Math.round((g.mantis._campaignMaxHp || g.mantis.spec.maxHp) * 0.55);
-    dir.elMain.textContent = 'CHECKPOINT — REAPER OVERDRIVE (1v1)';
+    dir.elMain.textContent = 'Beat Melon-Grove Reaper to save Pip';
     g.hud.showStandoffBanner('CHECKPOINT', 'Beat Melon-Grove Reaper to save Pip');
   } else if (num === 5 && cp === 'specimen_boss') {
     dir.phase = 'specimen_boss';
@@ -409,7 +413,7 @@ export function restoreCourseCheckpoint(dir) {
     }
     g.hazards.reset();
     deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
-    dir.elMain.textContent = 'CHECKPOINT — DEFEAT CYBER-LEASHED WARDEN (1v1)';
+    dir.elMain.textContent = 'Break Glacier Parfait’s muzzle';
     g.hud.showStandoffBanner('CHECKPOINT', 'Break Glacier Parfait’s muzzle. {assist} shields your herd');
   } else if (num === 6 && cp === 'wave_b') {
     dir.phase = 'combat';
@@ -417,7 +421,7 @@ export function restoreCourseCheckpoint(dir) {
     dir._halfCutinShown = true;
     deployCampaignBoss(g, g.mantis, { x: 20.0, z: -32.0, hpScale: 0.52, ringColor: 0x62ffba });
     deployCampaignBoss(g, g.yeti, { x: -20.0, z: -32.0, hpScale: 0.72, appendToRivals: true, ringColor: 0x7ef6ff });
-    dir.elMain.textContent = 'CHECKPOINT — COALITION 1v2 GAUNTLET';
+    dir.elMain.textContent = 'Free both rivals';
     g.hud.showStandoffBanner('CHECKPOINT', 'Free both rivals. {assist} shields your herd');
   } else if (num === 7 && cp === 'hydra_unleashed') {
     dir.phase = 'combat';
@@ -430,7 +434,7 @@ export function restoreCourseCheckpoint(dir) {
     if (g.arenaEnv?.setpieces?.campSet) g.arenaEnv.setpieces.campSet.lockdownFlashed = true;
     g.hazards.reset();
     g.basilisk.hp = Math.round((g.basilisk._campaignMaxHp || g.basilisk.spec.maxHp) * 0.68);
-    dir.elMain.textContent = 'CHECKPOINT — SHATTER TARO HYDRA’S CROWN-COLLAR!';
+    dir.elMain.textContent = 'Break Taro Hydra’s crown-collar';
     g.hud.showStandoffBanner('CHECKPOINT', 'Break Taro Hydra’s crown-collar, then hold the hatch');
   } else {
     return false;
@@ -472,7 +476,7 @@ export function stepLiveCourseEncounter(dir, dt) {
   if (num === 1) {
     if (dir.phase === 'facilities') {
       dir.destroyedFacilities = Math.min(6, countDemolishedBuildings(g.city, null));
-      dir.elMain.textContent = `PHASE I — SMASH 6 TARGETS (RADAR MASTS GUIDE CRUISER): ${dir.destroyedFacilities} / 6`;
+      dir.elMain.textContent = `Smash the targets: ${dir.destroyedFacilities} of 6. Radar masts aim the warship`;
       if (!dir._halfCutinShown && dir.destroyedFacilities >= 3 && dir.destroyedFacilities < 6) {
         dir._halfCutinShown = true;
         dir.cutIn.trigger(cuts.half_facilities);
@@ -491,11 +495,11 @@ export function stepLiveCourseEncounter(dir, dt) {
     } else if (dir.phase === 'minions') {
       const total = dir._waveMinions.length || 3;
       const culled = dir._waveMinions.filter((m) => !m.isAlive).length;
-      dir.elMain.textContent = `PHASE II — CULL FOREIGN PROTOTYPE BROOD: ${culled} / ${total}`;
+      dir.elMain.textContent = `Beat the prototypes: ${culled} of ${total}`;
       if (!dir._hesitationShown && culled >= 1 && culled < total) {
         dir._hesitationShown = true;
         dir.cutIn.trigger(cuts.hesitation_seed);
-        dir.elLeash.textContent = `NEURAL LEASH: 98.1% (GAIN +12%)${dir._leashBonusNote || ''}`;
+        dir.elLeash.textContent = `Collar control: 98.1%, ${dir._leashBonusNote || 'power up 12%'}`;
         dir.elLeash.classList.add('warn');
       }
       if (culled >= total) {
@@ -505,7 +509,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         deployCampaignBoss(g, g.yeti, { x: 0, z: -31.0, hpScale: 0.65 });
         dir.cutIn.trigger(cuts.phase3_specimen);
         g.hud.showStandoffBanner('FINAL TRIAL', 'Beat the captive, Glacier Parfait');
-        dir.elMain.textContent = 'FINAL TRIAL — NEUTRALIZE CAPTIVE BOREAL SPECIMEN (1v1)';
+        dir.elMain.textContent = 'Beat the captive, Glacier Parfait';
       }
     } else if (dir.phase === 'specimen_boss' && !g.yeti.isAlive && !g.powerDirector.active) {
       dir.beginCourseVictory('Trial passed', 'Course 1 complete');
@@ -518,11 +522,11 @@ export function stepLiveCourseEncounter(dir, dt) {
     if (dir.phase === 'facilities') {
       const breached = Math.min(4, countDemolishedBuildings(g.city, ['seawall_gate', 'cryo_warehouse', 'container_stack']));
       dir.destroyedFacilities = breached;
-      dir.elMain.textContent = `ZONE A — BREACH SEAWALL GATES & SILOS: ${breached} / 4`;
+      dir.elMain.textContent = `Break the seawall gates and cold stores: ${breached} of 4`;
       if (!dir._halfCutinShown && breached >= 2 && breached < 4) {
         dir._halfCutinShown = true;
         dir.cutIn.trigger(cuts.radio_jam);
-        dir.elLeash.textContent = 'NEURAL LEASH: 95.8% (DISTRESS BAND MUTED)';
+        dir.elLeash.textContent = 'Collar control: 95.8%, distress calls muted';
         dir.elLeash.classList.add('warn');
       }
       if (breached >= 4) {
@@ -545,7 +549,11 @@ export function stepLiveCourseEncounter(dir, dt) {
       dir.destroyedFacilities = towersDown;
       const guardsAlive = dir._waveMinions.filter((m) => m.isAlive).length;
       const bossAlive = g.yeti.isAlive;
-      dir.elMain.textContent = `TOWERS: ${towersDown}/2 • ${bossAlive ? 'ENFORCER' : 'ENFORCER ROUTED'} • GUARDS: ${guardsAlive}`;
+      dir.elMain.textContent = whatIsLeft(
+        towersDown < 2 && `Topple the towers: ${towersDown} of 2`,
+        bossAlive && 'Beat Glacier Parfait',
+        guardsAlive > 0 && `Guards left: ${guardsAlive}`
+      ) || 'The port is cut off';
       if (towersDown >= 2 && !bossAlive && guardsAlive === 0 && !g.powerDirector.active) {
         dir.beginCourseVictory('The port is cut off', 'Course 2 complete');
       }
@@ -558,12 +566,12 @@ export function stepLiveCourseEncounter(dir, dt) {
     const vatsDown = Math.min(8, countDemolishedBuildings(g.city, ['cloning_vat']));
     dir.destroyedFacilities = vatsDown;
     const broodAlive = dir._waveMinions.filter((m) => m.isAlive).length;
-    dir.elMain.textContent = `SHATTER CLONING VATS: ${vatsDown} / 8 • BROOD GUARDIANS: ${broodAlive}`;
+    dir.elMain.textContent = whatIsLeft(vatsDown < 8 && `Smash the cloning vats: ${vatsDown} of 8`, broodAlive > 0 && `Guards left: ${broodAlive}`) || 'The hatchery is gone';
 
     if (!dir._hesitationShown && vatsDown >= 3) {
       dir._hesitationShown = true;
       dir.cutIn.trigger(cuts.pattern_doubt);
-      dir.elLeash.textContent = `NEURAL LEASH: 81.0% (PATTERN DOUBT!)${dir._leashBonusNote || ''}`;
+      dir.elLeash.textContent = `Collar control: 81.0%, ${dir._leashBonusNote || 'doubts growing'}`;
       dir.elLeash.classList.add('warn');
       g.fx.ring(g.player.x, g.player.z, 1.6, 11.5, 0x56f0ff, 0.45);
       g.pixel?.pulseWorldLight?.(g.player.x, 9.5, g.player.z, 0x56f0ff, 1.2);
@@ -592,7 +600,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       dir._halfCutinShown = true;
       dir.checkpointPhase = 'reaper_overdrive';
       dir.cutIn.trigger(cuts.mid_duel);
-      dir.elLeash.textContent = 'NEURAL LEASH: 61.5% INSULATION CRACKING';
+      dir.elLeash.textContent = 'Collar control: 61.5%, cracking';
       dir.elLeash.classList.add('warn');
     }
     if (!g.mantis.isAlive && !g.powerDirector.active) {
@@ -606,7 +614,7 @@ export function stepLiveCourseEncounter(dir, dt) {
     if (dir.phase === 'facilities') {
       const pylonsDown = Math.min(4, countDemolishedBuildings(g.city, ['power_substation']));
       dir.destroyedFacilities = pylonsDown;
-      dir.elMain.textContent = `SMASH TESLA RESTRAINT SUBSTATIONS: ${pylonsDown} / 4 • [T] HERD SHIELD`;
+      dir.elMain.textContent = `Smash the Tesla pylons: ${pylonsDown} of 4`;
       if (!dir._halfCutinShown && pylonsDown >= 2 && pylonsDown < 4) {
         dir._halfCutinShown = true;
         if (cuts.sato_override) dir.cutIn.trigger(cuts.sato_override);
@@ -619,7 +627,7 @@ export function stepLiveCourseEncounter(dir, dt) {
         deployCampaignBoss(g, g.yeti, { x: 0, z: -30.0, hpScale: 0.82 });
         dir.cutIn.trigger(cuts.warden_drop);
         g.hud.showStandoffBanner('THE WARDEN', 'Break Glacier Parfait’s muzzle');
-        dir.elMain.textContent = 'BREAKOUT CLIMAX — SHATTER WARDEN’S SHOCK-MUZZLE (1v1)';
+        dir.elMain.textContent = 'Break Glacier Parfait’s muzzle';
       }
     } else if (dir.phase === 'specimen_boss' && !g.yeti.isAlive && !g.powerDirector.active) {
       dir.beginCourseVictory('The herd is free', 'Course 5 complete');
@@ -649,8 +657,8 @@ export function stepLiveCourseEncounter(dir, dt) {
     }
     const aliveRivals = g.rivals.filter((/** @type {any} */ r) => r.isAlive).length;
     dir.elMain.textContent = dir._halfCutinShown
-      ? `SHATTER COALITION MUZZLES — REMAINING: ${aliveRivals}`
-      : 'ARK RAIL GAUNTLET — SHATTER REAPER’S PAIN-MUZZLE (1v1)';
+      ? `Free both rivals. Still muzzled: ${aliveRivals}`
+      : 'Break Melon-Grove Reaper’s muzzle';
 
     if (dir._halfCutinShown && aliveRivals === 0 && !g.powerDirector.active) {
       dir.beginCourseVictory('Reaper and Glacier are free', 'Course 6 complete');
@@ -701,9 +709,9 @@ export function stepLiveCourseEncounter(dir, dt) {
     dir.elMain.textContent =
       severed < 2
         ? (hydra._tetherShockT || 0) > 0
-          ? `PYLON SHOCKWAVE! HYDRA SHIELD DOWN (${hydra._tetherShockT.toFixed(1)}s) — STRIKE!`
-          : `SEVER ARK UMBILICALS (${severed} / 2) — HYDRA ARMORED (${severed === 0 ? '-55%' : '-28%'} DMG)`
-        : 'UMBILICALS SEVERED — SHATTER HYDRA’S CROWN-COLLAR!';
+          ? `Taro Hydra’s shield is down for ${hydra._tetherShockT.toFixed(1)}s. Strike now`
+          : `Break the pylons: ${severed} of 2. They block ${severed === 0 ? '55%' : '28%'} of your damage`
+        : 'Break Taro Hydra’s crown-collar';
 
     if (dir.phase === 'bulkhead_hold') {
       if (Math.floor(dir.phaseTimer / 0.9) !== Math.floor((dir.phaseTimer - dt) / 0.9)) {
@@ -712,7 +720,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       const distHatch = Math.hypot(g.player.x - 38.0, g.player.z - -61.0);
       const holding = distHatch <= 18.0;
       dir._bulkheadHolding = holding;
-      const holdRate = g.input?.keys?.has('KeyF') || g.input?.braceHeld ? 1.6 : 1.0;
+      const holdRate = g.input?.holding?.('grapple') || g.input?.braceHeld ? 1.6 : 1.0;
       if (holding) {
         dir._bulkheadHoldTime = (dir._bulkheadHoldTime || 0) + dt * holdRate;
         g.player.yaw = Math.atan2(38.0 - g.player.x, -61.0 - g.player.z);
@@ -747,8 +755,8 @@ export function stepLiveCourseEncounter(dir, dt) {
       const herdEsc = dir._herdEscaped || 0;
       const herdTot = dir._herdTotal || 0;
       dir.elMain.textContent = holding
-        ? `HOLDING NURSERY BULKHEAD: ${pct}%${herdTot ? ` • HERD ESCAPED: ${herdEsc}/${herdTot}` : ''}`
-        : 'SPRINT TO GREEN NURSERY HATCH (EAST VAULT) TO HOLD IT OPEN!';
+        ? `Holding the hatch: ${pct}%${herdTot ? `. Herd through: ${herdEsc} of ${herdTot}` : ''}`
+        : 'Run to the green hatch in the east and hold {grapple}';
       return;
     }
 
@@ -762,7 +770,7 @@ export function stepLiveCourseEncounter(dir, dt) {
       if (cuts.bulkhead_climax) dir.cutIn.trigger(cuts.bulkhead_climax);
       g.hud.world?.spawnWorldBark?.(g.player, '★ TO THE EAST HATCH—HOLD THE DOOR!', 'free', 3.0);
       g.hud.showStandoffBanner('HOLD THE HATCH', 'Run to the green hatch in the east and hold {grapple}');
-      dir.elMain.textContent = 'SPRINT TO GREEN NURSERY HATCH (EAST VAULT) & HOLD [F]!';
+      dir.elMain.textContent = 'Run to the green hatch in the east and hold {grapple}';
     }
   }
 }

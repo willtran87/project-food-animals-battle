@@ -113,7 +113,7 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   // 5. Campaign Director & Anti-Spoiler Dossier
   const dirSrc = readFileSync('src/campaign/campaign-director.js', 'utf8');
   assert.equal(dirSrc.includes('hudWorld'), false, 'campaign-director.js must use hud.world (never hudWorld)');
-  assert.ok(dirSrc.includes('61.5% INSULATION CRACKING') && dirSrc.includes('this._outroDelay = this.courseNum === 5 ? 6.6'));
+  assert.ok(dirSrc.includes('61.5%, cracking') && dirSrc.includes('this._outroDelay = this.courseNum === 5 ? 6.6'));
   assert.ok(dirSrc.includes("if (code === 'Enter')") && dirSrc.includes('prevCardScroll'));
   const dosSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
   assert.ok(dosSrc.includes("c === 6\n") || dosSrc.includes('c === 6 ?') || dosSrc.includes("c === 6\r\n"), 'Dossier must branch Course 6 separately from Course 7');

@@ -553,44 +553,44 @@ export function getCampaignObjectiveBeacons(dir) {
   const num = dir.courseNum;
 
   if (num === 7 && dir.phase === 'bulkhead_hold') {
-    return [{ wx: 38.0, wy: 15.5, wz: -61.0, label: 'HOLD NURSERY HATCH [F]', color: '#6effb0' }];
+    return [{ wx: 38.0, wy: 15.5, wz: -61.0, label: 'Hold the hatch ({grapple})', color: '#6effb0' }];
   }
 
   /** @type {{ kinds: string[] | null, label: string, color: string } | null} */
   let filter = null;
   if (num === 1 && dir.phase === 'facilities') {
-    filter = { kinds: ['mock_block', 'power_substation', 'radar_mast'], label: 'TARGET', color: '#ffd866' };
+    filter = { kinds: ['mock_block', 'power_substation', 'radar_mast'], label: 'Target', color: '#ffd866' };
   } else if (num === 2 && dir.phase === 'facilities') {
     const seaOpen = Boolean(g.arenaEnv?.setpieces?.campSet?.seawallOpen);
-    filter = { kinds: seaOpen ? ['seawall_gate', 'cryo_warehouse'] : ['seawall_gate'], label: 'SEAWALL', color: '#7ef4ff' };
+    filter = { kinds: seaOpen ? ['seawall_gate', 'cryo_warehouse'] : ['seawall_gate'], label: seaOpen ? 'Target' : 'Seawall gate', color: '#7ef4ff' };
   } else if (num === 2 && dir.phase === 'siege_core') {
-    filter = { kinds: ['desalination_tower'], label: 'DESAL TOWER', color: '#64f4ff' };
+    filter = { kinds: ['desalination_tower'], label: 'Tower', color: '#64f4ff' };
   } else if (num === 3 && (dir.phase === 'combat' || dir.phase === 'facilities')) {
-    filter = { kinds: ['cloning_vat'], label: 'CLONE VAT', color: '#6effa4' };
+    filter = { kinds: ['cloning_vat'], label: 'Cloning vat', color: '#6effa4' };
   } else if (num === 5 && dir.phase === 'facilities') {
-    filter = { kinds: ['power_substation'], label: 'TESLA PYLON', color: '#ff9654' };
+    filter = { kinds: ['power_substation'], label: 'Tesla pylon', color: '#ff9654' };
   } else if (num === 7 && dir._umbilicalsSevered < 2) {
-    filter = { kinds: ['ark_umbilical_pylon'], label: 'UMBILICAL', color: '#7dffca' };
+    filter = { kinds: ['ark_umbilical_pylon'], label: 'Pylon', color: '#7dffca' };
   }
   /** @type {{ kinds: string[], label: string, wx?: number, wy?: number, wz?: number } | null} */
   let bonusFilter = null;
   if (!dir.bonusDone) {
-    if (num === 1) bonusFilter = { kinds: [], label: '★ BONUS: RELAY EMP [F]', wx: 0, wy: 12.5, wz: 0 };
-    else if (num === 2 && dir.phase === 'siege_core') bonusFilter = { kinds: ['cryo_warehouse'], label: '★ BONUS CRYO' };
-    else if (num === 3) bonusFilter = { kinds: [], label: '★ BONUS: BIO-SUMP [F]', wx: 0, wy: 5.5, wz: 0 };
+    if (num === 1) bonusFilter = { kinds: [], label: 'Bonus: jam the relay ({grapple})', wx: 0, wy: 12.5, wz: 0 };
+    else if (num === 2 && dir.phase === 'siege_core') bonusFilter = { kinds: ['cryo_warehouse'], label: 'Bonus: cold store' };
+    else if (num === 3) bonusFilter = { kinds: [], label: 'Bonus: open the valve ({grapple})', wx: 0, wy: 5.5, wz: 0 };
     else if (num === 4) {
       const c4Cable = g.arenaEnv?.setpieces?.campSet?.cables?.find((/** @type {any} */ c) => !c.snapped);
-      if (c4Cable) bonusFilter = { kinds: [], label: '★ BONUS: SNAP CABLE [F]', wx: c4Cable.x, wy: 14.0, wz: 0 };
-      else bonusFilter = { kinds: ['suspension_pylon'], label: '★ BONUS PYLON' };
-    } else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: '★ BONUS PEN' };
+      if (c4Cable) bonusFilter = { kinds: [], label: 'Bonus: snap the cable ({grapple})', wx: c4Cable.x, wy: 14.0, wz: 0 };
+      else bonusFilter = { kinds: ['suspension_pylon'], label: 'Bonus: bridge pylon' };
+    } else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: 'Bonus: nursery pen' };
     else if (num === 6) {
       const cs = g.arenaEnv?.setpieces?.campSet;
-      if (cs?.trainActive) bonusFilter = { kinds: [], label: '★ BONUS: DERAIL SHUTTLE [F]', wx: 0, wy: 7.5, wz: clamp(cs.trainZ + 10.5, -45, 45) };
-      else bonusFilter = { kinds: [], label: '★ BONUS: CALL SHUTTLE [F]', wx: p.x < 0 ? -12.5 : 12.5, wy: 5.2, wz: 0 };
+      if (cs?.trainActive) bonusFilter = { kinds: [], label: 'Bonus: derail the train ({grapple})', wx: 0, wy: 7.5, wz: clamp(cs.trainZ + 10.5, -45, 45) };
+      else bonusFilter = { kinds: [], label: 'Bonus: call the train ({grapple})', wx: p.x < 0 ? -12.5 : 12.5, wy: 5.2, wz: 0 };
     }
-    else if (num === 7 && dir._umbilicalsSevered >= 2) bonusFilter = { kinds: ['proto_warframe_turret'], label: '★ BONUS TURRET' };
+    else if (num === 7 && dir._umbilicalsSevered >= 2) bonusFilter = { kinds: ['proto_warframe_turret'], label: 'Bonus: gate turret' };
   } else if (num === 5 && (g.arenaEnv?.setpieces?.campSet?.freedPens?.size || 0) < 4) {
-    bonusFilter = { kinds: ['nursery_pen'], label: '★ FREE PEN' };
+    bonusFilter = { kinds: ['nursery_pen'], label: 'Nursery pen' };
   }
   if (!filter && !bonusFilter) return [];
 
@@ -610,7 +610,7 @@ export function getCampaignObjectiveBeacons(dir) {
   if ((num === 3 || num === 2) && out.length === 0 && dir._waveMinions?.length) {
     for (const m of dir._waveMinions) {
       if (!m?.isAlive) continue;
-      out.push({ wx: m.x, wy: 10.5, wz: m.z, label: m._isEliteAlpha ? 'BROOD ALPHA' : num === 2 ? 'GUARD' : 'GUARDIAN', color: num === 2 ? '#7ef4ff' : '#6effa4' });
+      out.push({ wx: m.x, wy: 10.5, wz: m.z, label: m._isEliteAlpha ? 'Alpha' : 'Guard', color: num === 2 ? '#7ef4ff' : '#6effa4' });
       if (out.length >= 4) break;
     }
   }

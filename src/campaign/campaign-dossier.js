@@ -13,6 +13,7 @@ import { buildClearedComicPlaylist, loadCampaignProgress } from './campaign-cour
 import { summarizeCampaignMastery } from './campaign-save.js';
 import { COURSE_UNLOCK_ARENA } from './campaign-boss-ai.js';
 import { ARENA_SPECS } from '../world/arenas.js';
+import { showKeys } from '../ui/key-labels.js';
 import { ARENA_BIOME_ICONS } from '../ui/title-widgets.js';
 
 /** @type {Record<number, { cover: string, pop: string, act: 1 | 2 | 3, eraLbl: string }>} */
@@ -109,7 +110,7 @@ export function renderCampaignRoadModal(dir) {
           ${
             bonusLog
               ? `<div class="campaign-bonus-log">${bonusLog}</div>`
-              : `<div class="campaign-bonus-redacted">[★ INTEL REDACTED — HINT: ${bonusHint}]</div>`
+              : `<div class="campaign-bonus-redacted">[★ INTEL REDACTED — HINT: ${showKeys(bonusHint).toUpperCase()}]</div>`
           }
         </div>
       </div>
@@ -336,7 +337,7 @@ export function renderCampaignRoadModal(dir) {
         ? `<div class="campaign-issue-log">${COURSE_FIELD_LOGS[c.num]} <button type="button" class="tape-play-btn" data-play-tape="${tapeKind}" title="Play recovered audio field log">&#9654; PLAY LOG</button>${bestHtml}${
             hasBonusStar && COURSE_BONUS_LOGS[c.num]
               ? `<div class="campaign-bonus-log">${COURSE_BONUS_LOGS[c.num]}</div>`
-              : `<div class="campaign-bonus-redacted">[★ INTEL REDACTED${cHint ? ` — ${cHint}` : ''}]</div>`
+              : `<div class="campaign-bonus-redacted">[★ INTEL REDACTED${cHint ? ` — ${showKeys(cHint).toUpperCase()}` : ''}]</div>`
           }</div>`
         : '';
     const cardTitle = isUnlocked ? c.title.split('//')[1]?.trim() || c.title : 'CLASSIFIED DIRECTIVE';

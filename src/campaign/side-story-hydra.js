@@ -17,14 +17,14 @@ export const HYDRA_STORY = [
     mood: 1,
     spawn: [0, 66],
     free: false,
-    leash: 'CHORUS WIRE: NOT INSTALLED // VOICES: 3',
+    leash: 'Chorus wire: not installed. Voices: 3',
     stages: [
       {
         type: 'smash',
         kinds: ['pagoda_tower'],
         count: 3,
-        goal: 'VOTE 2–1: BREAK THE TOWERS THAT HUM: {n} / {t}',
-        beacon: 'HUMMING',
+        goal: 'Vote 2 to 1: break the humming towers, {n} of {t}',
+        beacon: 'Humming tower',
         banner: ['FIRST VOTE', 'Jade Lantern District • Break 3 humming relay towers (Pearl objects)'],
         cut: {
           id: 'side_h1_start',
@@ -56,13 +56,13 @@ export const HYDRA_STORY = [
         seconds: 2,
         radius: 14,
         options: [
-          { kind: 'taro', id: 'taro', x: -62, z: 44, label: 'TARO: TEA (HEAL)', say: '“I REMEMBER THIS.” “WE’VE NEVER BEEN HERE.” “I KNOW.”', told: ['Motion: tea', 'Half your health back'] },
-          { kind: 'straw', id: 'straw', x: 62, z: 46, label: 'STRAW: FIREWORKS (WEAKEN THEM)', say: '“WHAT DOES THE RED STRING DO?” “STRAW, DON’T—”', told: ['Motion: fireworks', 'The retrievers arrive dazzled and hurt'] },
-          { kind: 'pearl', id: 'pearl', x: 0, z: -72, label: 'PEARL: THE LAB DOOR (LOCK ONE IN)', say: '“I DIDN’T GO HOME. I LOCKED IT. IS THAT WORSE?”', told: ['Motion: lock the door', 'One retriever is stuck inside'] },
+          { kind: 'taro', id: 'taro', x: -62, z: 44, label: 'Taro: tea (heals you)', say: '“I REMEMBER THIS.” “WE’VE NEVER BEEN HERE.” “I KNOW.”', told: ['Motion: tea', 'Half your health back'] },
+          { kind: 'straw', id: 'straw', x: 62, z: 46, label: 'Straw: fireworks (weakens them)', say: '“WHAT DOES THE RED STRING DO?” “STRAW, DON’T—”', told: ['Motion: fireworks', 'The retrievers arrive dazzled and hurt'] },
+          { kind: 'pearl', id: 'pearl', x: 0, z: -72, label: 'Pearl: the lab door (locks one in)', say: '“I DIDN’T GO HOME. I LOCKED IT. IS THAT WORSE?”', told: ['Motion: lock the door', 'One retriever is stuck inside'] },
         ],
-        goal: 'EACH HEAD WANTS A PLACE. PICK TWO: {n} / {t}',
-        beacon: 'A WISH',
-        leash: 'VOICES: 3 // TIME FOR: 2',
+        goal: 'Each head wants a place. Pick two: {n} of {t}',
+        beacon: 'A wish',
+        leash: 'Voices: 3. Time for: 2',
         cut: {
           id: 'side_h1_wish',
           kicker: 'Taro // Remembering',
@@ -88,8 +88,8 @@ export const HYDRA_STORY = [
       },
       {
         type: 'wave',
-        goal: 'VOTE 3–0: NOBODY PUTS US BACK: {n} / {t}',
-        beacon: 'RETRIEVER',
+        goal: 'Vote 3 to 0: beat the retrievers, {n} of {t}',
+        beacon: 'Retriever',
         wave: [
           { id: 'sandwich_tortoise', x: -11, z: -8, hpScale: 1.6 },
           { id: 'yogurt_yeti', x: 11, z: -8, hpScale: 1.6 },
@@ -108,7 +108,7 @@ export const HYDRA_STORY = [
         },
       },
     ],
-    win: ['MOTION CARRIED', 'Unanimous, for the first time ever'],
+    win: ['Motion carried', 'Unanimous, for the first time ever'],
     fail: ['PEARL: “I did say.” STRAW: “You always say.” TARO: “Again. Together.”', 'TIP: Tea heals you, fireworks weaken the retrievers, and the door keeps one of them out. Try another pair.'],
     intro: page('side_hydra_1_intro', label(1), 'First Vote', { era: 'propaganda', cta: 'ALL IN FAVOR?', ledger: [['VOICES', '3'], ['LIDS', '1'], ['VOTES HELD', '0']] }, [
       {
@@ -164,16 +164,16 @@ export const HYDRA_STORY = [
     spawn: [0, 90],
     free: false,
     restraint: 'crown',
-    leash: 'CHORUS WIRE: 3 CHANNELS // DISAGREEMENT: 1.4s',
+    leash: 'Chorus wire: 3 channels. Disagreement: 1.4s',
     stages: [
       {
         type: 'smash',
         kinds: ['mock_block'],
         count: 5,
         limit: 100,
-        limitWord: 'CALIBRATION ENDS',
-        goal: 'INSTRUCTION 1: DEMOLISH TARGETS: {n} / {t}',
-        beacon: 'TARGET',
+        limitWord: 'Calibration ends',
+        goal: 'Instruction 1: smash the targets, {n} of {t}',
+        beacon: 'Target',
         banner: ['CHORUS WIRE', 'T.A.B.S. Calibration Range • There is nothing to vote on'],
         cut: {
           id: 'side_h2_start',
@@ -198,10 +198,10 @@ export const HYDRA_STORY = [
       },
       {
         type: 'duel',
-        goal: 'INSTRUCTION 2: FINISH GLACIER-04: {n}%',
+        goal: 'Instruction 2: finish Glacier-04, {n}% left',
         rival: { id: 'yogurt_yeti', x: 0, z: -66, hp: 0.65, overload: true },
         spareAt: 0.3,
-        leash: 'CHORUS WIRE: VOLTAGE RISING',
+        leash: 'Chorus wire: voltage rising',
         cut: {
           id: 'side_h2_duel',
           kicker: 'T.A.B.S. v0.8 // Calibration',
@@ -239,9 +239,9 @@ export const HYDRA_STORY = [
           { kind: 'mast', id: 'wire3', x: 0, z: -108 },
         ],
         steps: ['TARO: NO.', 'STRAW: NO!', 'PEARL: ...no.'],
-        goal: 'REFUSE. TEAR OUT THE WIRE: {n} / {t}',
-        beacon: 'WIRE MAST',
-        leash: 'CHORUS WIRE: PUNISHING DISAGREEMENT',
+        goal: 'Refuse. Tear out the wire: {n} of {t}',
+        beacon: 'Wire mast',
+        leash: 'Chorus wire: punishing disagreement',
         cut: {
           id: 'side_h2_refuse',
           kicker: 'T.A.B.S. v0.8 // Calibration',
@@ -267,7 +267,7 @@ export const HYDRA_STORY = [
         },
       },
     ],
-    win: ['VOTE 3–0: NO', 'Taro: no. Straw: no. Pearl: ...no.'],
+    win: ['Vote 3 to 0: no', 'Taro: no. Straw: no. Pearl: ...no.'],
     fail: ['T.A.B.S.: “Calibration failed. Resetting the range. Resetting the Hydra.”', 'TIP: He telegraphs his slams with both fists. Step aside, then bite with all three.'],
     intro: page('side_hydra_2_intro', label(2), 'Chorus Wire', { era: 'coldwar', cta: 'AWAIT INSTRUCTION', ledger: [['VOICES', '3'], ['VOICES APPROVED', '1', true], ['DISAGREEMENT', '1.4s']] }, [
       {
@@ -321,14 +321,14 @@ export const HYDRA_STORY = [
     free: false,
     restraint: 'crown',
     guard: 0.3,
-    leash: 'CHORUS WIRE: 3 HEADS, 1 VOICE // ARMOR: 30%',
+    leash: 'Chorus wire: 3 heads, 1 voice. Armor: 30%',
     stages: [
       {
         type: 'smash',
         kinds: ['ark_umbilical_pylon'],
         count: 2,
-        goal: 'BREAK YOUR OWN PYLONS: {n} / {t} • SPARE HIM',
-        beacon: 'YOUR PYLON',
+        goal: 'Break your own pylons: {n} of {t}. Spare him',
+        beacon: 'Your pylon',
         rival: { id: 'sandwich_tortoise', x: 0, z: 40, hp: 1.0 },
         keepRival: true,
         steps: ['★ STRAW IS BACK: “DID WE MISS LUNCH?”', '★ TARO IS BACK: “I REMEMBER ALL OF IT.”'],
@@ -361,11 +361,11 @@ export const HYDRA_STORY = [
         type: 'smash',
         kinds: ['proto_warframe_turret'],
         count: 4,
-        goal: 'BREAK THE GUNS AIMED AT HIM: {n} / {t}',
-        beacon: 'GATE GUN',
+        goal: 'Break the guns aimed at him: {n} of {t}',
+        beacon: 'Gate gun',
         keepRival: true,
         unleash: true,
-        leash: 'CHORUS WIRE: DEAD // VOICES: 3',
+        leash: 'Chorus wire: dead. Voices: 3',
         cut: {
           id: 'side_h3_guns',
           priority: true,
@@ -400,9 +400,9 @@ export const HYDRA_STORY = [
         space: 4,
         shy: 25,
         calm: true,
-        goal: 'STEP ASIDE. LET THEM IN: {n} / {t}',
-        beacon: 'THE YOUNG',
-        leash: 'VOICES: 3 // GUARDING: NOTHING',
+        goal: 'Step aside. Let them in: {n} of {t}',
+        beacon: 'The young',
+        leash: 'Voices: 3. Guarding: nothing',
         cut: {
           id: 'side_h3_vote',
           priority: true,
@@ -429,7 +429,7 @@ export const HYDRA_STORY = [
         },
       },
     ],
-    win: ['THREE HEADS BOW', 'The way to the hatch is clear. Nobody was told to do that.'],
+    win: ['Three heads bow', 'The way to the hatch is clear. Nobody was told to do that.'],
     fail: ['T.A.B.S.: “Exterior clearance maintained. Good Hydra.”', 'TIP: Dodge him, don’t fight him. If you knock him out, nobody holds the hatch.'],
     intro: page('side_hydra_3_intro', label(3), 'The Last Table, from the Gate', { era: 'terminal', cta: 'LOOK AT THE PYLONS', ledger: [['VOICES', '1', true], ['ORDERS', '1'], ['DOORS THAT ARE OURS', '0']] }, [
       {

@@ -62,6 +62,17 @@ for (const a of B.ACTIONS.filter((x) => x.group === 'fight')) assert.ok(a.pad !=
 
 assert.ok(!B.ACTIONS.some((a) => a.keys.some((k) => k.startsWith('Control'))), 'Ctrl with W closes the tab, so no original control may use it');
 
+// ---- "Hold" works on every device
+{
+  const held = Object.assign(Object.create(InputManager.prototype), { keys: new Set(), _padDown: new Set() });
+  assert.equal(held.holding('grapple'), false);
+  held._padDown.add(B.padOf('grapple'));
+  assert.equal(held.holding('grapple'), true, 'holding a control must count on a controller');
+  held._padDown.clear();
+  held.keys.add(B.keysOf('grapple')[0]);
+  assert.equal(held.holding('grapple'), true);
+}
+
 // ---- Moving, sprinting and blocking follow the keys that are held
 const hold = (/** @type {string[]} */ ...codes) => {
   gamepad = null;

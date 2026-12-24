@@ -1,12 +1,16 @@
 // @ts-check
 /**
- * Wording audit: every event card in `src/` is written the way `src/combat/callout-words.js` says.
- * Reads the source, so a new card that shouts or names a fixed key fails here before anyone sees it.
+ * Wording audit: every event card, story goal and target marker in `src/` is written the way
+ * `src/combat/callout-words.js` says. Reads the source, so a new line that shouts or names a fixed key
+ * fails here before anyone sees it.
  */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { glyphs } from '../src/ui/key-labels.js';
+import { YETI_STORY } from '../src/campaign/side-story-yeti.js';
+import { MANTIS_STORY } from '../src/campaign/side-story-mantis.js';
+import { HYDRA_STORY } from '../src/campaign/side-story-hydra.js';
+import { glyphs, showKeys } from '../src/ui/key-labels.js';
 import { resolveCalloutCrestSvg, TITAN_CRESTS } from '../src/ui/hud-widgets.js';
 import { oneOf, tipFor, who, whom, whose } from '../src/combat/callout-words.js';
 
@@ -89,7 +93,30 @@ for (const m of readFileSync('src/world/arenas.js', 'utf8').matchAll(/\{ title: 
 
 for (const m of readFileSync('src/campaign/campaign-courses.js', 'utf8').matchAll(/bannerSub: '([^']+)'/g)) checkCard('campaign-courses.js', m[1]);
 
-assert.deepEqual(problems, [], `event cards must be plain:\n${problems.join('\n')}`);
+// ---- The goal panel and the markers over targets
+const eventCards = cards;
+const read = (/** @type {string} */ f) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+for (const f of ['campaign-courses', 'campaign-director', 'campaign-story-beats', 'story-director']) {
+  const src = read(`src/campaign/${f}.js`);
+  for (const m of src.matchAll(/(?:\bel(?:Main|Leash|Bonus|Course)\.textContent|_leashBonusNote|\bnextTxt|\bprogSuffix|\bconst note) = ([^;]*);|(?:courseHud|leashHud|short): ('[^']+')/g)) {
+    for (const text of wordsIn(m[1] || m[2])) checkCard(`${f}.js goal panel`, text);
+  }
+}
+for (const m of read('src/campaign/campaign-boss-ai.js').matchAll(/\blabel: ([^\n]*?), (?:color|wx)|\blabel: ('[^']+') \}/g)) {
+  for (const text of wordsIn(m[1] || m[2])) checkCard('campaign-boss-ai.js marker', text);
+}
+const field = read('src/campaign/story-field.js');
+for (const call of callsTo(field, ['mark'])) for (const text of wordsIn(call.args)) checkCard('story-field.js marker', text);
+for (const text of wordsIn(field.slice(field.indexOf('  status() {'), field.indexOf('  beacons() {')))) checkCard('story-field.js status', text);
+for (const chapter of [YETI_STORY, MANTIS_STORY, HYDRA_STORY].flat()) {
+  const lines = [chapter.leash, chapter.win[0]];
+  for (const st of chapter.stages) lines.push(st.goal, st.beacon || '', st.leash || '', st.shelter || '', st.limitWord || '', ...(st.words || []), ...(st.spots || []).map((s) => s.label || ''));
+  for (const text of lines.filter(Boolean)) checkCard('side story goal', text.replace(/\{[nts]\}/g, '5'));
+}
+assert.ok(cards - eventCards > 150, `the audit must find the goal lines it checks (found ${cards - eventCards})`);
+assert.equal(showKeys('Hold {grapple}. [T] HERD SHIELD, {n}'), 'Hold F. [T] HERD SHIELD, {n}', 'story text must name keys written either way');
+
+assert.deepEqual(problems, [], `event cards and goals must be plain:\n${problems.join('\n')}`);
 assert.ok(cards > 150, `the audit must find the cards it checks (found ${cards})`);
 
 // Who a card is about
@@ -107,4 +134,4 @@ assert.equal(crest('Grapple', 'Taro Hydra grabbed Glacier Parfait'), TITAN_CREST
 assert.equal(crest('Grapple', 'Glacier Parfait grabbed you'), TITAN_CRESTS.yogurt_yeti);
 assert.equal(crest('Cold store ruptured', 'Frost spreads around it'), TITAN_CRESTS.sandwich_tortoise, 'frost alone must not show the yeti');
 
-console.log(`Wording audit passed: ${cards} card lines checked.`);
+console.log(`Wording audit passed: ${eventCards} card lines and ${cards - eventCards} goal lines checked.`);

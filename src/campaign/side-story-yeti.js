@@ -18,7 +18,7 @@ export const YETI_STORY = [
     free: false,
     restraint: 'muzzle',
     guard: 0.3,
-    leash: 'BOREAL COLLAR: WORK SETTING // ICE ARMOR: 30%',
+    leash: 'Collar: work setting. Ice armor: 30%',
     stages: [
       {
         type: 'escort',
@@ -29,8 +29,8 @@ export const YETI_STORY = [
         shown: 11,
         speed: 4.6,
         seconds: 3.5,
-        goal: 'LEAD THE BEDS TO THE HALFWAY LIGHT: {n}%',
-        beacon: 'WARD 6',
+        goal: 'Lead the beds to the halfway light: {n}%',
+        beacon: 'Ward 6',
         frozen: 'Ward 6 can cross here now',
         rival: { id: 'sandwich_tortoise', x: 28, z: 22, hp: 0.9 },
         banner: ['NIGHT SHIFT', 'Novaya Strait • Keep the Atlantic titan away from eleven hospital beds'],
@@ -65,10 +65,10 @@ export const YETI_STORY = [
         shown: 11,
         speed: 4.8,
         seconds: 3.5,
-        goal: 'GET EVERY BED TO THE FAR SHORE: {n} / {t}',
-        beacon: 'WARD 6',
+        goal: 'Get every bed to the far shore: {n} of {t}',
+        beacon: 'Ward 6',
         frozen: 'Ward 6 can cross here now',
-        leash: 'BOREAL COLLAR: SPIKED TO OVERLOAD',
+        leash: 'Collar: overloading',
         cut: {
           id: 'side_y1_road',
           kicker: 'Ward 6 // Open Band',
@@ -93,7 +93,7 @@ export const YETI_STORY = [
         },
       },
     ],
-    win: ['WARD 6 IS ACROSS!', 'Eleven beds, eleven children, one very tired snowman'],
+    win: ['Ward 6 is across', 'Eleven beds, eleven children, one very tired snowman'],
     fail: ['WARD 6 (OPEN BAND): “Snowman? ...Snowman, blink if you can hear us.”', 'TIP: He follows you, not the beds. Fight him out on the side ice, and hurry back for the breaks.'],
     intro: page('side_yeti_1_intro', label(1), 'Night Shift', { era: 'propaganda', cta: 'TAKE THE NIGHT SHIFT', ledger: [['CUPS FILLED TODAY', '4.0M'], ['ICE ROAD', 'OPEN'], ['WARD 6', '11 BEDS']] }, [
       {
@@ -151,15 +151,15 @@ export const YETI_STORY = [
     spawn: [0, 34],
     free: false,
     restraint: 'muzzle',
-    leash: 'MUZZLE: FITTED, NOT YET LOCKED',
+    leash: 'Muzzle: fitted, not locked yet',
     scenery: [{ kind: 'well', x: -74, z: -32 }, { kind: 'well', x: 0, z: -68 }, { kind: 'well', x: 74, z: -32 }],
     stages: [
       {
         type: 'smash',
         kinds: ['cryo_warehouse'],
         count: 3,
-        goal: 'BURY THE SPORE STORES: {n} / {t}',
-        beacon: 'SPORE STORE',
+        goal: 'Break the spore stores: {n} of {t}',
+        beacon: 'Spore store',
         banner: ['THE RETALIATION ORDER', 'Kettle Valley • Break the 3 cold stores, then stop what already left'],
         cut: {
           id: 'side_y2_start',
@@ -187,8 +187,8 @@ export const YETI_STORY = [
         type: 'intercept',
         speed: 5.4,
         unload: 14,
-        goal: 'STOP THE TRUCKS BEFORE THE WELLS: {n} / {t}',
-        beacon: 'SPORE TRUCK',
+        goal: 'Stop the trucks before the wells: {n} of {t}',
+        beacon: 'Spore truck',
         trucks: [
           { path: WELL_ROADS.north, delay: 1 },
           { path: WELL_ROADS.west, delay: 5 },
@@ -222,9 +222,9 @@ export const YETI_STORY = [
       },
       {
         type: 'wave',
-        goal: 'SNAP THE PROTOTYPES’ LEASHES: {n} / {t}',
-        beacon: 'LEASHED',
-        leash: 'MUZZLE: LOCKING',
+        goal: 'Snap the prototypes’ leashes: {n} of {t}',
+        beacon: 'Leashed',
+        leash: 'Muzzle: locking',
         wave: [
           { id: 'boba_basilisk', x: -13, z: 6, hpScale: 1.5 },
           { id: 'melon_mint_mantis', x: 13, z: 6, hpScale: 1.5 },
@@ -243,7 +243,7 @@ export const YETI_STORY = [
         },
       },
     ],
-    win: ['NOTHING SHIPS TODAY', 'Not one spore-pod reached the water'],
+    win: ['Nothing ships today', 'Not one spore-pod reached the water'],
     fail: ['PREMIER: “Pick it up. Load the pods anyway.”', 'TIP: Walk straight over a truck to stop it. From the middle of the valley, every road is close.'],
     intro: page('side_yeti_2_intro', label(2), 'The Retaliation Order', { era: 'coldwar', cta: 'REFUSE', ledger: [['SPORE-PODS LOADED', '0 / 400'], ['ATLANTIC TAPS', '31M'], ['ORDERS REFUSED', '0']] }, [
       {
@@ -298,15 +298,15 @@ export const YETI_STORY = [
     spawn: [30, 98],
     free: true,
     wild: true,
-    leash: 'NO MUZZLE // [T] HERD SHIELD',
+    leash: 'No muzzle. {assist} shields your herd',
     allies: ['yogurt_yeti'],
     stages: [
       {
         type: 'smash',
         kinds: ['proto_warframe_turret'],
         count: 4,
-        goal: 'QUIET THE RIDGE GUNS: {n} / {t}',
-        beacon: 'RIDGE GUN',
+        goal: 'Silence the ridge guns: {n} of {t}',
+        beacon: 'Ridge gun',
         banner: ['HOLD THE RIDGE', 'Ark Ridge Road • Climb three terraces and silence 4 guns'],
         cut: {
           id: 'side_y3_start',
@@ -340,9 +340,9 @@ export const YETI_STORY = [
           { x: -48, z: 24, n: 4, say: 'WE SAT VERY STILL. MOSTLY.' },
           { x: 46, z: 20, n: 4, say: 'WE COUNTED THE GUNS. NONE LEFT!' },
         ],
-        goal: 'WALK THE CUBS TO THE HATCH: {n} / {t}',
-        beacon: 'CUBS WAITING',
-        shelter: 'THE HATCH',
+        goal: 'Walk the cubs to the hatch: {n} of {t}',
+        beacon: 'Cubs waiting',
+        shelter: 'The hatch',
         wave: [
           { id: 'boba_basilisk', x: -30, z: -20, hpScale: 1.5 },
           { id: 'melon_mint_mantis', x: 2, z: 26, hpScale: 1.5 },
@@ -371,7 +371,7 @@ export const YETI_STORY = [
         },
       },
     ],
-    win: ['ELEVEN ACROSS', 'The road held. So did he.'],
+    win: ['Eleven across', 'The road held. So did he.'],
     fail: ['REAPER: “Get up, you enormous dessert. They’re still on the road!”', 'TIP: Cubs hide when a prototype comes near. Chase it off, then go back for them.'],
     intro: page('side_yeti_3_intro', label(3), 'Hold the Ridge', { era: 'terminal', cta: 'STAND ON THE ROAD', ledger: [['MUZZLES WORN', '3'], ['MUZZLES NOW', '0'], ['CUBS ON THE SLOPE', '11', true]] }, [
       {

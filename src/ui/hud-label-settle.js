@@ -136,18 +136,25 @@ export function settleLabels(labels, popups, panels, W, H) {
   }
 }
 
+/** The goal panel whose size the banner follows. @type {HTMLElement | null} */
+let followed = null;
+
 /**
  * Put the title banner just under the story's goal panel, whose height depends on the goal.
  * Without a goal panel the stylesheet places it.
  * @param {HTMLElement} banner
  */
 export function placeBanner(banner) {
+  const panel = document.getElementById('campaign-obj-hud');
   const place = () => {
-    const goal = document.getElementById('campaign-obj-hud')?.getBoundingClientRect();
+    const goal = panel?.getBoundingClientRect();
     banner.style.top = goal?.height ? `${Math.round(goal.bottom + 6)}px` : '';
     banner.style.marginTop = goal?.height ? '0' : '';
   };
   place();
-  // The goal often changes in the same step as the banner, so look again once it has.
-  requestAnimationFrame(place);
+  // The goal can change while the banner is up, so follow the panel's size.
+  if (panel && panel !== followed && typeof ResizeObserver !== 'undefined') {
+    followed = panel;
+    new ResizeObserver(place).observe(panel);
+  }
 }

@@ -3,7 +3,7 @@
  * Names the player's own keys and buttons on screen (`src/ui/key-labels.js`).
  *  - `glyphs(isPad)`: the name of every control, for code that builds its own text.
  *  - `<kbd data-key="grapple">` is filled in by `fillKeyLabels`.
- *  - Story text is written with the original keys, such as "HOLD [F]"; `showKeys` puts in the current ones.
+ *  - Story text names a key as `{grapple}`, or in comic lettering with the original key, such as "HOLD [F]"; `showKeys` puts in the current ones.
  */
 import { ACTIONS, keyName, keysOf, onBindingsChange, padName, padOf } from '../core/bindings.js';
 
@@ -42,15 +42,23 @@ const IN_BRACKETS = new RegExp(`\\[(${KEY}(?: ?(?:/|->) ?(?:${KEY}|HIT|SLAM))*)\
 
 /** Put the current keys into story text. @param {string} text */
 export function showKeys(text) {
-  if (!text.includes('[')) return text;
+  if (!/[[{]/.test(text)) return text;
   const g = glyphs(device === 'pad');
-  return text.replace(IN_BRACKETS, (_, inner) => `[${inner.replace(new RegExp(`\\b${KEY}\\b`, 'g'), (/** @type {string} */ k) => g[WRITTEN[k]])}]`);
+  return text.replace(/\{(\w+)\}/g, (all, id) => g[id] || all).replace(IN_BRACKETS, (_, inner) => `[${inner.replace(new RegExp(`\\b${KEY}\\b`, 'g'), (/** @type {string} */ k) => g[WRITTEN[k]])}]`);
 }
 
 /** The story panels whose text is written elsewhere, some of it every frame. */
 const STORY_TEXT = ['camp-obj-main', 'camp-obj-leash', 'camp-obj-bonus', 'comic-cutin-text', 'comic-cutin-sub'];
 /** @type {WeakMap<HTMLElement, { written: string, shown: string, sig: string }>} */
 const texts = new WeakMap();
+
+/** Write a story line with its keys already named, so `{grapple}` never shows. @param {HTMLElement} el @param {string} written */
+export function writeStory(el, written) {
+  const { sig } = glyphs(device === 'pad');
+  const shown = showKeys(written);
+  texts.set(el, { written, shown, sig });
+  if (el.textContent !== shown) el.textContent = shown;
+}
 
 function showStoryKeys() {
   const { sig } = glyphs(device === 'pad');

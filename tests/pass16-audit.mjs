@@ -104,10 +104,10 @@ export function runPass16Audits(ctx) {
   const coursesSrc = readFileSync('src/campaign/campaign-courses.js', 'utf8');
   assert.ok(
     coursesSrc.includes('_leashBonusNote') &&
-      coursesSrc.includes('ENFORCER ROUTED') &&
+      coursesSrc.includes('Guards left: ') &&
       coursesSrc.includes('You held the bridge') &&
       coursesSrc.includes('_toppleBarkDone = true') &&
-      coursesSrc.includes('SHATTER HYDRA')
+      coursesSrc.includes('Break Taro Hydra’s crown-collar')
   );
   const musicSrc = readFileSync('src/core/music.js', 'utf8');
   assert.ok(musicSrc.includes('const isAct3') && musicSrc.includes('!st.bulkheadHold && !st.bossPhase2 && !st.beamClash'));

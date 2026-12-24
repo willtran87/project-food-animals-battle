@@ -12,6 +12,7 @@ import { ARENA_SPECS } from '../world/arenas.js';
 import { themeOf } from '../world/story-arenas.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
 import { getBuildingIntegrity } from '../world/ruin-fx.js';
+import { writeStory } from '../ui/key-labels.js';
 import { CampaignDirector } from './campaign-director.js';
 import { countDemolishedBuildings, deployCampaignBoss, spawnAlliedHerdBrood, spawnEnemyBroodWave } from './campaign-courses.js';
 import { preClearCheckpointBuilding, resetCampaignBossTactics } from './campaign-boss-tactics.js';
@@ -228,9 +229,9 @@ export class StoryDirector extends CampaignDirector {
     this.objEl.classList.remove('holding-bulkhead');
     this.objEl.style.removeProperty('--hold-pct');
     this.objEl.style.removeProperty('--hold-frac');
-    this.elCourse.textContent = `${meta.title.toUpperCase()} // ${side.num} OF ${meta.chapters.length}`;
+    this.elCourse.textContent = `${meta.title}, ${side.num} of ${meta.chapters.length}`;
     this._leashText = chapter.leash;
-    this.elLeash.textContent = chapter.leash;
+    writeStory(this.elLeash, chapter.leash);
     this.elLeash.classList.remove('warn');
     // Each opening is placed for the default view; a finisher may have left the camera facing another way
     g.soulsCam.targetYaw = g.soulsCam.baseYaw;
@@ -328,7 +329,7 @@ export class StoryDirector extends CampaignDirector {
     this.destroyedFacilities = 0;
     for (const b of g.city.buildings) b.isObjective = Boolean(st.kinds?.includes(b.kind));
     if (st.leash) this._leashText = st.leash;
-    this.elLeash.textContent = this._leashText;
+    writeStory(this.elLeash, this._leashText);
     if (st.banner) g.hud.showStandoffBanner(st.banner[0], st.banner[1]);
     this._paintGoal(st);
   }
@@ -388,8 +389,8 @@ export class StoryDirector extends CampaignDirector {
       this._failChapter();
       return;
     }
-    const note = this.field.status() || (st.limit ? `${st.limitWord} IN ${left}s` : this._leashText);
-    if (this.elLeash.textContent !== note) this.elLeash.textContent = note;
+    const note = this.field.status() || (st.limit ? `${st.limitWord} in ${left}s` : this._leashText);
+    writeStory(this.elLeash, note);
     this.elLeash.classList.toggle('warn', Boolean(st.limit && left <= 20));
     if (this._cutDelay > 0) {
       this._cutDelay -= dt;
@@ -503,7 +504,7 @@ export class StoryDirector extends CampaignDirector {
   _failChapter() {
     this.phase = 'failed';
     this._clearCampaignFx();
-    this.elMain.textContent = 'CHAPTER FAILED';
+    this.elMain.textContent = 'Chapter failed';
     this.elLeash.classList.add('warn');
     this.game.audio?.playDefeatSting?.();
     this._showFailModal();
