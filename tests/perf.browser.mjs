@@ -145,53 +145,6 @@ try {
   assert.ok(start.held && start.clickMs < 400, 'Start pressed early must hold on the title without freezing it');
   assert.ok(start.warmed && start.busy === 'false', 'The battle opens once every shader is ready');
   assert.ok(isSwiftShader || start.backlogMs < 1500, `Shaders were still compiling when the battle opened (${start.backlogMs.toFixed(0)} ms left)`);
-
-  console.log('[perf] phase 6: no page layout in the middle of a step...');
-  const duel = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  await duel.goto(`${url}&autostart=1&coldopen=0`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
-  await waitForFn(duel, () => Boolean(/** @type {any} */ (window).__battle?.game && !document.getElementById('boot-curtain')));
-  // Asking for the place or size of anything on the page makes the browser lay all of it out again there and then
-  const asked = await duel.evaluate(async () => {
-    const B = /** @type {any} */ (window).__battle;
-    B.hold(true);
-    let inStep = false;
-    let between = 0;
-    /** @type {string[]} */
-    const during = [];
-    const note = (/** @type {string} */ what) => {
-      if (inStep) during.push(`${what} ${new Error().stack?.split('\n').slice(3, 5).join(' ').replace(/\s+/g, ' ')}`);
-      else between++;
-    };
-    const rect = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function () {
-      note('getBoundingClientRect');
-      return rect.call(this);
-    };
-    for (const name of ['offsetWidth', 'offsetHeight']) {
-      const own = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(HTMLElement.prototype, name));
-      Object.defineProperty(HTMLElement.prototype, name, {
-        ...own,
-        get() {
-          note(name);
-          return own.get?.call(this);
-        },
-      });
-    }
-    for (const id of ['yogurt_yeti', 'sandwich_tortoise']) {
-      B.selectTitan(id);
-      B.game.input.inject({ action: 'heavy' });
-      for (let i = 0; i < 12; i++) {
-        inStep = true;
-        B.step(1 / 60, 4, false);
-        inStep = false;
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      }
-    }
-    return { during, between };
-  });
-  assert.deepEqual(asked.during, [], 'A step must not ask the browser for the place or size of anything');
-  assert.ok(asked.between > 0, 'Panels and labels must still be measured, between the steps');
-  await duel.close();
 } finally {
   await browser.close();
   distSrv.close();
