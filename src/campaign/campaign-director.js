@@ -664,34 +664,36 @@ export class CampaignDirector {
    * @returns {boolean} `true` if a full-screen comic page or dossier modal is pausing live simulation.
    */
   /**
-   * Poll gamepad A/B/Start rising edges for campaign overlay modals.
+   * Hand a story card or list to the controller for this frame: `src/ui/pad-menu.js` moves the highlight and presses.
    * @param {HTMLElement} modalEl
    * @param {string} primarySel
    * @param {() => void} onBack
    */
   _pollModalGamepad(modalEl, primarySel, onBack) {
-    const gp = navigator.getGamepads?.()[0];
-    if (!gp) {
-      this._modalGpPrev = null;
-      return;
-    }
-    const cur = {
-      a: Boolean(gp.buttons?.[0]?.pressed),
-      b: Boolean(gp.buttons?.[1]?.pressed),
-      st: Boolean(gp.buttons?.[9]?.pressed),
+    const find = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ (modalEl.querySelector(sel));
+    // The chapter list: after a win there is a next step, and nothing to go back to but the title
+    const next = find('.chap-foot .primary');
+    const aside = find('[data-road-act="cancel-reset"]') || find('[data-road-act="title"]');
+    const picked = '.chap-row.is-picked';
+    this.game.padMenu.modal = {
+      root: modalEl,
+      main: next ? '.chap-foot .primary' : find(picked) ? picked : primarySel,
+      back: aside ? () => aside.click() : onBack,
+      start: next ? () => next.click() : undefined,
+      // A lost fight opens a card while the player is still hammering buttons, so it listens a moment later
+      settle: 500,
+      // Moving through the list shows each chapter, and coming back to it comes back to the one shown
+      land: (/** @type {HTMLElement} */ el, /** @type {HTMLElement} */ from) => {
+        if (!el.classList.contains('chap-row')) return el;
+        if (!from.classList.contains('chap-row')) return find(picked);
+        el.click();
+        return el;
+      },
     };
-    const prev = this._modalGpPrev || cur;
-    this._modalGpPrev = cur;
-    if (cur.a && !prev.a) {
-      /** @type {HTMLButtonElement | null} */ (modalEl.querySelector(primarySel))?.click();
-    } else if ((cur.b && !prev.b) || (cur.st && !prev.st)) {
-      onBack();
-    }
   }
 
   update(dt) {
     if (this.comic.isOpen) {
-      this._modalGpPrev = null;
       this.comic.update(dt, this.game);
       return true;
     }
@@ -748,7 +750,6 @@ export class CampaignDirector {
       }
       return false;
     }
-    this._modalGpPrev = null;
 
     if (this.phase === 'outro_wait') {
       if (this.courseNum === 7) {

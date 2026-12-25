@@ -11,6 +11,8 @@ export const TUNE_DEFAULTS = {
   turnInertia: 1.0,
   moveAccel: 1.0,
   strideWeight: 1.48,
+  /** 0 easy, 1 normal, 2 hard: see `src/combat/difficulty.js` */
+  difficulty: 1,
   // Commitment & combat windows
   windupMul: 1.0,
   recoveryMul: 1.0,
@@ -26,6 +28,10 @@ export const TUNE_DEFAULTS = {
   bloomAmt: 0.78,
   // Sound
   volume: 1.0,
+  musicVol: 1.0,
+  effectsVol: 1.0,
+  // Controller
+  rumble: 1.0,
   // HUD accessibility & presentation
   hudScale: 1.0,
   colorblindHud: 0,
@@ -38,6 +44,7 @@ export const TUNE_META = {
   turnInertia: [0.6, 2.0, 0.05, 'Turning speed'],
   moveAccel: [0.6, 2.0, 0.05, 'Acceleration'],
   strideWeight: [0.5, 2.0, 0.05, 'Footstep weight'],
+  difficulty: [0, 2, 1, 'Difficulty'],
   windupMul: [0.65, 1.8, 0.05, 'Wind-up length'],
   recoveryMul: [0.6, 1.8, 0.05, 'Recovery after a miss'],
   hitstopMul: [0.0, 2.2, 0.05, 'Freeze on impact'],
@@ -49,7 +56,10 @@ export const TUNE_META = {
   shakeMul: [0.0, 2.0, 0.05, 'Screen shake'],
   pixelRows: [260, 720, 20, 'Pixel detail'],
   bloomAmt: [0.0, 1.25, 0.05, 'Glow'],
-  volume: [0.0, 1.0, 0.05, 'Volume'],
+  volume: [0.0, 1.0, 0.05, 'Overall volume'],
+  musicVol: [0.0, 1.0, 0.05, 'Music'],
+  effectsVol: [0.0, 1.0, 0.05, 'Sound effects'],
+  rumble: [0.0, 1.0, 0.05, 'Controller vibration'],
   hudScale: [0.8, 1.25, 0.05, 'Size of text and bars'],
   colorblindHud: [0, 1, 1, 'High-contrast bars for colorblind players'],
 };

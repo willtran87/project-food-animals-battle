@@ -3,6 +3,7 @@
  * Title Menu counter, name plates, story track & icon buttons (`src/ui/title-deck.js`).
  * The four titans stand in four columns on the stage, so their names sit in the same four columns on the counter below.
  */
+import { LEVELS } from '../combat/difficulty.js';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ICONS } from './pixel-icons.js';
 
@@ -78,6 +79,9 @@ export function renderTitleDeckHtml(arenasHtml) {
         <button class="title-mode-chip" data-pick-mode="campaign" id="title-mode-campaign">Story</button>
         <button class="title-mode-chip" data-pick-mode="duel_1v1" id="title-mode-1v1">1v1 Duel</button>
         <button class="title-mode-chip" data-pick-mode="four_way_ffa" id="title-mode-ffa">4-Way Brawl</button>
+      </div>
+      <div class="title-mode-group title-level-group" role="group" aria-label="Difficulty">
+        ${LEVELS.map((l, i) => `<button class="title-mode-chip" data-pick-level="${i}" title="${l.hint}">${l.name}</button>`).join('')}
       </div>
 
       <div class="title-campaign-tools" id="title-campaign-tools">

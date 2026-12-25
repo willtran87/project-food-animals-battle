@@ -613,7 +613,7 @@ export class GrappleController {
         emitGrappleDemolitionFx(R, hitBld, driver, pinned, pinned.x, pinned.z, 'CRUNCH!!');
         if (hitBld && hitBld.tier >= 2 && this._wallCrushCd <= 0) {
           this._wallCrushCd = 0.75;
-          pinned.hp = Math.max(1, pinned.hp - 105);
+          pinned.hp = Math.max(1, pinned.hp - Math.round(105 * pinned.hurtMul));
           pinned.balance = clamp(pinned.balance + 32 * TUNE.staggerMul, 0, pinned.spec.maxBalance);
           pinned.wallSplatTimer = 0.45;
           driver.boil = clamp(driver.boil + 20 * TUNE.boilMul, 0, 100);

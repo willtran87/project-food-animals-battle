@@ -6,7 +6,7 @@
  * The film streams on its own request after boot assets are ready, so it never slows the game's own loading.
  */
 import './cold-open.css';
-import { volumeToGain } from '../core/audio.js';
+import { volumeToGain } from '../core/mixer.js';
 import { TUNE } from '../core/tune.js';
 
 const FILM_URL = new URL('../../cinematics/cold-open/cold-open.mp4', import.meta.url).href;

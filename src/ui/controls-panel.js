@@ -104,7 +104,8 @@ export class ControlsPanel {
     this.waiting = { id, slot };
     this._focus = `[data-bind="${id}"][data-slot="${slot}"]`;
     const empty = slot === 1 && keysOf(id)[1] ? ' Delete leaves it empty.' : '';
-    this._say(slot < 0 ? `Press a controller button for “${labelOf(id)}”. Esc cancels.` : `Press a key or mouse button for “${labelOf(id)}”. Esc cancels.${empty}`);
+    const quit = document.body.classList.contains('using-pad') ? 'B' : 'Esc';
+    this._say(slot < 0 ? `Press a controller button for “${labelOf(id)}”. Esc cancels.` : `Press a key or mouse button for “${labelOf(id)}”. ${quit} cancels.${empty}`);
     this._render();
     if (slot < 0) {
       this._padBefore = new Set(padHeld());

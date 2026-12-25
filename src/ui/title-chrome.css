@@ -650,6 +650,8 @@
 @media (max-width: 1240px) {
   .title-screen .title-titan-card { align-items: flex-start; padding-left: var(--inset); }
   .title-dossier { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .title-setup-bar { gap: 14px; }
+  .title-screen .title-mode-chip { padding-inline: 9px; }
 }
 @media (max-width: 1100px) {
   .title-screen { --text-l: 20px; }

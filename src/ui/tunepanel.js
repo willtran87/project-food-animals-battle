@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * Settings panel, opened with the backquote key (`src/ui/tunepanel.js`). Every change applies live.
- * Sound, controls, picture and comfort options come first; the fight-feel sliders sit folded away below them.
+ * Difficulty, sound, controls, picture and comfort options come first; the fight-feel sliders sit folded away below them.
  */
+import { LEVELS } from '../combat/difficulty.js';
 import { TUNE, TUNE_META, resetTune, saveTune } from '../core/tune.js';
 import { ControlsPanel } from './controls-panel.js';
 
@@ -15,7 +16,8 @@ const PRESETS = {
   hd: { rows: 520, bloom: 0.85, label: 'Sharp' },
 };
 
-const SOUND = /** @type {TuneKey[]} */ (['volume']);
+const SOUND = /** @type {TuneKey[]} */ (['volume', 'musicVol', 'effectsVol']);
+const CONTROLLER = /** @type {TuneKey[]} */ (['rumble']);
 const PICTURE = /** @type {TuneKey[]} */ (['pixelRows', 'bloomAmt', 'isoZoom', 'isoElevDeg']);
 const COMFORT = /** @type {TuneKey[]} */ (['hudScale', 'shakeMul', 'hitstopMul']);
 const TOGGLES = /** @type {TuneKey[]} */ (['colorblindHud']);
@@ -63,6 +65,8 @@ export class TunePanel {
   toggle() {
     if (!this.el.isConnected) this.root.appendChild(this.el);
     this.isOpen = !this.isOpen;
+    // The title screen and the mouse wheel change some of these too
+    if (this.isOpen) this._render();
     this.el.classList.toggle('open', this.isOpen);
   }
 
@@ -76,15 +80,21 @@ export class TunePanel {
     };
     const toggle = (/** @type {TuneKey} */ key) =>
       `<label class="tune-check"><input type="checkbox" data-key="${key}" ${TUNE[key] ? 'checked' : ''} />${TUNE_META[key][3]}</label>`;
-    const feel = /** @type {TuneKey[]} */ (Object.keys(TUNE_META)).filter((k) => ![...SOUND, ...PICTURE, ...COMFORT, ...TOGGLES].includes(k));
+    const feel = /** @type {TuneKey[]} */ (Object.keys(TUNE_META)).filter((k) => !['difficulty', ...SOUND, ...CONTROLLER, ...PICTURE, ...COMFORT, ...TOGGLES].includes(k));
     const feelOpen = Boolean(this.el.querySelector('details')?.open);
 
     this.el.innerHTML = `
       <div class="tune-title">Settings<span id="tune-fps"></span><button class="ui-btn" data-tune-act="close">Close</button></div>
+      <div class="tune-heading">Difficulty</div>
+      <div class="tune-presets">
+        ${LEVELS.map((l, i) => `<button class="ui-btn ${TUNE.difficulty === i ? 'active' : ''}" data-difficulty="${i}" aria-pressed="${TUNE.difficulty === i}">${l.name}</button>`).join('')}
+      </div>
+      <p class="tune-note">${(LEVELS[TUNE.difficulty] || LEVELS[1]).hint}</p>
       <div class="tune-heading">Sound</div>
       ${SOUND.map(slider).join('')}
       <div class="tune-heading">Controls</div>
       <button class="ui-btn" data-open-controls>Change keys and buttons</button>
+      ${CONTROLLER.map(slider).join('')}
       <div class="tune-heading">Picture</div>
       <div class="tune-presets">
         ${Object.entries(PRESETS)
@@ -116,6 +126,12 @@ export class TunePanel {
     this.el.addEventListener('click', (e) => {
       const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
       if (!btn) return;
+      if (btn.dataset.difficulty) {
+        TUNE.difficulty = Number(btn.dataset.difficulty);
+        saveTune();
+        this._render();
+        return;
+      }
       const preset = PRESETS[btn.dataset.preset || ''];
       if (preset) {
         TUNE.pixelRows = preset.rows;

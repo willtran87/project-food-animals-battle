@@ -536,7 +536,7 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
       const drained = Math.min(16, attacker.boil);
       attacker.boil = Math.max(0, attacker.boil - drained);
       defender.boil = clamp(defender.boil + drained + 8, 0, 100);
-      attacker.hp = Math.max(1, attacker.hp - 52);
+      attacker.hp = Math.max(1, attacker.hp - Math.round(52 * attacker.hurtMul));
       resolver.hazards?.spawn('tapioca', attacker.x, attacker.z, 6.0, 10.0, defender.slot);
       resolver.onCombatCallout?.('Boil drained', `${who(defender)} took it from ${whom(attacker)}`, '#d88cff');
     } else if (id === 'melon_mint_mantis') {
@@ -554,7 +554,7 @@ export function applySpeciesSignatureDefense(resolver, defender, attacker, outco
   } else if (outcome === 'braced') {
     if (id === 'boba_basilisk' && dist <= 15.5 * TITAN_SCALE) {
       // Side-Head Snap Counter even on standard block!
-      attacker.hp = Math.max(1, attacker.hp - 22);
+      attacker.hp = Math.max(1, attacker.hp - Math.round(22 * attacker.hurtMul));
       const drain = Math.min(7, attacker.boil);
       attacker.boil = Math.max(0, attacker.boil - drain);
       defender.boil = clamp(defender.boil + drain, 0, 100);
@@ -584,7 +584,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
     let dmg = 0;
     let popupOut = 'clean';
     if (rx.reaction === 'thermal_shatter') {
-      dmg = 64;
+      dmg = Math.round(64 * f.hurtMul);
       f.hp = Math.max(1, f.hp - dmg);
       f.balance = clamp(f.balance + 38 * TUNE.staggerMul, 0, f.spec.maxBalance);
       if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
@@ -594,7 +594,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
     } else if (rx.reaction === 'brulee_glaze') {
       /** @type {any} */ (f).rootGlazeTimer = 2.6;
     } else if (rx.reaction === 'grease_blaze') {
-      dmg = 58;
+      dmg = Math.round(58 * f.hurtMul);
       f.hp = Math.max(1, f.hp - dmg);
       f.balance = clamp(f.balance + 28 * TUNE.staggerMul, 0, f.spec.maxBalance);
       for (const z of f.armorZones || []) {
@@ -608,7 +608,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
         }
       }
     } else if (rx.reaction === 'caustic_pop') {
-      dmg = 60;
+      dmg = Math.round(60 * f.hurtMul);
       f.hp = Math.max(1, f.hp - dmg);
       f.balance = clamp(f.balance + 42 * TUNE.staggerMul, 0, f.spec.maxBalance);
       if (f.balance >= f.spec.maxBalance && f.phase !== 'toppled') {
@@ -616,7 +616,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
         popupOut = 'topple';
       }
     } else if (rx.reaction === 'cryo_pearl_hail') {
-      dmg = 56;
+      dmg = Math.round(56 * f.hurtMul);
       f.hp = Math.max(1, f.hp - dmg);
       f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.6);
       f.balance = clamp(f.balance + 32 * TUNE.staggerMul, 0, f.spec.maxBalance);
@@ -625,7 +625,7 @@ export function applyCulinaryHazardReaction(resolver, rx, fighters) {
         popupOut = 'topple';
       }
     } else if (rx.reaction === 'cryo_brine') {
-      dmg = 46;
+      dmg = Math.round(46 * f.hurtMul);
       f.hp = Math.max(1, f.hp - dmg);
       f.cryoSlowTimer = Math.max(f.cryoSlowTimer || 0, 2.0);
       /** @type {any} */ (f)._brineShredTimer = 4.0;

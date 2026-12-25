@@ -65,6 +65,8 @@ export class InputManager {
     this.heavyHoldTime = 0;
     this.lockedOn = false;
     this.usingGamepad = false;
+    /** A menu has the controller, so its buttons do nothing in the fight. */
+    this.padInMenu = false;
     this.combatInputCount = 0;
 
     /** @type {((code: string) => void) | null} */
@@ -215,15 +217,17 @@ export class InputManager {
 
     const gp = typeof navigator !== 'undefined' ? navigator.getGamepads?.()?.[0] : null;
     if (gp) {
-      const live = !controlsScreen.open;
-      const stick = (/** @type {number} */ i) => (live && Math.abs(gp.axes[i]) > 0.18 ? gp.axes[i] : 0);
+      const live = !controlsScreen.open && !this.padInMenu;
+      const stick = (/** @type {number} */ i) => (!controlsScreen.open && Math.abs(gp.axes[i]) > 0.18 ? gp.axes[i] : 0);
       const lx = stick(0);
       const ly = -stick(1);
       const rx = stick(2);
       const down = new Set(gp.buttons.flatMap((b, i) => (b?.pressed ? [i] : [])));
-      if (live && (lx || ly || rx || down.size)) this.usingGamepad = true;
-      mx += lx;
-      mz += ly;
+      if (lx || ly || rx || (down.size && !controlsScreen.open)) this.usingGamepad = true;
+      if (live) {
+        mx += lx;
+        mz += ly;
+      }
       if (rx) this.camYawDelta -= rx * 1.8 * dt;
       const padHeld = (/** @type {string} */ action) => live && down.has(padOf(action) ?? -1);
       brace ||= padHeld('brace');

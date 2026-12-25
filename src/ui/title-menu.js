@@ -6,7 +6,7 @@ import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_ORDER, ARENA_SPECS } from '../world/arenas.js';
 import { loadCampaignProgress } from '../campaign/campaign-courses.js';
 import { clearSideProgress, hasSideStory } from '../campaign/side-save.js';
-import { controlsScreen } from '../core/bindings.js';
+import { TUNE, onTuneChange, saveTune } from '../core/tune.js';
 import { hexToCss, hexToRgba } from './hud-widgets.js';
 import { LivingPixelSplashScene } from './title-scene.js';
 import { fitTitleStage } from './title-fit.js';
@@ -85,6 +85,9 @@ export class TitleMenu {
     this.cardEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-titan]')));
     this.arenaEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-arena]')));
     this.modeEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-mode]')));
+    this.levelEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-level]')));
+    this._syncLevel();
+    onTuneChange(() => this._syncLevel());
     this.rivalEls = /** @type {HTMLElement[]} */ (Array.from(this.el.querySelectorAll('[data-pick-rival]')));
     this.elDeck = q('#title-bottom-deck');
     this.elDossier = q('#title-dossier');
@@ -355,6 +358,13 @@ export class TitleMenu {
     this.el.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
       if (this.starting && !target.closest('[data-tact="mute"]')) return;
+      const level = /** @type {HTMLElement | null} */ (target.closest('[data-pick-level]'))?.dataset.pickLevel;
+      if (level) {
+        this._playUiBlip(350, 540, 0.055);
+        TUNE.difficulty = Number(level);
+        saveTune();
+        return;
+      }
       const modeBtn = /** @type {HTMLElement | null} */ (target.closest('[data-pick-mode]'));
       if (modeBtn && modeBtn.dataset.pickMode) {
         if (this.artPreview) this.toggleArtPreview(false);
@@ -489,9 +499,7 @@ export class TitleMenu {
         } else if (e.code === 'KeyB') {
           e.preventDefault();
           e.stopImmediatePropagation();
-          const nextMode =
-            this.selectedMode === 'campaign' ? 'duel_1v1' : this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'campaign';
-          this.setSelectedMode(nextMode, true);
+          this.stepMode();
         } else if (e.code === 'KeyV') {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -518,25 +526,15 @@ export class TitleMenu {
           e.stopImmediatePropagation();
           this.setSelectedTitan('melon_mint_mantis', true, true);
         } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-          this._playUiBlip(310, 480, 0.05);
-          const idx = (STAGE_ORDER.indexOf(this.selectedId) + 1) % STAGE_ORDER.length;
-          this.setSelectedTitan(STAGE_ORDER[idx], true, true);
+          this.stepTitan(1);
         } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-          this._playUiBlip(310, 480, 0.05);
-          const idx = (STAGE_ORDER.indexOf(this.selectedId) + STAGE_ORDER.length - 1) % STAGE_ORDER.length;
-          this.setSelectedTitan(STAGE_ORDER[idx], true, true);
+          this.stepTitan(-1);
         } else if (e.code === 'KeyN' || e.code === 'ArrowDown' || e.code === 'KeyS') {
           e.stopImmediatePropagation();
-          this._playUiBlip(340, 520, 0.05);
-          const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
-          const idx = (list.indexOf(this.selectedArenaId) + 1) % list.length;
-          this.setSelectedArena(list[idx], true);
+          this.stepArena(1);
         } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
           e.stopImmediatePropagation();
-          this._playUiBlip(340, 520, 0.05);
-          const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
-          const idx = (list.indexOf(this.selectedArenaId) + list.length - 1) % list.length;
-          this.setSelectedArena(list[idx], true);
+          this.stepArena(-1);
         } else if (e.code === 'KeyF') {
           e.stopImmediatePropagation();
           this.opts.onPlayFilm?.();
@@ -562,6 +560,34 @@ export class TitleMenu {
       },
       true
     );
+  }
+
+  /** The next fighter to the left or right. @param {1 | -1} by */
+  stepTitan(by) {
+    this._playUiBlip(310, 480, 0.05);
+    const n = STAGE_ORDER.length;
+    this.setSelectedTitan(STAGE_ORDER[(STAGE_ORDER.indexOf(this.selectedId) + by + n) % n], true, true);
+  }
+
+  /** @param {1 | -1} by */
+  stepArena(by) {
+    this._playUiBlip(340, 520, 0.05);
+    const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
+    this.setSelectedArena(list[(list.indexOf(this.selectedArenaId) + by + list.length) % list.length], true);
+  }
+
+  stepMode() {
+    const order = /** @type {KB.BattleMode[]} */ (['campaign', 'duel_1v1', 'four_way_ffa']);
+    this.setSelectedMode(order[(order.indexOf(this.selectedMode) + 1) % order.length], true);
+  }
+
+  /** Mark the chosen difficulty, wherever it was changed. */
+  _syncLevel() {
+    for (const el of this.levelEls) {
+      const on = Number(el.dataset.pickLevel) === TUNE.difficulty;
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-pressed', String(on));
+    }
   }
 
   syncMuteLabel() {
@@ -726,51 +752,6 @@ export class TitleMenu {
   /** @param {number} dt */
   update(dt) {
     if (!this.isOpen) return;
-    this.pollGamepad();
     this.scene.update(dt);
-  }
-
-  pollGamepad() {
-    if (!this.isOpen || controlsScreen.open || typeof navigator === 'undefined' || !navigator.getGamepads) return;
-    const gp = navigator.getGamepads()?.[0];
-    if (!gp) return;
-    if (!this._gpPrev) this._gpPrev = { l: false, r: false, lb: false, rb: false, y: false, go: false };
-    if (this.starting) {
-      if (gp.buttons[1]?.pressed) this._cancelStart();
-      return;
-    }
-    const left = Boolean(gp.buttons[14]?.pressed || gp.axes[0] < -0.55);
-    const right = Boolean(gp.buttons[15]?.pressed || gp.axes[0] > 0.55);
-    const lb = Boolean(gp.buttons[4]?.pressed);
-    const rb = Boolean(gp.buttons[5]?.pressed);
-    const yBtn = Boolean(gp.buttons[3]?.pressed);
-    const go = Boolean(gp.buttons[0]?.pressed || gp.buttons[9]?.pressed);
-    if (left && !this._gpPrev.l) {
-      const idx = (STAGE_ORDER.indexOf(this.selectedId) - 1 + STAGE_ORDER.length) % STAGE_ORDER.length;
-      this.setSelectedTitan(STAGE_ORDER[idx], true, true);
-    } else if (right && !this._gpPrev.r) {
-      const idx = (STAGE_ORDER.indexOf(this.selectedId) + 1) % STAGE_ORDER.length;
-      this.setSelectedTitan(STAGE_ORDER[idx], true, true);
-    } else if (lb && !this._gpPrev.lb) {
-      const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
-      const idx = (list.indexOf(this.selectedArenaId) + list.length - 1) % list.length;
-      this.setSelectedArena(list[idx], true);
-    } else if (rb && !this._gpPrev.rb) {
-      const list = getUnlockedSkirmishArenas(loadCampaignProgress().clearedCourses);
-      const idx = (list.indexOf(this.selectedArenaId) + 1) % list.length;
-      this.setSelectedArena(list[idx], true);
-    } else if (yBtn && !this._gpPrev.y) {
-      const nextMode =
-        this.selectedMode === 'campaign' ? 'duel_1v1' : this.selectedMode === 'duel_1v1' ? 'four_way_ffa' : 'campaign';
-      this.setSelectedMode(nextMode, true);
-    } else if (go && !this._gpPrev.go) {
-      this.launch();
-    }
-    this._gpPrev.l = left;
-    this._gpPrev.r = right;
-    this._gpPrev.lb = lb;
-    this._gpPrev.rb = rb;
-    this._gpPrev.y = yBtn;
-    this._gpPrev.go = go;
   }
 }

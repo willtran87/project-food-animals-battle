@@ -769,6 +769,40 @@ html, body {
 .ui-btn:hover,
 .ui-btn.active { color: var(--gold); box-shadow: inset 0 0 0 2px var(--brass-lit); }
 
+/* Menus on a controller: the highlight, and a line that says which button does what */
+.pad-on {
+  outline: 3px solid var(--gold) !important;
+  outline-offset: 3px !important;
+}
+/* The chapter list cuts off whatever sticks out of it */
+.chap-row.pad-on { outline-offset: -3px !important; }
+.pad-hint {
+  position: fixed;
+  z-index: 96;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 16px;
+  padding: 7px 12px 9px;
+  font-family: var(--game-font);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--cream);
+  background: var(--iron-deep);
+  pointer-events: none;
+}
+.pad-hint:empty { display: none; }
+/* On the title it hangs under the row of icons */
+.pad-hint:is([data-kind='title'], [data-kind='story']) { top: 72px; bottom: auto; left: auto; right: 34px; transform: none; }
+@media (max-width: 700px) {
+  .pad-hint { gap: 12px; white-space: nowrap; }
+  .pad-hint:is([data-kind='title'], [data-kind='story']) { top: 156px; right: 16px; }
+}
+.pad-hint kbd { margin-right: 7px; font-family: inherit; color: var(--gold); }
+/* Enter and Esc mean nothing on a controller; the highlight and the line above say what to press */
+.using-pad :is(.pause-overlay, .ko-overlay, .spectator-bar, .cfm-card, .title-screen, .tune-panel) button kbd:not([data-key]) { display: none; }
+
 :is(.hud-icon-btn, .sys-btn, .ui-btn, .arena-btn, .ability-btn, .spec-btn, .manual-pill-btn, .pause-link, .ko-overlay button):focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 1px;
@@ -1377,6 +1411,8 @@ html, body {
 #tune-fps { font-size: 17px; color: var(--ash); }
 .tune-heading { margin: 18px 0 10px; font-size: 21px; color: var(--brass-lit); }
 .tune-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 14px; }
+.tune-panel [data-open-controls] { margin-bottom: 14px; }
+.tune-note { margin: 0 0 4px; font-size: 17px; line-height: 1.15; color: var(--ash); }
 .tune-row { margin-bottom: 11px; }
 .tune-row label { display: flex; justify-content: space-between; margin-bottom: 5px; }
 .tune-row label strong { font-weight: 400; color: var(--gold); }

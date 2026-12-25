@@ -164,3 +164,6 @@ try {
   await browser.close();
   distSrv.close();
 }
+
+// The same screens and all the other menus, with only a controller
+await import('./pad-menus.browser.mjs');

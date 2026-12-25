@@ -582,17 +582,29 @@ try {
   const volume = await page.evaluate(() => {
     const g = /** @type {any} */ (window).__battle.game;
     g.tunePanel.toggle();
-    const slider = /** @type {HTMLInputElement} */ (document.getElementById('tune-volume'));
-    const set = (/** @type {string} */ v) => {
+    const now = () => [...g.audio._sliders.seen, g.audio.muted];
+    const set = (/** @type {string} */ key, /** @type {string} */ v) => {
+      const slider = /** @type {HTMLInputElement} */ (document.getElementById(`tune-${key}`));
       slider.value = v;
       slider.dispatchEvent(new Event('input', { bubbles: true }));
-      return [g.audio._volume, g.audio.muted];
+      return now();
     };
-    const seen = [[g.audio._volume, g.audio.muted], set('0.4'), set('0.8')];
+    const seen = [now(), set('volume', '0.4'), set('volume', '0.8'), set('musicVol', '0'), set('effectsVol', '0.5')];
     g.tunePanel.toggle();
     return seen;
   });
-  assert.deepEqual(volume, [[1, true], [0.4, true], [0.8, false]], 'The volume slider must set the volume and unmute when raised');
+  assert.deepEqual(
+    volume,
+    [[1, 1, 1, true], [0.4, 1, 1, true], [0.8, 1, 1, false], [0.8, 0, 1, false], [0.8, 0, 0.5, false]],
+    'Each volume slider must set its own volume, and raising one must unmute'
+  );
+  // What reaches the speakers: no music, and effects at half a slider, which is a quarter of the power
+  await page.waitForFunction(() => {
+    const m = /** @type {any} */ (window).__battle.game.audio.mixer;
+    if (!m) return false;
+    const { volume: all, musicVol, effectsVol } = m.sliders;
+    return Math.abs(all.gain.value - 0.64) < 0.01 && musicVol.gain.value < 0.01 && Math.abs(effectsVol.gain.value - 0.25) < 0.01;
+  });
 
   assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
 

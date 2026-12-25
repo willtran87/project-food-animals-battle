@@ -396,3 +396,14 @@ export class BiomeWeather {
     this.inst.instanceMatrix.needsUpdate = true;
   }
 }
+
+/** Light the sky, the street and the speakers on the frame a bolt strikes. @param {any} game */
+export function flashLightning(game) {
+  const { fx, city, pixel, soulsCam, audio } = game;
+  if (!(fx.weather?.lightningPulse > 0)) return;
+  const isCit = city?.arenaId === 'capital_processing_citadel';
+  const col = isCit ? 0xff6a28 : 0xc8e4ff;
+  pixel.triggerFlash(isCit ? 0.09 : 0.11, col);
+  pixel.pulseWorldLight(soulsCam.look.x, isCit ? 22 : 26, soulsCam.look.z, col, isCit ? 1.35 : 1.4);
+  if (!isCit) audio.playThunderRoll?.();
+}

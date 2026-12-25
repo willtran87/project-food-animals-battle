@@ -730,7 +730,6 @@ export class StoryDirector extends CampaignDirector {
       this._pollModalGamepad(this.failModal, '#camp-fail-retry', () => g.openTitleMenu());
       return false;
     }
-    this._modalGpPrev = null;
     if (this.phase === 'outro_wait') {
       this._outroDelay -= dt;
       if (this._outroDelay > 0 || g.powerDirector.active) return false;

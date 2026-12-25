@@ -7,6 +7,7 @@
  */
 
 import { ProceduralScoreEngine } from './music.js';
+import { VolumeWatch, applyVolumes, buildMixer } from './mixer.js';
 import { TUNE, onTuneChange } from './tune.js';
 import {
   playPipVocalSfx,
@@ -44,32 +45,28 @@ import {
   playWaterSplashSfx,
 } from './destruction-audio.js';
 
-/** Hearing is not linear: squaring makes half way on the slider sound about half as loud. @param {number} v */
-export const volumeToGain = (v) => v * v;
-
 export class KaijuAudio {
   constructor() {
     /** @type {AudioContext | null} */
     this.ctx = null;
     this.muted = false;
-    this.compressor = /** @type {DynamicsCompressorNode | null} */ (null);
     this.masterGain = /** @type {GainNode | null} */ (null);
     this.musicGain = /** @type {GainNode | null} */ (null);
     this.ambientGain = /** @type {GainNode | null} */ (null);
-    this.volumeGain = /** @type {GainNode | null} */ (null);
-    this._volume = TUNE.volume;
+    this.mixer = /** @type {ReturnType<typeof buildMixer> | null} */ (null);
+    this._sliders = new VolumeWatch();
     this._noiseBuf = /** @type {AudioBuffer | null} */ (null);
     this._listener = { x: 0, z: 0, rx: 1, rz: 0 };
     this.score = new ProceduralScoreEngine(this);
     onTuneChange(() => this._applyVolume());
   }
 
-  /** Follow the volume slider. Raising it while muted turns the sound back on. */
+  /** Follow the volume sliders. Raising one while muted turns the sound back on. */
   _applyVolume() {
-    if (TUNE.volume === this._volume) return;
-    if (this.muted && TUNE.volume > this._volume) this.toggleMute();
-    this._volume = TUNE.volume;
-    if (this.ctx) this.volumeGain?.gain.setTargetAtTime(volumeToGain(this._volume), this.ctx.currentTime, 0.02);
+    const change = this._sliders.check();
+    if (!change) return;
+    if (this.muted && change === 'raised') this.toggleMute();
+    if (this.ctx && this.mixer) applyVolumes(this.mixer, this.ctx.currentTime);
   }
 
   /** @param {number} x @param {number} z @param {number} rx @param {number} rz */
@@ -105,25 +102,10 @@ export class KaijuAudio {
       const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
-      this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -14;
-      this.compressor.ratio.value = 4;
-      this.volumeGain = this.ctx.createGain();
-      this.volumeGain.gain.value = volumeToGain(this._volume);
-      this.compressor.connect(this.volumeGain);
-      this.volumeGain.connect(this.ctx.destination);
-
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.42;
-      this.masterGain.connect(this.compressor);
-
-      this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = 0.18;
-      this.musicGain.connect(this.compressor);
-
-      this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = 0.05;
-      this.ambientGain.connect(this.compressor);
+      this.mixer = buildMixer(this.ctx);
+      this.masterGain = this.mixer.masterGain;
+      this.musicGain = this.mixer.musicGain;
+      this.ambientGain = this.mixer.ambientGain;
 
       // Pre-build 2-second white/brown noise buffer for impacts, collapses & breath torrents
       const sr = this.ctx.sampleRate;

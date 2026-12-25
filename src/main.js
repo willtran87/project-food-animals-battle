@@ -7,6 +7,7 @@ import { InputManager } from './core/input.js';
 import { PixelRenderer } from './core/pixel.js';
 import { KaijuAudio } from './core/audio.js';
 import { FxManager } from './gfx/fx.js';
+import { flashLightning } from './gfx/weather.js';
 import { setWindSway } from './gfx/build.js';
 import { ensureTortoiseShellJetMeshes } from './gfx/weapon-ribbons.js';
 import { CityArena } from './world/city.js';
@@ -35,9 +36,11 @@ import {
 import { MinionManager } from './combat/minions.js';
 import { PowerMoveDirector } from './combat/powermoves.js';
 import { KaijuRivalAI } from './combat/ai.js';
+import { softenBlows } from './combat/difficulty.js';
 import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { parseInitialBootParams, runInitialBootSequence } from './ui/boot-loader.js';
+import { PadMenu } from './ui/pad-menu.js';
 import { TunePanel } from './ui/tunepanel.js';
 import { ColdOpen } from './ui/cold-open.js';
 import { StoryDirector } from './campaign/story-director.js';
@@ -319,6 +322,7 @@ class KaijuBattleGame {
       },
     });
 
+    this.padMenu = new PadMenu(this);
     runInitialBootSequence(this, boot);
 
     this._loop = this._loop.bind(this);
@@ -704,7 +708,7 @@ class KaijuBattleGame {
       this.audio?.setListener?.(this.soulsCam.look.x, this.soulsCam.look.z, Math.cos(this.soulsCam.yaw), -Math.sin(this.soulsCam.yaw));
       this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
       this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
-      this._flashLightning();
+      flashLightning(this);
       this._updateThreeWayOcclusion(unscaledDt);
       this._syncHud(unscaledDt);
       return;
@@ -721,6 +725,7 @@ class KaijuBattleGame {
     const r1 = this.rivals[1];
     const r2 = this.rivals[2];
 
+    softenBlows(this);
     this._handlePlayerCommands();
     const campTeam = this.battleMode === 'campaign';
     this.resolver.campaignMode = campTeam;
@@ -854,19 +859,10 @@ class KaijuBattleGame {
     this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
     this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
     if (this.fx.weather) setWindSway(this.fx.weather.windX * 0.035, this.fx.weather.windZ * 0.035);
-    this._flashLightning();
+    flashLightning(this);
 
     this._updateThreeWayOcclusion(unscaledDt);
     this._syncHud(unscaledDt);
-  }
-
-  _flashLightning() {
-    if (!(this.fx.weather?.lightningPulse > 0)) return;
-    const isCit = this.city?.arenaId === 'capital_processing_citadel';
-    const col = isCit ? 0xff6a28 : 0xc8e4ff;
-    this.pixel.triggerFlash(isCit ? 0.09 : 0.11, col);
-    this.pixel.pulseWorldLight(this.soulsCam.look.x, isCit ? 22 : 26, this.soulsCam.look.z, col, isCit ? 1.35 : 1.4);
-    if (!isCit) this.audio.playThunderRoll?.();
   }
 
   _handlePlayerCommands() {
@@ -878,6 +874,7 @@ class KaijuBattleGame {
     requestAnimationFrame(this._loop);
     const dt = Math.min(0.05, (now - this._lastRaf) / 1000);
     this._lastRaf = now;
+    this.padMenu.frame();
     if (this.held || this.coldOpen.active) return;
     if (this.campaign.isModalOverlayOpen()) {
       this.campaign.update(dt);

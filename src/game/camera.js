@@ -7,6 +7,7 @@
  *  - Seamless orthographic zoom-punch & orbital sweep choreography during frozen-time Power Moves.
  */
 import * as THREE from 'three';
+import { rumble as controller } from '../core/rumble.js';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 
@@ -149,11 +150,13 @@ export class IsometricKaijuCamera {
 
   /** Add low-frequency seismic tremor (footsteps, slams, building collapses). @param {number} amt */
   addShake(amt) {
+    controller.shake(amt);
     this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, amt * TUNE.shakeMul));
   }
 
   /** Add deep tectonic ground roll (~7.5 Hz) for objective demolitions, collapses & centerpiece falls. @param {number} amt */
   addRumble(amt) {
+    controller.shake(amt * 0.8);
     this.rumbleAmp = Math.min(2.6, Math.max(this.rumbleAmp, amt * TUNE.shakeMul));
   }
 
@@ -181,6 +184,7 @@ export class IsometricKaijuCamera {
     const mul = TUNE.shakeMul || 1.0;
     if (arguments.length <= 2) {
       const p = clamp(wx, 0.25, 2.5);
+      controller.shake(p * 0.72);
       this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, p * 0.72 * mul));
       this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, p * 0.44 * mul));
       this.zoomPunch = Math.min(6.8, Math.max(this.zoomPunch, p * 1.45 * mul));
@@ -190,6 +194,7 @@ export class IsometricKaijuCamera {
     const dx = wx - this.look.x;
     const dz = wz - this.look.z;
     const att = clamp(1.15 - Math.hypot(dx, dz) / 130, 0.28, 1.0);
+    controller.shake(shake * att);
     const sideSign = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw) >= 0 ? 1 : -1;
     this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, shake * att * mul));
     this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, rumble * att * mul));

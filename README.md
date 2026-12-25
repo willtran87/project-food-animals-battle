@@ -85,4 +85,8 @@ Change any key, mouse button or controller button under Settings, Controls. Thes
 | `1` to `4` | | Play as Banquet Shell, Glacier Parfait, Taro Hydra or Melon-Grove Reaper |
 | `B` | | Switch between a duel and a 4-way brawl |
 | `N` | | Next arena |
-| `` ` `` | | Settings: volume, HUD size and feel tuning |
+| `` ` `` | | Settings: difficulty, volume, vibration, HUD size and feel tuning |
+
+Every menu also works with a controller. Move with the D-pad or left stick, choose with `A`, go back with `B`, and move a slider with left and right. On the title, `Y` changes the mode, `LB` and `RB` change the stage, and `Start` begins the fight.
+
+**Difficulty** is on the title and in Settings, and can be changed in the middle of a fight. On Easy, rivals act later and block less, and you take 35% less damage. On Hard, they attack more, react faster and block more, but don't hit harder.
