@@ -46,12 +46,32 @@ const THROW_ARMS = {
   trail: [-0.3, 0.95, -0.55],
   clench: [-0.5, 0.6, -1.85],
 };
-/** How each species stands over the wreck: the arm that swept across, then the arm that trailed. @type {Record<string, [ArmPose, ArmPose]>} */
-const THROW_STANCE = {
+/** How each species stands over a beaten rival: leading arm, then the other. @type {Record<string, [ArmPose, ArmPose]>} */
+const VICTORY_ARMS = {
   sandwich_tortoise: [[-1.35, 0.8, -1.4], [-1.2, 0.8, -1.2]],
   yogurt_yeti: [[-2.25, 0.6, -1.15], [-2.05, 0.65, -1.35]],
   boba_basilisk: [[-1.6, 0.85, -1.35], [-1.45, 0.85, -1.15]],
   melon_mint_mantis: [[-1.25, 0.55, -1.75], [-0.95, 0.75, -1.35]],
+};
+/** Beam overpower, winner: elbows drawn back to load a heave, driven out low beside the beam, and thrown wide as it breaks through. @type {Record<string, ArmPose>} */
+const HEAVE_DRIVE = {
+  sandwich_tortoise: [-0.8, 0.5, -0.45],
+  yogurt_yeti: [-0.95, 0.7, -0.4],
+  boba_basilisk: [-0.55, 1.05, -0.7],
+  melon_mint_mantis: [-0.7, 0.85, -0.6],
+};
+/** @type {ArmPose} */
+const HEAVE_LOAD = [0.4, 0.4, -1.9];
+/** @type {ArmPose} */
+const HEAVE_BURST = [-0.35, 1.2, -0.85];
+/** How hard each arm drives in each of the three heaves: left leads, right leads, then both. @type {Array<[number, number]>} */
+const HEAVE_LEAD = [[1, 0.35], [0.35, 1], [1, 1]];
+/** Beam overpower, rival: forearms up as a shield, torn aside, flung out by the blast, limp. @type {Record<'guard' | 'torn' | 'flung' | 'limp', ArmPose>} */
+const SHIELD_ARMS = {
+  guard: [-1.35, -0.2, -1.5],
+  torn: [-0.35, 1.05, -0.7],
+  flung: [-1.2, 0.95, -0.3],
+  limp: [0.45, 0.85, -0.35],
 };
 
 /** @param {ArmPose} a @param {ArmPose} b @param {number} t @returns {ArmPose} */
@@ -211,7 +231,7 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
   vic.yaw = wrapAngle(dir.stageYaw + Math.PI + drive * 0.42 * dir.hemiSign);
   if (fall >= 0.62) dir.landBeat(10, { ground: true, power: 0.9, side: dir.hemiSign });
 
-  const [acrossEnd, trailEnd] = THROW_STANCE[atk.spec.id] || THROW_STANCE.yogurt_yeti;
+  const [acrossEnd, trailEnd] = VICTORY_ARMS[atk.spec.id] || VICTORY_ARMS.yogurt_yeti;
   /** @param {ArmPose} swing @param {ArmPose} end */
   const armAt = (swing, end) => mixArm(mixArm(mixArm(THROW_ARMS.release, swing, follow), THROW_ARMS.clench, clench), end, settle);
   const across = armAt(THROW_ARMS.across, acrossEnd);
@@ -255,29 +275,36 @@ function hammerThrow(dir, atk, vic, p, sinY, cosY) {
 }
 
 /**
- * The winner walks the beam forward in three heaves while the rival digs in and loses ground each time,
- * until the last surge breaks the stance and throws them flat.
+ * The winner walks the beam forward in three heaves, rearing back with folded elbows and then driving into each one.
+ * The rival holds its forearms up as a shield and loses ground, one arm and then the other, until the last surge
+ * breaks the stance and throws it flat.
  * @param {any} dir @param {any} atk @param {any} vic @param {number} p @param {number} sinY @param {number} cosY
  */
 function beamOverpower(dir, atk, vic, p, sinY, cosY) {
   const turn = clamp(p * 4, 0, 1);
   const heaveU = clamp(p / CLIMAX_P, 0, 1) * 3;
   const heaveIdx = Math.min(2, Math.floor(heaveU));
-  const push = launchOut((heaveU - heaveIdx - 0.25) / 0.75, 2.2);
+  const beat = heaveU - heaveIdx;
+  const push = launchOut((beat - 0.25) / 0.75, 2.2);
   const ground = (heaveIdx + push) / 3;
-  const surge = 1 - Math.abs(push * 2 - 1);
+  // Draws back over the first quarter of each heave, then snaps into the drive
+  const draw = smooth(clamp(beat / 0.25, 0, 1));
+  const snap = smooth(clamp((beat - 0.25) / 0.2, 0, 1));
+  const kept = heaveIdx > 0 ? 1 - draw : 0;
+  const drive = Math.max(kept, snap);
 
   const blown = clamp((p - CLIMAX_P) / 0.18, 0, 1);
   const slide = launchOut(blown, 2);
-  const after = smooth(clamp((p - 0.84) / 0.14, 0, 1));
+  const burst = smooth(clamp((p - 0.625) / 0.04, 0, 1));
+  const after = smooth(clamp((p - 0.78) / 0.12, 0, 1));
 
-  atk.x = dir.atk0.x + sinY * 2.6 * ground;
-  atk.z = dir.atk0.z + cosY * 2.6 * ground;
+  atk.x = dir.atk0.x + sinY * 4.4 * ground;
+  atk.z = dir.atk0.z + cosY * 4.4 * ground;
   atk.y = lerp(dir.atk0.y, 0, turn);
   atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, turn);
 
-  vic.x = dir.vic0.x + sinY * (3.4 * ground + 10.5 * slide);
-  vic.z = dir.vic0.z + cosY * (3.4 * ground + 10.5 * slide);
+  vic.x = dir.vic0.x + sinY * (6 * ground + 10.5 * slide);
+  vic.z = dir.vic0.z + cosY * (6 * ground + 10.5 * slide);
   vic.y = lerp(dir.vic0.y, 0, turn) + Math.sin(blown * Math.PI) * 4.6;
   vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), turn);
 
@@ -286,26 +313,62 @@ function beamOverpower(dir, atk, vic, p, sinY, cosY) {
   else dir.clearCutsceneBeam(atk.slot);
   if (blown >= 1) dir.landBeat(10, { ground: true, power: 1 });
 
-  atk.cinePose = {
-    pelvisY: lerp(-1.15 - 0.3 * surge, -0.6, after),
-    pelvisZ: 0.4 * surge,
-    torsoPitch: lerp(0.16 + 0.2 * surge, -0.16, after),
-    headPitch: -0.22,
-    headYaw: 0,
-    armLPitch: lerp(-0.55 + 0.4 * surge, -1.5, after),
-    armRPitch: lerp(-0.55 + 0.4 * surge, -1.5, after),
-    armLRoll: 0.5,
-    armRRoll: -0.5,
-    jawOpen: 1.04,
+  const out = HEAVE_DRIVE[atk.spec.id] || HEAVE_DRIVE.yogurt_yeti;
+  const victory = VICTORY_ARMS[atk.spec.id] || VICTORY_ARMS.yogurt_yeti;
+  /** @param {0 | 1} side */
+  const heaveArm = (side) => {
+    const w = Math.max(kept * (HEAVE_LEAD[heaveIdx - 1]?.[side] ?? 0), snap * HEAVE_LEAD[heaveIdx][side]);
+    return mixArm(mixArm(mixArm(HEAVE_LOAD, out, w), HEAVE_BURST, burst), victory[side], after);
   };
+  const armL = heaveArm(0);
+  const armR = heaveArm(1);
+  // The leading shoulder goes in first
+  const lead = [-1, 1, 0][heaveIdx] * snap + ([-1, 1][heaveIdx - 1] ?? 0) * kept;
+  atk.cinePose = {
+    pelvisY: lerp(lerp(-0.75, -1.65, drive), -0.6, after),
+    pelvisZ: lerp(-0.5, 0.8, drive) * (1 - after),
+    torsoPitch: lerp(lerp(-0.2, 0.34, drive), -0.16, after),
+    torsoYaw: 0.18 * lead * (1 - burst),
+    // The jaws stay on the target while the chest rocks
+    headPitch: lerp(lerp(0.02, -0.36, drive), -0.24, after),
+    headYaw: 0,
+    armLPitch: armL[0],
+    armRPitch: armR[0],
+    armLRoll: armL[1],
+    armRRoll: -armR[1],
+    foreLPitch: armL[2],
+    foreRPitch: armR[2],
+    clawCurl: lerp(lerp(1.1, 0.1, drive), 1, after),
+    jawOpen: 1.04,
+    // The Hydra's necks draw back and thrust with the heave
+    hydraFlare: lerp(0.28, 0.75, after),
+    hydraLunge: lerp(lerp(-0.3, 0.3, drive), -0.4, after),
+  };
+
+  // The shield holds the first heave, loses the left arm to the second and the right to the third
+  const settle = smooth(clamp((p - 0.76) / 0.14, 0, 1));
+  /** @param {number} held heaves this arm withstands */
+  const shieldArm = (held) => {
+    const torn = smooth(clamp(ground * 3 - held, 0, 1)) * 0.85;
+    return mixArm(mixArm(mixArm(SHIELD_ARMS.guard, SHIELD_ARMS.torn, torn), SHIELD_ARMS.flung, smooth(clamp(blown * 3, 0, 1))), SHIELD_ARMS.limp, settle);
+  };
+  const vicL = shieldArm(1);
+  const vicR = shieldArm(2);
+  // Each drive rocks it back before it digs in again
+  const jolt = snap * (1 - push);
   vic.cinePose = {
-    pelvisY: blown > 0 ? lerp(-1.5, -2.0, blown) : -0.9 - 0.7 * ground,
+    pelvisY: blown > 0 ? lerp(-1.5, -2.0, blown) : -0.9 - 0.7 * ground - 0.5 * jolt,
     pelvisPitch: -0.36 * slide,
-    torsoPitch: blown > 0 ? lerp(-0.1, -0.42, slide) : lerp(0.34, -0.06, ground),
-    headPitch: lerp(0.12, -0.4, Math.max(ground * 0.6, slide)),
-    armLPitch: lerp(-1.25, -0.6, slide),
-    armRPitch: lerp(-1.25, -0.6, slide),
+    torsoPitch: blown > 0 ? lerp(-0.1, -0.42, slide) : lerp(0.36, -0.06, ground) - 0.4 * jolt,
+    torsoYaw: blown > 0 ? 0 : 0.2 * lead * ground,
+    headPitch: lerp(0.12, -0.4, Math.max(ground * 0.6, slide)) - 0.3 * jolt * (1 - slide),
+    armLPitch: vicL[0],
+    armRPitch: vicR[0],
+    armLRoll: vicL[1],
+    armRRoll: -vicR[1],
+    foreLPitch: vicL[2],
+    foreRPitch: vicR[2],
     jawOpen: 0.84,
-    struggle: blown > 0 ? 0.25 : 0.35 + 0.65 * ground,
+    struggle: blown > 0 ? 0.25 : 0.25 + 0.4 * ground,
   };
 }

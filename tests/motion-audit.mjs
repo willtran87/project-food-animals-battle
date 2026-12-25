@@ -271,4 +271,58 @@ for (const [atkId, key, vicId] of Object.keys(RIGS).flatMap((id) => [['boba_basi
   assert.equal(landed, blows.length, `[${atkId} ${key} on ${vicId}] only ${landed} blows landed`);
 }
 
+// Beam overpower: the winner rears back on folded elbows and drives forward three times, then poses; the rival's shield is torn open.
+for (const atkId of Object.keys(RIGS)) {
+  const vicId = atkId === 'yogurt_yeti' ? 'sandwich_tortoise' : 'yogurt_yeti';
+  const atk = new TitanFighter(0, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (atkId)], RIGS[atkId]());
+  const vic = new TitanFighter(1, TITAN_SPECS[/** @type {keyof typeof TITAN_SPECS} */ (vicId)], RIGS[vicId]());
+  atk.resetAt(0, 14 * S, Math.PI);
+  vic.resetAt(0, -14 * S, 0);
+  updateTitanAnimation(atk, DT, null);
+  updateTitanAnimation(vic, DT, null);
+  const pm = new PowerMoveDirector({});
+  assert.equal(pm.start(atk, vic, 'beam_win', null), true);
+  const tag = `[${pm.spec?.id}]`;
+  const a = atk.rig.joints.handL.position.clone();
+  const b = a.clone();
+  const c = a.clone();
+  /** @param {any} f @param {'L' | 'R'} k */
+  const elbow = (f, k) => {
+    const J = f.rig.joints;
+    J[`arm${k}`].getWorldPosition(a);
+    J[`forearm${k}`].getWorldPosition(b);
+    J[`hand${k}`].getWorldPosition(c);
+    return b.clone().sub(a).angleTo(c.sub(b)) * (180 / Math.PI);
+  };
+  let heaves = 0;
+  let loaded = false;
+  let rock = 0;
+  let shield = 0;
+  let opened = 180;
+  for (let i = 0; i < 400 && pm.active; i++) {
+    pm.update(DT);
+    if (!pm.spec) break;
+    updateTitanAnimation(atk, DT, null);
+    updateTitanAnimation(vic, DT, null);
+    atk.rig.root.updateMatrixWorld(true);
+    vic.rig.root.updateMatrixWorld(true);
+    const p = pm.clock / pm.spec.duration;
+    const bend = [elbow(atk, 'L'), elbow(atk, 'R')];
+    const lean = atk.rig.joints.torso.rotation.x;
+    if (p < CLIMAX_P) {
+      if (Math.min(...bend) > 85) {
+        loaded = true;
+        rock = lean;
+      } else if (loaded && Math.min(...bend) < 62 && lean > rock + 0.15) {
+        loaded = false;
+        heaves++;
+      }
+      if (p > 0.1 && p < 0.2) shield = Math.max(shield, Math.min(elbow(vic, 'L'), elbow(vic, 'R')));
+    } else opened = Math.min(opened, Math.max(elbow(vic, 'L'), elbow(vic, 'R')));
+  }
+  assert.equal(heaves, 3, `${tag} drove only ${heaves} heaves with its arms and chest`);
+  assert.ok(shield > 60, `${tag} rival never raised a shield (elbow ${shield.toFixed(0)} degrees)`);
+  assert.ok(opened < 40, `${tag} rival's arms were not blown open (elbow ${opened.toFixed(0)} degrees)`);
+}
+
 console.log('Motion audit passed: 16 Power Moves free of teleports, impacts held and landing at speed; long even strides on all 4 Titans.');
