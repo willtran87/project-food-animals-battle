@@ -9,6 +9,7 @@
  *  - Guides close-range strikes & sticky contact plows directly onto the defender's 3D surface anchors.
  */
 import * as THREE from 'three';
+import { updateJoints } from '../core/joint-update.js';
 import { clamp, smooth } from '../core/util.js';
 import { TITAN_SCALE } from './defeat.js';
 
@@ -385,8 +386,8 @@ function _solveCoupledArmIK(fighter) {
     return;
   }
 
-  rig.root.updateMatrixWorld(false);
-  partner.rig.root.updateMatrixWorld(false);
+  updateJoints(rig.root);
+  updateJoints(partner.rig.root);
 
   const sinY = Math.sin(fighter.yaw);
   const cosY = Math.cos(fighter.yaw);

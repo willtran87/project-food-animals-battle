@@ -11,8 +11,18 @@ import * as THREE from 'three';
   const P = /** @type {any} */ (THREE.Object3D.prototype);
   if (!P._kbLazy) {
     P._kbLazy = true;
+    /** A plan for `updateJoints` lists what is below a root, so it ends when that changes. @param {any} o */
+    const dropPlans = (o) => {
+      for (; o; o = o.parent) if (o._kbPlan) o._kbPlan = null;
+    };
+    const origRemove = P.remove;
+    P.remove = function () {
+      dropPlans(this);
+      return origRemove.apply(this, arguments);
+    };
     const origAdd = P.add;
     P.add = function (/** @type {any} */ o) {
+      dropPlans(this);
       if (arguments.length === 1 && o && o.isObject3D) {
         o.matrixWorldNeedsUpdate = true;
       } else {

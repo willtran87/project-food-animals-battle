@@ -23,6 +23,7 @@ import {
   runWarmUpAsync,
   runWarmUpSync,
 } from '../src/core/shader-warmup.js';
+import { updateJoints } from '../src/core/joint-update.js';
 import { CityArena } from '../src/world/city.js';
 import {
   CityDebrisManager,
@@ -437,6 +438,48 @@ import { buildSproutMantisMinionRig, buildTapiocaBasiliskMinionRig } from '../sr
   } catch { threw = true; }
   assert.equal(threw, true);
   assert.equal(new Builder().lodScale, 1, 'withBuilderLod must restore lodScale=1 even on throw');
+}
+
+// ---- Joints first, hanging parts with the picture: every part must end up exactly where a full update puts it
+for (const build of [buildSandwichTortoiseRig, buildYogurtYetiRig, buildBobaBasiliskRig, buildMelonMintMantisRig]) {
+  const [quick, full] = [build(), build()].map((rig) => /** @type {any} */ (rig).root);
+  /** @param {any} root @returns {any[]} */
+  const parts = (root) => {
+    /** @type {any[]} */
+    const list = [];
+    root.traverse((/** @type {any} */ o) => list.push(o));
+    return list;
+  };
+  const same = (/** @type {string} */ when, /** @type {(o: any) => boolean} */ which) => {
+    const [a, b] = [parts(quick), parts(full)];
+    a.forEach((o, i) => which(o) && assert.deepEqual([...o.matrixWorld.elements], [...b[i].matrixWorld.elements], `${build.name}: ${o.name || o.type} ${i} is off ${when}`));
+  };
+  const joint = (/** @type {any} */ o) => !o.isMesh || o.children.length > 0;
+  /** @param {any} root @param {number} n */
+  const pose = (root, n) => {
+    root.position.set(n * 3, 0, -n);
+    parts(root).forEach((o, i) => i && i % (n + 2) === 0 && (o.rotation.x += 0.07 * n));
+  };
+  let visits = 0;
+  const all = parts(quick).length;
+  const count = THREE.Object3D.prototype.updateMatrix;
+  for (let n = 0; n < 5; n++) {
+    if (n === 3) for (const root of [quick, full]) parts(root).filter(joint)[4].add(new THREE.Group().add(new THREE.Object3D()));
+    if (n === 4) for (const root of [quick, full]) parts(root).filter(joint)[4].children.at(-1).removeFromParent();
+    pose(quick, n);
+    pose(full, n);
+    THREE.Object3D.prototype.updateMatrix = /** @this {any} */ function () {
+      visits++;
+      return count.call(this);
+    };
+    updateJoints(quick);
+    THREE.Object3D.prototype.updateMatrix = count;
+    full.updateMatrixWorld(false);
+    same(`at a joint in pose ${n}`, joint);
+    if (n % 2) quick.updateMatrixWorld(false);
+    if (n % 2) same(`in the picture of pose ${n}`, () => true);
+  }
+  assert.ok(visits / 5 < all * 0.85, `${build.name}: a step must leave the hanging parts alone (${visits / 5} of ${all} parts)`);
 }
 
 console.log('PASS: All performance optimization unit & regression checks verified!');
