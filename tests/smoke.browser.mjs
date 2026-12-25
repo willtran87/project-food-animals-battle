@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { clickVisible, launchTestBrowser, startDistServer, waitForFn } from './test-build-helper.mjs';
+import { PLAYS, assertNoLayoutInStep, assertWithinBudget, slowestStep } from './step-checks.mjs';
 
 const shotDir = process.env.KB_SHOT_DIR || '';
 const hasShotDir = Boolean(shotDir);
@@ -132,68 +133,38 @@ try {
   assert.ok(sAfter.rival.hp < s0.rival.hp, 'Rival HP must drop after Power Move climax');
 
   // Swap playable Titan to Yogurt Yeti ("Glacier Parfait"), trigger a Permafrost Crystal Fissure slam & test step performance
-  const worstStepMs = await page.evaluate(() => {
-    const B = /** @type {any} */ (window).__battle;
-    B.selectTitan('yogurt_yeti');
-    B.game.input.inject({ action: 'heavy' });
-    let worst = 0;
-    for (let i = 0; i < 66; i++) {
-      const t0 = performance.now();
-      B.step(1 / 60, 1, false);
-      const dt = performance.now() - t0;
-      if (dt > worst) worst = dt;
-    }
-    B.step(1 / 60, 1, true);
-    return worst;
-  });
+  const yeti = [await slowestStep(page, 'yogurt_yeti', 66)];
 
   if (shotDir) {
+    await page.evaluate(() => /** @type {any} */ (window).__battle.step(1 / 60, 1, true));
     await page.screenshot({ path: join(shotDir, '03-yeti-perspective.png') });
   }
 
   const sYeti = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(sYeti.player.id, 'yogurt_yeti');
-  assert.ok(worstStepMs < 50, `Simulation step exceeded 50ms budget: ${worstStepMs.toFixed(2)}ms`);
 
   // Swap playable Titan to Boba Basilisk ("Taro Hydra"), fire Boba Mortar Volley & verify frame budget + tapioca hazard!
-  const worstBasMs = await page.evaluate(() => {
-    const B = /** @type {any} */ (window).__battle;
-    B.selectTitan('boba_basilisk');
-    B.game.input.inject({ action: 'heavy' });
-    let worst = 0;
-    for (let i = 0; i < 210; i++) {
-      const t0 = performance.now();
-      B.step(1 / 60, 1, false);
-      const dt = performance.now() - t0;
-      if (dt > worst) worst = dt;
-    }
-    B.step(1 / 60, 1, true);
-    return worst;
-  });
+  const basilisk = [await slowestStep(page, 'boba_basilisk', 210)];
   const sBas = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(sBas.player.id, 'boba_basilisk');
   assert.ok(sBas.hazards.some((/** @type {any} */ h) => h.kind === 'tapioca'), 'Boba Mortar Volley must spawn tapioca street hazards');
-  assert.ok(worstBasMs < 50, `Boba Basilisk simulation step exceeded 50ms budget: ${worstBasMs.toFixed(2)}ms`);
 
   // Swap playable Titan to Melon Mint Mantis ("Melon-Grove Reaper"), fire Crescent Mint-Acid Slash Wave & verify frame budget + mint_acid hazard!
-  const worstMantisMs = await page.evaluate(() => {
-    const B = /** @type {any} */ (window).__battle;
-    B.selectTitan('melon_mint_mantis');
-    B.game.input.inject({ action: 'heavy' });
-    let worst = 0;
-    for (let i = 0; i < 200; i++) {
-      const t0 = performance.now();
-      B.step(1 / 60, 1, false);
-      const dt = performance.now() - t0;
-      if (dt > worst) worst = dt;
-    }
-    B.step(1 / 60, 1, true);
-    return worst;
-  });
+  const mantis = [await slowestStep(page, 'melon_mint_mantis', 200)];
   const sMan = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(sMan.player.id, 'melon_mint_mantis');
   assert.ok(sMan.hazards.some((/** @type {any} */ h) => h.kind === 'mint_acid'), 'Mint-Acid Slash Wave must spawn mint_acid street hazards');
-  assert.ok(worstMantisMs < 50, `Melon Mint Mantis simulation step exceeded 50ms budget: ${worstMantisMs.toFixed(2)}ms`);
+
+  // The same fights again, to tell a slow step from a busy computer
+  while (mantis.length < PLAYS) {
+    yeti.push(await slowestStep(page, 'yogurt_yeti', 66));
+    basilisk.push(await slowestStep(page, 'boba_basilisk', 210));
+    mantis.push(await slowestStep(page, 'melon_mint_mantis', 200));
+  }
+  assertWithinBudget('Yogurt Yeti', yeti);
+  assertWithinBudget('Boba Basilisk', basilisk);
+  assertWithinBudget('Melon Mint Mantis', mantis);
+  await assertNoLayoutInStep(browser, url);
 
   if (shotDir) {
     // Capture zoomed orthographic isometric 3/4 showcase shots of both upgraded high-detail Titans!
@@ -608,7 +579,7 @@ try {
 
   assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
 
-  console.log(`Browser smoke passed! Worst simulation step: ${worstStepMs.toFixed(2)} ms.`);
+  console.log('Browser smoke passed!');
 } finally {
   await browser.close();
   distSrv.close();

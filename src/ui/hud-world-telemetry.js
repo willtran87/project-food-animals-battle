@@ -26,19 +26,44 @@ const SAFE_SELECTORS = [
   '.practice-panel',
 ];
 
-/** Panels grow and shrink as cards and event messages come and go: measure again on the next frame. */
-const _panelWatch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => (_lastSafeRectMs = -1e9));
+/**
+ * Panels grow and shrink as cards and event messages come and go. They are read here, just after the browser has laid the
+ * page out: in the middle of a step the same question would make it lay everything out again.
+ */
+const _panelWatch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => readPanels());
 
 /** @type {Map<string, HTMLElement>} */
 const _safeElCache = new Map();
 let _lastSafeRectMs = -1e9;
 let _lastSafeW = 0;
 let _lastSafeH = 0;
+let _lastSafeScale = 1;
 let _lastSafeVisMask = -1;
 
+/** @param {HTMLElement | undefined} el @param {string} sel */
+const isShown = (el, sel) =>
+  Boolean(el && !el.classList.contains('hidden') && el.style.display !== 'none' && (sel !== '#comic-cutin' || el.classList.contains('visible')));
+
+function readPanels() {
+  const [W, H, scale] = [_lastSafeW, _lastSafeH, _lastSafeScale];
+  _hudSafeRects.length = 0;
+  for (const sel of SAFE_SELECTORS) {
+    const el = _safeElCache.get(sel);
+    if (!el || !isShown(el, sel) || typeof el.getBoundingClientRect !== 'function') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H * scale || r.right <= 0 || r.left >= W * scale) continue;
+    _hudSafeRects.push({
+      left: r.left / scale - 12,
+      top: r.top / scale - 10,
+      right: r.right / scale + 12,
+      bottom: r.bottom / scale + 10,
+    });
+  }
+}
+
 /**
- * Sample live DOM bounding rectangles only on viewport resize, HUD overlay visibility toggle, or 1.2s fallback,
- * avoiding repeated forced synchronous browser layout reflows during 60 Hz combat HUD updates.
+ * Notice a new window size or a panel that came or went, and have the panels read again; otherwise every 1.2 s, for those
+ * that moved without changing size. The answer comes with the next picture.
  * Safe no-op in Node/headless environments without `document`.
  * @param {number} W
  * @param {number} H
@@ -56,43 +81,26 @@ export function refreshHudSafeRects(W, H, scale = 1) {
   let visMask = 0;
   for (let i = 0; i < SAFE_SELECTORS.length; i++) {
     const sel = SAFE_SELECTORS[i];
-    let el = _safeElCache.get(sel) || null;
+    let el = _safeElCache.get(sel);
     if (!el || !el.isConnected) {
-      el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel));
+      el = /** @type {HTMLElement | null} */ (sel.startsWith('#') ? document.getElementById(sel.slice(1)) : document.querySelector(sel)) || undefined;
       if (el) {
         _safeElCache.set(sel, el);
         _panelWatch?.observe(el);
       }
     }
-    const vis = Boolean(
-      el &&
-        !el.classList.contains('hidden') &&
-        el.style.display !== 'none' &&
-        (sel !== '#comic-cutin' || el.classList.contains('visible'))
-    );
-    if (vis) visMask |= 1 << i;
+    if (isShown(el, sel)) visMask |= 1 << i;
   }
-  if (now - _lastSafeRectMs < 1200 && W === _lastSafeW && H === _lastSafeH && visMask === _lastSafeVisMask) {
-    return;
-  }
+  if (now - _lastSafeRectMs < 1200 && W === _lastSafeW && H === _lastSafeH && scale === _lastSafeScale && visMask === _lastSafeVisMask) return;
   _lastSafeRectMs = now;
   _lastSafeW = W;
   _lastSafeH = H;
+  _lastSafeScale = scale;
   _lastSafeVisMask = visMask;
-  _hudSafeRects.length = 0;
-  for (let i = 0; i < SAFE_SELECTORS.length; i++) {
-    if ((visMask & (1 << i)) === 0) continue;
-    const el = _safeElCache.get(SAFE_SELECTORS[i]);
-    if (!el || typeof el.getBoundingClientRect !== 'function') continue;
-    const r = el.getBoundingClientRect();
-    if (r.width < 4 || r.height < 4 || r.bottom <= 0 || r.top >= H * scale || r.right <= 0 || r.left >= W * scale) continue;
-    _hudSafeRects.push({
-      left: r.left / scale - 12,
-      top: r.top / scale - 10,
-      right: r.right / scale + 12,
-      bottom: r.bottom / scale + 10,
-    });
-  }
+  if (!_panelWatch) return readPanels();
+  // Watching something anew is answered once, after the next layout
+  _panelWatch.unobserve(document.body);
+  _panelWatch.observe(document.body);
 }
 
 /** The panels as last measured, with a margin around each. */

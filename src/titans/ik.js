@@ -7,6 +7,7 @@
  *  - Clean airborne tuck transition during Vaulting Quake-Leaps and Surge Dashes.
  */
 import * as THREE from 'three';
+import { updateJoints } from '../core/joint-update.js';
 import { angleDiff, clamp, damp, lerp, smooth } from '../core/util.js';
 import { heelRise } from './foot-motion.js';
 import { smoother } from '../gfx/sculpt.js';
@@ -638,7 +639,7 @@ export function clampPelvisForPlantedReach(fighter) {
   const J = rig.joints;
   const ik = rig.ikSpec;
   const rigScale = rig.root?.scale?.y || 1;
-  rig.root.updateMatrixWorld(false);
+  updateJoints(rig.root);
   _invPelvis.copy(J.pelvis.matrixWorld).invert();
 
   const maxReach = (ik.L1 + ik.L2) * 0.985;
@@ -684,7 +685,7 @@ export function applyPlantedLegIK(fighter) {
   const rightX = cosY;
   const rightZ = -sinY;
 
-  rig.root.updateMatrixWorld(false);
+  updateJoints(rig.root);
   _invPelvis.copy(J.pelvis.matrixWorld).invert();
 
   const pairs = [
@@ -746,7 +747,7 @@ export function applyPlantedLegIK(fighter) {
       effPitch = clamp(Math.max(effPitch, antiKinkFollow), -Math.min(0.22, maxToeUp), Math.min(0.58, maxToeDown));
     }
 
-    p.hip.updateMatrixWorld(false);
+    updateJoints(p.hip);
     p.knee.getWorldQuaternion(_qKneeW);
     const bodyFootYaw = fighter.yaw + J.pelvis.rotation.y;
     const worldFootYaw = bodyFootYaw + clamp(angleDiff(bodyFootYaw, p.f.wyaw), -0.46, 0.46);

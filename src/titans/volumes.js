@@ -10,6 +10,7 @@
  *  - Enforces `1.00x` (`0%` penetration slack) 3D hull separation and `Y >= 0` ground clearance across all states.
  */
 import * as THREE from 'three';
+import { updateJoints } from '../core/joint-update.js';
 import { applyPlantedLegIK } from './ik.js';
 import { applyCoupledArmIK } from './arm-ik.js';
 import { TITAN_SCALE } from './defeat.js';
@@ -81,7 +82,7 @@ export function sample3DBodySpheres(fighter, out = []) {
     return out;
   }
 
-  rig.root.updateMatrixWorld(false);
+  updateJoints(rig.root);
 
   setJointSphere(out, 0, J.pelvis, 0, 0.35, 0.05, 2.48, 'pelvis');
   setJointSphere(out, 1, J.hipL || J.pelvis, 0.15, -1.95, 0.15, 1.56, 'thighL');
@@ -162,7 +163,7 @@ export function enforce3DGroundFloor(fighter) {
   if (maxPen > 0.001) {
     const rigScale = fighter.rig.root.scale?.y || 1;
     J.pelvis.position.y += maxPen / rigScale;
-    fighter.rig.root.updateMatrixWorld(false);
+    updateJoints(fighter.rig.root);
     if ((fighter.y || 0) < 0.85 && fighter._gait) {
       applyPlantedLegIK(fighter);
     }
@@ -280,7 +281,7 @@ export function enforce3DPairClearance(a, b) {
     for (const f of [a, b]) {
       if (!f.rig?.root) continue;
       f.rig.root.position.set(f.x, f.y || 0, f.z);
-      f.rig.root.updateMatrixWorld(false);
+      updateJoints(f.rig.root);
       enforce3DGroundFloor(f);
     }
   }
@@ -853,7 +854,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
       opts.partner.z += totalShiftZ;
       if (opts.partner.rig?.root) {
         opts.partner.rig.root.position.set(opts.partner.x, opts.partner.y || 0, opts.partner.z);
-        opts.partner.rig.root.updateMatrixWorld(false);
+        updateJoints(opts.partner.rig.root);
         if ((opts.partner.y || 0) < 0.85 && opts.partner._gait) applyPlantedLegIK(opts.partner);
       }
     }
@@ -861,7 +862,7 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
 
     if (fighter.rig?.root) {
       fighter.rig.root.position.set(fighter.x, fighter.y || 0, fighter.z);
-      fighter.rig.root.updateMatrixWorld(false);
+      updateJoints(fighter.rig.root);
       enforce3DGroundFloor(fighter);
       if ((fighter.y || 0) < 0.85 && fighter._gait) applyPlantedLegIK(fighter);
       applyCoupledArmIK(fighter);
