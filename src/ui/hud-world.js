@@ -19,7 +19,7 @@ import {
 } from './hud-world-telemetry.js';
 import { placeLabel, settleLabels } from './hud-label-settle.js';
 import { showKeys } from './key-labels.js';
-import { WORD_GAP, isSoundWord } from '../combat/callout-words.js';
+import { BUMP_WORD_GAP, WORD_GAP, isSoundWord } from '../combat/callout-words.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
@@ -84,8 +84,9 @@ export class HudWorldOverlay {
     this.demoChainFill = nodes.demoChainFill;
     this._demoChain = 0;
     this._demoChainT = 0;
-    /** Seconds since the last sound word */
+    /** Seconds since the last sound word, and since the last `in a row, boil up` */
     this._wordAge = Infinity;
+    this._boilAge = Infinity;
     this._audio = null;
     this._lastPlayer = null;
     this.barks = nodes.barks;
@@ -117,6 +118,7 @@ export class HudWorldOverlay {
     this._demoChain = 0;
     this._demoChainT = 0;
     this._wordAge = Infinity;
+    this._boilAge = Infinity;
     if (this.demoChainPill) this.demoChainPill.style.display = 'none';
     if (this.heldPropTag) this.heldPropTag.style.display = 'none';
     for (const b of this.barks) {
@@ -137,8 +139,7 @@ export class HudWorldOverlay {
     }
     if (!this.structPopups.length || dedupeStructPopup(this.structPopups, text, wx, wz)) return;
     const isMajor = /!!|in a row/.test(text);
-    const isChainBoil = text.includes('in a row');
-    let slot = isChainBoil ? this.structPopups.find((p) => p.active && /** @type {any} */ (p)._baseTxt?.includes('in a row')) || null : null;
+    let slot = null;
     for (let k = 0; !slot && k < this.structPopups.length; k++) {
       const cand = this.structPopups[(this._nextStructPop + k) % this.structPopups.length];
       if (!cand.active || isMajor || !cand.el.classList.contains('struct-major')) {
@@ -178,7 +179,11 @@ export class HudWorldOverlay {
       p.boil = Math.min(100, (p.boil || 0) + (c >= 8 ? 10 : 6));
       p.stamina = Math.min(p.spec.maxStamina, (p.stamina || 0) + 14);
       this._pixel?.triggerFlash?.(0.08, 0xffe46c);
-      this.spawnStructPopup(p.x, 12.5, p.z, `${c} in a row, boil up`, 0xffe46c);
+      // The counter keeps the score and the reward comes every time; the pop-up is only a reminder now and then
+      if (this._boilAge >= BUMP_WORD_GAP) {
+        this._boilAge = 0;
+        this.spawnStructPopup(p.x, 12.5, p.z, `${c} in a row, boil up`, 0xffe46c);
+      }
     }
     if (!this.demoChainPill) return;
     if (c >= 2) {
@@ -380,6 +385,7 @@ export class HudWorldOverlay {
 
     this._lastPlayer = player;
     this._wordAge += dt;
+    this._boilAge += dt;
     this._checkFighterHit(player, true, undefined, screen, player);
     for (let i = 0; i < rivals.length; i++) {
       if (rivals[i]) this._checkFighterHit(rivals[i], false);

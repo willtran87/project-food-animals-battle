@@ -97,6 +97,18 @@ assert.deepEqual(findClearSpot({ left: 100, right: 140, top: 100, bottom: 120 },
   assert.ok(shows('TIMBERRR!!', BUMP_WORD_GAP), 'After a quiet spell a bump gets a word again');
   hud.reset();
   assert.ok(shows('CRASH!', BUMP_WORD_GAP), 'A new fight starts fresh');
+  // A long streak pays out every time but says so only now and then
+  const p = /** @type {any} */ ({ isAlive: true, hitSeq: 0, boil: 0, stamina: 0, spec: { maxStamina: 100 }, x: 0, z: 0 });
+  hud._lastPlayer = p;
+  const smash = (/** @type {number} */ n) => {
+    for (const s of hud.structPopups) s.active = false;
+    hud.recordDemolitionEvent(n);
+    return hud.structPopups.some((/** @type {any} */ s) => s.active && s.el.textContent.includes('boil up'));
+  };
+  assert.ok(smash(3) && p.boil === 6, 'The first streak says boil went up');
+  assert.ok(!smash(2) && !smash(3) && p.boil === 22, 'Further steps still pay, without another pop-up');
+  hud.update({ player: p, rivals: [], hidden: true, dt: BUMP_WORD_GAP });
+  assert.ok(smash(4), 'A streak that goes on is mentioned again later');
   assert.ok(['KA-ZAP!!', 'KRA-THOOM!!'].every(isSoundWord) && !['12 in a row, boil up', '88'].some(isSoundWord));
 }
 
