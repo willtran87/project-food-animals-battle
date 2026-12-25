@@ -505,7 +505,8 @@ export function emitSetpieceBreakFx(mgr, x, z, y, kind, hex, popup, opts = {}) {
   mgr.city?.debris?.scatterAt?.(x, z, dx, dz, (opts.scarR ?? 6.8) * 1.4, 1.35);
   mgr.fx?.weather?.pulseGust?.(dx, dz, 18);
   mgr.camera?.addDestructionPulse?.(x, z, opts.shake ?? 0.95, opts.rumble ?? 0.85, 1.6, 0.012);
-  if (popup) mgr.hud?.world?.spawnStructPopup?.(x, Math.max(7, y + 2), z, popup, hex);
+  // The big one-off events, such as the train derailing, always get their word
+  if (popup) mgr.hud?.world?.spawnStructPopup?.(x, Math.max(7, y + 2), z, popup, hex, (opts.shake ?? 0) > 1.1 ? 0 : undefined);
   if (opts.breakerSlot === 0) mgr.hud?.recordDemolitionEvent?.(1);
 }
 

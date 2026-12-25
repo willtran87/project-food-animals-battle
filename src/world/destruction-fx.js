@@ -3,6 +3,7 @@
  * Material-Matched Fracture Palettes, Building Recoil Wobble, Ballistic Street Props & Objective Demolition Payoffs (`src/world/destruction-fx.js`).
  */
 import * as THREE from 'three';
+import { BUMP_WORD_GAP } from '../combat/callout-words.js';
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
 import { emitCrushedPropLandingResidue, emitProjectileGlanceFx, stepStructureMilestones } from '../combat/arena-weapon-geo.js';
@@ -288,7 +289,7 @@ export function emitVolatileDetonationPayoff(env, bld, meta, kind, breaker, rad 
   env.city?.ruinFx?.register?.(bld.x, bld.z, bld.kind, 6.2);
   env.audio?.playMaterialDestruction?.(bld.kind, 0.92, bld.x, bld.z);
   const stamp = kind === 'shock' ? 'KA-ZAP!!' : kind === 'frost' ? 'KRAK!!' : 'KA-BOOM!!';
-  if (!bld.isObjective) env.hud?.world?.spawnStructPopup?.(bld.x, 9.5, bld.z, stamp, meta.hex);
+  if (!bld.isObjective) env.hud?.world?.spawnStructPopup?.(bld.x, 9.5, bld.z, stamp, meta.hex, BUMP_WORD_GAP);
   if (!/** @type {any} */ (bld)._volDemoCounted && breaker?.slot === 0) {
     /** @type {any} */ (bld)._volDemoCounted = true;
     env.hud?.recordDemolitionEvent?.(1);

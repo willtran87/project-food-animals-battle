@@ -2,6 +2,7 @@
 /**
  * Debris Ground Slide, Bounce Clatter, Water Splashdown & Neighbor Domino Chain Solver (`src/world/debris-physics.js`).
  */
+import { BUMP_WORD_GAP } from '../combat/callout-words.js';
 import { clamp } from '../core/util.js';
 
 let _clatterAt = 0;
@@ -205,7 +206,7 @@ export function stepDominoChainQueue(chainQueue, dt, fx, pixel, city) {
     city?._audio?.playMaterialDestruction?.(nbKind, 0.85, ev.x, ev.z);
     city?._audio?.playDemolitionChain?.(ev.chainStep || 2, ev.x, ev.z);
     if (ev.breakerSlot === 0) {
-      city?._hud?.world?.spawnStructPopup?.(ev.x, 8.8, ev.z, 'KRA-KRASH!!', ev.hex);
+      city?._hud?.world?.spawnStructPopup?.(ev.x, 8.8, ev.z, 'KRA-KRASH!!', ev.hex, BUMP_WORD_GAP);
       city?._hud?.recordDemolitionEvent?.(1);
     }
   }
@@ -315,7 +316,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
         ctx.camera?.addShake?.(bonusDmg > 0 ? 0.28 : 0.18);
         const popTxt = isBeacon ? 'BZZAP!!' : isCryoProp ? 'KRAK!!' : isHydrant ? 'FWOOSH!' : isBioProp ? 'SPLASH!!' : isFuel ? 'KA-BOOM!!' : propSmashTag(aid, p.tier);
         const popHex = isBeacon ? 0x7ef6ff : isCryoProp || isHydrant ? 0x8ef4ff : isBioProp ? 0x62ff9a : isFuel ? 0xff9238 : 0xffe066;
-        ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.6, p.z, popTxt, popHex);
+        ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.6, p.z, popTxt, popHex, BUMP_WORD_GAP);
       }
       ctx.city.damageBuilding?.(hitB, 48 + bonusDmg, ndx, ndz, p.x, p.z, punterObj?.slot ?? -1);
       return;
@@ -362,7 +363,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
         if (punterObj.slot === 0) {
           const hitLbl = isCryoProp ? 'KRAK!' : isHydrant ? 'FWOOSH!' : isBioProp ? 'SPLASH!' : isBeacon ? 'BZZAP!' : isFuel ? 'KA-BOOM!!' : propSmashTag(aid, p.tier);
           const hitHex = isCryoProp || isHydrant ? 0x8ef4ff : isBioProp ? 0x66ff9e : isBeacon ? 0x7ef6ff : isFuel ? 0xff9238 : 0xffe066;
-          ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.5, p.z, hitLbl, hitHex);
+          ctx.hud?.world?.spawnStructPopup?.(p.x, p._y + 1.5, p.z, hitLbl, hitHex, BUMP_WORD_GAP);
         }
       }
       ctx.fx?.burst?.(p.x, p._y + 0.5, p.z, {
@@ -399,7 +400,7 @@ export function stepFlyingPropImpactsAndDomino(streetProps, p, ctx, launchFn) {
       chain._vz = p._vz * 0.78;
       const punterObj = p._punter && typeof p._punter === 'object' ? p._punter : null;
       if (punterObj?.slot === 0 && chain._chainDepth >= 2) {
-        ctx.hud?.world?.spawnStructPopup?.(chain.x, 2.4, chain.z, `Strike x${chain._chainDepth}!`, 0xffe066);
+        ctx.hud?.world?.spawnStructPopup?.(chain.x, 2.4, chain.z, `Strike x${chain._chainDepth}!`, 0xffe066, BUMP_WORD_GAP);
       }
       ctx.audio?.playStreetPropCrunch?.(aid, chain.tier, chain.x, chain.z);
       ctx.fx?.burst?.(chain.x, 1.0, chain.z, { count: 6, colors: [0xffe066, 0xffa83e], speed: 12, size: 0.42, life: 0.36 });

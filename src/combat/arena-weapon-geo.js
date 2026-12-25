@@ -4,7 +4,7 @@
  * Extracted from `arena-weapons.js` so all 7 biome-authentic interactive vehicles, pods, vats & debris chunks
  * bake cleanly into single `WORLD_TOON` draw calls within the 34 KB hygiene ceiling.
  */
-import { whom } from './callout-words.js';
+import { BUMP_WORD_GAP, whom } from './callout-words.js';
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -304,7 +304,7 @@ export function stepSkyscraperAvalanches(ctrl, resolver, fighters, titanScale = 
     resolver.camera?.addDestructionPulse?.(ax, az, bld.tier === 3 ? 1.15 : 0.72, bld.tier === 3 ? 0.9 : 0.5, 1.4, bld.tier === 3 ? 0.012 : 0.006);
     resolver.audio?.playMaterialDestruction?.(bld.kind, 1.1, ax, az);
     resolver.audio?.playSlabSlam?.(bld.tier, ax, az, bld.kind);
-    resolver.hud?.world?.spawnStructPopup?.(ax, 11.5, az, getMaterialComicStamp(bld.kind, 'RRRUMBLE!!'), mfx.lightHex);
+    resolver.hud?.world?.spawnStructPopup?.(ax, 11.5, az, getMaterialComicStamp(bld.kind, 'RRRUMBLE!!'), mfx.lightHex, BUMP_WORD_GAP);
     if (bldAny._lastBreakerSlot === 0) resolver.hud?.recordDemolitionEvent?.(1);
     if (bld.tier === 3 && !bldAny._chain) {
       bldAny._chain = true;

@@ -19,6 +19,7 @@ import {
 } from './hud-world-telemetry.js';
 import { placeLabel, settleLabels } from './hud-label-settle.js';
 import { showKeys } from './key-labels.js';
+import { WORD_GAP, isSoundWord } from '../combat/callout-words.js';
 
 export const FLOAT_POOL_SIZE = 8;
 
@@ -83,6 +84,8 @@ export class HudWorldOverlay {
     this.demoChainFill = nodes.demoChainFill;
     this._demoChain = 0;
     this._demoChainT = 0;
+    /** Seconds since the last sound word */
+    this._wordAge = Infinity;
     this._audio = null;
     this._lastPlayer = null;
     this.barks = nodes.barks;
@@ -113,6 +116,7 @@ export class HudWorldOverlay {
     }
     this._demoChain = 0;
     this._demoChainT = 0;
+    this._wordAge = Infinity;
     if (this.demoChainPill) this.demoChainPill.style.display = 'none';
     if (this.heldPropTag) this.heldPropTag.style.display = 'none';
     for (const b of this.barks) {
@@ -124,8 +128,13 @@ export class HudWorldOverlay {
   /**
    * Spawn a floating world-projected structural breach / objective demolition callout popup!
    * @param {number} wx @param {number} wy @param {number} wz @param {string} text @param {string | number} [color='#ffe68a']
+   * @param {number} [wordGap] a sound word is left out when the last one was less than this many seconds ago
    */
-  spawnStructPopup(wx, wy, wz, text, color = '#ffe68a') {
+  spawnStructPopup(wx, wy, wz, text, color = '#ffe68a', wordGap = WORD_GAP) {
+    if (isSoundWord(text)) {
+      if (this._wordAge < wordGap) return;
+      this._wordAge = 0;
+    }
     if (!this.structPopups.length || dedupeStructPopup(this.structPopups, text, wx, wz)) return;
     const isMajor = /!!|in a row/.test(text);
     const isChainBoil = text.includes('in a row');
@@ -370,6 +379,7 @@ export class HudWorldOverlay {
     } = state;
 
     this._lastPlayer = player;
+    this._wordAge += dt;
     this._checkFighterHit(player, true, undefined, screen, player);
     for (let i = 0; i < rivals.length; i++) {
       if (rivals[i]) this._checkFighterHit(rivals[i], false);

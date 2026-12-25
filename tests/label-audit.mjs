@@ -3,7 +3,9 @@
  * World label placement (`tests/label-audit.mjs`): labels never cover each other or a HUD panel, and stay near their target.
  */
 import assert from 'node:assert/strict';
+import { BUMP_WORD_GAP, WORD_GAP, isSoundWord } from '../src/combat/callout-words.js';
 import { findClearSpot, placeLabel, settleLabels } from '../src/ui/hud-label-settle.js';
+import { HudWorldOverlay } from '../src/ui/hud-world.js';
 
 const W = 1600;
 const H = 900;
@@ -72,4 +74,30 @@ const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bott
 
 assert.deepEqual(findClearSpot({ left: 100, right: 140, top: 100, bottom: 120 }, [{ left: 90, right: 300, top: 90, bottom: 160 }], W, H, 400), { dx: 0, dy: -30 }, 'The shortest way out must win');
 
-console.log('Label audit passed: tags and pop-ups keep clear of each other and of the panels.');
+// Sound words are rationed, so a run through the city is not a string of CRASH! CRASH! CRASH!
+{
+  const el = () => /** @type {any} */ ({ style: {}, dataset: {}, textContent: '', classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+  const hud = /** @type {any} */ (new HudWorldOverlay({ floats: [], flankEl: el(), flankArrow: el(), flankText: el(), overTags: [], aimReticle: el(), aimReticleLbl: el(), edgeFlash: el() }));
+  for (let i = 0; i < 6; i++) hud.structPopups.push({ active: false, wx: 0, wy: 0, wz: 0, age: 0, dur: 1, el: el() });
+  const wait = (/** @type {number} */ dt) => hud.update({ player: { hitSeq: 0 }, rivals: [], hidden: true, dt });
+  /** Does this text reach the screen? @param {string} text @param {number} [gap] */
+  const shows = (text, gap) => {
+    for (const p of hud.structPopups) p.active = false;
+    hud.spawnStructPopup(0, 8, 0, text, '#ffffff', gap);
+    return hud.structPopups.some((/** @type {any} */ p) => p.active);
+  };
+  assert.ok(shows('CRASH!', BUMP_WORD_GAP), 'The first building run into gets its word');
+  wait(WORD_GAP + 0.1);
+  assert.ok(!shows('BLAM!!', BUMP_WORD_GAP) && !shows('Strike x2!', BUMP_WORD_GAP), 'Running on into things stays quiet');
+  assert.ok(shows('50% left') && shows('CAGE-FREE!! Nursery pen'), 'Text that tells the player something is never held back');
+  assert.ok(shows('CRASH!'), 'A deliberate hit still gets its word soon after');
+  assert.ok(!shows('SHRIKK!'), 'Deliberate hits do not stack words either');
+  assert.ok(shows('SKREEECH!!', 0), 'A big one-off event always gets its word');
+  wait(BUMP_WORD_GAP);
+  assert.ok(shows('TIMBERRR!!', BUMP_WORD_GAP), 'After a quiet spell a bump gets a word again');
+  hud.reset();
+  assert.ok(shows('CRASH!', BUMP_WORD_GAP), 'A new fight starts fresh');
+  assert.ok(['KA-ZAP!!', 'KRA-THOOM!!'].every(isSoundWord) && !['12 in a row, boil up', '88'].some(isSoundWord));
+}
+
+console.log('Label audit passed: tags and pop-ups keep clear of each other and of the panels, and sound words are rationed.');

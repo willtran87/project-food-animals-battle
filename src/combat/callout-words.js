@@ -8,7 +8,15 @@
  * - The player is "you". Everyone else goes by name.
  * - A control is written as `{grapple}`, `{light}` and so on. The HUD fills in the key or button.
  * - Capitals are kept for the sound effects stamped on the city, such as KA-ZAP!!
+ *   They are rationed: see `WORD_GAP` and `BUMP_WORD_GAP`.
  */
+
+/** Seconds between two sound words when the player hits the city on purpose. */
+export const WORD_GAP = 2.5;
+/** The same for running into things: buildings, kicked cars, and whatever those knock over. */
+export const BUMP_WORD_GAP = 10;
+/** CRASH! and `Strike x2!` are only noise; `50% left` and `CAGE-FREE!! Nursery pen` tell the player something. @param {string} text */
+export const isSoundWord = (text) => /^([A-Z][A-Z-]*|Strike x\d+)!+$/.test(text);
 
 /** @param {any} f */
 const isYou = (f) => f?.slot === 0;

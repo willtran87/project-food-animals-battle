@@ -9,7 +9,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  * @typedef {import('./clash.js').CombatResolver} CombatResolver
  */
-import { oneOf, tipFor, who, whom } from './callout-words.js';
+import { BUMP_WORD_GAP, oneOf, tipFor, who, whom } from './callout-words.js';
 import * as THREE from 'three';
 import { WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -646,7 +646,8 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
   }
 
   if (demolished) {
-    const isCombatSmash = isToppling || knockSpeed > 5.8 || isCommittedAttack || isActiveStrike || f.phase === 'heave' || (f.momentum || 0) >= 0.48;
+    const isHit = isToppling || knockSpeed > 5.8 || isCommittedAttack || f.phase === 'heave';
+    const isCombatSmash = isHit || (f.momentum || 0) >= 0.48;
     const demAny = /** @type {any} */ (demolished);
     demAny._lastBreakerSlot = effBreaker;
     if (isCombatSmash) {
@@ -675,7 +676,7 @@ export function resolveFighterCityCollision(resolver, f, emitSkids = true) {
     }
     resolver.audio?.playMaterialDestruction?.(demolished.kind, demolished.tier === 3 ? 1.0 : 0.78, f.x, f.z);
     if (isPlayer) {
-      resolver.hud?.world?.spawnStructPopup?.(f.x, 9.5, f.z, getMaterialComicStamp(demolished.kind, 'CRASH!'), 0xffe46c);
+      resolver.hud?.world?.spawnStructPopup?.(f.x, 9.5, f.z, getMaterialComicStamp(demolished.kind, 'CRASH!'), 0xffe46c, isHit ? undefined : BUMP_WORD_GAP);
       if (isCombatSmash || !demAny._walkDemoCounted) {
         demAny._walkDemoCounted = true;
         resolver.hud?.recordDemolitionEvent?.(1);
