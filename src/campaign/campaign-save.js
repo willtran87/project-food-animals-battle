@@ -129,23 +129,19 @@ export function summarizeCampaignMastery(progress) {
   const rankClass = overallRank.startsWith('S') ? 's' : overallRank.toLowerCase();
   const sealTitle =
     overallRank === 'S+'
-      ? 'APEX HERD SOVEREIGN'
+      ? 'Herd Sovereign'
       : overallRank === 'S'
-        ? 'DAWN LIBERATOR'
+        ? 'Dawn Liberator'
         : overallRank === 'A'
-          ? 'ALPHA COLLAR-BREAKER'
-          : 'OFF THE MENU';
-  const starsBar = '★'.repeat(bonusCount) + '☆'.repeat(7 - bonusCount);
-  const mm = Math.floor(totalTimeSec / 60);
-  const ss = String(totalTimeSec % 60).padStart(2, '0');
+          ? 'Collar Breaker'
+          : 'Off the Menu';
   return {
     overallRank,
     rankClass,
     sealTitle,
     bonusCount,
-    starsBar,
-    destLabel: totalDestroyed > 0 ? `${totalDestroyed} RAZED` : '7/7 SECTORS',
-    timeLabel: totalTimeSec > 0 ? `${mm}:${ss}` : '14/14 SPREADS',
+    destroyed: totalDestroyed,
+    timeSec: totalTimeSec,
   };
 }
 

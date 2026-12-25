@@ -773,11 +773,15 @@ export function enforce3DCityClearance(fighter, city, opts = {}) {
     }
   }
 
-  // Exact per-arena spatial clamps so Titans never walk onto bridge oceans or clip through blast-doors/tunnels!
+  // Per-arena map edges: no walking onto open sea or through blast doors
   const aid = city.arenaId;
   let nx = fighter.x;
   let nz = fighter.z;
-  if (aid === 'dmz_strait_bridge') {
+  const edge = city.bounds;
+  if (edge) {
+    nx = Math.max(edge[0], Math.min(edge[1], nx));
+    nz = Math.max(edge[2], Math.min(edge[3], nz));
+  } else if (aid === 'dmz_strait_bridge') {
     nx = Math.max(-22.8, Math.min(22.8, nx));
     nz = Math.max(-86.0, Math.min(86.0, nz));
   } else if (aid === 'coastal_agro_port') {

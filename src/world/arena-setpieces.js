@@ -1,5 +1,6 @@
 // @ts-check
 /** 3D Hero Centerpieces, Ships & Physical Setpieces (`src/world/arena-setpieces.js`). */
+import { who } from '../combat/callout-words.js';
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { TUNE } from '../core/tune.js';
@@ -614,7 +615,7 @@ export class ArenaSetpieceManager {
         } else if (isWhipping && f !== this._pendSender && this.pendCooldown <= 0 && (f.y || 0) < 5.2 && dist < f.spec.radius + 4.8) {
           this.pendCooldown = 0.55;
           if (isFighterEvading(f)) {
-            rewardHazardEvade(this, f, '40T Crane Boom', clockTime);
+            rewardHazardEvade(this, f, 'the crane', clockTime);
             continue;
           }
           const tx = Math.cos(this.jibYaw) * Math.sign(this.jibSpinVel);
@@ -674,7 +675,7 @@ export class ArenaSetpieceManager {
           this.audio.playWaterSplash?.(1.0, f.x, f.z);
           const pusher = roster.find((r) => r?.isAlive && r !== f && Math.hypot(r.x - f.x, r.z - f.z) < 26);
           if (pusher) pusher.boil = Math.min(100, (pusher.boil || 0) + 14);
-          this.onCallout?.('QUAYSIDE OCEAN SPLASHDOWN!', `${f.spec.name} plunged into the deep harbor slip!`, '#7ef0ff');
+          this.onCallout?.('Into the harbor', `${who(f)} fell in the freezing water`, '#7ef0ff');
           f.receiveHit({
             damage: 68,
             armorDamage: 30,

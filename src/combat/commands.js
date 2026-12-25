@@ -36,7 +36,7 @@ export function processPlayerCombatCommands(game) {
       game.audio?.playTeslaArc?.(0.35);
       game.fx?.ring?.(p.x, p.z, 1.2, 7.2, 0xff9444, 0.3);
       game.hud?.spawnWorldBark?.(p, '⚡ VANCE: PEN 04 STAYS LOCKED UNTIL REAPER FALLS!', 'alert', 2.4);
-      game.hud?.showCallout?.('PIP (07) HELD IN PEN 04!', 'Defeat Melon-Grove Reaper to Free Butterback-07!', '#ff9c64');
+      game.hud?.showCallout?.('Pip is locked in pen 4', 'Beat Melon-Grove Reaper to get Pip back', '#ff9c64');
     } else {
       game.minions.commandCompanion(p, game.rival, game.resolver, false, Boolean(game.campaign?.active));
     }
@@ -77,7 +77,7 @@ export function processPlayerCombatCommands(game) {
     if (game.input.consume('heave', false)) {
       if (p.tryWakeup('roll', wishX, wishZ)) {
         game.input.consume('heave', true);
-        game.hud.showCallout('WAKE-UP ROLL ESCAPE!', 'Armored Surge Dash Recovery', '#8ef8ff');
+        game.hud.showCallout('Rolled clear', '', '#8ef8ff');
         return;
       }
     }
@@ -86,7 +86,7 @@ export function processPlayerCombatCommands(game) {
         game.input.consume('light', true);
         game.input.consume('heavy', true);
         game.audio.playRoar(p.spec.id, 1.0);
-        game.hud.showCallout('WAKE-UP SHOCKWAVE ROAR!', p.spec.moves.wakeup_roar.name, '#ffe478');
+        game.hud.showCallout('Back up with a roar', '', '#ffe478');
         return;
       }
     }
@@ -126,7 +126,7 @@ export function processPlayerCombatCommands(game) {
     if (p.startMove('apex_starter', aimYaw, true)) {
       game.input.consume('apex', true);
       game.audio.playRoar(p.spec.id, 1.1);
-      game.hud.showCallout('OVERBOIL APEX RUSH!', p.spec.powerMoves.apex.name, '#ffd24c');
+      game.hud.showCallout('Finisher rush', 'Land this hit to set it off', '#ffd24c');
       return;
     }
   }
@@ -158,7 +158,7 @@ export function processPlayerCombatCommands(game) {
       if (p.startMove('clinch_attempt', aimYaw, true)) {
         p.phaseDur *= 0.55;
         game.audio.playRoar(p.spec.id, 0.92);
-        game.hud.showCallout('COUNTER-CLINCH!', 'Seized Staggered Rival!', '#ffd86b');
+        game.hud.showCallout('Counter grab', 'You caught them off balance', '#ffd86b');
         return;
       }
     }
@@ -168,7 +168,7 @@ export function processPlayerCombatCommands(game) {
       p.updateBraceInput(false, false, game.resolver.clockTime);
       if (p.tryRiposte(aimYaw)) {
         game.audio.playRoar(p.spec.id, 0.95);
-        game.hud.showCallout('COUNTER-RIPOSTE!', p.spec.moves.riposte.name, '#ffe885');
+        game.hud.showCallout('Counter strike', p.spec.moves.riposte.name, '#ffe885');
         return;
       }
     }
@@ -179,7 +179,7 @@ export function processPlayerCombatCommands(game) {
     if (p.phase === 'tell' && game.input.consume('heave', false)) {
       if (p.tryTellDashCancel(wishX, wishZ)) {
         game.input.consume('heave', true);
-        game.hud.showCallout('FEINT DASH-CANCEL!', 'Aborted Windup Into Surge Dash', '#9ef8ff');
+        game.hud.showCallout('Feint', 'You cancelled the swing into a dash', '#9ef8ff');
         return;
       }
     }
@@ -260,7 +260,7 @@ export function processPlayerCombatCommands(game) {
       game.input.consume('light', true);
       game.input.consume('heavy', true);
       game.audio.playRoar(p.spec.id, 1.05);
-      game.hud.showCallout('MOMENTUM STAMPEDE!', p.spec.moves.charge_smash.name, '#ffd666');
+      game.hud.showCallout('Stampede', p.spec.moves.charge_smash.name, '#ffd666');
       return;
     }
   }
@@ -301,7 +301,7 @@ export function processPlayerCombatCommands(game) {
       game.pixel?.pulseWorldLight?.(38.0, 9.0, -61.0, 0x6effb0, 1.5);
       game.soulsCam.addShake(0.65);
       game.audio.playRoar('sandwich_tortoise', 0.95);
-      game.hud.showCallout('SHELL WEDGED UNDER BULKHEAD!', 'Holding the Nursery Bay Open — Herd Scrambling Clear!', '#7cffb2');
+      game.hud.showCallout('You’re holding the hatch', 'Keep it open until the herd is out', '#7cffb2');
       return;
     }
     const holdingProp = game.resolver.weapons.hasHeldWeapon(p);
@@ -654,11 +654,15 @@ export function installDebugBattleHook(game) {
  * @param {string} code
  */
 export function handleGameSpecialKey(game, code) {
+  const settings = code === 'Backquote' || (code === 'Escape' && game.tunePanel.isOpen);
+  if (settings && !game.campaign?.isModalOverlayOpen?.()) {
+    game.tunePanel.toggle();
+    return;
+  }
   if (game.titleMenu?.isOpen || game.campaign?.handleSpecialKey?.(code)) return;
   const livingTotal = (game.player.isAlive ? 1 : 0) + game.rivals.filter((/** @type {any} */ r) => r.isAlive).length;
   const concluded = livingTotal <= 1 && !game.powerDirector.active && !(game.campaign?.active && game.player.isAlive);
-  if (code === 'Backquote') game.tunePanel.toggle();
-  else if (code === 'Tab') {
+  if (code === 'Tab') {
     if (concluded) game.hud.toggleKoInspect();
     else {
       game.input.lockedOn = !game.input.lockedOn;
@@ -671,15 +675,17 @@ export function handleGameSpecialKey(game, code) {
   else if (code === 'Digit3') game.selectPlayerTitan('boba_basilisk');
   else if (code === 'Digit4') game.selectPlayerTitan('melon_mint_mantis');
   else if (code === 'KeyB') game.toggleBattleMode();
+  else if (code === 'KeyY') {
+    if (game.practice.on) game.practice.setDrill();
+  }
   else if (code === 'KeyN') game.cycleArena();
   else if (code === 'KeyV') game.cycleRivalTitan();
-  else if (code === 'AimModeChanged') game._announceAimMode();
   else if (code === 'KeyH') game.hud.toggleHelp();
   else if (code === 'KeyM') {
     const muted = game.audio.toggleMute();
     game.hud.showCallout(
-      muted ? 'AUDIO MUTED' : 'AUDIO ACTIVE',
-      muted ? 'Press [M] to unmute' : 'Procedural Kaiju WebAudio online',
+      muted ? 'Sound off' : 'Sound on',
+      muted ? 'Press {mute} to turn it back on' : '',
       '#c8dcff'
     );
   } else if (code === 'KeyG') {
@@ -687,13 +693,13 @@ export function handleGameSpecialKey(game, code) {
   } else if (code === 'F10') {
     game.hud.cycleHudMode();
   } else if (code === 'KeyP' || code === 'Escape') {
-    if (game.tunePanel.isOpen && code === 'Escape') game.tunePanel.toggle();
-    else if (concluded && code === 'Escape') game.openTitleMenu();
+    if (concluded && code === 'Escape') game.openTitleMenu();
     else game.toggleUserPause();
   } else if (code === 'Enter') {
     if (game.campaign?.active && !game.player.isAlive) game.campaign.retryCheckpointOrCourse();
     else if (!game.player.isAlive || (!game.campaign?.active && livingTotal <= 1)) game.resetMatch();
     else if (game.userPaused) game.toggleUserPause();
+    else if (game.practice.on) game.resetMatch();
   }
 }
 
@@ -744,7 +750,7 @@ export function syncMainMusicScore(game, dt, isTitle) {
       : 0;
   const intensity = isFailed ? 0.12 : Math.min(1, ((game.player.boil || 0) / 100) * 0.65 + combatAdd);
   game.audio.updateScore(dt, {
-    arenaId: isFailed ? 'vault_interior' : game.city.arenaId,
+    arenaId: isFailed ? 'vault_interior' : game.city.themeId,
     era,
     intensity,
     calm: isFailed || isOutroWait,

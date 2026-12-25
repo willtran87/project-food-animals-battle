@@ -2,6 +2,8 @@
 /**
  * Modular Pixel-Art HUD Widgets, Crests, Input Glyphs, Moveset & Scoreboard Helpers (`src/ui/hud-widgets.js`).
  */
+import { titleCase } from '../core/util.js';
+import { glyphs } from './key-labels.js';
 
 /** @param {number} hex */
 export function hexToCss(hex) {
@@ -80,99 +82,81 @@ export const TITAN_CRESTS = {
   </svg>`,
 };
 
+/** @type {Array<[KB.TitanId, RegExp]>} */
+const CREST_NAMES = [
+  ['sandwich_tortoise', /Banquet/],
+  ['yogurt_yeti', /Glacier/],
+  ['boba_basilisk', /Taro|Hydra/],
+  ['melon_mint_mantis', /Reaper/],
+];
+
 /**
- * Infer a Titan SVG crest from callout text when an explicit ID is not passed.
+ * Pick the crest for an event card: the first titan it names, or the player's own.
  * @param {string} main
  * @param {string} sub
  * @param {KB.TitanId} [fallbackId]
  */
 export function resolveCalloutCrestSvg(main, sub, fallbackId) {
-  const hay = `${main} ${sub}`.toLowerCase();
-  if (hay.includes('banquet') || hay.includes('tortoise') || hay.includes('broiler') || hay.includes('brioche') || hay.includes('plastron')) {
-    return TITAN_CRESTS.sandwich_tortoise;
+  const text = `${main} ${sub}`;
+  let id = fallbackId;
+  let first = Infinity;
+  for (const [titan, name] of CREST_NAMES) {
+    const at = text.search(name);
+    if (at >= 0 && at < first) { first = at; id = titan; }
   }
-  if (hay.includes('glacier') || hay.includes('parfait') || hay.includes('yeti') || hay.includes('cryo') || hay.includes('permafrost')) {
-    return TITAN_CRESTS.yogurt_yeti;
-  }
-  if (hay.includes('taro') || hay.includes('hydra') || hay.includes('basilisk') || hay.includes('boba') || hay.includes('tapioca')) {
-    return TITAN_CRESTS.boba_basilisk;
-  }
-  if (hay.includes('melon') || hay.includes('reaper') || hay.includes('mantis') || hay.includes('scythe') || hay.includes('mint') || hay.includes('honeydew')) {
-    return TITAN_CRESTS.melon_mint_mantis;
-  }
-  return fallbackId ? TITAN_CRESTS[fallbackId] || '' : '';
+  return id ? TITAN_CRESTS[id] || '' : '';
 }
-
-export const GLYPHS = {
-  kb: {
-    move: 'WASD',
-    sprint: 'C',
-    cam: 'Z/X',
-    light: 'LMB',
-    heavy: 'RMB',
-    dash: 'Space',
-    brace: 'Shift',
-    breath: 'E',
-    grapple: 'F',
-    apex: 'R',
-    target: 'V',
-    lock: 'Tab',
-    pause: 'P',
-    rematch: 'Enter',
-  },
-  pad: {
-    move: 'L-Stick',
-    sprint: 'L3',
-    cam: 'R-Stick',
-    light: 'RB',
-    heavy: 'RT',
-    dash: 'A',
-    brace: 'LB',
-    breath: 'LT',
-    grapple: 'Y',
-    apex: 'B',
-    target: 'V',
-    lock: 'R3',
-    pause: 'Start',
-    rematch: 'Start',
-  },
-};
 
 /** @param {boolean} isPad */
 export function renderControlsCardHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  const modeLabel = isPad ? 'GAMEPAD' : 'KB + MOUSE';
+  const g = glyphs(isPad);
+  /** @type {Array<[string, string]>} */
+  const keys = [
+    [g.move, 'Move'],
+    [g.sprint, 'Sprint'],
+    [g.light, 'Attack'],
+    [g.heavy, 'Heavy'],
+    [g.dash, 'Dash'],
+    [g.brace, 'Parry, brace'],
+    [g.breath, 'Breath'],
+    [g.grapple, 'Grapple'],
+    [g.apex, 'Finisher'],
+    [g.assist, 'Companion'],
+    [g.target, 'Switch target'],
+    [g.cam, 'Turn camera'],
+  ];
+  /** @type {Array<[string, string]>} */
+  const combos = [
+    [`${g.light} then ${g.heavy}`, 'Launch them skyward'],
+    [`Back + ${g.heavy}`, 'Strike while retreating'],
+    [`${g.sprint} + ${g.light}`, 'Stampede'],
+  ];
+  const row = (/** @type {string} */ cls) => (/** @type {[string, string]} */ [k, label]) => `<div${cls}><dt><kbd>${k}</kbd></dt><dd>${label}</dd></div>`;
   return `
-    <div class="controls-header">
-      <span>COMBAT MANUAL</span>
-      <span class="controls-mode-pill">${modeLabel} &bull; [H] Hide</span>
-    </div>
-    <div><kbd>${g.move}</kbd> Stride (Hold: Cruise) &nbsp; <kbd>${g.sprint}</kbd> Sprint &nbsp; <kbd>${g.cam}</kbd> Cam</div>
-    <div><kbd>${g.light}</kbd> Combo / <kbd>${g.light}</kbd>→<kbd>${g.heavy}</kbd> Launcher &nbsp; <kbd>Back+RMB</kbd> Retreat</div>
-    <div><kbd>${g.sprint}</kbd>+Atk Stampede &nbsp; <kbd>${g.dash}</kbd> Dash / Windup Feint</div>
-    <div><kbd>${g.brace}</kbd> Species Parry / Brace &nbsp; <kbd>T</kbd> Companion Assist</div>
-    <div><kbd>${g.breath}</kbd> Breath &nbsp; <kbd>${g.grapple}</kbd> Grapple / Exec / Grab Debris</div>
-    <div><kbd>${g.apex}</kbd> Overboil &nbsp; <kbd>${g.target}</kbd> Target &nbsp; <kbd>F10</kbd> HUD Mode</div>
+    <div class="controls-header"><span>Controls</span><span><kbd>${g.help}</kbd> to hide</span></div>
+    <dl class="controls-grid">${keys.map(row('')).join('')}${combos.map(row(' class="wide"')).join('')}</dl>
   `;
 }
 
 /** @param {boolean} isPad */
 export function renderClinchHintHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  return `<kbd>${g.move}</kbd> Steer &bull; <kbd>${g.dash}</kbd> Surge &bull; <kbd>${g.light}</kbd> Pummel (x3 Maul) &bull; <kbd>${g.heavy}</kbd> Hurl &bull; <kbd>${g.grapple}</kbd> Slam &bull; <kbd>${g.brace}</kbd> Reverse`;
+  const g = glyphs(isPad);
+  return [[g.move, 'Steer'], [g.dash, 'Surge'], [g.light, 'Hit, three to maul'], [g.heavy, 'Hurl'], [g.grapple, 'Slam'], [g.brace, 'Reverse']]
+    .map(([k, label]) => `<span><kbd>${k}</kbd> ${label}</span>`)
+    .join('');
 }
 
 /** @param {boolean} isPad */
 export function renderBeamHintHtml(isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
-  return `MASH <kbd>${g.light}</kbd> / <kbd>${g.heavy}</kbd> / <kbd>${g.breath}</kbd> TO OVERPOWER BEAM CLASH!`;
+  const g = glyphs(isPad);
+  return `Mash <kbd>${g.light}</kbd> <kbd>${g.heavy}</kbd> <kbd>${g.breath}</kbd> to push them back!`;
 }
 
 const ANGLE_META = {
-  front: { tag: 'FRONT', icon: '▲' },
-  flank: { tag: 'FLANK', icon: '◆' },
-  back: { tag: 'BACK', icon: '▼' },
-  all: { tag: 'SHELL', icon: '⬡' },
+  front: { tag: 'Front' },
+  flank: { tag: 'Flank' },
+  back: { tag: 'Back' },
+  all: { tag: 'Shell' },
 };
 
 /**
@@ -195,14 +179,11 @@ export function renderArmorChipsHtml(zones, prevBroken) {
         : cracked
           ? 'cracked'
           : 'intact';
-      const statusLabel = z.broken ? 'SHATTERED' : cracked ? `CRACK ${pct}%` : `${pct}%`;
-      return `<div class="armor-chip ${stateCls}" title="${z.name} (${meta.tag}) • -${mitPct}% dmg • Break spawns ${z.breakHazard}">
-        <div class="armor-chip-top">
-          <span class="armor-dir">${meta.icon}${meta.tag}</span>
-          <span class="armor-name">${z.name}</span>
-          <span class="armor-pct">${statusLabel}</span>
-        </div>
+      const statusLabel = z.broken ? 'Broken' : `${pct}%`;
+      return `<div class="armor-chip ${stateCls}" title="${z.name}: blocks ${mitPct}% of damage from the ${meta.tag.toLowerCase()} until it breaks">
+        <span class="armor-dir">${meta.tag}</span>
         <div class="armor-mini-track"><div class="armor-mini-fill" style="transform:scaleX(${z.broken ? 0 : ratio.toFixed(3)})"></div></div>
+        <span class="armor-pct">${statusLabel}</span>
       </div>`;
     })
     .join('');
@@ -220,62 +201,62 @@ export function collectFighterStatusPills(f, includeOverboil = false) {
   if (!f.isAlive) return pills;
 
   if (includeOverboil && f.boil >= 100) {
-    pills.push({ label: 'OVERBOIL 100%!', cls: 'pill-danger' });
+    pills.push({ label: 'Boil full', cls: 'pill-danger' });
   } else if (includeOverboil && f.boil >= 42) {
-    pills.push({ label: 'BREATH READY', cls: 'pill-butter' });
+    pills.push({ label: 'Breath ready', cls: 'pill-butter' });
   }
   if (f.parryFlashTimer > 0 && f.phase === 'brace') {
-    pills.push({ label: 'PARRY WINDOW', cls: 'pill-gold' });
+    pills.push({ label: 'Parry window', cls: 'pill-gold' });
   } else if (f.phase === 'brace') {
-    pills.push({ label: `BRACING -${Math.round(f.spec.braceMitigation * 100)}%`, cls: 'pill-steel' });
+    pills.push({ label: `Blocking ${Math.round(f.spec.braceMitigation * 100)}%`, cls: 'pill-steel' });
   }
   if (f.currentPoise >= 70) {
-    pills.push({ label: 'UNSTOPPABLE POISE', cls: 'pill-poise' });
+    pills.push({ label: 'Unstoppable', cls: 'pill-poise' });
   } else if (f.currentPoise > 0) {
-    pills.push({ label: 'HYPER-POISE', cls: 'pill-poise' });
+    pills.push({ label: 'Hard to stagger', cls: 'pill-poise' });
   }
   if (f.wallSplatTimer > 0) {
-    pills.push({ label: 'WALL-SPLATTED', cls: 'pill-danger' });
+    pills.push({ label: 'Winded', cls: 'pill-danger' });
   }
   const fa = /** @type {any} */ (f);
   if (fa.heldPropKind) {
-    const lbl = fa.heldPropLabel ? `ARMED: ${String(fa.heldPropLabel).slice(0, 20)}` : 'ARMED: DEBRIS';
+    const lbl = fa.heldPropLabel ? `Holding ${String(fa.heldPropLabel).toLowerCase()}` : 'Holding debris';
     pills.push({ label: lbl, cls: 'pill-gold' });
   }
   if (fa.rootGlazeTimer > 0) {
-    pills.push({ label: 'BRULEE-ROOTED', cls: 'pill-butter' });
+    pills.push({ label: 'Stuck', cls: 'pill-butter' });
   }
   if (fa.cryoSlowTimer > 0) {
-    pills.push({ label: 'LIMB-FROZEN', cls: 'pill-frost' });
+    pills.push({ label: 'Slowed', cls: 'pill-frost' });
   }
   if (fa.wakeupArmorTimer > 0) {
-    pills.push({ label: 'WAKEUP ARMOR', cls: 'pill-poise' });
+    pills.push({ label: 'Getup armor', cls: 'pill-poise' });
   }
   if (f.armorZones[0]?.broken) {
     const breakTag =
       f.spec.id === 'sandwich_tortoise'
-        ? 'BROILER RAGE'
+        ? 'Broiler rage'
         : f.spec.id === 'melon_mint_mantis'
-          ? 'LIGHT-FRAME +18%'
+          ? 'Light frame +18%'
           : f.spec.id === 'boba_basilisk'
-            ? 'CAULDRON LEAK'
-            : 'CRYO SURGE';
+            ? 'Cauldron leak'
+            : 'Cryo surge';
     pills.push({ label: breakTag, cls: 'pill-warn' });
   }
   if (f.inButter) {
-    pills.push({ label: 'SCALDED', cls: 'pill-butter' });
+    pills.push({ label: 'Scalded', cls: 'pill-butter' });
   }
   if (f.inFrost) {
-    pills.push({ label: 'FROSTBITTEN', cls: 'pill-frost' });
+    pills.push({ label: 'Frostbitten', cls: 'pill-frost' });
   }
   if (f.inTapioca) {
-    pills.push({ label: 'SYRUP-SNARED', cls: 'pill-tapioca' });
+    pills.push({ label: 'In syrup', cls: 'pill-tapioca' });
   }
   if (f.inMintAcid) {
-    pills.push({ label: 'ACID-CORRODED', cls: 'pill-mint' });
+    pills.push({ label: 'Corroded', cls: 'pill-mint' });
   }
   if (f.stamina < 12) {
-    pills.push({ label: 'LOW STAMINA', cls: 'pill-warn' });
+    pills.push({ label: 'Low stamina', cls: 'pill-warn' });
   }
   return pills;
 }
@@ -292,43 +273,38 @@ export function renderStatusPillsHtml(pills) {
  * @param {boolean} isPad
  */
 export function renderMovesetGuideHtml(spec, isPad) {
-  const g = isPad ? GLYPHS.pad : GLYPHS.kb;
+  const g = glyphs(isPad);
   /** @type {Array<[string, string]>} */
   const rows = [
     ['light', g.light],
-    ['launcher', `${g.light}→${g.heavy}`],
-    ['combo_finisher', `${g.light}x3`],
-    ['backstep', `Back+${g.heavy}`],
+    ['launcher', `${g.light} ${g.heavy}`],
+    ['combo_finisher', `${g.light} x3`],
+    ['backstep', `Back ${g.heavy}`],
     ['heavy', g.heavy],
     ['charge_heavy', `Hold ${g.heavy}`],
-    ['riposte', `${g.brace}→${g.light}`],
+    ['riposte', `${g.brace} ${g.light}`],
     ['breath', g.breath],
   ];
+  const row = (/** @type {string} */ key, /** @type {any} */ mv, /** @type {string} */ cost, /** @type {string} */ note, cls = '') =>
+    `<tr${cls}><td><kbd>${key}</kbd></td><td>${titleCase(mv.name)}</td><td>${mv.damage}</td><td>${cost}</td><td>${note}</td></tr>`;
   const moveHtml = rows
     .map(([id, key]) => {
       const mv = spec.moves[id];
       if (!mv) return '';
-      const cost = mv.boilCost ? `${mv.boilCost}% Boil` : `${mv.staminaCost} Stam`;
-      const tag = mv.leapHeight ? 'Leap' : mv.projectile ? 'Ranged' : mv.poise >= 70 ? `Poise ${mv.poise}` : `Rng ${mv.range.toFixed(0)}m`;
-      return `<div class="mv-row">
-        <kbd>${key}</kbd>
-        <span class="mv-name">${mv.name}</span>
-        <span class="mv-stat">${mv.damage} DMG</span>
-        <span class="mv-cost">${cost}</span>
-        <span class="mv-tag">${tag}</span>
-      </div>`;
+      const note = mv.leapHeight ? 'Leaps' : mv.projectile ? 'Ranged' : `${mv.range.toFixed(0)}m`;
+      return row(key, mv, mv.boilCost ? `${mv.boilCost}% boil` : `${mv.staminaCost} stamina`, note);
     })
     .join('');
-
-  const pmExec = spec.powerMoves.execution;
-  const pmApex = spec.powerMoves.apex;
+  const { execution, apex } = spec.powerMoves;
+  const finisher = ' class="mv-finisher"';
   return `
-    <div class="mv-header">${spec.name.toUpperCase()} // BESPOKE MOVESET</div>
-    <div class="mv-list">${moveHtml}</div>
-    <div class="mv-pm-row">
-      <div><kbd>${g.grapple}</kbd> <strong>${pmExec?.name || 'Execution'}</strong> (${pmExec?.damage || 0} DMG on Toppled)</div>
-      <div><kbd>${g.apex}</kbd> <strong>${pmApex?.name || 'Overboil Apex'}</strong> (${pmApex?.damage || 0} DMG at 100% Boil)</div>
-    </div>
+    <div class="mv-header">${spec.name}'s moves</div>
+    <table class="mv-table">
+      <tr><th>Key</th><th>Move</th><th>Damage</th><th>Cost</th><th>Reach</th></tr>
+      ${moveHtml}
+      ${execution ? row(g.grapple, execution, 'Toppled rival', '', finisher) : ''}
+      ${apex ? row(g.apex, apex, '100% boil', '', finisher) : ''}
+    </table>
   `;
 }
 
@@ -364,54 +340,4 @@ export function renderThreeWayScoreboardHtml(player, rivals) {
       </div>`;
     })
     .join('');
-}
-
-/**
- * Format spectator live-matchup status & final brawl conclusion banner copy.
- * @param {import('../combat/fighter.js').TitanFighter} player
- * @param {import('../combat/fighter.js').TitanFighter[]} rivals
- * @param {import('../combat/fighter.js').TitanFighter} lockedRival
- */
-export function describeEndgameState(player, rivals, lockedRival) {
-  const livingRivals = rivals.filter((r) => r.isAlive);
-  let specText = '';
-  if (livingRivals.length >= 3) {
-    specText = `${livingRivals.length} CONTENDERS REMAIN: ${livingRivals.map((r) => r.spec.name).join(' • ')}`;
-  } else if (livingRivals.length === 2) {
-    specText = `FINAL CLASH: ${livingRivals[0].spec.name} vs. ${livingRivals[1].spec.name}`;
-  } else if (livingRivals.length === 1) {
-    specText = `${livingRivals[0].spec.name.toUpperCase()} STANDS ALONE!`;
-  } else {
-    specText = 'MUTUAL KNOCKOUT!';
-  }
-
-  if (player.isAlive && livingRivals.length === 0) {
-    return {
-      specText,
-      koTitle: rivals.length === 1 ? '1 VS 1 DUEL VICTORIOUS' : 'APEX TITAN VICTORIOUS',
-      koColor: '#ffd464',
-      koSub:
-        rivals.length >= 2
-          ? `${player.spec.name} outlasted ${rivals.map((r) => r.spec.name).join(', ')}!`
-          : `${player.spec.name} defeated ${rivals[0]?.spec.name || 'their rival'} in a 1-on-1 Apex Duel!`,
-    };
-  }
-  const champ = livingRivals[0] || null;
-  if (champ) {
-    return {
-      specText,
-      koTitle: `${champ.spec.name.toUpperCase()} CLAIMS VICTORY`,
-      koColor: '#ff8866',
-      koSub:
-        rivals.length === 1
-          ? `${champ.spec.name} bested ${player.spec.name} in the 1-on-1 Apex Duel!`
-          : `${player.spec.name} fell earlier — ${champ.spec.name} won the remaining brawl!`,
-    };
-  }
-  return {
-    specText,
-    koTitle: 'MUTUAL ANNIHILATION',
-    koColor: '#ff7262',
-    koSub: `No Titan survived after ${(lockedRival || player).spec.name} collapsed in the ruins.`,
-  };
 }

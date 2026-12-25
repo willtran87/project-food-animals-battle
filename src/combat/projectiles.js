@@ -5,6 +5,7 @@
  * @typedef {import('./fighter.js').TitanFighter} TitanFighter
  * @typedef {import('./clash.js').CombatResolver} CombatResolver
  */
+import { who } from './callout-words.js';
 import * as THREE from 'three';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
@@ -289,7 +290,7 @@ export function resolveBeamsAndClashMulti(resolver, fighters, dt) {
       resolver.fx?.ring(_vClash.x, _vClash.z, 2.5, 22.0, 0xffffff, 0.5);
       resolver.audio?.playBeamIgnition?.(cA.spec.id);
       resolver.audio?.playImpact?.(1.2, 'power_climax');
-      resolver.onCombatCallout?.('CATACLYSMIC BEAM CLASH!', `${cA.spec.name} vs. ${cB.spec.name} — Mash [LMB / E]!`, '#7ef4ff');
+      resolver.onCombatCallout?.('Beam clash', `${cA.spec.name} vs. ${cB.spec.name}`, '#7ef4ff');
     }
     cA.phaseTime = Math.min(cA.phaseTime, cA.phaseDur * 0.5);
     cB.phaseTime = Math.min(cB.phaseTime, cB.phaseDur * 0.5);
@@ -755,15 +756,7 @@ export function startBreathBlastFinisher(grapple, actor, victim, actorDom, bonus
   R.audio?.playRoar(actor.spec.id, 0.96);
   R.audio?.playBeamCharge?.(actor.spec.id);
   R.camera?.addShake(0.85);
-  const title =
-    actor.spec.id === 'sandwich_tortoise'
-      ? 'GRAPPLE BROILER BEAM!'
-      : actor.spec.id === 'boba_basilisk'
-        ? 'TRIPLE HYDRA SIPHON!'
-        : actor.spec.id === 'melon_mint_mantis'
-          ? 'GRAPPLE MINT-ACID JET!'
-          : 'GRAPPLE CRYO-BEAM!';
-  R.onCombatCallout?.(title, `${actor.spec.name} blasts point-blank from open jaws!`, '#ffd86b');
+  R.onCombatCallout?.('Point-blank breath', `${who(actor)} fired mid-grapple`, '#ffd86b');
   return true;
 }
 

@@ -43,6 +43,8 @@ const PAL = {
 };
 
 import { TITAN_SCALE } from './defeat.js';
+import { beginTitanSkin, weldTitanSkin } from './titan-skin.js';
+import { YETI_SKIN } from './skin-specs.js';
 
 export function buildYogurtYetiRig() {
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0x52e4ff, charFlag: 0.18 });
@@ -50,6 +52,7 @@ export function buildYogurtYetiRig() {
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
   root.scale.setScalar(TITAN_SCALE);
+  beginTitanSkin();
 
   const footShadowL = createFootShadowMesh();
   const footShadowR = createFootShadowMesh();
@@ -94,7 +97,7 @@ export function buildYogurtYetiRig() {
           color: lerpHex(PAL.furDeep, PAL.furCream, clamp(u * 0.7 + sa * 0.25 + 0.2, 0, 1)),
         };
       },
-      { tile: 10, matClass: 6 }
+      { tile: 10, matClass: 6, hull: true }
     );
     pushYetiSilverbackFurAndChest(b, PAL, 'pelvis');
     pelvis.add(buildChar(b, true));
@@ -230,7 +233,7 @@ export function buildYogurtYetiRig() {
           color: lerpHex(PAL.furShadow, PAL.furCream, clamp(u * 0.65 + 0.28, 0, 1)),
         };
       },
-      { tile: 10, matClass: 6 }
+      { tile: 10, matClass: 6, hull: true }
     );
     lowerSpine.add(buildChar(b, false));
   }
@@ -277,7 +280,7 @@ export function buildYogurtYetiRig() {
         }
         return { x: ca * rx, y, z: sa * rz + u * 0.46, color, flex: mus.flex * 0.65 };
       },
-      { tile: 10, matClass: 6 }
+      { tile: 10, matClass: 6, hull: true }
     );
 
     // Authentic Smooth Silverback Gorilla Pectoral Shield + Shaggy Snow-Mane & Waist-Bridging Fur Fringe!
@@ -560,7 +563,7 @@ export function buildYogurtYetiRig() {
   torso.add(neck1);
   {
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: 2.12, ry: 1.58, rz: 2.02, topHex: PAL.furBright, botHex: PAL.furShadow, ruffAmp: 0.1, kind: 'neck', tile: 10, matClass: 6 });
+    addJointBulb(b, { rx: 2.12, ry: 1.58, rz: 2.02, topHex: PAL.furBright, botHex: PAL.furShadow, ruffAmp: 0.1, kind: 'neck', tile: 10, matClass: 6, hull: true });
     pushGodzillaNeckMusculature(b, {
       len: 1.25,
       r: 1.92,
@@ -868,7 +871,7 @@ export function buildYogurtYetiRig() {
     tailTip: mkAnchor(tail1, 0, -0.35, -1.25),
   };
 
-  return {
+  return weldTitanSkin({
     root,
     mat,
     footShadowL,
@@ -946,5 +949,5 @@ export function buildYogurtYetiRig() {
       },
       crown,
     },
-  };
+  }, YETI_SKIN);
 }

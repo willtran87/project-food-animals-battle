@@ -185,8 +185,10 @@ export const ISSUE_5_OUTRO = {
       caption: 'CAPITAL WALLS BREACHED // MIXED BROODS ESCAPE',
       speaker: 'Chief Handler Sato (Fading Radio)',
       speech: 'Keep moving north past the ash ridge, Banquet... Glacier-04 just broke north into the snow! I’m behind deck 04.',
+      speechPos: 'top-right',
       telemetry: '[OBSERVATION: TORTOISE ALPHA ESCORTING FREED BUTTERBACK & MINT-SPROUT YOUNG]',
       sfx: 'THOOM-STRIDE!',
+      sfxPos: 'top-left',
       shot: {
         bgKey: 'slaughterhouse_pit',
         bgZoomFrom: 1.14,
@@ -578,6 +580,7 @@ export const ISSUE_7_INTRO = {
       speech: 'Quarantine integrity requires total exterior clearance. Channeling geothermal Ark umbilicals into Specimen Hydra-00.',
       telemetry: '[TRIPLE-CORTEX CHORUS WIRE ACTIVE // ALL THREE HYDRA HEADS ROUTED TO ARK GRID]',
       sfx: 'GURGLE-ROAR!!',
+      sfxPos: 'top-left',
       shot: {
         bgKey: 'green_ark_gates',
         bgZoomFrom: 1.06,
@@ -785,28 +788,6 @@ export const ISSUE_7_CUTINS = {
     duration: 5.0,
   },
 };
-
-/** Recovered Ministry / Sato / T.A.B.S. field logs unlocked per cleared Issue inside the Strategic Dossier. */
-export const COURSE_FIELD_LOGS = /** @type {Record<number, string>} */ ({
-  1: 'LOG 01 [SATO]: “Banquet paused 0.9s when the cub cried. Vance called it latency. I hid the tape.”',
-  2: 'LOG 02 [T.A.B.S. v0.4]: “Port Novaya desal offline. Boreal Premier unsealing Glacier-04 stock.”',
-  3: 'LOG 03 [BIO-SCAN]: “Hatchery spores rode the rainclouds 400km north. First spore-fever cases logged.”',
-  4: 'LOG 04 [SATO]: “Vance threatened Pen 04 to keep Banquet fighting. Copying the slaughterhouse keys tonight.”',
-  5: 'LOG 05 [PEN 04]: “Collar voltage flatlined at 400kV. Banquet and Pip broke through the east retaining wall.”',
-  6: 'LOG 06 [T.A.B.S. v0.9]: “Director Vance denied boarding (Excess Caloric Liability). Sato quarantined: Nursery Deck.”',
-  7: 'LOG 07 [T.A.B.S. v1.0]: “Surface human BPM: 0. Four apex Titans uncollared. Setting the table for Year Zero.”',
-});
-
-/** Recovered Bonus Story Intel Logs unlocked per `★ BONUS` objective completion. */
-export const COURSE_BONUS_LOGS = /** @type {Record<number, string>} */ ({
-  1: '★ BONUS INTEL 01: Sato scrubbed Vance’s audit tape during the EMP blackout — saving Pip from early decommissioning.',
-  2: '★ BONUS INTEL 02: Cryo-warehouse manifests confirm Boreal Premier ordered retaliatory frost-spores 11 minutes after blackout.',
-  3: '★ BONUS INTEL 03: Under steam cover, Sato dampened Collar-01 feedback -4% and logged dormant Mint-Sprout self-awareness.',
-  4: '★ BONUS INTEL 04: Bridge cable whip shorted Reaper’s neural pain-grid — sowing the trust repaid at Project Green Ark.',
-  5: '★ BONUS INTEL 05: Exterior Nursery Holding Pens unlatched into the blizzard, rallying rescued juveniles into the wild pack.',
-  6: '★ BONUS INTEL 06: Derailed Shuttle-04 manifest lists Sato’s final badge scan unlocking Exterior Nursery Hatch East.',
-  7: '★ BONUS INTEL 07: With both Proto-Warframes down, T.A.B.S. v1.0 quarantined internal turrets until the 184-year thaw.',
-});
 
 /** Bespoke Course 4 Beam-Clash live cut-in bridging the DMZ duel into Issue #4 Outro's stratospheric spore cloud. @type {import('./comic-data.js').ComicCutInSpec} */
 export const ISSUE_4_BEAM_CLASH_CUTIN = {

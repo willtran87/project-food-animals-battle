@@ -1,0 +1,6 @@
+/* Side Dishes: the Yeti, Mantis and Hydra stories (`src/campaign/story-director.js`). Their cards are in `story-card.css`. */
+
+/* The herd button only means something once the young are with you; without them it would read "Pen 04", Pip's cell. */
+.mode-side-story .pen-locked {
+  display: none !important;
+}

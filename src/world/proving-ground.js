@@ -122,7 +122,7 @@ export const ATOLL_ARENA_SPEC = {
   name: 'Atoll Proving Ground',
   shortName: 'Atoll Crater',
   timeLabel: 'High-Noon Weapons Trial',
-  hookLabel: 'Ministry Blast-Yield Rings + Mock Civil-Defense Blocks + Collar Substations',
+  hookLabel: 'Blast rings, a mock town, collar relays',
   accentHex: 0xffc94a,
   lighting: {
     sunColor: 0xfff1cc,

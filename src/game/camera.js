@@ -7,12 +7,31 @@
  *  - Seamless orthographic zoom-punch & orbital sweep choreography during frozen-time Power Moves.
  */
 import * as THREE from 'three';
+import { rumble as controller } from '../core/rumble.js';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 
 const DEG2RAD = Math.PI / 180;
 const _viewDir = new THREE.Vector3();
 const _cutDelta = new THREE.Vector3();
+
+/** How far each winner's highest point rises above a gaze height of 11.4 in its victory pose, seen from the result camera. */
+const WINNER_CROWN = /** @type {Record<string, number>} */ ({
+  sandwich_tortoise: 27.4,
+  yogurt_yeti: 28.8,
+  boba_basilisk: 32.3,
+  melon_mint_mantis: 29.7,
+});
+
+/**
+ * Frame the winner between the result banner and the standings: crown just under the banner, shins behind the standings.
+ * @param {string | undefined} id
+ */
+export function frameWinner(id) {
+  const crown = WINNER_CROWN[id || ''] ?? 30;
+  const viewHeight = (crown + 8) / 0.56;
+  return { viewHeight, lookY: 11.4 + (crown - viewHeight * 0.32) / 0.9 };
+}
 
 export class IsometricKaijuCamera {
   /**
@@ -29,6 +48,8 @@ export class IsometricKaijuCamera {
 
     this.look = new THREE.Vector3(0, 9.5, 0);
     this.viewHeight = 46;
+    /** How much more ground to show than in a normal fight; story maps have things to watch besides the rival. */
+    this.wide = 1;
     this.camDist = pixel.camDist || 195;
 
     this.shakeAmp = 0;
@@ -123,17 +144,19 @@ export class IsometricKaijuCamera {
 
     const span = Math.hypot(maxX - minX, maxZ - minZ);
     const minSnapVH = active.length <= 2 ? 48 : 35;
-    this.viewHeight = clamp(34 + span * 0.44, minSnapVH, 86) * (TUNE.isoZoom || 0.78);
+    this.viewHeight = clamp(34 + span * 0.44, minSnapVH, 86) * (TUNE.isoZoom || 0.78) * this.wide;
     this._applyTransform(0, 0, 0);
   }
 
   /** Add low-frequency seismic tremor (footsteps, slams, building collapses). @param {number} amt */
   addShake(amt) {
+    controller.shake(amt);
     this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, amt * TUNE.shakeMul));
   }
 
   /** Add deep tectonic ground roll (~7.5 Hz) for objective demolitions, collapses & centerpiece falls. @param {number} amt */
   addRumble(amt) {
+    controller.shake(amt * 0.8);
     this.rumbleAmp = Math.min(2.6, Math.max(this.rumbleAmp, amt * TUNE.shakeMul));
   }
 
@@ -161,6 +184,7 @@ export class IsometricKaijuCamera {
     const mul = TUNE.shakeMul || 1.0;
     if (arguments.length <= 2) {
       const p = clamp(wx, 0.25, 2.5);
+      controller.shake(p * 0.72);
       this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, p * 0.72 * mul));
       this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, p * 0.44 * mul));
       this.zoomPunch = Math.min(6.8, Math.max(this.zoomPunch, p * 1.45 * mul));
@@ -170,6 +194,7 @@ export class IsometricKaijuCamera {
     const dx = wx - this.look.x;
     const dz = wz - this.look.z;
     const att = clamp(1.15 - Math.hypot(dx, dz) / 130, 0.28, 1.0);
+    controller.shake(shake * att);
     const sideSign = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw) >= 0 ? 1 : -1;
     this.shakeAmp = Math.min(3.4, Math.max(this.shakeAmp, shake * att * mul));
     this.rumbleAmp = Math.min(1.85, Math.max(this.rumbleAmp, rumble * att * mul));
@@ -344,10 +369,11 @@ export class IsometricKaijuCamera {
       wantX = lerp(specTarget.x, boxMidX, 0.35);
       wantZ = lerp(specTarget.z, boxMidZ, 0.35);
     }
-    const wantY = (postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
+    const winner = postMatchHero && !inGrapple ? frameWinner(active[0]?.spec?.id) : null;
+    const wantY = (winner ? winner.lookY : postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
 
     this.look.x = damp(this.look.x, wantX, postMatchHero ? 5.2 : inGrapple ? 11.5 : 8.5, dt);
-    this.look.y = damp(this.look.y, wantY, maxAir > 1.5 ? 13.5 : postMatchHero ? 5.2 : 8.5, dt);
+    this.look.y = damp(this.look.y, wantY, maxAir > 1.5 ? 13.5 : winner ? 2.6 : 8.5, dt);
     this.look.z = damp(this.look.z, wantZ, postMatchHero ? 5.2 : inGrapple ? 11.5 : 8.5, dt);
 
     // 2. Measure screen-projected half-extents across active Titans (soft-clamping unengaged far outliers so monsters stay huge!)
@@ -380,8 +406,8 @@ export class IsometricKaijuCamera {
     const minVH = (postMatchHero ? 45.5 : isSoloSiege ? 56.0 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
     const maxVH = isThreeWayLive ? 86 : 68;
     const reqHeight = Math.max(minVH, spanDepth, spanRight / aspect) + actionPull - this.zoomPunch;
-    const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78);
-    this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : postMatchHero ? 4.2 : inGrapple ? 7.8 : 5.8, dt);
+    const targetVH = winner ? winner.viewHeight - this.zoomPunch : clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78) * (inGrapple || postMatchHero ? 1 : this.wide);
+    this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : winner ? 2.6 : inGrapple ? 7.8 : 5.8, dt);
 
     this._applyTransform(sx, sy, sz);
   }

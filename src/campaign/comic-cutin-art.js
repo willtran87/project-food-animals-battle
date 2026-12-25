@@ -13,8 +13,9 @@
  * @param {number} zoom
  * @param {number} panX
  * @param {number} panY
+ * @param {number} [low] 0 shows the middle of a picture that is too tall, 1 its lowest part
  */
-export function drawCoverLayer(ctx, img, w, h, zoom = 1.0, panX = 0, panY = 0) {
+export function drawCoverLayer(ctx, img, w, h, zoom = 1.0, panX = 0, panY = 0, low = 0) {
   if (!img || !img.complete || img.naturalWidth < 4) return false;
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
@@ -22,7 +23,7 @@ export function drawCoverLayer(ctx, img, w, h, zoom = 1.0, panX = 0, panY = 0) {
   const dw = Math.round(iw * baseScale);
   const dh = Math.round(ih * baseScale);
   const dx = Math.round((w - dw) * 0.5 + panX);
-  const dy = Math.round((h - dh) * 0.5 + panY);
+  const dy = Math.round((h - dh) * (0.5 + low * 0.5) + panY);
   ctx.drawImage(img, dx, dy, dw, dh);
   return true;
 }
@@ -59,7 +60,7 @@ function drawCutInZapArcs(ctx, w, h, t) {
  * @param {'player' | 'player_free' | 'rival' | 'yeti' | 'mantis' | 'hydra' | 'bunker' | 'minion' | 'mint_sprouts' | 'tabs' | 'pip'} focus
  * @param {'speak' | 'clap' | 'zap' | 'gate_open' | 'pod_drop'} gesture
  * @param {number} t
- * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean, courseNum?: number }} [meta]
+ * @param {{ bgKey?: string, speaker?: string, tethered?: boolean, coughing?: boolean, courseNum?: number, plate?: string }} [meta]
  */
 export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}) {
   ctx.imageSmoothingEnabled = true;
@@ -148,9 +149,9 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
   if (focus === 'bunker') {
     const bgK = meta.bgKey || 'atoll_crater';
     const isSato = meta.speaker === 'sato';
-    comp.ensureKey(bgK);
+    comp.ensureKey(meta.plate || bgK);
     comp.ensureKey('bunker_generals');
-    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.15, Math.sin(t * 0.9) * 5, -6);
+    drawCoverLayer(ctx, comp.imgs[meta.plate || bgK], w, h, 1.15, Math.sin(t * 0.9) * 5, -6);
     drawCutInEnv(bgK);
     const bImg = comp.imgs.bunker_generals;
     if (bImg?.complete && bImg.naturalWidth > 4) {
@@ -234,9 +235,9 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
   if (focus === 'player' || focus === 'player_free') {
     const free = focus === 'player_free';
     const bgK = meta.bgKey || (free ? 'slaughterhouse_pit' : 'atoll_mocktown');
-    comp.ensureKey(bgK);
+    comp.ensureKey(meta.plate || bgK);
     comp.ensureTitanAssets(free ? 'banquet_free' : 'banquet_collared');
-    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.18, Math.sin(t * 0.7) * 4, 6);
+    drawCoverLayer(ctx, comp.imgs[meta.plate || bgK], w, h, 1.18, Math.sin(t * 0.7) * 4, 6);
     drawCutInEnv(bgK);
     comp.actors.drawCutInTitanPortrait(ctx, w, h, free ? 'tortoise_free' : 'tortoise_collared', gesture, bgK, t, comp.imgs);
     const barCol = free ? '#ffd95e' : Math.sin(t * 9) >= 0 ? '#6af4ff' : '#ff6844';
@@ -251,9 +252,9 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
     const bgK = meta.bgKey || 'atoll_mocktown';
     const isZap = gesture === 'zap';
     const shX = isZap ? Math.round(Math.sin(t * 58) * 3.5) : 0;
-    comp.ensureKey(bgK);
+    comp.ensureKey(meta.plate || bgK);
     comp.ensureJuvenileAssets('butterback_cub');
-    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.18, Math.sin(t * 0.8) * 3 + shX, 6);
+    drawCoverLayer(ctx, comp.imgs[meta.plate || bgK], w, h, 1.18, Math.sin(t * 0.8) * 3 + shX, 6);
     drawCutInEnv(bgK);
     comp.actors.drawJuvenileActor(ctx, comp.imgs, {
       spriteKey: 'butterback_cub',
@@ -314,9 +315,9 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
 
   if (focus === 'minion') {
     const bgK = meta.bgKey || 'atoll_mocktown';
-    comp.ensureKey(bgK);
+    comp.ensureKey(meta.plate || bgK);
     comp.ensureJuvenileAssets('prototype_brood');
-    drawCoverLayer(ctx, comp.imgs[bgK], w, h, 1.15, Math.sin(t * 0.8) * 3, 8);
+    drawCoverLayer(ctx, comp.imgs[meta.plate || bgK], w, h, 1.15, Math.sin(t * 0.8) * 3, 8);
     drawCutInEnv(bgK);
     comp.actors.drawJuvenileActor(ctx, comp.imgs, {
       spriteKey: 'prototype_brood',
@@ -359,9 +360,9 @@ export function renderLayeredCutIn(comp, ctx, w, h, focus, gesture, t, meta = {}
         : 'yeti_tethered'
     : baseSp;
   const bgKey = meta.bgKey || (focus === 'mantis' ? 'strait_bridge' : focus === 'hydra' ? 'green_ark_gates' : 'cryo_hangar');
-  comp.ensureKey(bgKey);
+  comp.ensureKey(meta.plate || bgKey);
   comp.ensureTitanAssets(baseSp, Boolean(meta.tethered));
-  drawCoverLayer(ctx, comp.imgs[bgKey], w, h, 1.16, Math.sin(t * 0.85) * 4, 0);
+  drawCoverLayer(ctx, comp.imgs[meta.plate || bgKey], w, h, 1.16, Math.sin(t * 0.85) * 4, 0);
   drawCutInEnv(bgKey);
   comp.actors.drawCutInTitanPortrait(ctx, w, h, spKey, gesture, bgKey, t, comp.imgs);
 }

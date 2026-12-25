@@ -16,6 +16,7 @@
  *      backpack showing layered granola, red berry compote, blueberries, and yogurt cream (no Pirouline wafer masts).
  */
 import * as THREE from 'three';
+import { addAnkle } from '../gfx/bend-bone.js';
 import { Builder, createToonMaterial } from '../gfx/build.js';
 import { pushCurvedHorn, pushHexCrystal, pushMuscularLimb, pushOrganicScute } from '../gfx/anatomy.js';
 import {
@@ -31,6 +32,7 @@ import {
 import { pushBaconRibbon } from '../gfx/titan-detail.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
 import { addJointBulb, getContactShadowAlphaTex } from './sockets.js';
+import { beginCompanionSkin, pushPaw, weldCompanionSkin } from './companion-skin.js';
 import { clamp } from '../core/util.js';
 
 /** @type {THREE.BufferGeometry | null} */
@@ -93,6 +95,7 @@ const BUTTERBACK_PAL = {
  * Build the half-size (`~9.8u` / `~46m`) quadrupedal **Butterback** lesser-form minion rig.
  */
 export function buildButterbackMinionRig() {
+  beginCompanionSkin();
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0xffa028, charFlag: 0.52 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
@@ -130,7 +133,7 @@ export function buildButterbackMinionRig() {
               : lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleLight, clamp(sa * 0.5 + 0.45, 0, 1));
         return { x: ca * rx, y, z, color: col, flex: sa > -0.1 ? 1.35 : 2.35 };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
 
     b.sym((s) => {
@@ -317,7 +320,7 @@ export function buildButterbackMinionRig() {
               : lerpHex(BUTTERBACK_PAL.scaleMid, BUTTERBACK_PAL.scaleLight, clamp(sa * 0.5 + 0.45, 0, 1));
         return { x: ca * rx, y: sa * ry + 0.24, z, color: col };
       },
-      { tile: 2, matClass: 1 }
+      { tile: 2, matClass: 1, hull: true }
     );
     // Expressive snapping-turtle brow scutes, recessed amber slit-pupil eyes, nostrils & hooked beak
     b.sym((s) => {
@@ -460,7 +463,7 @@ export function buildButterbackMinionRig() {
         matClass: 1,
       });
       const fz = isFront ? 0.3 : 0.16;
-      sb.ball('scaleMid', 0.74, 2, side * 0.06, -1.48, fz, 1.04, 0.42, 1.18);
+      pushPaw(sb, { x: side * 0.06, y: -1.48, z: fz, w: 0.77, h: 0.31, len: 0.87, hex: BUTTERBACK_PAL.scaleMid, soleHex: BUTTERBACK_PAL.bellyDeep, tile: 2, matClass: 1 });
       for (let c = -1; c <= 1; c++) {
         const cx = side * 0.06 + c * 0.36;
         const cz = (isFront ? 0.78 : 0.64) + (c === 0 ? 0.12 : 0);
@@ -478,6 +481,7 @@ export function buildButterbackMinionRig() {
         });
       }
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [side * 0.05, -1.2, isFront ? 0.13 : 0.06]);
     }
     return leg;
   };
@@ -507,6 +511,7 @@ export function buildButterbackMinionRig() {
         color: (u, sa) => (sa < -0.2 ? BUTTERBACK_PAL.belly : lerpHex(BUTTERBACK_PAL.scaleTop, BUTTERBACK_PAL.scaleMid, 1 - u * 0.4)),
         tile: 2,
         matClass: 1,
+        hull: true,
       }
     );
     pushGodzillaDorsalSpines(b, {
@@ -523,7 +528,7 @@ export function buildButterbackMinionRig() {
     tail.add(buildChar(b, false));
   }
 
-  return {
+  return weldCompanionSkin({
     kind: /** @type {const} */ ('quad_tortoise'),
     root,
     material: mat,
@@ -541,7 +546,7 @@ export function buildButterbackMinionRig() {
       legBR,
       tail,
     },
-  };
+  });
 }
 
 const PARFAIT_CUB_PAL = {
@@ -572,6 +577,7 @@ const PARFAIT_CUB_PAL = {
  * Build the half-size (`~10.4u` / `~46m`) semi-quadrupedal **Parfait Yeti** lesser-form cub rig.
  */
 export function buildParfaitYetiMinionRig() {
+  beginCompanionSkin();
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58e6ff, charFlag: 0.20 });
   /** @param {Builder} b @param {boolean} [shadow=true] */
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
@@ -609,7 +615,7 @@ export function buildParfaitYetiMinionRig() {
         const col = feather > 0 ? lerpHex(baseFur, PARFAIT_CUB_PAL.skinBlue, feather * 0.78) : baseFur;
         return { x: ca * rx, y, z: z + sa * rz, color: col, flex: 1.4 };
       },
-      { tile: 10, matClass: 6 }
+      { tile: 10, matClass: 6, hull: true }
     );
 
     b.sym((s) => {
@@ -759,7 +765,7 @@ export function buildParfaitYetiMinionRig() {
           color: lerpHex(PARFAIT_CUB_PAL.furShadow, PARFAIT_CUB_PAL.furBright, clamp(u * 0.65 + 0.3, 0, 1)),
         };
       },
-      { tile: 10, matClass: 6 }
+      { tile: 10, matClass: 6, hull: true }
     );
 
     // Sculpted simian frost-blue face mask + bright expressive cryo-cyan eyes + curved fur brow ridges
@@ -980,7 +986,7 @@ export function buildParfaitYetiMinionRig() {
         tile: 10,
         matClass: 6,
       });
-      sb.ball('iceDark', 0.74, 2, 0, -1.6, 0.38, 0.96, 0.4, 1.2);
+      pushPaw(sb, { x: 0, y: -1.6, z: 0.38, w: 0.71, h: 0.3, len: 0.89, hex: PARFAIT_CUB_PAL.iceDark, soleHex: PARFAIT_CUB_PAL.furDeep, tile: 10, matClass: 6 });
       for (let c = -1; c <= 1; c++) {
         const cx = c * 0.36;
         sb.ball('ice', 0.22, 1, cx, -1.64, 1.04);
@@ -997,13 +1003,14 @@ export function buildParfaitYetiMinionRig() {
         });
       }
       shin.add(buildChar(sb, false));
+      addAnkle(leg, shin, [0, -1.28, 0.1]);
     }
     return leg;
   };
   const legL = makeLeg(1);
   const legR = makeLeg(-1);
 
-  return {
+  return weldCompanionSkin({
     kind: /** @type {const} */ ('brawler_yeti'),
     root,
     material: mat,
@@ -1020,5 +1027,5 @@ export function buildParfaitYetiMinionRig() {
       legL,
       legR,
     },
-  };
+  });
 }

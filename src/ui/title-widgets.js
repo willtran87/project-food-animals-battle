@@ -3,6 +3,8 @@
  * Static Presentation Helpers, Biome Icons, Dossier & Field-Manual Templates for `TitleMenu` (`src/ui/title-widgets.js`).
  */
 import { MINION_SPECS } from '../combat/minions.js';
+import { titleCase } from '../core/util.js';
+import { kbd } from './key-labels.js';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_SPECS } from '../world/arenas.js';
 import { getUnlockedSkirmishArenas } from '../campaign/campaign-boss-ai.js';
@@ -41,7 +43,7 @@ export const ARENA_BIOME_ICONS = /** @type {Record<string, string>} */ ({
 });
 
 /**
- * Render the Skirmish Stage selector pills (4 Core Stages + any unlocked Campaign Course Stages).
+ * Render the Skirmish Stage selector tiles (4 Core Stages + any unlocked Campaign Course Stages).
  * @param {number[]} clearedCourses
  */
 export function renderSkirmishArenaChipsHtml(clearedCourses) {
@@ -50,51 +52,13 @@ export function renderSkirmishArenaChipsHtml(clearedCourses) {
     .map((aid) => {
       const ar = ARENA_SPECS[aid];
       if (!ar) return '';
-      const icon = ARENA_BIOME_ICONS[aid] || '';
-      const hex = `#${ar.accentHex.toString(16).padStart(6, '0')}`;
       return `
-        <button class="title-arena-chip" data-pick-arena="${aid}" style="--arena-accent:${hex}" title="${ar.timeLabel} • Hazards: ${ar.hookLabel}">
-          <span class="tac-icon">${icon}</span>
-          <span class="tac-name">${ar.shortName}</span>
+        <button class="title-arena-chip" data-pick-arena="${aid}" aria-label="${ar.shortName}" title="${ar.shortName}, ${ar.timeLabel} [N]">
+          ${ARENA_BIOME_ICONS[aid] || ''}
         </button>
       `;
     })
     .join('');
-}
-
-/** Render the 4 Kaiju Roster Selection Cards + 1v1 Rival Picker Chips for `TitleMenu`. */
-export function renderTitleRosterAndRivalsHtml() {
-  const toHex = (/** @type {number} */ c) => `#${c.toString(16).padStart(6, '0')}`;
-  const toRgba = (/** @type {number} */ c, /** @type {number} */ a) =>
-    `rgba(${(c >> 16) & 255},${(c >> 8) & 255},${c & 255},${a})`;
-  const cardsHtml = ROSTER_ORDER.map((id, idx) => {
-    const sp = TITAN_SPECS[id];
-    const shortRole = sp.archetype.split('//')[0].trim();
-    const hpFmt = sp.maxHp.toLocaleString('en-US');
-    return `
-      <button class="title-titan-card" data-pick-titan="${id}" style="--card-theme:${toHex(sp.themeColor)};--card-soft:${toRgba(sp.themeColor, 0.24)}">
-        <span class="ttc-corner corner-tl"></span><span class="ttc-corner corner-br"></span>
-        <div class="ttc-head">
-          <span class="ttc-portrait-frame"><canvas class="ttc-portrait" data-portrait="${id}" width="48" height="48"></canvas></span>
-          <div class="ttc-title-wrap">
-            <div class="ttc-name-row"><span class="ttc-name">${sp.name}</span><kbd class="ttc-key" data-slot-num="${idx + 1}">${idx + 1}</kbd></div>
-            <div class="ttc-epithet">${sp.epithet}</div>
-          </div>
-        </div>
-        <div class="ttc-pills">
-          <span class="ttc-pill pill-role">${shortRole}</span>
-          <span class="ttc-pill pill-scale">${hpFmt} HP &bull; ${sp.heightMeters}m</span>
-        </div>
-      </button>`;
-  }).join('');
-  const rivalChipsHtml = [
-    `<button class="title-rival-chip" data-pick-rival="auto">Auto Rival</button>`,
-    ...ROSTER_ORDER.map((id) => {
-      const sp = TITAN_SPECS[id];
-      return `<button class="title-rival-chip" data-pick-rival="${id}" style="--rival-dot:${toHex(sp.themeColor)}"><i class="trc-dot"></i><span>${sp.name}</span></button>`;
-    }),
-  ].join('');
-  return { cardsHtml, rivalChipsHtml };
 }
 
 /** @type {Record<KB.TitanId, string>} */
@@ -108,11 +72,10 @@ export const MINION_ROLE_NOTES = {
 /**
  * Render a 10-pip chiseled pixel-art arcade stat bar (`0..100`%).
  * @param {number} pct
- * @param {string} [extraClass='']
  */
-export function renderArcadePips(pct, extraClass = '') {
+export function renderArcadePips(pct) {
   const lit = Math.max(1, Math.min(10, Math.round(pct / 10)));
-  let html = `<span class="dos-pips ${extraClass}">`;
+  let html = `<span class="dos-pips">`;
   for (let i = 0; i < 10; i++) {
     html += `<i class="dos-pip${i < lit ? ' lit' : ''}"></i>`;
   }
@@ -120,168 +83,104 @@ export function renderArcadePips(pct, extraClass = '') {
   return html;
 }
 
-/**
- * Normalize ALL-CAPS move names into clean Title Case for consistent, high-legibility dossier reading.
- * @param {string | undefined} raw
- */
-export function formatMoveTitle(raw) {
-  if (!raw) return '';
-  if (raw !== raw.toUpperCase()) return raw;
-  return raw.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
-}
+/** One-line story setup per campaign issue (index = issue number). */
+export const STORY_HOOKS = [
+  '',
+  'Banquet-01 and little Pip-07, both collared, go to a live weapons test.',
+  'Break into Port Novaya, while your handler Sato hides a civilian signal.',
+  'Raid the underground hatchery and see what they are cloning.',
+  'Vance has locked Pip in Pen 04. Survive Reaper on the strait bridge.',
+  'Break the collar and lead the young out of the slaughterhouse.',
+  'Break the Coalition’s pain muzzles at the burned-out Ark railhead.',
+  'Bring down the Ark’s pylons and hold the nursery hatch open.',
+];
 
 /**
+ * Fighter details panel: size, armor, attacks and companion.
  * @param {KB.TitanSpec} sp
- * @param {{ unlockedCourse: number, clearedCourses: number[], grades?: Record<number, string>, bonuses?: number[] } | null} [campProg=null]
  */
-export function renderTitleDossierHtml(sp, campProg = null) {
+export function renderTitleDossierHtml(sp) {
   const hpPct = Math.round(Math.min(100, (sp.maxHp / 2600) * 100));
   const massPct = Math.round(Math.min(100, (sp.weightTons / 200000) * 100));
   const armorHtml = sp.armorZones
     .map(
       (z) =>
-        `<div class="dos-line"><span class="dos-tag">${z.angle.toUpperCase()}</span><span class="dos-text">${z.name}</span><span class="dos-mit">-${Math.round(z.mitigation * 100)}%</span></div>`
+        `<div class="dos-line"><span class="dos-text">${z.name}</span><span class="dos-mit">${z.angle} -${Math.round(z.mitigation * 100)}%</span></div>`
     )
     .join('');
-  const breathName = formatMoveTitle(sp.moves.breath?.name || 'Signature Breath');
-  const execName = formatMoveTitle(sp.powerMoves.execution?.name || 'Topple Execution');
-  const apexName = formatMoveTitle(sp.powerMoves.apex?.name || 'Overboil Apex');
+  const breathName = titleCase(sp.moves.breath?.name || 'Signature Breath');
+  const execName = titleCase(sp.powerMoves.execution?.name || 'Topple Execution');
+  const apexName = titleCase(sp.powerMoves.apex?.name || 'Overboil Apex');
   const mSpec = MINION_SPECS[sp.id];
-  const mRole = MINION_ROLE_NOTES[sp.id];
-  const campHooks = [
-    '',
-    'Leashed weapon Banquet-01 & juvenile Pip-07 enter live weapons trials.',
-    'Breach Boreal Port Novaya while Handler Sato hides a civilian signal.',
-    'Raid the subterranean hatchery — and confront what they are cloning.',
-    'Vance holds Pip hostage in Pen 04. Survive Reaper on the DMZ span.',
-    'Shatter the neural collar [T] and lead the young out of the slaughterhouse!',
-    'Break the Coalition’s pain-muzzles across the scorched Ark railhead.',
-    'Sever T.A.B.S.’s Ark umbilicals and hold the Nursery Bulkhead open.',
-  ];
-  const nextCourse = campProg ? Math.min(7, campProg.unlockedCourse || 1) : 1;
-  const clearedArr = campProg?.clearedCourses || [];
-  const clearedCount = clearedArr.length;
-  const unlockedArenas = getUnlockedSkirmishArenas(clearedArr).length;
-  const eraStamp =
-    clearedCount >= 7 ? 'CHRONICLE COMPLETE' : nextCourse >= 6 ? 'ACT III · YEAR ZERO' : nextCourse >= 4 ? 'ACT II · MUTINY' : 'ACT I · ARMS RACE';
-  const pipsHtml = [1, 2, 3, 4, 5, 6, 7]
-    .map((n) => {
-      const clr = clearedArr.includes(n);
-      const gr = campProg?.grades?.[n] || '';
-      const star = campProg?.bonuses?.includes(n);
-      const cls = [
-        'camp-pip',
-        clr ? 'cleared' : '',
-        gr ? `gr-${gr.toLowerCase()}` : '',
-        n === nextCourse && clearedCount < 7 ? 'active' : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
-      return `<i class="${cls}" title="Issue #${n}${gr ? ` (Grade ${gr})` : ''}${star ? ' ★' : ''}">${star ? '★' : gr || n}</i>`;
-    })
-    .join('');
-  const fourthCell = campProg
-    ? `<div class="dos-cell">
-        <div class="dos-heading">Story Chronicle &bull; ${eraStamp}</div>
-        <div class="dos-minion-top">
-          <span class="dos-minion-name">Issue #${nextCourse} &bull; Banquet &amp; Pip</span>
-          <span class="dos-minion-stat">${clearedCount}/7 &bull; ${unlockedArenas}/11 Stages</span>
-        </div>
-        <div class="dos-camp-pips">${pipsHtml}</div>
-        <div class="dos-minion-desc">${campHooks[nextCourse] || campHooks[1]}</div>
-      </div>`
-    : `<div class="dos-cell">
-        <div class="dos-heading">Ally Kaiju Companion</div>
-        <div class="dos-minion-top">
-          <span class="dos-minion-name">${mSpec.name}</span>
-          <span class="dos-minion-stat">${mSpec.heightMeters}m &bull; ${mSpec.maxHp} HP</span>
-        </div>
-        <div class="dos-minion-desc">${mRole}</div>
-      </div>`;
 
   return `
     <div class="dos-cell">
-      <div class="dos-heading">Vitality &amp; Mass</div>
-      <div class="dos-meter-row">
-        <span class="dos-meter-val">${sp.maxHp.toLocaleString('en-US')} HP</span>
-        ${renderArcadePips(hpPct)}
-      </div>
-      <div class="dos-meter-row">
-        <span class="dos-meter-val">${(sp.weightTons / 1000).toFixed(0)}kt Mass</span>
-        ${renderArcadePips(massPct, 'pips-mass')}
-      </div>
-      <div class="dos-sub-stat">${sp.heightMeters}m Tall &bull; Sprint ${sp.chargeSpeed.toFixed(1)} u/s</div>
+      <div class="dos-heading">${sp.archetype.split('//')[0].trim()}</div>
+      <div class="dos-line"><span class="dos-text">${sp.maxHp.toLocaleString('en-US')} HP</span>${renderArcadePips(hpPct)}</div>
+      <div class="dos-line"><span class="dos-text">${(sp.weightTons / 1000).toFixed(0)} kilotons</span>${renderArcadePips(massPct)}</div>
+      <div class="dos-note">${sp.heightMeters}m tall, sprints at ${sp.chargeSpeed.toFixed(1)}</div>
     </div>
     <div class="dos-cell">
-      <div class="dos-heading">Breakable Culinary Armor</div>
+      <div class="dos-heading">Breakable armor, damage cut</div>
       ${armorHtml}
     </div>
     <div class="dos-cell">
-      <div class="dos-heading">Signature Boil &amp; Finishers</div>
-      <div class="dos-line"><kbd class="dos-key">E</kbd><span class="dos-text">${breathName}</span></div>
-      <div class="dos-line"><kbd class="dos-key">F</kbd><span class="dos-text">${execName}</span></div>
-      <div class="dos-line"><kbd class="dos-key">R</kbd><span class="dos-text">${apexName}</span></div>
+      <div class="dos-heading">Breath and finishers</div>
+      <div class="dos-line">${kbd('breath')}<span class="dos-text">${breathName}</span></div>
+      <div class="dos-line">${kbd('grapple')}<span class="dos-text">${execName}</span></div>
+      <div class="dos-line">${kbd('apex')}<span class="dos-text">${apexName}</span></div>
     </div>
-    ${fourthCell}
+    <div class="dos-cell">
+      <div class="dos-heading">Companion: ${mSpec.name}</div>
+      <div class="dos-line"><span class="dos-text">${mSpec.maxHp} HP, ${mSpec.heightMeters}m tall</span></div>
+      <div class="dos-note">${MINION_ROLE_NOTES[sp.id]}</div>
+    </div>
   `;
 }
+
+/** Keyboard and controller names for the given actions, then what they do. @param {string[]} ids @param {string} text */
+const howTo = (ids, text) => `
+        <div class="tcd-row">
+          <span class="tcd-keys">${ids.map((id) => kbd(id)).join(' ')}</span>
+          <span class="tcd-keys">${ids.map((id) => kbd(id, true)).join(' ')}</span>
+          <span class="tcd-desc">${text}</span>
+        </div>`;
 
 export function renderControlsDrawerInnerHtml() {
   return `
     <div class="tcd-header">
-      <div class="tcd-title-group">
-        <span class="tcd-badge">FIELD MANUAL</span>
-        <h2 class="tcd-title">Combat Controls &amp; Skilled Counterplay</h2>
-      </div>
+      <h2 class="tcd-title">How to play</h2>
+      <button class="title-text-btn" data-open-controls>Change the controls</button>
       <button class="tcd-close-btn" data-tact="close-controls"><kbd>Esc</kbd><span>Close</span></button>
     </div>
 
     <div class="tcd-grid">
       <div class="tcd-col">
-        <div class="tcd-heading">Movement, Evasion &amp; Reactive Parry</div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>WASD</kbd> / <kbd>Stick</kbd></span>
-          <span class="tcd-desc">Isometric Stride &mdash; double-tap or hold <kbd>C</kbd> to Sprint</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>Space</kbd> / <kbd>A</kbd></span>
-          <span class="tcd-desc">Surge Dash i-frames &mdash; Just-Dodge grants <strong>Perfect Evade + Riposte</strong></span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>Shift</kbd> / <kbd>LB</kbd></span>
-          <span class="tcd-desc">Reactive Guard-Cancel &mdash; Tap on strike glint for <strong>Parry + Riposte</strong></span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>B</kbd> &bull; <kbd>V</kbd> &bull; <kbd>Z/X</kbd></span>
-          <span class="tcd-desc">1v1 Duel / 4-Way Mode &bull; Cycle Rival &bull; Rotate 90&deg; Camera</span>
-        </div>
+        <div class="tcd-heading">Fighting</div>
+        ${howTo(['light'], 'Attack. Three make a combo')}
+        ${howTo(['heavy'], 'Heavy attack. Hold it to charge')}
+        ${howTo(['breath'], 'Breath. Costs 42% boil')}
+        ${howTo(['grapple'], 'Grapple, throw, pick up debris, or finish a toppled rival')}
+        ${howTo(['apex'], 'Finisher, when your boil is full')}
+        ${howTo(['assist'], 'Call your companion')}
       </div>
 
       <div class="tcd-col">
-        <div class="tcd-heading">Strikes, Whiff Punishes &amp; Finishers</div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>LMB</kbd> &bull; <kbd>RMB</kbd></span>
-          <span class="tcd-desc">Branching Combos (<kbd>L&rarr;H</kbd> Launcher) &bull; Heavy Smash / Vault Leap</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>E</kbd> / <kbd>RB</kbd></span>
-          <span class="tcd-desc">Signature Culinary Breath Beam (costs 42% Core Boil)</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>F</kbd> / <kbd>Y</kbd></span>
-          <span class="tcd-desc">Unblockable Clinch Grapple, Debris Throw &amp; Topple Execution</span>
-        </div>
-        <div class="tcd-row">
-          <span class="tcd-keys"><kbd>R</kbd> &bull; <kbd>T</kbd> &bull; <kbd>P</kbd></span>
-          <span class="tcd-desc">Overboil Apex (100% Boil) &bull; Companion Assist &bull; Pause</span>
-        </div>
+        <div class="tcd-heading">Moving and aiming</div>
+        ${howTo(['move'], 'Move')}
+        ${howTo(['sprint'], 'Sprint')}
+        ${howTo(['dash'], 'Dash. Just before a hit lands, it dodges and opens them up')}
+        ${howTo(['brace'], 'Block. Just as a hit lands, it parries and opens them up')}
+        ${howTo(['lock'], 'Lock on to a rival, or aim freely')}
+        ${howTo(['target'], 'Switch target')}
+        ${howTo(['cam'], 'Turn the camera')}
       </div>
     </div>
 
     <div class="tcd-tips">
-      <div class="tcd-tip"><strong>1. Read the Glint:</strong> Watch ground danger cones &amp; the 250ms strike flash &mdash; tap <kbd>Shift</kbd> to Parry strikes or <kbd>Space</kbd> to Evade grabs!</div>
-      <div class="tcd-tip"><strong>2. Punish Whiffs:</strong> Sidestep committed lunges and strike their recovery for <strong>1.28x Whiff Punish</strong> crits &amp; massive posture break.</div>
-      <div class="tcd-tip"><strong>3. 1v1 Duel or 4-Way Chaos:</strong> Press <kbd>B</kbd> to switch between focused 1v1 Apex Duels and 4-Titan Free-For-Alls.</div>
+      <div class="tcd-tip"><strong>Watch for the flash.</strong> Rivals flash just before they strike. Block hits with ${kbd('brace')}, but dash away from grabs with ${kbd('dash')}.</div>
+      <div class="tcd-tip"><strong>Make them miss.</strong> Step around a lunge, then hit them while they recover for 28% more damage.</div>
+      <div class="tcd-tip"><strong>In this menu,</strong> click a titan or use the arrow keys to pick one. <kbd>B</kbd> changes mode, <kbd>N</kbd> stage, <kbd>V</kbd> rival, <kbd>I</kbd> details.</div>
     </div>
   `;
 }

@@ -10,6 +10,9 @@ import { enforce3DCityClearance } from '../titans/volumes.js';
 import { choreographBasiliskPowerMove } from '../titans/basilisk-actuation.js';
 import { choreographMantisPowerMove } from '../titans/mantis-actuation.js';
 import { choreographTortoisePowerMove } from '../titans/tortoise-actuation.js';
+import { choreographYetiPowerMove } from '../titans/yeti-actuation.js';
+import { choreographSharedPowerMove } from './powermove-shared.js';
+import { CLIMAX_P, powerMoveTempo } from './powermove-timing.js';
 import { syncTargetedMouthBeam } from './projectiles.js';
 
 const DEG2RAD = Math.PI / 180;
@@ -70,6 +73,10 @@ export class PowerMoveDirector {
     this._pendingBeam = null;
     this._splashTick = 0;
     this._crunchCd = 0;
+    /** Choreography clock in seconds: `elapsed` bent by the move's tempo curve and impact holds. */
+    this.clock = 0;
+    this._hold = 0;
+    this._rate = 1;
   }
 
   reset() {
@@ -103,6 +110,9 @@ export class PowerMoveDirector {
     this._pendingBeam = null;
     this._splashTick = 0;
     this._crunchCd = 0;
+    this.clock = 0;
+    this._hold = 0;
+    this._rate = 1;
 
     // Capture exact live world coordinates & facing angles — ZERO frame-0 teleport!
     this.atk0 = { x: attacker.x, y: attacker.y || 0, z: attacker.z, yaw: attacker.yaw };
@@ -163,9 +173,18 @@ export class PowerMoveDirector {
 
     this.elapsed += dt;
     if (this._crunchCd > 0) this._crunchCd = Math.max(0, this._crunchCd - dt);
-    const t = this.elapsed;
     const dur = this.spec.duration;
+    // Tempo-warped clock: hang at the apex, accelerate into contact, freeze on it, drift out. Never steps past
+    // the climax in one frame, so the contact pose is always shown and held.
+    const held = this._hold > 0;
+    this._hold = Math.max(0, this._hold - dt);
+    this._rate = held ? 0.05 : powerMoveTempo(this.spec.id, this.clock / dur);
+    const next = this.clock + dt * this._rate;
+    this.clock = this.climaxApplied ? next : Math.min(next, CLIMAX_P * dur);
+    const t = this.clock;
     const p = clamp(t / dur, 0, 1);
+    const preAtk = { x: this.attacker.x, z: this.attacker.z };
+    const preVic = { x: this.victim.x, z: this.victim.z };
 
     const sinY = Math.sin(this.stageYaw);
     const cosY = Math.cos(this.stageYaw);
@@ -191,10 +210,29 @@ export class PowerMoveDirector {
     // Step continuous two-body choreography FIRST so camera tracks the exact live midpoint & airborne height!
     this._choreograph(this.spec, this.attacker, this.victim, p, sinY, cosY);
 
+    if (!this.climaxApplied && p >= CLIMAX_P - 1e-6) this._applyClimax();
+
     // Stamp live skeletal entry-blend weight (0.28s smooth handoff from live grapple/gameplay crouch into cinePose!)
-    const entryBlend = 1 - smooth(clamp(t / 0.28, 0, 1));
-    if (this.attacker.cinePose) this.attacker.cinePose._entryBlend = entryBlend;
-    if (this.victim.cinePose) this.victim.cinePose._entryBlend = entryBlend;
+    const entryBlend = 1 - smooth(clamp(this.elapsed / 0.28, 0, 1));
+    // The victim fights the hold until the finisher lands, then goes to dead weight
+    const struggle = this.climaxApplied ? lerp(0.5, 0.1, smooth(clamp((p - CLIMAX_P) / 0.12, 0, 1))) : 1;
+    for (const [f, pre] of /** @type {const} */ ([[this.attacker, preAtk], [this.victim, preVic]])) {
+      if (!f.cinePose) continue;
+      f.cinePose._entryBlend = entryBlend;
+      f.cinePose._rate = this._rate;
+      f.cinePose.struggle ??= struggle;
+      if (f === this.victim && this.climaxApplied && f.cinePose.armLPitch === undefined) {
+        // Nothing left in the arms: they fall open instead of staying braced in front
+        const limp = smooth(clamp((p - CLIMAX_P) / 0.14, 0, 1));
+        f.cinePose.armLPitch = lerp(-0.95, -0.3, limp);
+        f.cinePose.armRPitch = lerp(-0.95, -0.15, limp);
+        f.cinePose.armLRoll = lerp(0.58, 0.95, limp);
+        f.cinePose.armRRoll = lerp(-0.58, -0.85, limp);
+      }
+      // Real root velocity lets the planted gait step ahead of the body and drives the fur / topping springs
+      f.vx = clamp((f.x - pre.x) / dt, -60, 60);
+      f.vz = clamp((f.z - pre.z) / dt, -60, 60);
+    }
 
     // Real-time 12-sphere 3D hull demolition at ALL elevations (0..45u) so descending suplexes & meteor drops break roofs & stories on contact!
     this.resolve3DCityImpact();
@@ -202,12 +240,14 @@ export class PowerMoveDirector {
     if (this.camera) {
       const midX = lerp(this.attacker.x, this.victim.x, 0.52);
       const midZ = lerp(this.attacker.z, this.victim.z, 0.52);
+      // Crowns, straws and cups on the tallest actor must clear the letterbox
+      const tall = clamp((Math.max(this.attacker.spec.heightMeters, this.victim.spec.heightMeters) - 156) / 8, 0, 1);
       const maxAir = Math.max(this.attacker.y || 0, this.victim.y || 0);
       // Calibrated for `TITAN_SCALE = 1.48`: center vertically on the live chest/head action centroid (`~15.6u` grounded)
       // so roaring crowns never clip the top letterbox bar and the lower third isn't wasted on empty asphalt!
       const atkPelvisOff = (this.attacker.cinePose?.pelvisY || 0) * TITAN_SCALE * 0.35;
       const vicPelvisOff = (this.victim.cinePose?.pelvisY || 0) * TITAN_SCALE * 0.35;
-      const focalY = 10.6 * TITAN_SCALE + (atkPelvisOff + vicPelvisOff) * 0.5 + maxAir * 0.68;
+      const focalY = (11.4 + tall * 1.6) * TITAN_SCALE + (atkPelvisOff + vicPelvisOff) * 0.5 + maxAir * 0.68;
       this.camera.cutLookPos.set(midX, clamp(focalY, 12.2, 46.0), midZ);
       this.camera.cutFov = shot.fov;
 
@@ -217,7 +257,7 @@ export class PowerMoveDirector {
       const mag0 = clamp(Math.abs(shot.isoYawOffset ?? 0.78), 0.52, 1.04);
       const mag1 = clamp(Math.abs(nextShot.isoYawOffset ?? mag0), 0.52, 1.04);
       const craneYaw = wrapAngle(this.stageYaw + this.hemiSign * (lerp(mag0, mag1, shotBlend) + Math.sin(p * Math.PI) * 0.1));
-      const openBlend = smooth(clamp(t / 0.34, 0, 1));
+      const openBlend = smooth(clamp(this.elapsed / 0.34, 0, 1));
       this.camera.cutYaw = lerpAngle(this.entryCamYaw, craneYaw, openBlend);
 
       const elev0 = shot.isoElevDeg ?? 26;
@@ -228,12 +268,8 @@ export class PowerMoveDirector {
       const vhWay = lerp(shot.isoViewHeight ?? 28, nextShot.isoViewHeight ?? (shot.isoViewHeight ?? 28), shotBlend) * (TITAN_SCALE / 1.15);
       // Subtle wind-up tension tighten (`p < 0.28`) -> full framing headroom (`24.5 * S/1.48`) across tall crowns & leaps!
       const tensionTighten = p < 0.28 ? -1.4 * Math.sin((p / 0.28) * Math.PI) : 0;
-      const reqVH = Math.max(vhWay + tensionTighten, 24.5 + span * 0.78 + maxAir * 0.96);
+      const reqVH = Math.max(vhWay + tensionTighten, 29 + tall * 4 + span * 0.72 + maxAir * 0.96);
       this.camera.cutViewHeight = lerp(this.entryCamVH, reqVH, openBlend);
-    }
-
-    if (!this.climaxApplied && p >= 0.64) {
-      this._applyClimax();
     }
 
     this._splashTick += dt;
@@ -243,6 +279,49 @@ export class PowerMoveDirector {
       this._finish(true);
     }
     return true;
+  }
+
+  /** World time during the scene: debris and particles slow with the action but never fully stop. @param {number} dt */
+  worldDt(dt) {
+    return dt * (this._hold > 0 ? 0.16 : clamp(this._rate, 0.4, 1));
+  }
+
+  /**
+   * Land one hit: contact burst, shake, impact hold and a recoil impulse through the victim's spine.
+   * Beats are numbered in order and each fires once, on the frame the strike actually arrives.
+   * @param {number} beat
+   * @param {{ power?: number, side?: number, x?: number, y?: number, z?: number, colors?: number[], ground?: boolean }} [opts]
+   */
+  landBeat(beat, opts = {}) {
+    if (beat <= this._beatBlowIdx || !this.attacker || !this.victim) return;
+    this._beatBlowIdx = beat;
+    const { attacker: atk, victim: vic } = this;
+    const power = opts.power ?? 1;
+    const side = opts.side ?? 0;
+    const sinY = Math.sin(this.stageYaw);
+    const cosY = Math.cos(this.stageYaw);
+    const x = opts.x ?? (opts.ground ? vic.x : lerp(atk.x, vic.x, 0.62));
+    const z = opts.z ?? (opts.ground ? vic.z : lerp(atk.z, vic.z, 0.62));
+    this._hold = Math.max(this._hold, 0.035 + 0.035 * power);
+    vic._flinchImpulse = opts.ground
+      ? { pitch: 2.6 * power, roll: side * 1.6, yaw: 0 }
+      : { pitch: -3.4 * power, roll: side * 2.8 * power, yaw: -side * 2.6 * power };
+    this.fx?.burst(x, opts.y ?? (opts.ground ? 1.4 : 17), z, {
+      count: Math.round(10 + 8 * power),
+      colors: opts.colors || [atk.spec.themeColor, 0xffffff, atk.spec.accentColor],
+      speed: 20 + 6 * power,
+      size: 0.8,
+      life: 0.42,
+      dirX: sinY,
+      dirZ: cosY,
+    });
+    if (opts.ground) {
+      this.fx?.ring?.(x, z, 2, 12 + 6 * power, atk.spec.themeColor, 0.42);
+      this.fx?.dustPlume?.(x, z, Math.round(7 * power), 10);
+    }
+    this.camera?.addShake(0.95 * power);
+    this.camera?.addKick?.(sinY * 0.7 * power, cosY * 0.7 * power, opts.ground ? -0.6 * power : 0, 1.3 * power);
+    this.audio?.playImpact?.(0.86 + 0.1 * power, 'hit');
   }
 
   /**
@@ -293,375 +372,8 @@ export class PowerMoveDirector {
     if (choreographBasiliskPowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
     if (choreographMantisPowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
     if (choreographTortoisePowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
-    const slot = atk.slot;
-
-    if (pm.id === 'broiler_jaw_pry') {
-      // Attacker lunges onto downed victim (0..0.22), pins shoulders at arm's length, rears wide-open jaws & pours molten cheddar from mouth!
-      const closeK = smooth(clamp(p / 0.22, 0, 1));
-      const pryOsc = Math.sin(p * 28) * closeK;
-      const blastK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
-
-      const lockAtkX = this.vic0.x - sinY * (11.5 * TITAN_SCALE);
-      const lockAtkZ = this.vic0.z - cosY * (11.5 * TITAN_SCALE);
-      atk.x = lerp(this.atk0.x, lockAtkX, closeK);
-      atk.z = lerp(this.atk0.z, lockAtkZ, closeK);
-      atk.y = lerp(this.atk0.y, 0, closeK);
-      atk.yaw = lerpAngle(this.atk0.yaw, this.stageYaw, closeK);
-
-      vic.x = this.vic0.x + sinY * (4.8 * blastK);
-      vic.z = this.vic0.z + cosY * (4.8 * blastK);
-      vic.y = lerp(this.vic0.y, 0, closeK);
-      vic.yaw = lerpAngle(this.vic0.yaw, wrapAngle(this.stageYaw + Math.PI), closeK);
-
-      const pouring = p >= 0.30 && p <= 0.86;
-      const gripW = closeK * (1 - blastK);
-      atk.cinePose = {
-        pelvisY: -1.05 * closeK + pryOsc * 0.1,
-        torsoPitch: pouring ? 0.12 : 0.08 + p * 0.08,
-        torsoYaw: pryOsc * 0.09,
-        headPitch: pouring ? -0.22 : -0.18,
-        headYaw: 0,
-        jawOpen: pouring ? 1.08 : 0.45 + closeK * 0.25,
-        gripPartner: gripW,
-        gripHigh: true,
-        clawCurl: 1.08,
-      };
-      vic.cinePose = {
-        pelvisY: -1.9,
-        torsoPitch: -0.28 - Math.abs(pryOsc) * 0.1 - blastK * 0.16,
-        headPitch: -0.42,
-        headYaw: 0,
-        jawOpen: 0.96,
-        gripPartner: gripW * 0.85,
-        gripHigh: true,
-      };
-
-      if (pouring) this.setCutsceneBeam(slot, 0xffbe2a, 0xfff8cf, true, 1);
-      else this.clearCutsceneBeam(slot);
-    } else if (pm.id === 'skyscraper_suplex') {
-      const lockAtkX = this.vic0.x - sinY * (11.1 * TITAN_SCALE);
-      const lockAtkZ = this.vic0.z - cosY * (11.1 * TITAN_SCALE);
-
-      if (p < 0.26) {
-        const k = smooth(p / 0.26);
-        const kTurn = smooth(clamp(p / 0.14, 0, 1));
-        const kClose = smooth(clamp((p - 0.06) / 0.2, 0, 1));
-        atk.x = lerp(this.atk0.x, lockAtkX, kClose);
-        atk.z = lerp(this.atk0.z, lockAtkZ, kClose);
-        atk.y = lerp(this.atk0.y, 0, k);
-        atk.yaw = lerpAngle(this.atk0.yaw, this.stageYaw, k);
-
-        vic.x = this.vic0.x;
-        vic.z = this.vic0.z;
-        vic.y = lerp(this.vic0.y, 4.2, kClose);
-        vic.yaw = lerpAngle(this.vic0.yaw, wrapAngle(this.stageYaw + Math.PI), kTurn);
-
-        atk.cinePose = {
-          pelvisY: -1.65 * k,
-          squashY: 1 - 0.1 * k,
-          torsoPitch: 0.16 * kClose,
-          headPitch: -0.18 * kClose,
-          gripPartner: kClose,
-          gripHigh: false,
-          gripRear: false,
-          clawCurl: 1.12,
-        };
-        vic.cinePose = {
-          pelvisY: -0.4 * (1 - k),
-          torsoPitch: 0.12,
-          armLPitch: 0.45 * k,
-          armRPitch: 0.45 * k,
-          legLPitch: -0.95 * k,
-          legRPitch: -0.95 * k,
-          jawOpen: 0.72,
-        };
-      } else if (p < 0.66) {
-        const arcP = smooth((p - 0.26) / 0.4);
-        const ang = arcP * Math.PI;
-        const horiz = Math.cos(ang) * lerp(11.1 * TITAN_SCALE, 17.6 * TITAN_SCALE, arcP);
-        atk.x = lockAtkX;
-        atk.z = lockAtkZ;
-        atk.y = 0;
-        atk.yaw = this.stageYaw;
-
-        vic.x = lockAtkX + sinY * horiz;
-        vic.z = lockAtkZ + cosY * horiz;
-        vic.y = (1 - arcP) * 4.2 + Math.pow(Math.sin(ang), 0.72) * (23.4 * TITAN_SCALE) + arcP * 2.4;
-        vic.yaw = wrapAngle(this.stageYaw + Math.PI);
-
-        const bridgeArch = Math.sin(arcP * Math.PI * 0.86);
-        const holdGrip = 1 - smooth(clamp((arcP - 0.42) / 0.2, 0, 1));
-        atk.cinePose = {
-          pelvisY: -1.25 - bridgeArch * 0.35,
-          squashY: 1.06,
-          pelvisPitch: -0.48 * bridgeArch,
-          torsoPitch: -0.56 * bridgeArch,
-          headPitch: 0.28 * bridgeArch,
-          armLPitch: -2.42 * arcP,
-          armRPitch: -2.42 * arcP,
-          foreLPitch: -0.55,
-          foreRPitch: -0.55,
-          gripPartner: holdGrip,
-          gripHigh: false,
-          gripRear: false,
-          jawOpen: 0.92,
-        };
-        // Forward somersault (`+1.92 * arcP`): flat plastron faces Yeti below, -7.35u sandwich dome faces the sky above, limbs tucked!
-        vic.cinePose = {
-          pelvisY: -1.1 * arcP,
-          pelvisPitch: 1.92 * arcP,
-          torsoPitch: 0.24 * Math.sin(ang),
-          armLPitch: 0.58,
-          armRPitch: 0.58,
-          legLPitch: -1.25,
-          legRPitch: -1.25,
-          jawOpen: 0.86,
-        };
-      } else {
-        const k3 = smooth((p - 0.66) / 0.34);
-        atk.x = lockAtkX;
-        atk.z = lockAtkZ;
-        atk.y = 0;
-        atk.yaw = wrapAngle(this.stageYaw + this.hemiSign * Math.PI * k3);
-
-        const rollUp = smooth(clamp((k3 - 0.28) / 0.72, 0, 1));
-        vic.x = lockAtkX - sinY * (17.6 * TITAN_SCALE + 1.6 * k3);
-        vic.z = lockAtkZ - cosY * (17.6 * TITAN_SCALE + 1.6 * k3);
-        vic.y = lerp(2.4, 0, clamp(k3 * 3.2, 0, 1));
-        vic.yaw = wrapAngle(this.stageYaw + Math.PI + this.hemiSign * Math.PI * rollUp);
-        atk.cinePose = {
-          pelvisY: lerp(-1.35, -0.65, k3),
-          squashY: lerp(1.04, 0.95, k3),
-          pelvisPitch: lerp(-0.52, 0, k3),
-          torsoPitch: lerp(-0.62, 0.24, k3),
-          armLPitch: lerp(-2.42, -0.72, k3),
-          armRPitch: lerp(-2.42, -0.72, k3),
-          foreLPitch: -0.55,
-          foreRPitch: -0.55,
-          jawOpen: lerp(0.9, 0.42, k3),
-        };
-        vic.cinePose = {
-          pelvisY: lerp(-1.1, -1.8, rollUp),
-          squashY: 0.88,
-          pelvisPitch: lerp(1.92, 0.26, rollUp),
-          torsoPitch: 0.24,
-        };
-      }
-    } else if (pm.id === 'glacier_avalanche_beatdown') {
-      // Clean 10.05u Collar-Frame Pounce -> 4-blow 3D Arm-IK chest/jaw mauling flurry advancing 4.2u -> point-blank cryo-beam blast!
-      const closeK = smooth(clamp(p / 0.22, 0, 1));
-      const flurryU = clamp((p - 0.22) / 0.42, 0, 1);
-      const blastK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
-
-      const baseAtkX = this.vic0.x - sinY * (10.9 * TITAN_SCALE);
-      const baseAtkZ = this.vic0.z - cosY * (10.9 * TITAN_SCALE);
-      const driveDist = flurryU * 4.2;
-
-      atk.x = lerp(this.atk0.x, baseAtkX, closeK) + sinY * driveDist;
-      atk.z = lerp(this.atk0.z, baseAtkZ, closeK) + cosY * driveDist;
-      atk.y = lerp(this.atk0.y, 0, closeK);
-      atk.yaw = lerpAngle(this.atk0.yaw, this.stageYaw, closeK);
-
-      vic.x = this.vic0.x + sinY * (driveDist + blastK * 6.8);
-      vic.z = this.vic0.z + cosY * (driveDist + blastK * 6.8);
-      vic.y = lerp(this.vic0.y, 0, closeK);
-      vic.yaw = lerpAngle(this.vic0.yaw, wrapAngle(this.stageYaw + Math.PI), closeK);
-
-      if (p < 0.22) {
-        const drum = Math.sin(p * 56) * closeK;
-        atk.cinePose = {
-          pelvisY: -0.95 * closeK,
-          torsoPitch: -0.22 * closeK,
-          headPitch: -0.3 * closeK,
-          jawOpen: 0.94 * closeK,
-          armLPitch: lerp(-0.35, -1.35, closeK) + drum * 0.45,
-          armRPitch: lerp(-0.35, -1.35, closeK) - drum * 0.45,
-          armLRoll: -0.45 * closeK,
-          armRRoll: 0.45 * closeK,
-          foreLPitch: lerp(-0.5, -0.85, closeK),
-          foreRPitch: lerp(-0.5, -0.85, closeK),
-        };
-        vic.cinePose = { pelvisY: -1.65, torsoPitch: -0.18 * closeK, headPitch: -0.22 * closeK };
-      } else if (p < 0.64) {
-        const swing = Math.sin(flurryU * Math.PI * 4);
-        const blowIdx = Math.floor(flurryU * 4);
-        if (blowIdx !== this._beatBlowIdx) {
-          this._beatBlowIdx = blowIdx;
-          this.fx?.burst(lerp(atk.x, vic.x, 0.56), 11.2, lerp(atk.z, vic.z, 0.56), {
-            count: 14,
-            colors: [0x7ef4ff, 0xffffff, 0xe6456a],
-            speed: 21,
-            size: 0.78,
-            life: 0.42,
-            dirX: sinY,
-            dirZ: cosY,
-          });
-          this.camera?.addShake(0.95);
-          this.audio?.playImpact(0.92, 'hit');
-        }
-        const punchEnv = smooth(clamp(flurryU / 0.15, 0, 1)) * (1 - smooth(clamp((flurryU - 0.86) / 0.14, 0, 1)));
-        atk.cinePose = {
-          pelvisY: -1.35,
-          torsoPitch: 0.18,
-          torsoYaw: swing * 0.86,
-          headPitch: -0.14,
-          jawOpen: 0.88,
-          punchPartner: punchEnv,
-          punchSwing: swing,
-        };
-        vic.cinePose = {
-          pelvisY: -1.75 - Math.abs(swing) * 0.2,
-          torsoPitch: -0.22 - Math.abs(swing) * 0.16,
-          torsoYaw: -swing * 0.5,
-          torsoRoll: swing * 0.24,
-          headPitch: -0.35,
-          jawOpen: 0.88,
-        };
-      } else {
-        const roarK = smooth(clamp((p - 0.64) / 0.16, 0, 1));
-        const settleOut = 1 - smooth(clamp((p - 0.84) / 0.16, 0, 1));
-        const roarArm = lerp(-0.42, lerp(-0.95, -1.82, roarK), settleOut);
-        atk.cinePose = { pelvisY: lerp(-1.35, -0.75, roarK), torsoPitch: lerp(0.24, 0.14, 1 - settleOut), headPitch: -0.18, headYaw: 0, armLPitch: roarArm, armRPitch: roarArm, jawOpen: 0.28 + 0.76 * settleOut };
-        vic.cinePose = { pelvisY: -2.05, pelvisPitch: -0.36, torsoPitch: -0.32 };
-        if (p < 0.88) this.setCutsceneBeam(slot, 0x68eeff, 0xffffff, false, 1);
-        else this.clearCutsceneBeam(slot);
-      }
-    } else if (pm.trigger === 'landmark') {
-      const comX = lerp(this.atk0.x, this.vic0.x, 0.22);
-      const comZ = lerp(this.atk0.z, this.vic0.z, 0.22);
-      const rAtk0 = this.entrySep * 0.22;
-      const rVic0 = this.entrySep * 0.78;
-      const rAtkEnd = 2.45 * TITAN_SCALE;
-      const rVicEnd = 11.45 * TITAN_SCALE;
-
-      const bldX = this.landmark ? this.landmark.x : comX + sinY * (18 * TITAN_SCALE);
-      const bldZ = this.landmark ? this.landmark.z : comZ + cosY * (18 * TITAN_SCALE);
-      const relAtkX = comX - sinY * rAtkEnd;
-      const relAtkZ = comZ - cosY * rAtkEnd;
-      const relX = comX + sinY * rVicEnd;
-      const relZ = comZ + cosY * rVicEnd;
-      const impX = lerp(relX, bldX, 0.76);
-      const impZ = lerp(relZ, bldZ, 0.76);
-
-      let totalTurn = angleDiff(this.pairYaw, this.stageYaw);
-      if (totalTurn * this.hemiSign < Math.PI * 0.68) {
-        totalTurn += this.hemiSign * Math.PI * 2;
-      }
-      if (Math.abs(totalTurn) > Math.PI * 1.45) {
-        totalTurn -= Math.sign(totalTurn) * Math.PI * 2;
-      }
-
-      if (p < 0.44) {
-        const spin = smooth(p / 0.44);
-        const curYaw = wrapAngle(this.pairYaw + totalTurn * spin);
-        const cSin = Math.sin(curYaw);
-        const cCos = Math.cos(curYaw);
-        const curRAtk = lerp(rAtk0, rAtkEnd, spin);
-        const curRVic = lerp(rVic0, rVicEnd, spin);
-
-        const prevAx = atk.x;
-        const prevAz = atk.z;
-        atk.x = comX - cSin * curRAtk;
-        atk.z = comZ - cCos * curRAtk;
-        atk.y = lerp(this.atk0.y, 0, clamp(p * 4, 0, 1));
-        atk.vx = (atk.x - prevAx) * 60;
-        atk.vz = (atk.z - prevAz) * 60;
-        atk.angVel = this.hemiSign * 3.6;
-        atk.yaw = lerpAngle(this.atk0.yaw, curYaw, clamp(p * 8, 0, 1));
-
-        // Exact C0 match at spin=0 (atk === atk0, vic === vic0!) and at spin=1 (relAtk, relX/Z, y=6.4)!
-        vic.x = comX + cSin * curRVic;
-        vic.z = comZ + cCos * curRVic;
-        vic.y = lerp(this.vic0.y, 6.4, spin);
-        vic.yaw = wrapAngle(curYaw + Math.PI);
-
-        const grabIn = smooth(clamp(p / 0.08, 0, 1));
-        const relFade = 1 - smooth(clamp((p - 0.35) / 0.09, 0, 1));
-        atk.cinePose = {
-          pelvisY: -1.25 * (1 - spin * 0.3),
-          pelvisPitch: -0.22 * spin,
-          torsoPitch: -0.32 * spin,
-          torsoYaw: this.hemiSign * 0.2 * relFade,
-          headPitch: -0.26 * spin,
-          gripPartner: grabIn * relFade,
-          gripHigh: true,
-          jawOpen: 0.88,
-        };
-        vic.cinePose = {
-          pelvisPitch: 0.92 * spin,
-          pelvisRoll: 0.22 * spin,
-          torsoPitch: 0.08 * spin,
-          headPitch: -0.92 * spin,
-          legLPitch: -0.75 * spin,
-          legRPitch: -0.75 * spin,
-          jawOpen: 0.88,
-        };
-      } else {
-        const fly = clamp((p - 0.44) / 0.24, 0, 1);
-        const sFly = smooth(fly);
-        const followK = smooth(clamp((p - 0.44) / 0.16, 0, 1));
-        atk.x = relAtkX;
-        atk.z = relAtkZ;
-        atk.y = 0;
-        atk.vx = atk.vz = 0;
-        atk.angVel = 0;
-        atk.yaw = this.stageYaw;
-
-        vic.x = lerp(relX, impX, sFly);
-        vic.z = lerp(relZ, impZ, sFly);
-        vic.y = (1 - sFly) * 6.4 + Math.sin(fly * Math.PI) * 3.6;
-        vic.yaw = wrapAngle(this.stageYaw + Math.PI + sFly * 0.42 * this.hemiSign);
-
-        atk.cinePose = {
-          pelvisY: lerp(-0.88, -1.2, followK),
-          torsoPitch: lerp(-0.32, 0.36, followK),
-          torsoYaw: -this.hemiSign * 0.24 * followK,
-          armLPitch: -0.72,
-          armRPitch: -0.72,
-          clawCurl: -0.45 * followK,
-          jawOpen: 0.76,
-        };
-        vic.cinePose = { pelvisY: fly >= 0.96 ? -1.85 : 0, pelvisPitch: lerp(0.92, 0.34, sFly), torsoPitch: 0.16, headPitch: lerp(-0.92, 0, sFly) };
-      }
-    } else if (pm.trigger === 'beam_win') {
-      atk.x = this.atk0.x;
-      atk.z = this.atk0.z;
-      atk.y = lerp(this.atk0.y, 0, clamp(p * 4, 0, 1));
-      atk.yaw = lerpAngle(this.atk0.yaw, this.stageYaw, clamp(p * 4, 0, 1));
-
-      const pushK = p >= 0.64 ? smooth((p - 0.64) / 0.36) : 0;
-      vic.x = this.vic0.x + sinY * (5.2 * pushK);
-      vic.z = this.vic0.z + cosY * (5.2 * pushK);
-      vic.y = lerp(this.vic0.y, 0, clamp(p * 4, 0, 1));
-      vic.yaw = lerpAngle(this.vic0.yaw, wrapAngle(this.stageYaw + Math.PI), clamp(p * 4, 0, 1));
-
-      const reachFrac = p < 0.64 ? lerp(0.52, 1.0, smooth(p / 0.64)) : 1.0;
-      const bOuter =
-        atk.spec.id === 'sandwich_tortoise'
-          ? 0xffbe2a
-          : atk.spec.id === 'boba_basilisk'
-            ? 0xb668ff
-            : atk.spec.id === 'melon_mint_mantis'
-              ? 0x4ee878
-              : 0x68eeff;
-      const bCore =
-        atk.spec.id === 'sandwich_tortoise'
-          ? 0xfff8cf
-          : atk.spec.id === 'boba_basilisk'
-            ? 0xfff0d6
-            : atk.spec.id === 'melon_mint_mantis'
-              ? 0xf2ffb8
-              : 0xffffff;
-      if (p < 0.88) this.setCutsceneBeam(slot, bOuter, bCore, false, reachFrac);
-      else this.clearCutsceneBeam(slot);
-
-      atk.cinePose = { pelvisY: -0.8, torsoPitch: 0.24, headPitch: -0.22, headYaw: 0, jawOpen: 1.04 };
-      vic.cinePose = {
-        pelvisY: p >= 0.64 ? -3.5 * pushK - 0.8 * (1 - pushK) : -0.8,
-        torsoPitch: p >= 0.64 ? -0.4 : 0.3,
-        jawOpen: 0.84,
-      };
-    }
+    if (choreographYetiPowerMove(this, pm, atk, vic, p, sinY, cosY)) return;
+    choreographSharedPowerMove(this, pm, atk, vic, p, sinY, cosY);
   }
 
   _applyClimax() {
@@ -672,8 +384,8 @@ export class PowerMoveDirector {
     const atk = this.attacker;
 
     const dr = /** @type {any} */ (vic)._campaignDr || 0;
-    const effDmg = Math.max(1, Math.round(this.spec.damage * (1 - dr)));
-    vic.hp = Math.max(0, vic.hp - effDmg);
+    const effDmg = Math.max(1, Math.round(this.spec.damage * (1 - dr) * vic.hurtMul));
+    vic.hp = Math.max(vic.hpFloor, vic.hp - effDmg);
     atk.damageDealt = (atk.damageDealt || 0) + effDmg;
     vic.damageTaken = (vic.damageTaken || 0) + effDmg;
     vic.hitSeq++;
@@ -685,6 +397,9 @@ export class PowerMoveDirector {
       relSigned: 0,
     };
     vic.balance = 0;
+    this._hold = this.spec.trigger === 'apex' ? 0.15 : 0.12;
+    this._beatBlowIdx = Math.max(this._beatBlowIdx, 9);
+    vic._flinchImpulse = { pitch: -6.2, roll: this.hemiSign * 2.2, yaw: -this.hemiSign * 1.8 };
 
     for (const z of vic.armorZones) {
       if (!z.broken) {
@@ -725,7 +440,7 @@ export class PowerMoveDirector {
     const isBas = atk.spec.id === 'boba_basilisk';
     const isMantis = atk.spec.id === 'melon_mint_mantis';
     const isPhysicalThrow = this.spec.id === 'skyscraper_suplex' || this.spec.id === 'mint_wing_izuna_piledriver';
-    this.pixel?.triggerFlash(isPhysicalThrow ? 0.42 : 0.85, isTort ? 0xffe498 : isBas ? 0xe6b8ff : isMantis ? 0xd8ffae : 0xc4f8ff);
+    this.pixel?.triggerFlash(isPhysicalThrow ? 0.34 : 0.46, isTort ? 0xffe498 : isBas ? 0xe6b8ff : isMantis ? 0xd8ffae : 0xc4f8ff);
     this.pixel?.pulseWorldLight?.(vic.x, 9.0, vic.z, isTort ? 0xffc84a : isBas ? 0xc982ff : isMantis ? 0x62ff9c : 0x74ecff, 1.85);
     this.fx?.weather?.pulseGust?.(Math.sin(this.stageYaw), Math.cos(this.stageYaw), 24);
     this.camera?.addShake(2.3);
@@ -781,6 +496,7 @@ export class PowerMoveDirector {
     for (let s = 0; s < 4; s++) this.fx?.setBeam(s, false);
     if (this.attacker) {
       this.attacker.y = 0;
+      this.attacker.vx = this.attacker.vz = 0;
       this.attacker.cinePose = null;
       this.attacker._cineEntryPose = null;
       this.attacker.phase = 'idle';
@@ -789,6 +505,7 @@ export class PowerMoveDirector {
     }
     if (this.victim) {
       this.victim.y = 0;
+      this.victim.vx = this.victim.vz = 0;
       this.victim.cinePose = null;
       this.victim._cineEntryPose = null;
       if (this.victim.hp <= 0) {

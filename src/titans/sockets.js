@@ -21,7 +21,7 @@ const _v = new THREE.Vector3();
  *   topHex: number, botHex: number,
  *   ruffAmp?: number,
  *   kind?: 'shoulder' | 'elbow' | 'knee' | 'hip' | 'neck' | 'ankle',
- *   tile?: number, matClass?: number
+ *   tile?: number, matClass?: number, hull?: boolean | string
  * }} opts
  */
 export function addJointBulb(b, opts) {
@@ -64,7 +64,7 @@ export function addJointBulb(b, opts) {
         flex: patella > 0.03 ? 1.35 : 0,
       };
     },
-    { tile: opts.tile ?? 2, matClass: opts.matClass ?? 1 }
+    { tile: opts.tile ?? 2, matClass: opts.matClass ?? 1, hull: opts.hull ?? true }
   );
 }
 

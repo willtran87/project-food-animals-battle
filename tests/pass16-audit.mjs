@@ -13,6 +13,7 @@ import { emitEnvImpactFx } from '../src/world/campaign-setpieces-geo.js';
 import { applyDefeatMaterialState } from '../src/titans/defeat.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 import { clampWorldSafe, layoutDamageAndStructPopups, refreshHudSafeRects } from '../src/ui/hud-world-telemetry.js';
+import { PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Recursively collect `.js`/`.mjs` files under `dir`.
@@ -104,10 +105,10 @@ export function runPass16Audits(ctx) {
   const coursesSrc = readFileSync('src/campaign/campaign-courses.js', 'utf8');
   assert.ok(
     coursesSrc.includes('_leashBonusNote') &&
-      coursesSrc.includes('ENFORCER ROUTED') &&
-      coursesSrc.includes('STRAIT SPAN HELD!') &&
+      coursesSrc.includes('Guards left: ') &&
+      coursesSrc.includes('You held the bridge') &&
       coursesSrc.includes('_toppleBarkDone = true') &&
-      coursesSrc.includes('SHATTER HYDRA')
+      coursesSrc.includes('Break Taro Hydra’s crown-collar')
   );
   const musicSrc = readFileSync('src/core/music.js', 'utf8');
   assert.ok(musicSrc.includes('const isAct3') && musicSrc.includes('!st.bulkheadHold && !st.bossPhase2 && !st.beamClash'));
@@ -117,8 +118,8 @@ export function runPass16Audits(ctx) {
   assert.ok(dirSrc.includes('_stopDossierTape()') && dirSrc.includes('dossierCourse'));
   const cutArtSrc = readFileSync('src/campaign/comic-cutin-art.js', 'utf8');
   assert.ok(cutArtSrc.includes("'v0.6'") && cutArtSrc.includes("'v0.2'"));
-  const dosSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dosSrc.includes("'NURSERY DECK'"), 'Dossier C6 Sato badge must say NURSERY DECK without spoiling Vault 01');
+  const satoC6 = PEOPLE.sato(6);
+  assert.ok(satoC6.status === 'On the nursery deck' && !/vault/i.test(satoC6.bio), 'Sato must be on the nursery deck after course 6, without giving away the vault');
 
   // ---- Pillar 4: Shaders, Weapon Ribbons, Shadows, Weather, Title Diorama & Live-Rect HUD ----
   const bldSrc = readFileSync('src/gfx/build-shaders.js', 'utf8');

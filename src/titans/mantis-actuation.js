@@ -7,6 +7,14 @@ import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyMantisDefeatWings } from './defeat.js';
 import { getMantisVictoryWings } from './victory.js';
+import { headDrop, readHold } from './grip-hold.js';
+import { CLIMAX_P, groundBounce, launchOut } from '../combat/powermove-timing.js';
+
+/**
+ * Piledriver hold: where the rival's ribs sit from the Mantis's shoulders (ahead, up) in the air and in the dive,
+ * how far the Mantis folds over it, and how deep the skull goes into the street.
+ */
+const PILE = { airF: 10.5, airY: -4, diveF: 9.5, diveY: -7, lean: 0.36, legs: -0.9, skull: 2.2 };
 
 /** @param {number} a @param {number} b @param {number} t */
 function lerpAngle(a, b, t) {
@@ -111,6 +119,7 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
     const dropZ = dir.vic0.z + cosY * (10.8 * TITAN_SCALE);
 
     if (p < 0.24) {
+      dir._carry = null;
       // Act I: Raptorial X-Vice Scythe Lock & Mint-Gale Wing Updraft
       const k = smooth(p / 0.24);
       const kTurn = smooth(clamp(p / 0.14, 0, 1));
@@ -156,30 +165,46 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
         jawOpen: 0.74,
       };
     } else if (p < 0.64) {
-      // Act II: 540° Corkscrew Wing-Thruster Sky-Hoist & Inverted Izuna Tombstone Dive
+      // Act II: 720° corkscrew hoist. The rival stays chest to chest at arm's length and cartwheels upside down at
+      // the top, so its shell or cup is never between the bodies; then both drop at full speed, skull first.
+      // Two whole turns bring the pair back onto the stage line, so Act III picks up exactly where this ends.
       const airP = (p - 0.24) / 0.4;
-      const sAir = smooth(airP);
+      const turnU = clamp(airP / 0.96, 0, 1);
+      const sAir = lerp(turnU, smooth(turnU), 0.6);
       const ang = airP * Math.PI;
-      const spinAngle = dir.stageYaw + dir.hemiSign * sAir * Math.PI * 3.0;
+      const spinAngle = dir.stageYaw + dir.hemiSign * sAir * Math.PI * 4.0;
       const sinSpin = Math.sin(spinAngle);
       const cosSpin = Math.cos(spinAngle);
-
       const centerX = lerp(lockMidX, dropX, sAir);
       const centerZ = lerp(lockMidZ, dropZ, sAir);
-      const invK = smooth(clamp(airP / 0.54, 0, 1));
-      const pairHalf = (lerp(5.1, 6.15, Math.sin(ang)) + Math.sin(invK * Math.PI) * 2.25) * TITAN_SCALE;
-      const climbEnvelope = Math.pow(Math.sin(ang), 0.75) * (19.6 * TITAN_SCALE);
-      const diveLead = smooth(clamp((airP - 0.46) / 0.44, 0, 1));
 
-      atk.x = centerX - sinSpin * pairHalf * (1 - diveLead * 0.12);
-      atk.z = centerZ - cosSpin * pairHalf * (1 - diveLead * 0.12);
-      atk.y = climbEnvelope + (1 - sAir) * 1.0 + diveLead * 3.4;
+      const h = readHold(atk, vic);
+      if (!dir._carry) {
+        const f = Math.hypot(vic.x - atk.x, vic.z - atk.z) + h.gripF - h.shoulderF;
+        const y = vic.y + h.gripY - atk.y - h.shoulderY;
+        dir._carry = { f, y };
+      }
+      const flip = smooth(clamp((airP - 0.3) / 0.38, 0, 1));
+      const plunge = Math.pow(clamp((airP - 0.68) / 0.32, 0, 1), 1.6);
+      const dive = smooth(clamp((airP - 0.5) / 0.4, 0, 1));
+      const out = smooth(clamp(airP / 0.3, 0, 1));
+      const holdF = lerp(lerp(dir._carry.f, PILE.airF, out), PILE.diveF, dive);
+      const holdY = lerp(lerp(dir._carry.y, PILE.airY, out), PILE.diveY, dive);
+
+      const sep = h.shoulderF + holdF - h.gripF;
+      atk.x = centerX - sinSpin * sep * 0.5;
+      atk.z = centerZ - cosSpin * sep * 0.5;
+      const climb = smooth(clamp(airP / 0.56, 0, 1)) * (19.6 * TITAN_SCALE);
+      const planted = Math.max(0, headDrop(vic) + PILE.skull - h.shoulderY - holdY);
+      atk.y = lerp(climb, planted, plunge);
       atk.yaw = spinAngle;
 
-      vic.x = centerX + sinSpin * pairHalf * (1 - diveLead * 0.18);
-      vic.z = centerZ + cosSpin * pairHalf * (1 - diveLead * 0.18);
-      vic.y = (1 - airP) * 3.8 + climbEnvelope + (1 - diveLead) * 1.4 + airP * 1.8;
+      // Turns around the claws, not around its own hips
+      vic.x = centerX + sinSpin * sep * 0.5 - cosSpin * h.gripS;
+      vic.z = centerZ + cosSpin * sep * 0.5 + sinSpin * h.gripS;
+      vic.y = atk.y + h.shoulderY + holdY - h.gripY;
       vic.yaw = wrapAngle(spinAngle + Math.PI);
+      dir._plant = { sep, atkY: planted, vicY: vic.y - atk.y + planted };
 
       // Apex sonic mint-gale ring & slash ribbon as Mantis inverts the rival for the Tombstone dive
       if (airP >= 0.5 && dir._beatBlowIdx !== 2) {
@@ -200,76 +225,84 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
         });
       }
 
-      const holdGrip = 1 - smooth(clamp((airP - 0.55) / 0.25, 0, 1));
       atk.cinePose = {
         pelvisY: -0.95,
-        pelvisPitch: lerp(-0.18, 0.36, diveLead),
+        pelvisPitch: lerp(-0.18, PILE.lean, dive),
         pelvisRoll: dir.hemiSign * 0.22 * Math.sin(ang),
-        torsoPitch: lerp(-0.16, 0.38, diveLead),
-        headPitch: lerp(0.18, -0.26, diveLead),
-        armLPitch: -1.78,
-        armRPitch: -1.78,
-        armLRoll: 0.56,
-        armRRoll: -0.56,
-        foreLPitch: -1.08,
-        foreRPitch: -1.08,
-        legLPitch: -0.58,
-        legRPitch: -0.58,
-        gripPartner: holdGrip,
-        gripHigh: false,
-        clawCurl: 1.2,
+        torsoPitch: lerp(-0.16, PILE.lean, dive),
+        headPitch: lerp(0.18, -0.26, dive),
+        legLPitch: lerp(-0.58, PILE.legs, dive),
+        legRPitch: lerp(-0.58, PILE.legs, dive),
+        gripPartner: 1,
+        gripRoll: flip,
+        gripClaw: 1.1,
         wingFlare: 1.0,
         jawOpen: 0.86,
       };
-      // Smoothly invert victim (`+2.36 rad` Tombstone head/shoulder-down lock) during corkscrew climb & dive!
       vic.cinePose = {
-        pelvisY: -1.05 * invK,
-        pelvisPitch: 2.36 * invK,
-        torsoPitch: 0.24 * Math.sin(ang),
+        pelvisY: -0.6 * flip,
+        pelvisRoll: dir.hemiSign * Math.PI * flip,
+        torsoPitch: 0.12 * Math.sin(ang),
         armLPitch: 0.62,
         armRPitch: 0.62,
-        legLPitch: -1.24,
-        legRPitch: -1.24,
+        armLRoll: lerp(0.4, 1.1, flip),
+        armRRoll: lerp(-0.4, -1.1, flip),
+        legLPitch: lerp(-0.92, -0.35, flip),
+        legRPitch: lerp(-0.92, -0.7, flip),
         jawOpen: 0.88,
       };
     } else {
-      // Act III: Tombstone Crater Impact & Raptorial Winged Back-Vault Disengage
+      // Act III: skull-first crater, a beat planted upside down, then the rival keels over as the Mantis vaults clear
       const rebRaw = (p - 0.64) / 0.36;
       const k3 = smooth(rebRaw);
-      const landAtkX = dropX - sinY * (13.0 * TITAN_SCALE);
-      const landAtkZ = dropZ - cosY * (13.0 * TITAN_SCALE);
+      const plant = dir._plant || { sep: 12.8, atkY: 3.4, vicY: 1.8 };
+      const vault = smooth(clamp((rebRaw - 0.05) / 0.7, 0, 1));
+      const atkAlong = lerp(-plant.sep * 0.5, -13.0 * TITAN_SCALE, vault);
 
-      atk.x = lerp(dropX - sinY * (3.8 * TITAN_SCALE), landAtkX, k3);
-      atk.z = lerp(dropZ - cosY * (3.8 * TITAN_SCALE), landAtkZ, k3);
-      atk.y = (1 - k3) * 8.8 + Math.sin(rebRaw * Math.PI) * (9.4 * TITAN_SCALE);
-      atk.yaw = lerpAngle(wrapAngle(dir.stageYaw + dir.hemiSign * Math.PI), dir.stageYaw, k3);
+      atk.x = dropX + sinY * atkAlong;
+      atk.z = dropZ + cosY * atkAlong;
+      atk.y = plant.atkY * (1 - vault) + Math.sin(vault * Math.PI) * (9.4 * TITAN_SCALE);
+      atk.yaw = dir.stageYaw;
 
-      const rollUp = smooth(clamp((k3 - 0.24) / 0.76, 0, 1));
-      vic.x = dropX + sinY * (1.8 * k3);
-      vic.z = dropZ + cosY * (1.8 * k3);
-      vic.y = lerp(2.2, 0, clamp(k3 * 3.4, 0, 1));
+      const keel = smooth(clamp((rebRaw - 0.12) / 0.4, 0, 1));
+      const rollUp = smooth(clamp((k3 - 0.5) / 0.5, 0, 1));
+      const lying = Math.sin(clamp(keel * 0.5 + rollUp * 0.5, 0, 1) * Math.PI);
+      const vicAlong = plant.sep * 0.5 + 3.4 * keel;
+      vic.x = dropX + sinY * vicAlong;
+      vic.z = dropZ + cosY * vicAlong;
+      vic.y = plant.vicY * (1 - keel) + groundBounce((rebRaw - 0.45) / 0.3) * 1.2;
+      if (keel >= 0.98) dir.landBeat(10, { ground: true, power: 0.8 });
+      if (vault >= 1) dir.landBeat(11, { ground: true, power: 0.45, x: atk.x, z: atk.z });
       vic.yaw = wrapAngle(dir.stageYaw + Math.PI);
 
       atk.cinePose = {
         pelvisY: lerp(-1.15, -0.55, k3),
         squashY: lerp(0.92, 1.0, k3),
-        pelvisPitch: -0.24 * Math.sin(rebRaw * Math.PI),
-        torsoPitch: lerp(0.26, 0.08, k3),
+        pelvisPitch: lerp(PILE.lean, 0, smooth(clamp(rebRaw / 0.4, 0, 1))) - 0.24 * Math.sin(rebRaw * Math.PI),
+        torsoPitch: lerp(PILE.lean, 0.08, smooth(clamp(rebRaw / 0.4, 0, 1))),
         headPitch: -0.16,
         armLPitch: lerp(-1.45, -0.78, k3),
         armRPitch: lerp(-1.45, -0.78, k3),
         foreLPitch: lerp(-0.95, -1.22, k3),
         foreRPitch: lerp(-0.95, -1.22, k3),
-        legLPitch: -0.75 * Math.sin(rebRaw * Math.PI),
-        legRPitch: -0.75 * Math.sin(rebRaw * Math.PI),
+        legLPitch: lerp(PILE.legs, -0.75 * Math.sin(rebRaw * Math.PI), smooth(clamp(rebRaw / 0.3, 0, 1))),
+        legRPitch: lerp(PILE.legs, -0.75 * Math.sin(rebRaw * Math.PI), smooth(clamp(rebRaw / 0.3, 0, 1))),
+        gripPartner: 1 - smooth(clamp((rebRaw - 0.02) / 0.1, 0, 1)),
+        gripRoll: 1,
+        gripClaw: lerp(1.1, -0.2, smooth(clamp(rebRaw / 0.1, 0, 1))),
         wingFlare: 0.95 * (1 - k3 * 0.65),
         jawOpen: lerp(0.76, 0.28, k3),
       };
       vic.cinePose = {
-        pelvisY: lerp(-1.15, -1.92, rollUp),
+        pelvisY: lerp(-0.6, -1.92, rollUp) - 3.4 * lying,
         squashY: 0.86,
-        pelvisPitch: lerp(2.36, 0.26, rollUp),
-        torsoPitch: 0.24,
+        pelvisRoll: dir.hemiSign * Math.PI * (1 - 0.5 * keel - 0.5 * rollUp),
+        pelvisPitch: 0.26 * rollUp,
+        torsoPitch: 0.24 * rollUp,
+        armLPitch: lerp(0.62, 0, rollUp),
+        armRPitch: lerp(0.62, 0, rollUp),
+        armLRoll: lerp(1.1, 0.4, keel),
+        armRRoll: lerp(-1.1, -0.4, keel),
         jawOpen: 0.64,
       };
     }
@@ -277,30 +310,33 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   }
 
   if (pm.id === 'twin_scythe_skyscraper_bisection') {
+    // Coil, hang overhead with both scythes high, one falling cut, a held breath, then the wound opens
+    const OPEN_P = 0.77;
     const skidK = smooth(clamp(p / 0.26, 0, 1));
-    const postK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
     const impX = dir.vic0.x + sinY * 3.0;
     const impZ = dir.vic0.z + cosY * 3.0;
-    const coilX = dir.atk0.x - sinY * 1.2;
-    const coilZ = dir.atk0.z - cosY * 1.2;
-    const cleaveHitX = impX - sinY * (10.9 * TITAN_SCALE);
-    const cleaveHitZ = impZ - cosY * (10.9 * TITAN_SCALE);
+    const coilX = dir.atk0.x - sinY * 2.6;
+    const coilZ = dir.atk0.z - cosY * 2.6;
+    const cleaveHitX = impX - sinY * (11.6 * TITAN_SCALE);
+    const cleaveHitZ = impZ - cosY * (11.6 * TITAN_SCALE);
+    const blown = clamp((p - OPEN_P) / 0.16, 0, 1);
 
-    vic.x = lerp(dir.vic0.x, impX, skidK) + sinY * (3.6 * postK);
-    vic.z = lerp(dir.vic0.z, impZ, skidK) + cosY * (3.6 * postK);
-    vic.y = lerp(dir.vic0.y, 0, skidK);
+    vic.x = lerp(dir.vic0.x, impX, skidK) + sinY * (6.2 * launchOut(blown));
+    vic.z = lerp(dir.vic0.z, impZ, skidK) + cosY * (6.2 * launchOut(blown));
+    vic.y = lerp(dir.vic0.y, 0, skidK) + groundBounce(blown) * 2.4;
     vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), skidK);
 
     if (p < 0.24) {
       const k = smooth(p / 0.24);
+      const load = smooth(clamp((p - 0.12) / 0.1, 0, 1));
       atk.x = lerp(dir.atk0.x, coilX, k);
       atk.z = lerp(dir.atk0.z, coilZ, k);
       atk.y = lerp(dir.atk0.y, 0, k);
       atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, k);
       atk.cinePose = {
-        pelvisY: -1.65 * k,
-        squashY: 1 - 0.12 * k,
-        torsoPitch: 0.22 * k,
+        pelvisY: -1.2 * k - 0.75 * load,
+        squashY: 1 - 0.14 * load,
+        torsoPitch: 0.16 * k + 0.16 * load,
         headPitch: -0.24 * k,
         armLPitch: -2.18 * k,
         armRPitch: -2.18 * k,
@@ -312,40 +348,37 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
         jawOpen: 0.72,
       };
       vic.cinePose = { pelvisY: -1.48 * k, torsoPitch: -0.18 * k, headPitch: -0.22 * k };
-    } else if (p < 0.64) {
+    } else if (p < CLIMAX_P) {
       const airP = (p - 0.24) / 0.4;
-      const sAir = smooth(airP);
-      atk.x = lerp(coilX, cleaveHitX, sAir);
-      atk.z = lerp(coilZ, cleaveHitZ, sAir);
-      atk.y = Math.sin(airP * Math.PI) * 19.2 + sAir * 6.3;
+      const leap = launchOut(airP / 0.6, 1.8);
+      const fall = Math.pow(clamp((airP - 0.72) / 0.28, 0, 1), 1.6);
+      // The scythes stay cocked until the last instant and arrive with the body
+      const cut = Math.pow(clamp((airP - 0.86) / 0.14, 0, 1), 1.5);
+      const along = 0.72 * smooth(clamp(airP / 0.8, 0, 1)) + 0.28 * fall;
+      atk.x = lerp(coilX, cleaveHitX, along);
+      atk.z = lerp(coilZ, cleaveHitZ, along);
+      atk.y = 21.5 * leap * (1 - fall) + 6.3 * fall;
       atk.yaw = dir.stageYaw;
 
-      const guillotineDown = airP < 0.58 ? -2.38 : lerp(-2.38, -0.52, smooth((airP - 0.58) / 0.42));
-      if (airP >= 0.72 && dir._beatBlowIdx !== 7) {
-        dir._beatBlowIdx = 7;
-        const sx = lerp(atk.x, vic.x, 0.54);
-        const sz = lerp(atk.z, vic.z, 0.54);
-        dir.fx?.slashArc?.(sx, 11.2, sz, dir.stageYaw, 18.5, 0xecff96, false);
-        dir.fx?.slashArc?.(sx, 10.6, sz, dir.stageYaw, 18.5, 0x4ee878, true);
-      }
-
+      const arm = lerp(lerp(-2.18, -2.62, leap), -0.5, cut);
       atk.cinePose = {
-        pelvisY: -0.85,
-        pelvisPitch: 0.18 * Math.sin(airP * Math.PI),
-        torsoPitch: airP < 0.58 ? -0.22 : 0.34,
+        pelvisY: lerp(-1.95, -0.85, clamp(airP / 0.12, 0, 1)),
+        squashY: 1.06 - 0.06 * fall,
+        pelvisPitch: 0.14 * leap + 0.12 * fall,
+        torsoPitch: lerp(-0.3 * leap, 0.46, cut),
         headPitch: -0.18,
-        armLPitch: guillotineDown,
-        armRPitch: guillotineDown,
-        armLRoll: 0.62,
-        armRRoll: -0.62,
-        foreLPitch: -0.78,
-        foreRPitch: -0.78,
-        legLPitch: -0.95,
-        legRPitch: -0.95,
+        armLPitch: arm,
+        armRPitch: arm,
+        armLRoll: lerp(0.62, -0.2, cut),
+        armRRoll: lerp(-0.62, 0.2, cut),
+        foreLPitch: lerp(-1.15, -0.4, cut),
+        foreRPitch: lerp(-1.15, -0.4, cut),
+        legLPitch: lerp(-1.15, -0.45, fall),
+        legRPitch: lerp(-0.6, -0.95, fall),
         wingFlare: 1.0,
         jawOpen: 0.96,
       };
-      vic.cinePose = { pelvisY: -1.78, pelvisPitch: -0.24 * sAir, torsoPitch: -0.26 * sAir, headPitch: -0.44, jawOpen: 0.78 };
+      vic.cinePose = { pelvisY: -1.6, pelvisPitch: -0.12 * leap, torsoPitch: -0.24 * leap, headPitch: -0.5 * leap, jawOpen: 0.78 };
 
       if (Math.random() < 0.55) {
         dir.fx?.burst(atk.x - sinY * 2.4, atk.y + 5.4, atk.z - cosY * 2.4, {
@@ -357,23 +390,53 @@ export function choreographMantisPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
         });
       }
     } else {
-      const reb = (p - 0.64) / 0.36;
-      const sReb = smooth(reb);
-      atk.x = lerp(cleaveHitX, impX - sinY * (13.4 * TITAN_SCALE), sReb);
-      atk.z = lerp(cleaveHitZ, impZ - cosY * (13.4 * TITAN_SCALE), sReb);
-      atk.y = (1 - sReb) * 6.3 + Math.sin(reb * Math.PI) * 2.0;
+      const reb = (p - CLIMAX_P) / (1 - CLIMAX_P);
+      const drop = smooth(clamp(reb / 0.2, 0, 1));
+      const rise = smooth(clamp((p - 0.86) / 0.12, 0, 1));
+      if (dir._beatBlowIdx < 10) {
+        const sx = lerp(atk.x, vic.x, 0.54);
+        const sz = lerp(atk.z, vic.z, 0.54);
+        if (dir._slashShown !== dir.spec) {
+          dir._slashShown = dir.spec;
+          dir.fx?.slashArc?.(sx, 11.2, sz, dir.stageYaw, 18.5, 0xecff96, false);
+          dir.fx?.slashArc?.(sx, 10.6, sz, dir.stageYaw, 18.5, 0x4ee878, true);
+        }
+        if (p >= OPEN_P) {
+          dir._slashShown = null;
+          dir.fx?.slashArc?.(vic.x, 14, vic.z, dir.stageYaw, 22, 0xffffff, false);
+          dir.landBeat(10, { power: 1.35, side: dir.hemiSign, x: vic.x, z: vic.z, colors: [0x58ff88, 0xecff96, 0xffffff] });
+        }
+      }
+      atk.x = cleaveHitX;
+      atk.z = cleaveHitZ;
+      atk.y = 6.3 * (1 - drop);
       atk.yaw = dir.stageYaw;
+      // Lands low with the blades swept through and does not move until the rival comes apart
       atk.cinePose = {
-        pelvisY: -1.25 * (1 - sReb * 0.35),
-        squashY: 0.9 + sReb * 0.1,
-        torsoPitch: 0.18 * (1 - sReb * 0.5),
-        headPitch: -0.14,
-        armLPitch: lerp(-0.52, -0.78, sReb),
-        armRPitch: lerp(-0.52, -0.78, sReb),
-        wingFlare: 0.85 * (1 - sReb * 0.65),
-        jawOpen: 0.78 * (1 - sReb * 0.5),
+        pelvisY: lerp(-1.1, -1.95, drop) + 1.2 * rise,
+        squashY: lerp(1, 0.92, drop) + 0.08 * rise,
+        torsoPitch: lerp(0.46, 0.34, drop) - 0.26 * rise,
+        torsoYaw: 0.1 * drop * (1 - rise),
+        headPitch: lerp(-0.16, 0.16, drop) - 0.34 * rise,
+        armLPitch: lerp(-0.5, 0.3, drop) - 1.1 * rise,
+        armRPitch: lerp(-0.5, 0.3, drop) - 1.1 * rise,
+        armLRoll: lerp(-0.2, 0.7, drop),
+        armRRoll: lerp(0.2, -0.7, drop),
+        foreLPitch: lerp(-0.4, -0.12, drop) - 0.9 * rise,
+        foreRPitch: lerp(-0.4, -0.12, drop) - 0.9 * rise,
+        wingFlare: lerp(1, 0.3, drop) + 0.4 * rise,
+        jawOpen: 0.2 + 0.7 * rise,
       };
-      vic.cinePose = { pelvisY: -2.06, squashY: 0.86, pelvisPitch: -0.28, torsoPitch: -0.28, headPitch: -0.34, jawOpen: 0.62 };
+      vic.cinePose = {
+        pelvisY: lerp(-1.6, -2.06, launchOut(blown)),
+        squashY: blown > 0 ? 0.88 : 1,
+        pelvisPitch: -0.12 - 0.18 * launchOut(blown),
+        torsoPitch: -0.24 - 0.08 * blown,
+        headPitch: lerp(-0.5, 0.1, smooth(blown)),
+        jawOpen: 0.9,
+        // Frozen upright, not struggling, until the cut opens
+        struggle: blown > 0 ? 0.2 : 0,
+      };
     }
     return true;
   }

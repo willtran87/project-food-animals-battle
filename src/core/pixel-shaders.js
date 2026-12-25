@@ -264,6 +264,17 @@ void main() {
       : 0.0;
 
     col *= 1.0 - contactAo * 0.24 - worldContactAo;
+    if (isChar > 0.5) {
+      // Overlap shade: a limb crossing its own body drops a short dark band on whatever is behind it
+      float lap = 0.0;
+      for (int i = 0; i < 6; i++) {
+        vec2 o = i == 0 ? vec2(0.0, 2.0) : i == 1 ? vec2(2.0, 1.0) : i == 2 ? vec2(-2.0, 1.0) : i == 3 ? vec2(0.0, 4.0) : i == 4 ? vec2(1.5, -1.5) : vec2(-1.5, -1.5);
+        vec2 u = vUv + o * texel;
+        float gap = d - readOrthoDepth(u);
+        if (gap > 0.7 && abs(texture2D(tColor, u).a - c0.a) < 0.12) lap = max(lap, smoothstep(0.7, 1.9, gap) * (i == 3 ? 0.55 : i > 3 ? 0.7 : 1.0));
+      }
+      col *= mix(vec3(1.0), vec3(0.40, 0.38, 0.50), lap);
+    }
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 oc = mix(col * outlineColor, outlineHue * outlineHue * (0.05 + lum * 0.48), 0.36);
     float outerInk = max(dEdge * outlineMix, interEdge * 0.92);

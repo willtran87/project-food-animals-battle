@@ -80,7 +80,7 @@ export function applySpeciesLocomotionAndIdles(fighter, gait, ctx, P) {
     const latRoll = clamp(-(gait.accelLat || 0) * 0.0005 - (gait.strafeVel || 0) * 0.0025, -0.045, 0.045);
     const strafeTwist = clamp((gait.strafeVel || 0) * 0.016, -0.24, 0.24);
     const comShiftZ = clamp((gait.accelFwd || 0) * 0.0055, -0.24, 0.26);
-    P.pelvisY += (gait.stanceArcY || 0) - Math.abs(comShiftZ) * 0.35;
+    P.pelvisY += (gait.stanceArcY || 0) + (gait.vaultY || 0) - Math.abs(comShiftZ) * 0.35;
     P.pelvisZ += comShiftZ;
     P.spinePitch += accPitch * 0.24;
     P.torsoPitch += accPitch * 0.22;
@@ -89,6 +89,11 @@ export function applySpeciesLocomotionAndIdles(fighter, gait, ctx, P) {
     P.spineRoll += latRoll * 0.45;
     P.pelvisYaw += strafeTwist * 0.65;
     P.torsoYaw -= strafeTwist * 0.45;
+    // Weight rolls onto the planted leg and the shoulders answer; fades out toward a sprint
+    const roll = (gait.contrapposto || 0) * (isTortoise ? 0.062 : isYeti ? 0.05 : isBasilisk ? 0.036 : 0.022) * (1 - sprintBlend) * clamp(speed / 9, 0, 1);
+    P.pelvisRoll += roll;
+    P.torsoRoll = (P.torsoRoll || 0) - roll * 1.7;
+    P.headRoll = (P.headRoll || 0) + roll * 0.7;
     // Multi-ton braking deceleration settle: counterbalance lean, brief balance arm-flare & tail lift on sudden stops!
     const brake = fighter.phase === 'idle' ? clamp((-(gait.accelFwd || 0) - 6.0) / 28.0, 0, 1) : 0;
     if (brake > 0.02) {
@@ -272,6 +277,11 @@ export function applySpeciesLocomotionAndIdles(fighter, gait, ctx, P) {
     P.torsoYaw += 0.065 * guardW;
     P.neck1Pitch -= 0.2 * guardW;
     P.neck2Pitch += 0.26 * guardW;
+    const slither = smoother(clamp((speed - 1.5) / 9, 0, 1));
+    P.spineYaw -= strideDiffZ * 0.22 * slither;
+    P.neck1Yaw += strideDiffZ * 0.4 * slither;
+    P.neck2Yaw -= strideDiffZ * 0.24 * slither;
+    for (let i = 0; i < 5; i++) P.tailYaws[i] += strideDiffZ * (0.3 - i * 0.16) * slither;
     P.headYaw -= 0.05 * guardW;
     P.jawOpen = Math.max(P.jawOpen, 0.54 * guardW);
     // Compact predatory bent dragon arms framing the chest (no wide T-pose jazz hands!)

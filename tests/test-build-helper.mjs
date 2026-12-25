@@ -19,6 +19,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp4': 'video/mp4',
 };
 
 /**
@@ -51,7 +52,7 @@ export function ensureDistBuilt() {
   }
   if (process.env.KB_FORCE_BUILD !== '1' && existsSync(distIndex)) {
     let newest = 0;
-    for (const f of ['index.html', 'package.json', 'vite.config.js', 'vite.config.ts']) {
+    for (const f of ['index.html', 'package.json', 'vite.config.js', 'vite.config.ts', 'cinematics/cold-open/cold-open.mp4']) {
       if (existsSync(f)) newest = Math.max(newest, statSync(f).mtimeMs);
     }
     newest = Math.max(newest, newestMtimeUnder('src'), newestMtimeUnder('public'));
@@ -90,8 +91,19 @@ export async function startDistServer(shotDir = '') {
       return;
     }
     const ext = extname(filePath);
-    res.writeHead(200, { 'Content-Type': MIME[/** @type {keyof typeof MIME} */ (ext)] || 'application/octet-stream' });
-    res.end(readFileSync(filePath));
+    const type = MIME[/** @type {keyof typeof MIME} */ (ext)] || 'application/octet-stream';
+    const body = readFileSync(filePath);
+    // Browsers seek in video with byte ranges, as GitHub Pages supports
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    if (range && Number(range[1]) < body.length) {
+      const from = Number(range[1]);
+      const to = Math.min(range[2] ? Number(range[2]) : Infinity, body.length - 1);
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${from}-${to}/${body.length}` });
+      res.end(body.subarray(from, to + 1));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': type, 'Accept-Ranges': 'bytes' });
+    res.end(body);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(null)));
   const addr = /** @type {import('node:net').AddressInfo} */ (server.address());

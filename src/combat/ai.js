@@ -10,12 +10,19 @@
  */
 import { angleDiff, mulberry32 } from '../core/util.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
+import { thinkWhileLocked } from './ai-locked.js';
+import { difficulty } from './difficulty.js';
 
 export class KaijuRivalAI {
   /** @param {number} [seed=77] */
   constructor(seed = 77) {
     this.rnd = mulberry32(seed);
+    /** Fixed level for tests; otherwise the player's setting. @type {import('./difficulty.js').Difficulty | null} */
+    this.level = null;
+    /** Practice decides for the rival. @type {((self: any, foe: any, resolver: any, dt: number) => ReturnType<KaijuRivalAI['update']> | null) | null} */
+    this.drill = null;
     this.thinkTimer = 1.15;
+    this._squareUp = false;
     this.strafeSign = 1;
     this.strafeTimer = 3.2;
     this.wantBraceTimer = 0;
@@ -118,12 +125,14 @@ export class KaijuRivalAI {
    * @param {number} dt
    * @param {(victim: import('./fighter.js').TitanFighter) => boolean} tryTriggerExecution
    * @param {import('./fighter.js').TitanFighter[]} [peerRivals]
+   * @returns {{ wishX: number, wishZ: number, targetYaw: number | null, charge: boolean }}
    */
   update(self, opponentsOrTarget, resolver, dt, tryTriggerExecution, peerRivals) {
     if (!self.isAlive || (/** @type {any} */ (self)._c4GaleDashT || 0) > 0) {
       return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
     }
 
+    const lv = this.level || difficulty();
     const opponents = Array.isArray(opponentsOrTarget) ? opponentsOrTarget : [opponentsOrTarget];
     const foe = this._pickTarget(self, opponents, dt);
     self._preferredTarget = foe;
@@ -131,60 +140,10 @@ export class KaijuRivalAI {
       return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
     }
 
-    if (resolver.beamClashActive && (self === resolver.beamClashA || self === resolver.beamClashB)) {
-      this.thinkTimer -= dt;
-      if (this.thinkTimer <= 0) {
-        this.thinkTimer = 0.21 + this.rnd() * 0.08;
-        resolver.pushBeamClash(self.slot, 0.068);
-      }
-      return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
-    }
-
-    if (resolver.clinchActive && self.phase === 'clinch') {
-      const partner = self.clinchPartner || foe;
-      this.clinchWait += dt;
-      const counterWave = Math.max(-0.2, Math.sin(this.clinchWait * 5.2));
-      const fwdX = Math.sin(self.yaw);
-      const fwdZ = Math.cos(self.yaw);
-      const latX = Math.cos(self.yaw) * this.strafeSign;
-      const latZ = -Math.sin(self.yaw) * this.strafeSign;
-      let wX = fwdX * (0.55 * counterWave) + latX * 0.58;
-      let wZ = fwdZ * (0.55 * counterWave) + latZ * 0.58;
-      const lm = resolver.grapple.targetLandmark;
-      if (lm && counterWave > 0.25) {
-        const bdx = lm.x - partner.x;
-        const bdz = lm.z - partner.z;
-        const bd = Math.hypot(bdx, bdz) || 1;
-        wX = (bdx / bd) * 0.72 + latX * 0.28;
-        wZ = (bdz / bd) * 0.72 + latZ * 0.28;
-      }
-
-      const selfDom = self === resolver.grapple.initiator ? resolver.clinchLeverage : -resolver.clinchLeverage;
-      const pummelP = 1 - Math.pow(1 - 0.042, Math.max(0.01, dt * 60));
-      if (this.clinchWait > 0.52 && this.clinchWait < 1.55 && resolver.grapple.pummelTimer <= 0 && this.rnd() < pummelP) {
-        resolver.pummelClinch(self);
-      }
-      const commitThreshold = lm && selfDom > 0.15 ? 1.45 : 2.15;
-      if (this.clinchWait >= commitThreshold) {
-        this.clinchWait = 0;
-        const r = this.rnd();
-        const choice =
-          selfDom < -0.28
-            ? 'shove'
-            : lm || r < 0.38
-              ? 'throw'
-              : r < 0.72
-                ? 'slam'
-                : r < 0.9
-                  ? 'maul'
-                  : 'shove';
-        resolver.resolveClinchAction(self, choice);
-      }
-      return { wishX: wX, wishZ: wZ, targetYaw: null, charge: false };
-    }
-    if (self.phase === 'grapple') {
-      return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
-    }
+    const told = this.drill?.(self, foe, resolver, dt);
+    if (told) return told;
+    const locked = thinkWhileLocked(this, self, foe, resolver, dt, lv);
+    if (locked) return locked;
     this.clinchWait = 0;
 
     const dx = foe.x - self.x;
@@ -228,7 +187,7 @@ export class KaijuRivalAI {
     // Hit-Confirmed Combo Follow-ups (disciplined commitment, honors Course 6 tag-team hold-off & Phase 2 tempo!)
     if (!holdOff && self.currentMove?.nextCombo && self.moveHitConfirmed && dist < 22.8 && self.stamina >= 18) {
       if ((self.phase === 'active' && self.phaseTime > self.phaseDur * 0.68) || (self.phase === 'recovery' && self.phaseTime < 0.22)) {
-        if (this.rnd() < (p2 ? 0.62 : 0.45)) {
+        if (this.rnd() < (p2 ? 0.62 : 0.45) * lv.combo) {
           const wantBranch = self.currentMove.id === 'light' && this.rnd() < 0.38;
           self.tryChainCombo(toFoeYaw, wantBranch);
           this.thinkTimer = (p2 ? 1.05 : 1.45) + this.rnd() * 0.55;
@@ -271,7 +230,7 @@ export class KaijuRivalAI {
       }
     }
 
-    this.thinkTimer -= dt;
+    this.thinkTimer -= dt * lv.tempo;
     this.strafeTimer -= dt;
     if (this.strafeTimer <= 0) {
       this.strafeTimer = 2.2 + this.rnd() * 2.0;
@@ -305,9 +264,10 @@ export class KaijuRivalAI {
     }
 
     if (this.thinkTimer <= 0 && self.canAct) {
+      this._squareUp = lv.square > 0 && this.rnd() < lv.square;
       if (holdOff) {
         const foeW = foe.phase === 'tell' ? foe.phaseTime : foe.phase === 'commit' ? (foe.currentMove?.tell || 0.45) + foe.phaseTime : 0;
-        if ((foe.phase === 'tell' || foe.phase === 'commit') && foeW >= 0.32 && dist < 21.0) {
+        if ((foe.phase === 'tell' || foe.phase === 'commit') && foeW >= lv.react && dist < 21.0) {
           if (this.rnd() < 0.48 && self.stamina > 12) {
             this.wantBraceTimer = 0.65;
             self.updateBraceInput(true, true, resolver.clockTime);
@@ -328,7 +288,7 @@ export class KaijuRivalAI {
             : foe.phase === 'commit'
               ? (foe.currentMove?.tell || 0.45) + foe.phaseTime
               : 0;
-        const foeAttacking = (foe.phase === 'tell' || foe.phase === 'commit') && foeWindElapsed >= 0.32;
+        const foeAttacking = (foe.phase === 'tell' || foe.phase === 'commit') && foeWindElapsed >= lv.react;
         const foeWhiffed = foe.phase === 'recovery' && !foe.moveHitConfirmed && foe.phaseDur - foe.phaseTime > 0.48;
         const foeBracing = foe.phase === 'brace';
 
@@ -355,7 +315,7 @@ export class KaijuRivalAI {
           this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
         } else if (foeAttacking && dist < 22.0) {
           const isGrabPounce = foe.currentMove?.kind === 'clinch_attempt';
-          const roll = this.rnd();
+          const roll = this.rnd() / lv.guard;
           if (isGrabPounce) {
             if (roll < 0.24 && dist < 17.5 && facingErr < 0.65) {
               self.startMove(isAssassin ? 'backstep' : 'light', toFoeYaw);
@@ -379,24 +339,24 @@ export class KaijuRivalAI {
             self.updateBraceInput(true, true, resolver.clockTime);
             this.thinkTimer = 1.1;
           }
-        } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.72) {
+        } else if (self.boil >= 100 && dist < 23.5 && facingErr < 0.6 && this.rnd() < 0.9) {
           self.startMove('apex_starter', toFoeYaw);
           this.thinkTimer = 1.85;
         } else if (foeBracing && dist < 23.5 && facingErr < 0.68 && this.rnd() < 0.78) {
           self.startMove('clinch_attempt', toFoeYaw);
           this.thinkTimer = 1.75;
-        } else if (foeWhiffed && dist < 27.0 && facingErr < 0.68) {
+        } else if (foeWhiffed && dist < 27.0 && facingErr < 0.68 && (lv.punish >= 1 || this.rnd() < lv.punish)) {
           self.startMove(isAssassin ? 'dash_attack' : dist > 21.5 || (self.stamina >= 35 && this.rnd() < 0.45) ? 'charge_heavy' : 'heavy', toFoeYaw);
           this.thinkTimer = 1.85;
         } else if (
           self.boil >= 42 &&
           facingErr < 0.46 &&
           ((foe.currentMove?.kind === 'breath' && (foe.phase === 'commit' || foe.phase === 'active')) ||
-            (dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
+            ((self.boil < 100 || dist > 33) && dist > (isArtillery ? 23.0 : 27.5) && dist < 56.0 && this.rnd() < (isArtillery ? 0.56 : 0.34)))
         ) {
           self.startMove('breath', toFoeYaw);
           this.thinkTimer = 2.05;
-        } else if (this.rnd() < 0.22) {
+        } else if (this.rnd() < lv.linger) {
           // Intentional Neutral Footsies Stalk / Flank-Circle Turn (22% of neutral beats): hold spacing & circle!
           this.strafeSign = this.rnd() < 0.5 ? 1 : -1;
           this.thinkTimer = 1.05 + this.rnd() * 0.55;
@@ -433,6 +393,11 @@ export class KaijuRivalAI {
     if (otherAttackerActive) {
       radial = dist > 28 ? 0.35 : -0.32;
       tangent = 0.92;
+    } else if (self.boil >= 100 && dist > 19) {
+      // Full meter and a clear lane: save it from the beam and close in for the finisher
+      radial = 0.92;
+      tangent = 0.2;
+      charge = dist > 27 && self.stamina > 42;
     } else if (dist > idealMax) {
       radial = 0.92;
       tangent = 0.26;
@@ -447,6 +412,12 @@ export class KaijuRivalAI {
 
     if (self.stamina < 22) {
       radial = Math.min(radial, -0.35);
+      charge = false;
+    }
+    // Circling turns it side on, and it only strikes what it faces, so a harder rival often squares up first
+    if (this._squareUp && this.thinkTimer < 0.5 && self.canAct && !holdOff && !otherAttackerActive && dist < 36) {
+      radial = 0.3;
+      tangent = 0;
       charge = false;
     }
 

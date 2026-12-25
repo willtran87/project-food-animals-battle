@@ -10,7 +10,14 @@ import * as THREE from 'three';
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE, applyHydraDefeatHeads } from './defeat.js';
+import { readHold, slimInset } from './grip-hold.js';
 import { getBasiliskVictoryHeads } from './victory.js';
+import { CLIMAX_P, flurry, groundBounce, launchOut, strikeTrack } from '../combat/powermove-timing.js';
+
+/** Where a claw rests between blows, on the 0 (folded) .. 1 (contact) line of `strikeL` / `strikeR`. */
+const CLAW_GUARD = 0.24;
+/** Root to root distance at which the Hydra's hands reach a standing rival's ribs. */
+const SIPHON_REACH = 8.85 * TITAN_SCALE;
 
 const _beamA = new THREE.Vector3();
 const _beamB = new THREE.Vector3();
@@ -106,8 +113,8 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
 
   if (fighter.cinePose) {
     const isVic = fighter.phase === 'power_victim';
-    const thr = isVic ? Math.sin(t * 20) * 0.26 : Math.sin(t * 9) * 0.12;
     const cp = fighter.cinePose;
+    const thr = isVic ? Math.sin(t * 20) * 0.26 * (cp.struggle ?? 1) : Math.sin(t * 9) * 0.12;
     const flare = cp.hydraFlare ?? (isVic ? 0.52 : 0.44);
     const lunge = cp.hydraLunge ?? 0;
     nL1Y = flare - lunge * 0.22 + thr;
@@ -122,6 +129,21 @@ export function updateBasiliskHydraHeads(fighter, dt, inHitstop = false) {
     jawR = cp.jawOpen ?? (isVic ? 0.72 : 0.48);
     browL = isVic ? -0.18 : 0.38;
     browR = isVic ? -0.18 : 0.38;
+    if (cp.hydraL !== undefined) {
+      // Per-head strikes: rear back with the jaw gaping (negative), then dart in and snap shut (positive)
+      const l = clamp(cp.hydraL, -1, 1.1);
+      const r = clamp(cp.hydraR, -1, 1.1);
+      nL1P += l * 0.46;
+      nR1P += r * 0.46;
+      nL2P += l * (l < 0 ? -0.3 : 0.36);
+      nR2P += r * (r < 0 ? -0.3 : 0.36);
+      nL1Y = lerp(nL1Y, 0.1, Math.max(0, l) * 0.8);
+      nR1Y = lerp(nR1Y, -0.1, Math.max(0, r) * 0.8);
+      hLP -= Math.max(0, l) * 0.42;
+      hRP -= Math.max(0, r) * 0.42;
+      jawL = l > 0.8 ? 0.08 : l < -0.1 || l > 0.05 ? 1.12 : jawL;
+      jawR = r > 0.8 ? 0.08 : r < -0.1 || r > 0.05 ? 1.12 : jawR;
+    }
   } else if (fighter.phase === 'toppled') {
     const downShake = Math.sin(t * 7.2);
     nL1P = 0.42 + downShake * 0.08;
@@ -438,45 +460,95 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   const slot = atk.slot;
 
   if (pm.id === 'triple_straw_siphon') {
-    const closeK = smooth(clamp(p / 0.22, 0, 1));
-    const coilOsc = Math.sin(p * 26) * closeK;
-    const blastK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
+    // Seize the ribs, haul the rival in and off the street on bent arms, drain them mid-air through all three straws,
+    // press them up, then drive them down and shove them away
+    const closeK = smooth(clamp(p / 0.16, 0, 1));
+    const seize = smooth(clamp((p - 0.07) / 0.09, 0, 1));
+    const hoist = smooth(clamp((p - 0.17) / 0.14, 0, 1));
+    const coil = smooth(clamp((p - 0.535) / 0.055, 0, 1));
+    const slam = Math.pow(clamp((p - 0.595) / (CLIMAX_P - 0.595), 0, 1), 1.6);
+    const post = clamp((p - CLIMAX_P) / 0.2, 0, 1);
+    const slide = launchOut(post, 2.2);
+    const triumph = smooth(clamp((p - 0.76) / 0.1, 0, 1)) * (1 - smooth(clamp((p - 0.93) / 0.07, 0, 1)));
+    const pouring = p >= 0.29 && p <= 0.56;
+    const drain = clamp((p - 0.29) / 0.27, 0, 1);
+    const gulp = pouring ? Math.sin(p * 96) : 0;
+    // Slow pull of the arms with each long swallow
+    const haul = Math.sin(drain * Math.PI * 4) * (1 - coil);
 
-    const lockAtkX = dir.vic0.x - sinY * (11.6 * TITAN_SCALE);
-    const lockAtkZ = dir.vic0.z - cosY * (11.6 * TITAN_SCALE);
-    atk.x = lerp(dir.atk0.x, lockAtkX, closeK);
-    atk.z = lerp(dir.atk0.z, lockAtkZ, closeK);
+    const lockX = dir.vic0.x - sinY * SIPHON_REACH;
+    const lockZ = dir.vic0.z - cosY * SIPHON_REACH;
+    atk.x = lerp(dir.atk0.x, lockX, closeK);
+    atk.z = lerp(dir.atk0.z, lockZ, closeK);
     atk.y = lerp(dir.atk0.y, 0, closeK);
     atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, closeK);
 
-    vic.x = dir.vic0.x + sinY * (5.0 * blastK);
-    vic.z = dir.vic0.z + cosY * (5.0 * blastK);
-    vic.y = lerp(dir.vic0.y, 0, closeK);
+    const inset = slimInset(vic);
+    // The arms carry the rival: how far the elbows fold sets how near it hangs, whatever the two builds are
+    if (post < 1e-4 || !dir._siphon) {
+      const h = readHold(atk, vic);
+      const rise = lerp(1.7 + 0.7 * haul, 4.1, coil);
+      const y = Math.max(0, h.shoulderY + rise - h.gripY) * hoist * (1 - slam);
+      const span = h.reach * lerp(lerp(lerp(0.94, 0.82 - 0.06 * haul, hoist), 0.98, coil), 0.78, slam);
+      const up = clamp(y + h.gripY - h.shoulderY, -span * 0.9, span * 0.9);
+      // Never nearer than the two chests allow; a slim rival can hang closer
+      const room = lerp(lerp(9.6, 9, coil) - inset * 0.65, 11.8, slam);
+      dir._siphon = { ahead: Math.max(room, h.shoulderF + Math.sqrt(span * span - up * up) - h.gripF - inset), y };
+    }
+    const drawn = smooth(clamp((p - 0.15) / 0.08, 0, 1));
+    const ahead = lerp(SIPHON_REACH, dir._siphon.ahead, drawn) + 8.4 * slide;
+    vic.x = lockX + sinY * ahead;
+    vic.z = lockZ + cosY * ahead;
+    vic.y = lerp(dir.vic0.y, 0, closeK) + dir._siphon.y + 2.6 * groundBounce(post);
     vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), closeK);
+    if (post >= 0.62) dir.landBeat(10, { ground: true, power: 0.75 });
 
-    const pouring = p >= 0.3 && p <= 0.86;
-    const gripW = closeK * (1 - blastK);
+    // Hands stay on through the slam and push off as the rival leaves
+    const gripW = seize * (1 - smooth(clamp((p - 0.652) / 0.03, 0, 1)));
     atk.cinePose = {
-      pelvisY: -1.05 * closeK + coilOsc * 0.1,
-      torsoPitch: pouring ? 0.14 : 0.08 + p * 0.08,
-      torsoYaw: coilOsc * 0.09,
-      headPitch: pouring ? -0.2 : -0.18,
+      pelvisY: lerp(-1.5 * closeK, -0.55, hoist) - 0.5 * (1 - coil) * hoist - 1.1 * slam * (1 - triumph) + gulp * 0.06,
+      pelvisZ: 0.5 * slam * (1 - slide),
+      torsoPitch: lerp(0.2, -0.04, hoist) - 0.22 * coil + 0.62 * slam * (1 - smooth(post)) - 0.3 * triumph,
+      torsoYaw: 0.14 * Math.sin(drain * Math.PI * 3) * (1 - coil),
+      headPitch: pouring ? -0.2 : -0.18 - 0.14 * coil - 0.16 * triumph,
       headYaw: 0,
-      jawOpen: pouring ? 1.04 : 0.45 + closeK * 0.25,
-      hydraFlare: pouring ? 0.28 : 0.5,
-      hydraLunge: pouring ? 0.32 : 0,
+      jawOpen: pouring ? 1.04 : slam > 0 ? lerp(0.3, 1.1, triumph) : 0.45 + closeK * 0.25,
+      hydraFlare: pouring ? 0.28 : lerp(0.5, 0.78, Math.max(coil * (1 - slam), triumph)),
+      hydraLunge: pouring ? -0.12 + gulp * 0.05 : -0.5 * coil * (1 - slam) + 0.5 * slam * (1 - slide) - 0.45 * triumph,
       gripPartner: gripW,
-      gripHigh: true,
+      gripInset: inset,
+      gripUnder: hoist * (1 - slam),
       clawCurl: 1.08,
+      // Reaches in with folded arms, drops them bent after the shove, then flexes both in triumph
+      armLPitch: lerp(-0.75, -1.45, triumph),
+      armRPitch: lerp(-0.6, -1.6, triumph),
+      armLRoll: lerp(0.45, 0.85, triumph),
+      armRRoll: lerp(-0.45, -0.85, triumph),
+      foreLPitch: lerp(-1.25, -1.15, triumph),
+      foreRPitch: lerp(-1.1, -1.35, triumph),
     };
+    // The rival claws at the Hydra's shoulders, loses its hold as it is drained and hangs with its arms trailing,
+    // clear of the Hydra's. The slam throws them out sideways.
+    const slack = smooth(clamp((p - 0.2) / 0.12, 0, 1));
+    const flung = (coil * 0.35 + slam) * (1 - 0.45 * smooth(post));
     vic.cinePose = {
-      pelvisY: -1.88,
-      torsoPitch: -0.28 - Math.abs(coilOsc) * 0.1 - blastK * 0.16,
-      headPitch: -0.44,
+      pelvisY: lerp(-1.6 * closeK, -0.5, hoist) - 1.4 * slam,
+      pelvisPitch: 0.1 * hoist * (1 - slam) - 0.22 * slide,
+      torsoPitch: -0.26 - 0.18 * drain * (1 - slam),
+      headPitch: -0.4 - 0.12 * drain + 0.4 * slide,
       headYaw: 0,
       jawOpen: 0.94,
-      gripPartner: gripW * 0.85,
+      legLPitch: -0.3 - 0.35 * (1 - drain),
+      legRPitch: -0.3 - 0.35 * (1 - drain),
+      gripPartner: seize * 0.85 * (1 - slack),
       gripHigh: true,
+      struggle: post > 0 ? 0.15 : lerp(1, 0.25, drain),
+      armLPitch: lerp(-0.95, 0.42, slack) - 0.6 * smooth(post),
+      armRPitch: lerp(-0.95, 0.56, slack) - 0.6 * smooth(post),
+      armLRoll: lerp(0.58, 0.36, slack) + 0.95 * flung,
+      armRRoll: lerp(-0.58, -0.44, slack) - 0.85 * flung,
+      foreLPitch: lerp(-0.35, -0.12, slack),
+      foreRPitch: lerp(-0.35, -0.2, slack),
     };
 
     if (pouring) dir.setCutsceneBeam(slot, 0xb668ff, 0xfff0d6, true, 1);
@@ -485,91 +557,88 @@ export function choreographBasiliskPowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   }
 
   if (pm.id === 'taro_tempest_bombardment') {
-    const closeK = smooth(clamp(p / 0.22, 0, 1));
-    const flurryU = clamp((p - 0.22) / 0.42, 0, 1);
-    const blastK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
+    // Left head, right head, crowned centre head, then all three strike as one before the tri-beam
+    const STEP = 1.4;
+    const closeK = smooth(clamp(p / 0.2, 0, 1));
+    const u = (p - 0.22) / 0.28;
+    const started = u > 0;
+    const heads = [strikeTrack(u, 3, 0), strikeTrack(u, 3, 1), strikeTrack(u, 3, 2)];
+    const f = flurry(u, 3);
+    const coil = smooth(clamp((p - 0.5) / 0.075, 0, 1));
+    const smash = Math.pow(clamp((p - 0.585) / (CLIMAX_P - 0.585), 0, 1), 1.6);
+    const post = clamp((p - CLIMAX_P) / 0.2, 0, 1);
+    const recover = smooth(clamp((p - 0.648) / 0.05, 0, 1));
+    const roar = smooth(clamp((p - 0.88) / 0.07, 0, 1));
 
-    const baseAtkX = dir.vic0.x - sinY * (11.2 * TITAN_SCALE);
-    const baseAtkZ = dir.vic0.z - cosY * (11.2 * TITAN_SCALE);
-    const driveDist = flurryU * 4.0;
-
-    atk.x = lerp(dir.atk0.x, baseAtkX, closeK) + sinY * driveDist;
-    atk.z = lerp(dir.atk0.z, baseAtkZ, closeK) + cosY * driveDist;
+    const vicDrive = started ? STEP * (f.landed > f.idx ? f.idx + launchOut((f.local - 0.68) / 0.32) : f.landed) : 0;
+    // A longer stride into the third blow, since both claws land square with no turned shoulder to add reach. The coil
+    // rocks back out of it.
+    const crowd = 1.1 * smooth(clamp((u * 3 - 2) / 0.6, 0, 1)) * (1 - coil);
+    const atkDrive = started ? STEP * lerp(Math.max(0, f.idx - 1), f.idx, smooth(clamp(f.local / 0.5, 0, 1))) + STEP * coil + crowd : 0;
+    const baseX = dir.vic0.x - sinY * (12.6 * TITAN_SCALE);
+    const baseZ = dir.vic0.z - cosY * (12.6 * TITAN_SCALE);
+    atk.x = lerp(dir.atk0.x, baseX, closeK) + sinY * atkDrive;
+    atk.z = lerp(dir.atk0.z, baseZ, closeK) + cosY * atkDrive;
     atk.y = lerp(dir.atk0.y, 0, closeK);
     atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, closeK);
 
-    vic.x = dir.vic0.x + sinY * (driveDist + blastK * 6.6);
-    vic.z = dir.vic0.z + cosY * (driveDist + blastK * 6.6);
-    vic.y = lerp(dir.vic0.y, 0, closeK);
+    vic.x = dir.vic0.x + sinY * (vicDrive + 9.4 * launchOut(post, 2.6));
+    vic.z = dir.vic0.z + cosY * (vicDrive + 9.4 * launchOut(post, 2.6));
+    vic.y = lerp(dir.vic0.y, 0, closeK) + 2.4 * groundBounce(post);
     vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), closeK);
 
-    if (p < 0.22) {
-      atk.cinePose = {
-        pelvisY: -0.95 * closeK,
-        torsoPitch: -0.24 * closeK,
-        headPitch: -0.32 * closeK,
-        jawOpen: 0.92 * closeK,
-        hydraFlare: 0.56,
-        armLPitch: lerp(-0.35, -1.45, closeK),
-        armRPitch: lerp(-0.35, -1.45, closeK),
-      };
-      vic.cinePose = { pelvisY: -1.65, torsoPitch: -0.18 * closeK, headPitch: -0.22 * closeK };
-    } else if (p < 0.64) {
-      const swing = Math.sin(flurryU * Math.PI * 4);
-      const blowIdx = Math.floor(flurryU * 4);
-      if (blowIdx !== dir._beatBlowIdx) {
-        dir._beatBlowIdx = blowIdx;
-        dir.fx?.burst(lerp(atk.x, vic.x, 0.56), 11.4, lerp(atk.z, vic.z, 0.56), {
-          count: 14,
-          colors: [0xc982ff, 0xffe4bd, 0x260a22],
-          speed: 21,
-          size: 0.8,
-          life: 0.44,
-          dirX: sinY,
-          dirZ: cosY,
-        });
-        dir.camera?.addShake(0.95);
-        dir.audio?.playImpact(0.92, 'hit');
-      }
-      const punchEnv = smooth(clamp(flurryU / 0.15, 0, 1)) * (1 - smooth(clamp((flurryU - 0.86) / 0.14, 0, 1)));
-      atk.cinePose = {
-        pelvisY: -1.32,
-        torsoPitch: 0.18,
-        torsoYaw: swing * 0.78,
-        headPitch: -0.12,
-        jawOpen: 0.92,
-        hydraFlare: 0.46,
-        hydraLunge: Math.abs(swing) * 0.55,
-        punchPartner: punchEnv,
-        punchSwing: swing,
-      };
-      vic.cinePose = {
-        pelvisY: -1.75 - Math.abs(swing) * 0.2,
-        torsoPitch: -0.22 - Math.abs(swing) * 0.16,
-        torsoYaw: -swing * 0.48,
-        torsoRoll: swing * 0.22,
-        headPitch: -0.35,
-        jawOpen: 0.88,
-      };
-    } else {
-      const roarK = smooth(clamp((p - 0.64) / 0.16, 0, 1));
-      const settleOut = 1 - smooth(clamp((p - 0.84) / 0.16, 0, 1));
-      const roarArm = lerp(-0.42, lerp(-0.95, -1.75, roarK), settleOut);
-      atk.cinePose = {
-        pelvisY: lerp(-1.32, -0.75, roarK),
-        torsoPitch: lerp(0.24, 0.14, 1 - settleOut),
-        headPitch: -0.18,
-        headYaw: 0,
-        armLPitch: roarArm,
-        armRPitch: roarArm,
-        hydraFlare: 0.26,
-        hydraLunge: 0.38 * settleOut,
-        jawOpen: 0.32 + 0.74 * settleOut,
-      };
-      vic.cinePose = { pelvisY: -2.05, pelvisPitch: -0.36, torsoPitch: -0.32 };
-      if (p < 0.88) dir.setCutsceneBeam(slot, 0xb668ff, 0xfff0d6, false, 1);
-      else dir.clearCutsceneBeam(slot);
-    }
+    if (f.landed > 0 && started) dir.landBeat(f.landed, { side: [1, -1, 0][f.landed - 1], power: 0.75 + 0.2 * f.landed });
+    if (post >= 0.62) dir.landBeat(10, { ground: true, power: 0.9 });
+
+    // The body follows whichever head is striking
+    const bite = Math.max(0, ...heads);
+    const wind = Math.max(0, -Math.min(...heads) / 0.16);
+    const tri = -coil * (1 - smash) + smash * (1 - recover);
+    const hurt = f.landed / 3;
+    // Left claw, right claw, then both: each folds back beside the chest, swipes in with its own head, and returns
+    // to a bent guard. Both load up for the coil and drive in together on the smash.
+    const claw = (/** @type {number} */ own) => {
+      const blow = own + heads[2];
+      const free = CLAW_GUARD + (blow < 0 ? CLAW_GUARD * 6 : 1 - CLAW_GUARD) * blow;
+      return lerp(free * (1 - coil), 1, smash);
+    };
+    const claws = smooth(clamp((p - 0.12) / 0.08, 0, 1)) * (1 - recover);
+    atk.cinePose = {
+      pelvisY: -0.95 * closeK - 0.35 * bite + 0.55 * coil * (1 - smash) - 1.0 * smash * (1 - recover),
+      pelvisZ: 0.45 * bite + 0.2 * Math.max(0, tri),
+      torsoPitch: started ? 0.06 + 0.2 * bite - 0.12 * wind + (tri < 0 ? 0.42 : 0.16) * tri - 0.34 * roar : -0.24 * closeK,
+      torsoYaw: 0.34 * (heads[1] - heads[0]),
+      headPitch: started ? -0.12 - 0.14 * roar : -0.32 * closeK,
+      headYaw: 0,
+      neckLunge: heads[2] * (heads[2] < 0 ? 3 : 1) + (tri < 0 ? 1.1 : 0.7) * tri,
+      hydraL: heads[0] * (heads[0] < 0 ? 4 : 1) + 1.1 * tri,
+      hydraR: heads[1] * (heads[1] < 0 ? 4 : 1) + 1.1 * tri,
+      hydraFlare: lerp(0.56, 0.3, recover) + 0.42 * roar,
+      hydraLunge: 0.34 * recover * (1 - roar) - 0.4 * roar,
+      jawOpen: started ? lerp(0.62, 1.06, Math.max(coil * (1 - smash), recover)) : 0.92 * closeK,
+      strikePartner: claws,
+      strikeL: claw(heads[0]),
+      strikeR: claw(heads[1]),
+      // Runs in with folded arms, braces them against the kick of the tri-beam, then throws them open in the roar
+      armLPitch: lerp(lerp(-0.35, -0.9, closeK), -0.55, recover) - 0.75 * roar,
+      armRPitch: lerp(lerp(-0.35, -0.9, closeK), -0.7, recover) - 0.6 * roar,
+      armLRoll: lerp(0.42, 0.6, recover) + 0.2 * roar,
+      armRRoll: lerp(-0.42, -0.6, recover) - 0.2 * roar,
+      foreLPitch: lerp(lerp(-0.6, -1.6, closeK), -1.35, recover) + 0.45 * roar,
+      foreRPitch: lerp(lerp(-0.6, -1.6, closeK), -1.2, recover) + 0.3 * roar,
+    };
+    vic.cinePose =
+      p < CLIMAX_P
+        ? {
+            pelvisY: -1.2 * closeK - 0.6 * hurt,
+            torsoPitch: -0.16 * closeK - 0.12 * hurt,
+            headPitch: -0.22 * closeK - 0.12 * hurt - 0.1 * coil,
+            jawOpen: 0.6 + 0.3 * hurt,
+            struggle: lerp(0.8, 0.3, hurt),
+          }
+        : { pelvisY: -2.05, pelvisPitch: -0.36 * launchOut(post), torsoPitch: -0.32, headPitch: 0.08 };
+    if (p >= 0.7 && p < 0.88) dir.setCutsceneBeam(slot, 0xb668ff, 0xfff0d6, false, 1);
+    else dir.clearCutsceneBeam(slot);
     return true;
   }
 

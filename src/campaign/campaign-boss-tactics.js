@@ -384,7 +384,7 @@ export function stepC5WardenNova(g, dir, y, cuts, clk, dt) {
     g.audio.playRoar('yogurt_yeti', 1.14);
     g.hud.world?.spawnWorldBark?.(y, '❄ BREAK MY MUZZLE, TORTOISE—PLEASE!!', 'alert', 3.0);
     if (cuts.warden_overclock) dir.cutIn?.trigger?.(cuts.warden_overclock);
-    g.hud.showCallout('WARDEN HARNESS OVERCLOCK!', 'Shock-Collar Nova Charging (0.85s) — Dodge & Trigger [F] Broiler Surge!', '#ff9654');
+    g.hud.showCallout('Glacier Parfait is overloading', 'Dodge the blast, then light the broiler with {grapple}', '#ff9654');
   }
 }
 

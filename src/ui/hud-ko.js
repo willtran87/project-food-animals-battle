@@ -86,18 +86,18 @@ export function describeUnveiledEndgame(player, rivals, lockedRival, arenaLabel 
   const livingRivals = rivals.filter((r) => r.isAlive);
   const ranked = rankBrawlFighters(player, rivals);
   const playerRankIdx = Math.max(0, ranked.indexOf(player));
-  const ordinals = ['1ST PLACE', '2ND PLACE', '3RD PLACE', '4TH PLACE'];
-  const playerPlace = ordinals[playerRankIdx] || 'FALLEN';
+  const ordinals = ['1st', '2nd', '3rd', '4th'];
+  const playerPlace = ordinals[playerRankIdx] || 'last';
 
   let specText = '';
   if (livingRivals.length >= 3) {
-    specText = `${livingRivals.length} Clashing: ${livingRivals.map((r) => r.spec.name).join(' • ')}`;
+    specText = `Still fighting: ${livingRivals.map((r) => r.spec.name).join(', ')}`;
   } else if (livingRivals.length === 2) {
-    specText = `Showdown: ${livingRivals[0].spec.name} vs. ${livingRivals[1].spec.name}`;
+    specText = `Final two: ${livingRivals[0].spec.name} vs. ${livingRivals[1].spec.name}`;
   } else if (livingRivals.length === 1) {
-    specText = `${livingRivals[0].spec.name} Stands Victorious!`;
+    specText = `${livingRivals[0].spec.name} wins!`;
   } else {
-    specText = 'Mutual Double Knockout!';
+    specText = 'Nobody is left standing';
   }
 
   const felledInfo = /** @type {{ name?: string, move?: string } | null} */ (/** @type {any} */ (player).felledBy || null);
@@ -115,11 +115,11 @@ export function describeUnveiledEndgame(player, rivals, lockedRival, arenaLabel 
       specText,
       featuredId: player.spec.id,
       accentHex: player.spec.themeColor || 0xffd464,
-      kicker: isDuel ? 'VICTORY • 1 VS 1 APEX DUEL' : 'VICTORY • 1ST PLACE APEX CHAMPION',
-      koTitle: `${player.spec.name.toUpperCase()} STANDS SUPREME`,
+      kicker: 'Victory',
+      koTitle: `${player.spec.name} stands supreme`,
       koSub: isDuel
-        ? `Defeated ${rivals[0]?.spec.name || 'their rival'} across ${arenaLabel} with ${hpPct}% Vitality remaining!`
-        : `Outlasted ${rivals.map((r) => r.spec.name).join(', ')} across ${arenaLabel}!`,
+        ? `Defeated ${rivals[0]?.spec.name || 'their rival'} in ${arenaLabel} with ${hpPct}% health to spare.`
+        : `Outlasted ${rivals.map((r) => r.spec.name).join(', ')} in ${arenaLabel}.`,
     };
   }
 
@@ -131,9 +131,9 @@ export function describeUnveiledEndgame(player, rivals, lockedRival, arenaLabel 
       specText,
       featuredId: champ.spec.id,
       accentHex: 0xff6248,
-      kicker: isDuel ? 'DEFEAT • 1 VS 1 APEX DUEL' : `DEFEAT • ${playerPlace} FINISH`,
-      koTitle: `DEFEAT — ${champ.spec.name.toUpperCase()} PREVAILS`,
-      koSub: `${felledClause} • ${champ.spec.name} claimed ${arenaLabel} (${champHpPct}% Vitality left).`,
+      kicker: isDuel ? 'Defeat' : `Defeat, ${playerPlace} place`,
+      koTitle: `${champ.spec.name} wins`,
+      koSub: `${felledClause}. ${champ.spec.name} finished with ${champHpPct}% health.`,
     };
   }
 
@@ -142,8 +142,8 @@ export function describeUnveiledEndgame(player, rivals, lockedRival, arenaLabel 
     specText,
     featuredId: player.spec.id,
     accentHex: 0xffa858,
-    kicker: 'DOUBLE KO • NO SURVIVORS',
-    koTitle: 'MUTUAL ANNIHILATION',
+    kicker: 'Double knockout',
+    koTitle: 'Nobody wins',
     koSub: `Both ${player.spec.name} and ${(lockedRival || rivals[0] || player).spec.name} collapsed together in ${arenaLabel}.`,
   };
 }
@@ -155,7 +155,7 @@ export function describeUnveiledEndgame(player, rivals, lockedRival, arenaLabel 
  */
 export function renderUnveiledStandingsHtml(player, rivals) {
   const ranked = rankBrawlFighters(player, rivals);
-  const places = ['1ST', '2ND', '3RD', '4TH'];
+  const places = ['1st', '2nd', '3rd', '4th'];
   let maxDmg = 1;
   for (const f of ranked) {
     if ((f.damageDealt || 0) > maxDmg) maxDmg = f.damageDealt || 0;
@@ -163,13 +163,13 @@ export function renderUnveiledStandingsHtml(player, rivals) {
 
   const headerHtml = `
     <div class="sb-header">
-      <span>RANK</span>
-      <span>CHAMPION</span>
-      <span>STATUS</span>
-      <span>DAMAGE DEALT</span>
+      <span>Rank</span>
+      <span>Titan</span>
+      <span>Health</span>
+      <span>Damage dealt</span>
       <span class="sb-num-hdr">KOs</span>
-      <span class="sb-num-hdr">ARMOR</span>
-      <span class="sb-num-hdr">TECHNIQUE</span>
+      <span class="sb-num-hdr">Armor</span>
+      <span class="sb-num-hdr">Technique</span>
     </div>
   `;
 
@@ -186,22 +186,22 @@ export function renderUnveiledStandingsHtml(player, rivals) {
       const grabs = f.grappleCount || 0;
       const finishers = /** @type {any} */ (f).powerMoveCount || 0;
       const techParts = [];
-      if (parries > 0) techParts.push(`${parries} Parry`);
-      if (grabs > 0) techParts.push(`${grabs} Grab`);
-      if (finishers > 0) techParts.push(`${finishers} Finisher`);
-      const techText = techParts.length > 0 ? techParts.join(' • ') : '0 Counters';
+      if (parries > 0) techParts.push(`${parries} parried`);
+      if (grabs > 0) techParts.push(`${grabs} grabbed`);
+      if (finishers > 0) techParts.push(`${finishers} finished`);
+      const techText = techParts.length > 0 ? techParts.join(', ') : '–';
 
       const statusHtml = f.isAlive
-        ? `<span class="sb-status sb-alive">${isWinner ? '★ ' : ''}${hpPct}% HP (${Math.ceil(f.hp).toLocaleString('en-US')})</span>`
-        : `<span class="sb-status sb-felled">FELLED</span>`;
+        ? `<span class="sb-status sb-alive">${hpPct}%</span>`
+        : `<span class="sb-status sb-felled">Down</span>`;
 
       return `
         <div class="sb-row ${isP ? 'sb-you' : ''} ${isWinner ? 'sb-victor' : ''} ${!f.isAlive ? 'sb-dead' : ''}" style="--row-theme:${themeCss}">
-          <span class="sb-rank">${isWinner ? '★ 1ST' : places[idx] || ''}</span>
+          <span class="sb-rank">${places[idx] || ''}</span>
           <span class="sb-champ">
             <span class="crest-slot sb-crest">${TITAN_CRESTS[f.spec.id] || ''}</span>
             <span class="sb-name">${f.spec.name}</span>
-            ${isP ? '<span class="sb-you-pill">YOU</span>' : ''}
+            ${isP ? '<span class="sb-you-pill">You</span>' : ''}
           </span>
           ${statusHtml}
           <span class="sb-dmg-cell">
@@ -253,7 +253,7 @@ export function syncPostMatchHud(hud, p) {
     hud._setText(u.specMatchup, endCopy.specText);
     if (u.btnSpecFf) {
       hud._setClass(u.btnSpecFf, 'active', p.fastForward);
-      if (u.lblSpecFf) hud._setText(u.lblSpecFf, p.fastForward ? '2x Speed: ON' : '2x Speed');
+      if (u.lblSpecFf) hud._setText(u.lblSpecFf, p.fastForward ? 'Normal speed' : 'Fast forward');
     }
   }
 
@@ -285,13 +285,13 @@ export function syncPostMatchHud(hud, p) {
   }
 
   if (u.lblKoInspect) {
-    hud._setText(u.lblKoInspect, hud.koInspectArena ? 'Show Results' : 'Inspect Arena');
+    hud._setText(u.lblKoInspect, hud.koInspectArena ? 'Show results' : 'Look around');
   }
   if (u.btnKoInspect) {
     hud._setClass(u.btnKoInspect, 'active', Boolean(hud.koInspectArena));
   }
   if (u.btnKoCollapse) {
-    hud._setText(u.btnKoCollapse, hud.koStatsCollapsed ? '▲ Expand Standings' : '▼ Compact Dock');
+    hud._setText(u.btnKoCollapse, hud.koStatsCollapsed ? 'Show standings' : 'Hide standings');
   }
 
   let brokenEnemyZones = 0;
@@ -310,11 +310,11 @@ export function syncPostMatchHud(hud, p) {
   hud._setText(u.stTime, formatMatchClock(p.resolver.clockTime));
   hud._setText(
     u.stHp,
-    p.player.isAlive ? `${Math.max(1, Math.round(p.pHpRatio * 100))}% (${Math.ceil(p.player.hp).toLocaleString('en-US')})` : 'FELLED (0%)'
+    p.player.isAlive ? `${Math.max(1, Math.round(p.pHpRatio * 100))}%` : 'Down'
   );
-  hud._setText(u.stCity, p.totalBlds > 0 ? `${p.destroyedBlds}/${p.totalBlds} (${cityPct}%)` : `${p.destroyedBlds}`);
-  hud._setText(u.stArmor, `${brokenEnemyZones}/${totalEnemyZones} Plates`);
-  hud._setText(u.stTech, `${parries}P • ${grabs}G • ${finishers}F`);
+  hud._setText(u.stCity, p.totalBlds > 0 ? `${cityPct}%` : `${p.destroyedBlds}`);
+  hud._setText(u.stArmor, `${brokenEnemyZones} of ${totalEnemyZones}`);
+  hud._setText(u.stTech, `${parries}, ${grabs}, ${finishers}`);
 
   for (const btn of u.koSwapButtons || []) {
     hud._setClass(btn, 'active', btn.dataset.koTitan === p.player.spec.id);

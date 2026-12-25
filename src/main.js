@@ -7,6 +7,7 @@ import { InputManager } from './core/input.js';
 import { PixelRenderer } from './core/pixel.js';
 import { KaijuAudio } from './core/audio.js';
 import { FxManager } from './gfx/fx.js';
+import { flashLightning } from './gfx/weather.js';
 import { setWindSway } from './gfx/build.js';
 import { ensureTortoiseShellJetMeshes } from './gfx/weapon-ribbons.js';
 import { CityArena } from './world/city.js';
@@ -35,11 +36,16 @@ import {
 import { MinionManager } from './combat/minions.js';
 import { PowerMoveDirector } from './combat/powermoves.js';
 import { KaijuRivalAI } from './combat/ai.js';
+import { softenBlows } from './combat/difficulty.js';
+import { Practice, isDuel } from './combat/practice.js';
 import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { parseInitialBootParams, runInitialBootSequence } from './ui/boot-loader.js';
+import { PadMenu } from './ui/pad-menu.js';
+import { PracticePanel } from './ui/practice-panel.js';
 import { TunePanel } from './ui/tunepanel.js';
-import { CampaignDirector } from './campaign/campaign-director.js';
+import { ColdOpen } from './ui/cold-open.js';
+import { StoryDirector } from './campaign/story-director.js';
 import { getUnlockedSkirmishArenas } from './campaign/campaign-boss-ai.js';
 
 class KaijuBattleGame {
@@ -47,6 +53,7 @@ class KaijuBattleGame {
     const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game-canvas'));
     const uiRoot = /** @type {HTMLElement} */ (document.getElementById('ui-root'));
     this._uiRoot = uiRoot;
+    this.coldOpen = new ColdOpen(this);
 
     this.scene = new THREE.Scene();
     this.pixel = new PixelRenderer(canvas);
@@ -139,7 +146,7 @@ class KaijuBattleGame {
         if (picked && picked.isAlive && picked !== this.rival) {
           this.rival = picked;
           this.player._preferredTarget = picked;
-          this.hud.showCallout('TARGET LOCKED', picked.spec.name, '#ffd36e');
+          this.hud.showCallout('New target', picked.spec.name, '#ffd36e');
         }
       },
       onRematch: () => (this.campaign?.active ? this.campaign.retryCurrentCourse() : this.resetMatch()),
@@ -149,10 +156,10 @@ class KaijuBattleGame {
         } else if (act === 'full-reset') {
           if (btn.dataset.armed !== '1') {
             btn.dataset.armed = '1';
-            btn.textContent = 'Confirm Full Game Reset?';
+            btn.textContent = 'Click again to erase everything';
           } else {
             btn.dataset.armed = '0';
-            btn.textContent = 'Reset Progress & Restart Game';
+            btn.textContent = 'Erase all story progress';
             this.campaign.clearProgressAndRestart(false, true);
           }
         }
@@ -162,8 +169,8 @@ class KaijuBattleGame {
       onToggleMute: () => {
         const muted = this.audio.toggleMute();
         this.hud.showCallout(
-          muted ? 'AUDIO MUTED' : 'AUDIO ACTIVE',
-          muted ? 'Press [M] to unmute' : 'Procedural Kaiju WebAudio online',
+          muted ? 'Sound off' : 'Sound on',
+          muted ? 'Press {mute} to turn it back on' : '',
           '#c8dcff'
         );
       },
@@ -251,7 +258,8 @@ class KaijuBattleGame {
     const { initialTitan, initialArena, initialMode, initialRival, skipTitle, menuMode } = boot;
     this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
     this.preferredDuelRivalId = initialRival;
-    this.campaign = new CampaignDirector(this, uiRoot);
+    this.campaign = new StoryDirector(this, uiRoot);
+    this.practice = new Practice(this, new PracticePanel(uiRoot));
 
     this.held = false;
     this._shadersWarmed = false;
@@ -280,10 +288,16 @@ class KaijuBattleGame {
           this.pixel.render(this.scene, 1 / 60);
         }
       },
+      prepareBattle: () => {
+        const menu = this.titleMenu;
+        const art = menu.selectedMode === 'campaign' ? this.campaign.preloadStory(menu.selectedId) : null;
+        const warm = this._shadersWarmed ? null : this.warmShadersAsync((k) => menu.showProgress(k));
+        return art || warm ? Promise.all([art, warm]) : null;
+      },
       onStartBrawl: (id, arenaId, mode, rivalId) => {
         this.ensureShadersWarmed();
         if (mode === 'campaign') {
-          this.campaign.startCourse(0, false);
+          this.campaign.startStory(id);
           this.pixel.render(this.scene, 1 / 60);
           return;
         }
@@ -305,11 +319,13 @@ class KaijuBattleGame {
       onToggleTune: () => this.tunePanel.toggle(),
       isOverlayBlocked: () => this.campaign.isModalOverlayOpen(),
       onOpenArchive: () => this.campaign.openArchiveModal('title'),
+      onPlayFilm: () => this.coldOpen.replay(),
       onResetCampaign: () => {
         this.campaign.clearProgressAndRestart(false, false);
       },
     });
 
+    this.padMenu = new PadMenu(this);
     runInitialBootSequence(this, boot);
 
     this._loop = this._loop.bind(this);
@@ -409,7 +425,7 @@ class KaijuBattleGame {
     const wantRivalId = rivalId || this.preferredDuelRivalId;
     const explicit = wantRivalId ? allOthers.find((r) => r.spec.id === wantRivalId) : null;
     const primary = explicit || allOthers[0];
-    if (this.battleMode === 'duel_1v1') {
+    if (isDuel(this.battleMode)) {
       this.rivals = [primary];
       this.rival = primary;
       this.preferredDuelRivalId = primary.spec.id;
@@ -434,29 +450,29 @@ class KaijuBattleGame {
         this.pixel.applyArenaLighting(ARENA_SPECS.downtown_bayfront.lighting, 'downtown_bayfront');
       }
     }
-    this.battleMode = mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    this.battleMode = isDuel(mode) ? mode : 'four_way_ffa';
     if (rivalId) this.preferredDuelRivalId = rivalId;
     this.selectPlayerTitan(this.player.spec.id, rivalId || this.rival?.spec.id);
     this.hud.showCallout(
-      this.battleMode === 'duel_1v1' ? '1 VS 1 APEX DUEL' : '4-WAY CONTAINMENT BRAWL',
-      this.battleMode === 'duel_1v1'
+      { duel_1v1: '1v1 duel', practice: 'Practice' }[this.battleMode] || '4-way brawl',
+      isDuel(this.battleMode)
         ? `${this.player.spec.name} vs. ${this.rival.spec.name}`
-        : 'All 4 Food-Animal Titans Unleashed!',
+        : 'Last one standing wins',
       '#ffd86e'
     );
   }
 
   toggleBattleMode() {
-    this.setBattleMode(this.battleMode === 'duel_1v1' ? 'four_way_ffa' : 'duel_1v1');
+    this.setBattleMode(isDuel(this.battleMode) ? 'four_way_ffa' : 'duel_1v1');
   }
 
   cycleRivalTitan() {
-    if (this.battleMode === 'duel_1v1') {
+    if (isDuel(this.battleMode)) {
       const others = this.roster.filter((f) => f !== this.player);
       const curIdx = others.indexOf(this.rival);
       const nextRival = others[(curIdx + 1) % others.length];
       this.selectPlayerTitan(this.player.spec.id, nextRival.spec.id);
-      this.hud.showCallout('1V1 RIVAL SELECTED', `${this.player.spec.name} vs. ${nextRival.spec.name}`, '#ffd36e');
+      this.hud.showCallout('New rival', `${this.player.spec.name} vs. ${nextRival.spec.name}`, '#ffd36e');
       return;
     }
     const living = this.rivals.filter((r) => r.isAlive);
@@ -468,7 +484,7 @@ class KaijuBattleGame {
       this.rival = living[(curIdx + 1) % living.length];
     }
     this.player._preferredTarget = this.rival;
-    this.hud.showCallout('TARGET LOCKED', this.rival.spec.name, '#ffd36e');
+    this.hud.showCallout('New target', this.rival.spec.name, '#ffd36e');
   }
 
   _syncActiveRoster() {
@@ -518,10 +534,10 @@ class KaijuBattleGame {
     const livingTotal = (this.player.isAlive ? 1 : 0) + this.rivals.filter((r) => r.isAlive).length;
     if (livingTotal <= 1) return;
     this.hud.showCallout(
-      this.input.lockedOn ? 'RIVAL TARGET LOCK' : 'MOUSE POINTER GUIDE',
+      this.input.lockedOn ? 'Locked on' : 'Free aim',
       this.input.lockedOn
-        ? `Locked onto ${this.rival.spec.name} — Press [Tab] for Mouse Pointer`
-        : 'Free Movement + Mouse Cursor Aiming — Press [Tab] to Lock On',
+        ? `You face ${this.rival.spec.name}. {lock} for free aim`
+        : 'Aim with the mouse. {lock} to lock on',
       '#9ef4ff'
     );
   }
@@ -552,6 +568,7 @@ class KaijuBattleGame {
       this.player.isAlive && !this.titleMenu.isOpen && this.player.boil >= 99 ? 1.0 : 0,
       this.player.spec.themeColor || 0xffb838
     );
+    this.practice.step(dt);
     this.hud.update(this.player, this.rivals, this.resolver, dt, this.rival, this._hudCtx);
   }
 
@@ -587,7 +604,7 @@ class KaijuBattleGame {
       updateTitanAnimation(f, 1 / 60, null);
     }
     this._prevAlive = this.activeRoster.map((f) => f.isAlive);
-    this.minions.reset(this.activeRoster);
+    this.minions.reset(this.battleMode === 'practice' ? [this.player] : this.activeRoster);
     this.soulsCam.snapTo(this.player, this.rivals);
     this.pixel.syncOrthoFrustumAndSnap();
     this.input.combatInputCount = 0;
@@ -602,15 +619,8 @@ class KaijuBattleGame {
     }
     this.hud.clearCallouts();
     const ar = ARENA_SPECS[this.city.arenaId] || ARENA_SPECS.downtown_bayfront;
-    const modeTitle =
-      this.battleMode === 'duel_1v1'
-        ? `1 VS 1 APEX DUEL // ${ar.name.toUpperCase()}`
-        : `${ar.name.toUpperCase()} // ${ar.timeLabel.toUpperCase()}`;
-    const modeSub =
-      this.battleMode === 'duel_1v1'
-        ? `${this.player.spec.name} vs. ${this.rival.spec.name}  •  ${ar.hookLabel}`
-        : ar.hookLabel;
-    this.hud.showStandoffBanner(modeTitle, modeSub);
+    const modeSub = isDuel(this.battleMode) ? `${this.player.spec.name} vs. ${this.rival.spec.name}` : ar.timeLabel;
+    this.hud.showStandoffBanner(ar.name.toUpperCase(), modeSub);
   }
 
   tryExecution(actor, target) {
@@ -693,15 +703,16 @@ class KaijuBattleGame {
       if (pmAtk && pmVic) enforce3DPairClearance(pmAtk, pmVic);
       this.minions.updateDuringPowerMove(unscaledDt, pmAtk, pmVic);
       this.powerDirector.resolve3DCityImpact();
-      this.city.update(unscaledDt);
-      this.hazards.update(unscaledDt);
-      this.fx.update(unscaledDt);
+      const wDt = this.powerDirector.worldDt(unscaledDt);
+      this.city.update(wDt);
+      this.hazards.update(wDt);
+      this.fx.update(wDt);
       this.powerDirector.syncBeams(this.activeRoster);
       this.soulsCam.update(this.player, this.rivals, true, 0, unscaledDt);
       this.audio?.setListener?.(this.soulsCam.look.x, this.soulsCam.look.z, Math.cos(this.soulsCam.yaw), -Math.sin(this.soulsCam.yaw));
       this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
       this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
-      this._flashLightning();
+      flashLightning(this);
       this._updateThreeWayOcclusion(unscaledDt);
       this._syncHud(unscaledDt);
       return;
@@ -718,7 +729,8 @@ class KaijuBattleGame {
     const r1 = this.rivals[1];
     const r2 = this.rivals[2];
 
-    this._handlePlayerCommands();
+    softenBlows(this);
+    processPlayerCombatCommands(this);
     const campTeam = this.battleMode === 'campaign';
     this.resolver.campaignMode = campTeam;
     const aiCmdA = r0
@@ -851,31 +863,20 @@ class KaijuBattleGame {
     this.pixel.updateShadowFocus(this.soulsCam.look.x, this.soulsCam.look.z);
     this.fx.setWeatherFocus(this.soulsCam.look.x, this.soulsCam.look.z, this.soulsCam.yaw);
     if (this.fx.weather) setWindSway(this.fx.weather.windX * 0.035, this.fx.weather.windZ * 0.035);
-    this._flashLightning();
+    flashLightning(this);
 
     this._updateThreeWayOcclusion(unscaledDt);
     this._syncHud(unscaledDt);
   }
 
-  _flashLightning() {
-    if (!(this.fx.weather?.lightningPulse > 0)) return;
-    const isCit = this.city?.arenaId === 'capital_processing_citadel';
-    const col = isCit ? 0xff6a28 : 0xc8e4ff;
-    this.pixel.triggerFlash(isCit ? 0.09 : 0.11, col);
-    this.pixel.pulseWorldLight(this.soulsCam.look.x, isCit ? 22 : 26, this.soulsCam.look.z, col, isCit ? 1.35 : 1.4);
-    if (!isCit) this.audio.playThunderRoll?.();
-  }
-
-  _handlePlayerCommands() {
-    processPlayerCombatCommands(this);
-  }
-
   /** @param {number} now */
   _loop(now) {
     requestAnimationFrame(this._loop);
-    const dt = Math.min(0.05, (now - this._lastRaf) / 1000);
+    // The first frame can be stamped before a slow start ends
+    const dt = Math.max(0, Math.min(0.05, (now - this._lastRaf) / 1000));
     this._lastRaf = now;
-    if (this.held) return;
+    this.padMenu.frame();
+    if (this.held || this.coldOpen.active) return;
     if (this.campaign.isModalOverlayOpen()) {
       this.campaign.update(dt);
       this.tunePanel.tickFps(dt);

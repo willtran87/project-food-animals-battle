@@ -33,14 +33,14 @@ export function getBuildingIntegrity(bld) {
 }
 
 /** Resolve punchy comic onomatopoeia for building/objective demolitions by material kind.
- * @param {string} [kind=''] @param {string} [fallback='BREACHED!'] */
-export function getMaterialComicStamp(kind = '', fallback = 'BREACHED!') {
+ * @param {string} [kind=''] @param {string} [fallback='CRASH!'] */
+export function getMaterialComicStamp(kind = '', fallback = 'CRASH!') {
   if (kind === 'nursery_pen') return 'CAGE-FREE!!';
-  if (kind === 'hatchery_manifold') return 'COOLANT-BLOW!!';
+  if (kind === 'hatchery_manifold') return 'FSSSH!!';
   if (kind === 'power_substation' || kind === 'ark_umbilical_pylon' || kind === 'radar_mast' || kind === 'proto_warframe_turret' || kind === 'skyrail_span') return 'KA-ZAP!!';
-  if (kind === 'cryo_warehouse' || kind === 'desalination_tower' || kind === 'ark_train_loader' || kind === 'seawall_gate') return 'CRYO-CRACK!!';
-  if (kind === 'cloning_vat' || kind === 'geodesic_dome' || kind === 'seed_greenhouse' || kind === 'nutrient_silo' || kind === 'agri_lab') return 'BIO-SHATTER!!';
-  if (kind === 'pagoda_tower' || kind === 'market_hall' || kind === 'tea_vat_pavilion' || kind === 'torii_gate' || kind === 'floating_teahouse' || kind === 'world_tree') return 'TIMBER-CRASH!!';
+  if (kind === 'cryo_warehouse' || kind === 'desalination_tower' || kind === 'ark_train_loader' || kind === 'seawall_gate') return 'KRAK!!';
+  if (kind === 'cloning_vat' || kind === 'geodesic_dome' || kind === 'seed_greenhouse' || kind === 'nutrient_silo' || kind === 'agri_lab') return 'SPLOOSH!!';
+  if (kind === 'pagoda_tower' || kind === 'market_hall' || kind === 'tea_vat_pavilion' || kind === 'torii_gate' || kind === 'floating_teahouse' || kind === 'world_tree') return 'TIMBERRR!!';
   if (kind === 'broiler_gantry' || kind === 'dragon_wok' || kind === 'gantry_crane') return 'SKRA-KOOM!!';
   return fallback || 'KRA-SHATTER!!';
 }
@@ -162,7 +162,7 @@ export function stepFallenCenterpieceCrown(mgr, mesh, fallYaw, flagKey, hex, ros
       const d = Math.hypot(f.x - cx, f.z - cz);
       if (d <= 11.5 + f.spec.radius) {
         if (isFighterEvading(f)) {
-          rewardHazardEvade(mgr, f, 'Centerpiece Collapse', clockTime);
+          rewardHazardEvade(mgr, f, 'the collapse', clockTime);
           continue;
         }
         const dd = d || 1;
@@ -505,7 +505,8 @@ export function emitSetpieceBreakFx(mgr, x, z, y, kind, hex, popup, opts = {}) {
   mgr.city?.debris?.scatterAt?.(x, z, dx, dz, (opts.scarR ?? 6.8) * 1.4, 1.35);
   mgr.fx?.weather?.pulseGust?.(dx, dz, 18);
   mgr.camera?.addDestructionPulse?.(x, z, opts.shake ?? 0.95, opts.rumble ?? 0.85, 1.6, 0.012);
-  if (popup) mgr.hud?.world?.spawnStructPopup?.(x, Math.max(7, y + 2), z, popup, hex);
+  // The big one-off events, such as the train derailing, always get their word
+  if (popup) mgr.hud?.world?.spawnStructPopup?.(x, Math.max(7, y + 2), z, popup, hex, (opts.shake ?? 0) > 1.1 ? 0 : undefined);
   if (opts.breakerSlot === 0) mgr.hud?.recordDemolitionEvent?.(1);
 }
 
@@ -529,7 +530,7 @@ export function emitWallSplatFx(resolver, f, shiftX, shiftZ, hitBuilding, attack
   resolver.city?.debris?.spawnArchitecturalDebris?.(kind, f.x, 6.5, f.z, 3.5, 3.5, Math.sign(rx), Math.sign(rz), 7, 3);
   resolver.camera?.addDestructionPulse?.(f.x, f.z, 1.25, 0.75, 1.1, 0.01);
   resolver.audio?.playMaterialDestruction?.(kind, 0.95, f.x, f.z);
-  resolver.hud?.world?.spawnStructPopup?.(f.x, 9.5, f.z, 'WALL-SPLAT!!', matFx.lightHex);
+  resolver.hud?.world?.spawnStructPopup?.(f.x, 9.5, f.z, 'SPLAT!!', matFx.lightHex);
   const bSlot = typeof attackerSlot === 'number' ? attackerSlot : (/** @type {any} */ (f)._lastAttackerSlot ?? hitBuilding?._lastBreakerSlot ?? (f.slot !== 0 ? 0 : -1));
   if (bSlot === 0 && f.slot !== 0) resolver.hud?.recordDemolitionEvent?.(1);
 }
@@ -551,7 +552,7 @@ export function emitGrappleDemolitionFx(resolver, hitBld, driver, _pinned, x, z,
   resolver.audio?.playMaterialDestruction?.(kind, 0.96, x, z);
   resolver.audio?.playCollapse?.(0.9, x, z);
   if (driver?.slot === 0) {
-    resolver.hud?.world?.spawnStructPopup?.(x, 9.5, z, label || getMaterialComicStamp(kind, 'CRUSHED!!'), matFx.lightHex);
+    resolver.hud?.world?.spawnStructPopup?.(x, 9.5, z, label || getMaterialComicStamp(kind, 'CRUNCH!!'), matFx.lightHex);
     resolver.hud?.recordDemolitionEvent?.(1);
   }
 }
@@ -564,7 +565,7 @@ export function emitCenterpieceShockwave(mgr, x, z, hex, breakerArg = null, matK
   mgr.fx.ring(x, z, 3.2, 26.5, hex, 0.72);
   mgr.fx.dustPlume(x, z, 14, 14.0);
   mgr.audio?.playSlabSlam?.(3, x, z, matKind);
-  emitSetpieceBreakFx(mgr, x, z, 5.5, matKind, hex, 'CENTERPIECE FELLED!!', { sw: 0.036, flash: 0.12, scarR: 9.2, debCount: 0, shake: 1.45, rumble: 1.45 });
+  emitSetpieceBreakFx(mgr, x, z, 5.5, matKind, hex, 'KRA-THOOM!!', { sw: 0.036, flash: 0.12, scarR: 9.2, debCount: 0, shake: 1.45, rumble: 1.45 });
   const roster = mgr._lastRoster || [];
   let breaker = breakerArg;
   let bestD = Infinity;

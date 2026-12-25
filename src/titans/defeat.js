@@ -190,25 +190,23 @@ export function stepFighterDefeatFX(fighter, resolver, dt) {
       resolver.audio?.playRoar?.(fighter.spec.id, 1.02);
       const isHydra = fighter.spec.id === 'boba_basilisk';
       resolver.onCombatCallout?.(
-        isHydra ? 'CROWN-COLLAR SHATTERED!' : 'PAIN-MUZZLE SHATTERED!',
-        isHydra
-          ? 'Taro Hydra Breaks Free of T.A.B.S. Tether — Bowing Clear!'
-          : `${fighter.spec.name} Shakes Off Ministry Control & Breaks Free!`,
+        isHydra ? 'Crown-collar broken' : 'Muzzle broken',
+        `${fighter.spec.name} is free`,
         '#7effc4'
       );
     } else if (survive) {
       resolver.audio?.playRoar?.(fighter.spec.id, 0.8);
       resolver.onCombatCallout?.(
-        fighter.spec.id === 'yogurt_yeti' ? 'ENFORCER RETREATING!' : 'REAPER WITHDRAWING!',
-        `${fighter.spec.name} Breaks Contact Under Heavy Damage!`,
+        `${fighter.spec.name} retreats`,
+        'Too badly hurt to go on',
         '#8ee8ff'
       );
     } else {
       resolver.audio?.playDefeatRoar?.(fighter.spec.id);
       resolver.audio?.playImpact?.(1.35, 'part_break');
       resolver.onCombatCallout?.(
-        'KAIJU VANQUISHED!',
-        `${fighter.spec.name} Erupts in Culinary Overload!`,
+        'Knocked out',
+        `${fighter.slot === 0 ? 'You’re' : `${fighter.spec.name} is`} out of the fight`,
         '#ffd464'
       );
     }

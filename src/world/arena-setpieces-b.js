@@ -1,5 +1,6 @@
 // @ts-check
 /** Centerpieces & Setpieces for Eden Bio-Conservatory & Grand Wok Lagoon (`src/world/arena-setpieces-b.js`). */
+import { who, whom } from '../combat/callout-words.js';
 import * as THREE from 'three';
 import { Builder, WORLD_TOON } from '../gfx/build.js';
 import { lerpHex, pushLoftedOrganism, pushSweptTube } from '../gfx/sculpt.js';
@@ -402,7 +403,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
           f.knockVz = (f.knockVz || 0) + lz;
           mgr.fx.ring(fl.x, fl.z, 1.0, 7.2, 0x8effa8, 0.38);
           mgr.audio?.playWaterSplash?.(0.62, fl.x, fl.z);
-          mgr.onCallout?.('LILY-PAD SPRING LAUNCH!', `${f.spec.name} catapults across the conservatory moat!`, '#8effa8');
+          mgr.onCallout?.('Lily pad launch', `${who(f)} sprang across the moat`, '#8effa8');
           break;
         }
       }
@@ -456,7 +457,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         mgr.fx.burst(orb.x, 3.8, orb.z, { count: 16, colors: [0xffdf58, 0x7effa2, 0xffffff], speed: 18, size: 0.65, life: 0.48 });
         mgr.pixel?.pulseWorldLight?.(orb.x, 4.0, orb.z, 0xffdf58, 1.15);
         mgr.audio?.playWaterSplash?.(0.45, orb.x, orb.z);
-        mgr.onCallout?.('GOLDEN NECTAR DEVOURED!', `${f.spec.name} restored +110 HP & +30% Boil!`, '#ffe66d');
+        mgr.onCallout?.('Golden nectar', `${who(f)} healed and gained boil`, '#ffe66d');
         break;
       }
     }
@@ -487,7 +488,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
       if (distP < f.spec.radius * 0.68 + 3.8 && (f.y || 0) < 3.6) {
         pod.shutTimer = 5.5;
         if (isFighterEvading(f)) {
-          rewardHazardEvade(mgr, f, 'Snap-Pod Jaw', clockTime);
+          rewardHazardEvade(mgr, f, 'the flytrap', clockTime);
           break;
         }
         const slammedIn = Math.hypot(f.knockVx || 0, f.knockVz || 0) > 6.0;
@@ -512,7 +513,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
         mgr.fx.burst(pod.x, 4.0, pod.z, { count: 16, colors: [0xd9387e, 0x7eff96, 0xf7f2d4], speed: 18, size: 0.65, life: 0.48 });
         mgr.pixel?.pulseWorldLight?.(pod.x, 4.5, pod.z, 0xd9387e, 1.1);
         mgr.audio?.playMaterialDestruction?.('bio_vat', 0.65, pod.x, pod.z);
-        mgr.onCallout?.(slammedIn ? 'SNAP-POD SLAM!' : 'CARNIVOROUS VINE-TRAP!', `${f.spec.name} clamped in giant Snap-Pod fangs!`, '#ff7ab8');
+        mgr.onCallout?.('Snapped up', `A giant flytrap caught ${whom(f)}`, '#ff7ab8');
         break;
       }
     }
@@ -612,9 +613,9 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
       const bSlot = typeof bAny._lastBreakerSlot === 'number' ? bAny._lastBreakerSlot : -1;
       const near = (bSlot >= 0 ? roster.find((f) => f?.slot === bSlot && f.isAlive) : null) || roster.find((f) => f?.isAlive);
       if (near?.isAlive) near.boil = clamp(near.boil + 10 * TUNE.boilMul, 0, 100);
-      emitSetpieceBreakFx(mgr, b.x, b.z, 7.5, 'torii_gate', 0xffbe3b, 'TORII SHATTER!!', { shake: 0.95, rumble: 0.85, breakerSlot: bSlot });
+      emitSetpieceBreakFx(mgr, b.x, b.z, 7.5, 'torii_gate', 0xffbe3b, 'KRAKK!!', { shake: 0.95, rumble: 0.85, breakerSlot: bSlot });
       mgr.audio?.playMaterialDestruction?.('torii_gate', 0.85, b.x, b.z);
-      if (near?.isAlive) mgr.onCallout?.('TORII ARCH SHATTERED!', `${near.spec.name} surges (+10 Boil)!`, '#ffd258');
+      if (near?.isAlive) mgr.onCallout?.('Torii gate down', `${who(near)} gained boil`, '#ffd258');
     }
   }
   if (!mgr.wokCollapsed) {
@@ -706,7 +707,7 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
       });
       if (hitTarget) {
         if (isFighterEvading(hitTarget)) {
-          rewardHazardEvade(mgr, hitTarget, 'Sky-Rocket', clockTime);
+          rewardHazardEvade(mgr, hitTarget, 'a rocket', clockTime);
         } else {
           hitTarget.receiveHit({
             damage: 62,
@@ -746,8 +747,8 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
   mgr.pixel?.triggerShockwave?.(/** @type {any} */ (mgr)._swPos?.set?.(0, 4.5, 0) || { x: 0, y: 4.5, z: 0 }, 0.032);
   mgr.camera?.addDestructionPulse?.(0, 0, 1.05, 0.95, 1.5, 0.011);
   mgr.fx.ring(0, 0, 3.2, 24.5, 0xffc838, 0.58);
-  mgr.hud?.world?.spawnStructPopup?.(0, 10.5, 0, 'GONG-ERUPTION!!', 0xffc838);
-  mgr.onCallout?.('EMPEROR GONG & DRAGON WOK!', 'Sonic gong stagger + 4 Dragon Spouts blast boiling broth jets!', '#ffd258');
+  mgr.hud?.world?.spawnStructPopup?.(0, 10.5, 0, 'GONNNG!!', 0xffc838);
+  mgr.onCallout?.('The gong rings out', 'Boiling broth sprays from all four spouts', '#ffd258');
 
   for (const m of minions) {
     if (m?.isAlive && m.owner !== actor && Math.hypot(m.x, m.z) < 26.0) {
@@ -787,7 +788,7 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
       const perp = Math.abs(v.x * dz - v.z * dx);
       if (along > 5.5 && along < 29.5 && perp < v.spec.radius + 3.8) {
         hitSet.add(v);
-        if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Dragon Wok Spout', clockTime); continue; }
+        if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the broth', clockTime); continue; }
         v.boil = clamp(v.boil + 18 * TUNE.boilMul, 0, 100);
         v.receiveHit({ damage: 90, armorDamage: 56, balanceDamage: 28, knockX: dx * 15, knockZ: dz * 15, attackerX: 0, attackerZ: 0, clockTime });
       }
@@ -798,7 +799,7 @@ export function triggerLanternWokGong(mgr, actor, roster, clockTime, hitActorToo
     const d = Math.hypot(v.x, v.z) || 1;
     if (d < 19.5) {
       hitSet.add(v);
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Emperor Gong', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the gong', clockTime); continue; }
       v.boil = clamp(v.boil + 12 * TUNE.boilMul, 0, 100);
       v.receiveHit({ damage: 48, armorDamage: 36, balanceDamage: 22, knockX: (v.x / d) * 14, knockZ: (v.z / d) * 14, attackerX: 0, attackerZ: 0, clockTime });
     }
@@ -812,7 +813,7 @@ export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
   rk.mesh.scale.set(1, 0.55, 1);
   mgr.interactionsCount++;
   mgr.audio.playFireworkLaunch();
-  mgr.onCallout?.('FESTIVAL FIREWORK SALVO!', `${actor.spec.name} launches 4 homing sky-rockets!`, '#ff7a58');
+  mgr.onCallout?.('Fireworks', `${who(actor)} launched four rockets`, '#ff7a58');
   mgr.fx.burst(rk.x, 3.0, rk.z, { count: 12, colors: [0xffd24c, 0xff4838], speed: 15, size: 0.52, life: 0.4 });
 
   let enemy = null;

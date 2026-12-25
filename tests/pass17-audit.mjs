@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { clampWorldSafe, createWorldTelemetryNodes, dedupeStructPopup } from '../src/ui/hud-world-telemetry.js';
+import { PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Recursively collect `.js`/`.mjs` files under `dir`.
@@ -102,7 +103,7 @@ export function runPass17Audits(ctx) {
   const musicSrc = readFileSync('src/core/music.js', 'utf8');
   assert.ok(musicSrc.includes("st.era !== 'skirmish'") && musicSrc.includes('st.comicClimax') && musicSrc.includes('_playBunkerHum'), 'Music must gate motif by era, lift climax brass, and hum in vaults');
   const beatsSrc = readFileSync('src/campaign/campaign-story-beats.js', 'utf8');
-  assert.ok(beatsSrc.includes('_seenAllyIds') && beatsSrc.includes("'NURSERY PEN FREED!'") && beatsSrc.includes('playTabsVoice?.(true)'), 'Story beats must handle freed-cub variety, nursery pen callout, and bonus voices');
+  assert.ok(beatsSrc.includes('_seenAllyIds') && beatsSrc.includes("'Pen open'") && beatsSrc.includes('playTabsVoice?.(true)'), 'Story beats must handle freed-cub variety, nursery pen callout, and bonus voices');
   const comicFxSrc = readFileSync('src/campaign/comic-fx.js', 'utf8');
   const cutinArtSrc = readFileSync('src/campaign/comic-cutin-art.js', 'utf8');
   assert.ok(comicFxSrc.includes("cue === 'tesla_cage'") && cutinArtSrc.includes('drawCutInZapArcs'), 'Tesla cage & zap cut-in FX must be active');
@@ -115,9 +116,10 @@ export function runPass17Audits(ctx) {
   const narSrc = readFileSync('src/core/narrative-audio.js', 'utf8');
   assert.ok(narSrc.includes("u.includes('GLUB')) return 'sfx-bio'") && narSrc.includes('playThunderRoll'), 'Narrative audio must classify GLUB as bio & trigger thunder roll');
   const panelSrc = readFileSync('src/campaign/comic-panel.js', 'utf8');
-  assert.ok(panelSrc.includes('dir-reverse') && panelSrc.includes('i <= this.revealedIdx'), 'Comic panel must flip reversed dialogue rows & update active ledger');
+  const markupSrc = readFileSync('src/campaign/comic-markup.js', 'utf8');
+  assert.ok(markupSrc.includes('dir-reverse') && panelSrc.includes('i <= this.revealedIdx'), 'Comic panel must flip reversed dialogue rows & update active ledger');
   const dossierSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dossierSrc.includes("'RETREATED'") && dossierSrc.includes("'LOCKDOWN'") && dossierSrc.includes('TELEMETRY LEAD'), 'Dossier must reflect progressive character & C7 lockdown state');
+  assert.ok(PEOPLE.glacier(3).status === 'Retreated' && dossierSrc.includes("'nobody knows'"), 'The chapter screen must follow the characters and hide how course 7 ends');
 
   // ---- Pillar 4: Shaders, Ribbons, Weather, Title Diorama & Full-AABB World HUD ----
   const buildShadSrc = readFileSync('src/gfx/build-shaders.js', 'utf8');

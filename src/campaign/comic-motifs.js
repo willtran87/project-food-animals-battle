@@ -581,7 +581,8 @@ export class ComicCutInHud {
     this._maxTtl = 5.0;
     this.animT = 0;
     this.courseNum = 1;
-    /** @type {{ bgKey: string, speaker: string, tethered: boolean, coughing: boolean, courseNum: number }} */
+    this.plate = '';
+    /** @type {{ bgKey: string, plate?: string, speaker: string, tethered: boolean, coughing: boolean, courseNum: number }} */
     this._meta = { bgKey: '', speaker: '', tethered: false, coughing: false, courseNum: 1 };
     this._curPriority = false;
     /** @type {import('./comic-data.js').ComicCutInSpec[]} */
@@ -634,9 +635,10 @@ export class ComicCutInHud {
     this._showNow(spec);
   }
 
-  /** @param {number} courseNum */
-  setCourse(courseNum) {
+  /** @param {number} courseNum @param {string} [plate] a side story's own background */
+  setCourse(courseNum, plate = '') {
     this.courseNum = courseNum || 1;
+    this.plate = plate;
   }
 
   /** @param {import('./comic-data.js').ComicCutInSpec} spec */
@@ -672,6 +674,7 @@ export class ComicCutInHud {
     });
     this._meta = {
       bgKey: BG_BY_COURSE[cNum] || 'atoll_mocktown',
+      plate: this.plate,
       speaker: spk,
       tethered:
         spec.tethered !== undefined

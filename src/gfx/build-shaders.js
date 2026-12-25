@@ -26,6 +26,20 @@ export const FLUTTER_KEYS = {
 };
 
 /**
+ * Cut the surface shader down to the half a material can reach. Windows compiles each version twice and slowly, and
+ * characters (`uChar` below 0.75) and the world (1.0) never swap sides. Marked blocks stay only for their own side:
+ * no hide is painted with water or magma, and nothing wounds, boils, flashes or rim-lights the world.
+ * @param {string} src @param {boolean} isChar
+ */
+export function trimSurfaceShader(src, isChar) {
+  const other = isChar ? 'world' : 'char';
+  return src
+    .replace(new RegExp(`//<${other}>[\\s\\S]*?//</${other}>`, 'g'), '')
+    .replace(/uChar < 0\.75/g, String(isChar))
+    .replace(/uChar >= 0\.75/g, String(!isChar));
+}
+
+/**
  * Create a stepped pixel-toon material with organic surface patterns, core boil luminescence,
  * wound darkening, localized hit-rim flash, and optional 4x4 Bayer occlusion dither.
  * @param {{ isCharacter?: boolean, boilColor?: number, charFlag?: number }} [opts]
@@ -97,6 +111,7 @@ export function createToonMaterial(opts = {}) {
         `#include <common>
 attribute vec4 aFx;
 varying vec4 vFx;
+flat varying float vFxBand;
 uniform vec3 uSway;
 uniform float uTime;
 uniform float uMuscleFlex;
@@ -106,23 +121,26 @@ uniform vec2 uPeristalsis;`
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+// Swells use the bind-space normal attribute: objectNormal is already posed on skinned hides
 vFx = aFx;
+// Unblended channel: a hide triangle running from muscle (1.x) to gullet (3.x) must not light up as an organ (2.x)
+vFxBand = floor(aFx.w);
 if (aFx.w >= 1.0 && aFx.w < 2.0) {
   float mw = aFx.w - 1.0;
   float tremor = uMuscleFlex > 0.62 ? sin(uTime * 38.0 + position.y * 5.8 + position.x * 3.2) * 0.055 * (uMuscleFlex - 0.62) : 0.0;
-  transformed += objectNormal * (mw * (uMuscleFlex * 0.58 + tremor));
+  transformed += normal * (mw * (uMuscleFlex * 0.58 + tremor));
 } else if (aFx.w >= 2.0 && aFx.w < 3.0) {
   float ow = aFx.w - 2.0;
   float wave = sin(uOrganPulse.y + position.y * 1.45 + position.x * 1.1);
   float beat = pow(0.5 + 0.5 * wave, 1.45);
-  transformed += objectNormal * (ow * uOrganPulse.x * beat * 0.74);
+  transformed += normal * (ow * uOrganPulse.x * beat * 0.74);
 } else if (aFx.w >= 3.0 && aFx.w < 4.0) {
   float pu = aFx.w - 3.0;
   float dWave = pu - fract(uPeristalsis.y);
   if (dWave > 0.5) dWave -= 1.0;
   if (dWave < -0.5) dWave += 1.0;
   float bolus = exp(-dWave * dWave * 22.0);
-  transformed += objectNormal * (bolus * uPeristalsis.x * 0.82);
+  transformed += normal * (bolus * uPeristalsis.x * 0.82);
 }`
       )
       .replace(
@@ -136,11 +154,12 @@ if (aFx.w > 0.0 && aFx.w < 0.98) {
 }`
       );
 
-    sh.fragmentShader = sh.fragmentShader
+    const fragment = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
 varying vec4 vFx;
+flat varying float vFxBand;
 uniform sampler2D uPat;
 uniform float uTime;
 uniform float uWound;
@@ -178,6 +197,7 @@ if (kbTile > 0.5) {
   vec2 pq = fract(vFx.xy);
   kbPat = texture2D(uPat, vec2((floor(kbTile + 0.5) - 1.0 + pq.x) / 16.0, pq.y)).r * 2.0;
 }
+//<char>
 if (uWound > 0.0) {
   vec2 wpW = vFx.xy * 2.85;
   float warp = sin(wpW.y * 2.1 + wpW.x * 0.9) * 0.65 + cos(wpW.x * 1.7 - wpW.y * 1.3) * 0.45;
@@ -188,7 +208,8 @@ if (uWound > 0.0) {
   float scorch = smoothstep(0.62 - uWound * 0.28, 0.92, bruise) * 0.26;
   float wAmt = clamp((scarMask * 0.56 + scorch) * uWound, 0.0, 0.58);
   diffuseColor.rgb = mix(diffuseColor.rgb, uWoundColor, wAmt);
-}`
+}
+//</char>`
       )
       .replace(
         '#include <opaque_fragment>',
@@ -205,6 +226,7 @@ if (kbCls > 8.5 && kbCls < 9.5) {
   } else {
     outgoingLight = diffuseColor.rgb;
   }
+//<world>
 } else if (kbCls >= 10.5) {
   float sBaseLum = max(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.08);
   float sLitLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
@@ -280,6 +302,7 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     }
     outgoingLight = waterCol * wShad + wDyn * (0.52 + 0.85 * step(0.55, wave));
   }
+//</world>
 } else if (uShade.x > 0.5) {
   float kbL = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
   float kbSunDot = 0.35;
@@ -293,6 +316,13 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     float kbBy = kbBayer(gl_FragCoord.xy + uPixOff) - 0.47;
     float kbRelief = (kbPat - 1.0) * (uChar < 0.75 ? 0.30 : 0.14);
     float kbQ = sqrt(min(kbL, 4.0)) * kbS + kbRelief * kbS * 0.24 + kbBy * uShade.z * (uChar < 0.75 ? 0.44 : 0.30);
+    // Camera-locked form light: chest, arm and leg keep a lit top-left and a dark underside from every camera quadrant
+    if (uChar < 0.75) {
+      float kbForm = dot(kbN, vec3(-0.40, 0.79, 0.46));
+      // Dark hides get more light on top; pale fur keeps its headroom and gains shade instead
+      float kbPale = smoothstep(0.30, 0.72, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
+      kbQ *= mix(mix(0.80, 0.70, kbPale), mix(1.36, 1.10, kbPale), smoothstep(-0.45, 0.85, kbForm));
+    }
     float kbSpec = 0.0;
     #if NUM_DIR_LIGHTS > 0
       float kbNH = dot(kbN, normalize(directionalLights[0].direction + vec3(0.0, 0.0, 1.0)));
@@ -422,7 +452,7 @@ if (kbCls > 8.5 && kbCls < 9.5) {
     outgoingLight += diffuseColor.rgb * mix(uCool, uWarm, 0.52) * (max(0.0, -kbWy) * 0.14);
   }
 }
-if (vFx.w >= 2.0 && vFx.w < 3.0) {
+if (vFx.w >= 2.0 && vFx.w < 3.0 && vFxBand > 1.5 && vFxBand < 2.5) {
   float ow = vFx.w - 2.0;
   float beat = pow(0.5 + 0.5 * sin(uOrganPulse.y + vFx.y * 2.1), 1.4);
   outgoingLight += uBoilColor * ow * (0.10 + uOrganPulse.x * 0.36 * beat);
@@ -452,6 +482,7 @@ if (uBoil > 0.01 && uChar < 0.75) {
     outgoingLight += uBoilColor * obRim * ((uBoil - 0.85) * 3.8) * pulse;
   }
 }
+//<char>
 if (uRim > 0.0) {
   float rf = 1.0 - clamp(abs(kbN.z), 0.0, 1.0);
   float sunAlign = 0.35;
@@ -466,6 +497,7 @@ if (uRim > 0.0) {
   vec3 rimBase = mix(diffuseColor.rgb, vec3(0.86), 0.35);
   outgoingLight += dualRim * rimBase * (uRim + uBoil * 0.20 + uDark * 0.14);
 }
+//</char>
 if (uChar < 0.75 && uHitFlash < 0.05 && kbCls < 8.5) {
   float cKnee = mix(0.82, 0.90, clamp(uBoil, 0.0, 1.0));
   float maxC = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
@@ -487,19 +519,22 @@ if (uChar < 0.75 && uHitFlash < 0.05 && kbCls < 8.5) {
     outgoingLight *= mComp / mMax;
   }
 }
+//<char>
 if (uHitFlash > 0.01) {
   float hf = step(0.56, 1.0 - clamp(abs(kbN.z), 0.0, 1.0));
   outgoingLight = mix(outgoingLight, uHitFlashColor * 1.24, clamp(uHitFlash, 0.0, 1.0) * (0.18 + 0.56 * hf));
 }
+//</char>
 #include <opaque_fragment>`
       )
       .replace(
         '#include <dithering_fragment>',
         '#include <dithering_fragment>\n  gl_FragColor.a = uOcclude > 0.001 ? clamp(1.0 - uOcclude, 0.0, 1.0) : uChar;'
       );
+    sh.fragmentShader = trimSurfaceShader(fragment, isChar);
   };
 
-  mat.customProgramCacheKey = () => (isChar ? 'kb-toon-char-v2' : 'kb-toon-world-v2');
+  mat.customProgramCacheKey = () => (isChar ? 'kb-toon-char-v3' : 'kb-toon-world-v3');
   return mat;
 }
 

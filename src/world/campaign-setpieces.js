@@ -120,7 +120,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
                 });
               }
               if (isFighterEvading(f)) {
-                rewardHazardEvade(mgr, f, 'Collar Pylon Pulse', clockTime);
+                rewardHazardEvade(mgr, f, 'the collar pulse', clockTime);
               } else {
                 f.receiveHit({ damage: 22, armorDamage: 10, balanceDamage: 14, knockX: (dx / dist) * 10, knockZ: (dz / dist) * 10, attackerX: st.pylonTx, attackerZ: st.pylonTz, clockTime });
               }
@@ -186,7 +186,8 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
     // Intact Desalination Towers launch visible Cryo-Mortar shells across BOTH Zone A & Zone C!
     const mortarCd = st.seawallOpen ? 4.4 : 5.2;
     const isSk = mgr.city?.campaignMode === false;
-    const alive = isSk ? roster.filter((f) => f?.isAlive) : player?.isAlive ? [player] : [];
+    const foe = mgr.city?.hazardFoe || player;
+    const alive = isSk ? roster.filter((f) => f?.isAlive) : foe?.isAlive ? [foe] : [];
     const mortarTgt = alive[Math.floor(mgr.clock * 0.7) % Math.max(1, alive.length)];
     if (st.pulseTimer >= mortarCd && mortarTgt?.isAlive) {
       const towers = mgr.city.buildings.filter((/** @type {any} */ b) => b.kind === 'desalination_tower' && !isCampBldDown(b));
@@ -228,13 +229,13 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
         for (const f of roster) {
           if (f?.isAlive && Math.hypot(f.x - orb.x, f.z - orb.z) < 6.6) {
             if (isFighterEvading(f)) {
-              rewardHazardEvade(mgr, f, 'Cryo-Mortar', clockTime);
+              rewardHazardEvade(mgr, f, 'the mortar', clockTime);
               continue;
             }
-            const friendlyFire = mgr.city?.campaignMode !== false && f !== player;
+            const friendlyFire = mgr.city?.campaignMode !== false && f !== player && !mgr.city?.hazardFoe;
             const dVal = mgr.city?.campaignMode === false ? 56 : friendlyFire ? 76 : 32;
             f.receiveHit({ damage: dVal, armorDamage: friendlyFire ? 42 : 20, balanceDamage: friendlyFire ? 34 : 16, knockX: 0, knockZ: 6, attackerX: orb.x, attackerZ: orb.z, clockTime });
-            if (friendlyFire) mgr.onCallout?.('FRIENDLY FIRE MORTAR!', 'Desalination Cryo-Shell Staggered the Port Enforcer!', '#8ef8ff');
+            if (friendlyFire) mgr.onCallout?.('Friendly fire', `The port’s own mortar hit ${f.spec.name}`, '#8ef8ff');
           }
         }
         for (const m of minions) {
@@ -281,7 +282,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
         /** @type {any} */ (mb)._objDone = true;
         const mSlot = typeof mb._lastBreakerSlot === 'number' && mb._lastBreakerSlot >= 0 ? mb._lastBreakerSlot : -1;
         mgr.hazards.spawn('frost', mb.x, mb.z, 5.2, 8.0, mSlot);
-        emitSetpieceBreakFx(mgr, mb.x, mb.z, 5.5, 'hatchery_manifold', 0x62ffda, 'COOLANT-BLOW!!', { shake: 0.85, rumble: 0.7, breakerSlot: mSlot });
+        emitSetpieceBreakFx(mgr, mb.x, mb.z, 5.5, 'hatchery_manifold', 0x62ffda, 'FSSSH!!', { shake: 0.85, rumble: 0.7, breakerSlot: mSlot });
         mgr.audio?.playObjectiveDemolished?.('hatchery_manifold', mb.x, mb.z);
         mgr.audio?.playMaterialDestruction?.('cryo_warehouse', 0.92, mb.x, mb.z);
         st.pulseTimer = Math.max(-4, st.pulseTimer - 2.5);
@@ -291,7 +292,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
           mgr.city.damageArea?.(nearVat.x, nearVat.z, 9.0, 2, 105, mSlot);
           mgr.fx.ring(nearVat.x, nearVat.z, 1.5, 11.0, 0x6effa4, 0.48);
         }
-        mgr.onCallout?.('MANIFOLD RUPTURED!', 'Coolant Chill Drops Vat Pressure (+2.5s) & Fractures Nearest Vat!', '#7effea');
+        mgr.onCallout?.('Coolant tank burst', 'The nearest vat cracked', '#7effea');
       }
     }
     const intactVats = mgr.city.buildings.filter((/** @type {any} */ b) => b.kind === 'cloning_vat' && !isCampBldDown(b));
@@ -300,7 +301,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
       mgr.fx.ring(0, 0, 2.5, 26.0, 0x56f598, 0.65);
       mgr.fx.burst(0, 5.5, 0, { count: 24, colors: [0x6effa4, 0xffffff, 0x56f598], speed: 24, size: 0.75, life: 0.58 });
       mgr.pixel?.pulseWorldLight?.(0, 8.0, 0, 0x56f598, 1.5);
-      mgr.onCallout?.('CAVERN OVERPRESSURIZED!', 'Half the incubation vats ruptured — emerald steam vents are live!', '#6effa4');
+      mgr.onCallout?.('Halfway there', 'The vats left will vent scalding steam', '#6effa4');
     }
     if ((st.vatWarnT || 0) > 0) {
       st.vatWarnT -= dt;
@@ -314,7 +315,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
             for (const f of roster) {
               const dV = Math.hypot(f.x - v.x, f.z - v.z);
               if (!f?.isAlive || dV > 10.2) continue;
-              if (isFighterEvading(f)) rewardHazardEvade(mgr, f, 'Vat Steam Burst', clockTime);
+              if (isFighterEvading(f)) rewardHazardEvade(mgr, f, 'the steam', clockTime);
               else {
                 const kx = dV > 0.1 ? ((f.x - v.x) / dV) * 10 : 8;
                 const kz = dV > 0.1 ? ((f.z - v.z) / dV) * 10 : 0;
@@ -324,7 +325,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
           }
         }
         mgr.pixel?.pulseWorldLight?.(0, 5.5, 0, 0x56f598, 1.15);
-        mgr.onCallout?.('CLONING VAT SURGE!', `${intactVats.length} intact vats venting bio-spores — Smash them or Vent Sump [F]!`, '#6effa4');
+        mgr.onCallout?.('The vats are venting', `${intactVats.length} left. Smash them, or open the center valve with {grapple}`, '#6effa4');
       }
     } else if (st.pulseTimer >= (st.overpressurePhase ? 10.5 : 15.0)) {
       st.pulseTimer = 0;
@@ -350,7 +351,7 @@ export function stepCampaignSetpieces(mgr, dt, roster, minions, clockTime) {
         st._skBreaks.add(b);
         const bs = typeof /** @type {any} */ (b)._lastBreakerSlot === 'number' ? /** @type {any} */ (b)._lastBreakerSlot : -1;
         const hex = b.kind === 'cloning_vat' ? 0x6effa4 : b.kind === 'ark_umbilical_pylon' ? 0xc874ff : b.kind === 'radar_mast' || b.kind === 'power_substation' ? 0x72f8ff : 0xffb848;
-        const pop = b.kind === 'radar_mast' ? 'KA-ZAP!!' : b.kind === 'cloning_vat' ? 'VAT BREACH!' : 'BREACHED!';
+        const pop = b.kind === 'radar_mast' ? 'KA-ZAP!!' : b.kind === 'cloning_vat' ? 'SPLASH!' : 'CRASH!';
         emitSetpieceBreakFx(mgr, b.x, b.z, 7.0, b.kind, hex, pop, { shake: 1.0, rumble: 0.9, breakerSlot: bs });
         mgr.audio?.playObjectiveDemolished?.(b.kind, b.x, b.z);
         if (!b.destroyed) mgr.city.cascadeCollapseBuilding?.(b, 0, 1, 0.08);
@@ -614,7 +615,7 @@ function stepC1TelemetryCruiser(mgr, st, dt, roster, player, clockTime) {
       mgr.fx.burst(st.cruiserTx, 3.0, st.cruiserTz, { count: 16, colors: [0xffc44d, 0xffffff, 0xff5a38], speed: 20, size: 0.65, life: 0.5 });
       for (const f of roster) {
         if (!f?.isAlive || Math.hypot(f.x - st.cruiserTx, f.z - st.cruiserTz) > 8.6) continue;
-        if (isFighterEvading(f)) rewardHazardEvade(mgr, f, 'Telemetry Cruiser Shell', clockTime);
+        if (isFighterEvading(f)) rewardHazardEvade(mgr, f, 'the shells', clockTime);
         else f.receiveHit({ damage: 38, armorDamage: 20, balanceDamage: 18, knockX: 0, knockZ: 8, attackerX: st.cruiserTx, attackerZ: st.cruiserTz, clockTime });
       }
     }
@@ -626,7 +627,7 @@ function stepC1TelemetryCruiser(mgr, st, dt, roster, player, clockTime) {
     st.cruiserWarnT = 1.35;
     if (!st._cruiserAnnounced) {
       st._cruiserAnnounced = true;
-      mgr.onCallout?.('CRUISER BARRAGE INCOMING!', 'Offshore artillery locking on — Smash Radar Masts to blind shelling!', '#ffaa44');
+      mgr.onCallout?.('The cruiser is firing', 'Smash the radar masts to slow it down', '#ffaa44');
     }
     const pick = isSkirmish ? roster.filter((f) => f?.isAlive)[Math.floor(mgr.clock) % Math.max(1, roster.filter((f) => f?.isAlive).length)] || tgt : tgt;
     const pd = Math.hypot(pick.x, pick.z) || 1;
@@ -659,11 +660,11 @@ function triggerAtollRelayEmp(mgr, actor, roster, minions, clockTime) {
   mgr.camera?.addRumble?.(0.95);
   mgr.camera?.addKick?.(0, 0, -0.75, 3.2);
   mgr.audio?.playTeslaArc?.(0.95, 0, 0) ?? mgr.audio?.playCollapse?.(0.75, 0, 0);
-  mgr.onCallout?.('COLLAR RELAY EMP!', 'Telemetry Surge (+24 Boil) Staggers All Targets Inside the Bullseye!', '#7ef6ff');
+  mgr.onCallout?.('Relay blast', 'It staggers everyone inside the ring', '#7ef6ff');
   for (const v of roster) {
     if (!v.isAlive || v === actor) continue;
     if (Math.hypot(v.x, v.z) < 23.0) {
-      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'Collar Relay EMP', clockTime); continue; }
+      if (isFighterEvading(v)) { rewardHazardEvade(mgr, v, 'the relay blast', clockTime); continue; }
       v.balance = clamp(v.balance + 38, 0, v.spec.maxBalance);
       const rk = radialKnock(v.x, v.z, 0, 0, 13);
       v.receiveHit({ damage: 64, armorDamage: 40, balanceDamage: 0, knockX: rk.x, knockZ: rk.z, attackerX: 0, attackerZ: 0, clockTime });
@@ -695,10 +696,10 @@ function triggerHatcherySumpVent(mgr, actor, roster, minions, clockTime) {
   mgr.camera?.addDestructionPulse?.(0, 0, 1.0, 0.9, 1.5, 0.011);
   mgr.pixel?.pulseWorldLight?.(0, 6.5, 0, 0x56f598, 1.5);
   mgr.audio?.playMaterialDestruction?.('bio_vat', 0.85, 0, 0);
-  mgr.onCallout?.('SUMP VALVE VENTED!', 'Bio-Steam Clears Acid, Scorches Broods & Cracks Cloning Vats (+18 Boil)!', '#6effa4');
+  mgr.onCallout?.('Steam released', 'It clears the acid and cracks the vats', '#6effa4');
   for (const v of roster) {
     if (!v?.isAlive || v === actor || Math.hypot(v.x, v.z) >= 20.0) continue;
-    if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'Bio-Sump Steam', clockTime);
+    if (isFighterEvading(v)) rewardHazardEvade(mgr, v, 'the steam', clockTime);
     else {
       const rk = radialKnock(v.x, v.z, 0, 0, 12);
       v.receiveHit({ damage: 52, armorDamage: 28, balanceDamage: 24, knockX: rk.x, knockZ: rk.z, attackerX: 0, attackerZ: 0, clockTime });

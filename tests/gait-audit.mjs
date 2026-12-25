@@ -28,8 +28,9 @@ const _qTmp = new THREE.Quaternion();
  * @param {THREE.Object3D} knee
  * @param {THREE.Object3D} ankle
  * @param {number} footH
+ * @param {THREE.Object3D} toe carries the front corners of the sole
  */
-function measureFoot3DIntegrity(knee, ankle, footH) {
+function measureFoot3DIntegrity(knee, ankle, footH, toe) {
   const soleY = -footH + 0.04;
   const corners = [
     [1.35, soleY, 3.02],
@@ -38,19 +39,23 @@ function measureFoot3DIntegrity(knee, ankle, footH) {
     [-1.05, soleY, -1.42],
   ];
   let minY = Infinity;
-  let maxY = -Infinity;
+  let soleMin = Infinity;
+  let soleMax = -Infinity;
   for (let i = 0; i < corners.length; i++) {
     const c = corners[i];
+    // Tilt is judged on the foot itself; ground clipping on where the toes really are
     _cornerW.set(c[0], c[1], c[2]).applyMatrix4(ankle.matrixWorld);
+    if (_cornerW.y < soleMin) soleMin = _cornerW.y;
+    if (_cornerW.y > soleMax) soleMax = _cornerW.y;
+    if (c[2] > 0) _cornerW.set(c[0], c[1], c[2]).sub(toe.position).applyMatrix4(toe.matrixWorld);
     if (_cornerW.y < minY) minY = _cornerW.y;
-    if (_cornerW.y > maxY) maxY = _cornerW.y;
   }
   knee.getWorldQuaternion(_qTmp);
   _shinUp.set(0, 1, 0).applyQuaternion(_qTmp);
   ankle.getWorldQuaternion(_qTmp);
   _footFwd.set(0, 0, 1).applyQuaternion(_qTmp);
   const shinFoldDot = _shinUp.dot(_footFwd);
-  return { minY, tiltSpan: maxY - minY, shinFoldDot };
+  return { minY, tiltSpan: soleMax - soleMin, shinFoldDot };
 }
 
 /** @param {TitanFighter} fighter */
@@ -81,12 +86,13 @@ function auditGaitAndSprings(fighter) {
     const ik = fighter.rig.ikSpec;
     const knees = [fighter.rig.joints.kneeL, fighter.rig.joints.kneeR];
     const ankles = [fighter.rig.joints.ankleL, fighter.rig.joints.ankleR];
+    const toes = [fighter.rig.joints.toeL, fighter.rig.joints.toeR];
 
     for (let fIdx = 0; fIdx < 2; fIdx++) {
       const f = gait.feet[fIdx];
       ankles[fIdx].getWorldPosition(_ankleWorld);
       const soleWorldY = _ankleWorld.y - ik.footH * (fighter.rig.root.scale.y || 1);
-      const foot3D = measureFoot3DIntegrity(knees[fIdx], ankles[fIdx], ik.footH);
+      const foot3D = measureFoot3DIntegrity(knees[fIdx], ankles[fIdx], ik.footH, toes[fIdx]);
       if (foot3D.minY < minFootCornerY) minFootCornerY = foot3D.minY;
       if (foot3D.shinFoldDot > maxShinFoldDot) maxShinFoldDot = foot3D.shinFoldDot;
 

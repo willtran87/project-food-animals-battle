@@ -1,0 +1,51 @@
+/* The card that stops a story (`src/campaign/story-card.js`). Same iron and brass as the pause menu, and the same buttons. */
+.campaign-fail-modal {
+  position: fixed;
+  inset: 0;
+  /* Above the radio cut-in, which would otherwise sit on top of the dimmed fight */
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 9, 7, 0.82);
+  pointer-events: auto;
+  font-family: var(--game-font);
+  font-synthesis: none;
+}
+.campaign-fail-modal.hidden { display: none; }
+
+/* Also opens over the title screen, so it sits as high as Banquet's dossier. */
+.side-card { z-index: 89; }
+
+.cfm-card {
+  zoom: var(--hud-scale);
+  width: 600px;
+  max-width: calc(94vw / var(--hud-scale));
+  max-height: calc(94vh / var(--hud-scale));
+  overflow: auto;
+  padding: 28px 30px 24px;
+  font-size: 23px;
+  line-height: 1.2;
+  color: var(--cream);
+  background: var(--iron);
+  box-shadow: 0 0 0 3px var(--iron-deep), 0 0 0 6px var(--brass), 0 0 0 9px var(--iron-deep);
+}
+.cfm-title { margin: 0; font-size: 44px; font-weight: 400; line-height: 1; color: var(--gold); text-wrap: balance; }
+.cfm-card p { margin: 0; text-wrap: pretty; }
+.cfm-card .cfm-sub { margin-top: 6px; color: var(--ash); }
+.cfm-card .cfm-said { margin-top: 20px; padding: 12px 16px 13px; background: var(--iron-deep); }
+.cfm-card :is(.cfm-tip, .cfm-note) { margin-top: 16px; }
+.cfm-tip b { margin-right: 10px; font-weight: 400; color: var(--gold); }
+.cfm-actions { display: grid; gap: 2px; margin-top: 22px; }
+.cfm-actions .pause-link.primary { padding-right: 14px; }
+
+/* Chapter list */
+.side-rows { display: grid; gap: 8px; margin: 20px 0 0; padding: 0; list-style: none; }
+.side-row { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.side-row-name { flex: 1; }
+.side-row-note { color: var(--ash); }
+.side-row.locked .side-row-name { color: var(--ash); }
+.side-row .pause-link { min-height: 40px; margin: 0; padding: 0 16px 2px; background: var(--iron-deep); }
+.side-row .pause-link:hover { background: #000; }
+.side-row .pause-link.primary { font-size: 21px; background: var(--brass-lit); }
+.side-row .pause-link.primary:hover { background: #e6bb52; }

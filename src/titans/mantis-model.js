@@ -42,6 +42,8 @@ const PAL = {
 };
 
 import { TITAN_SCALE } from './defeat.js';
+import { beginTitanSkin, weldTitanSkin } from './titan-skin.js';
+import { MANTIS_SKIN } from './skin-specs.js';
 
 export function buildMelonMintMantisRig() {
   const mat = createToonMaterial({ isCharacter: true, boilColor: 0x58ff8a, charFlag: 0.66 });
@@ -49,6 +51,7 @@ export function buildMelonMintMantisRig() {
   const buildChar = (b, shadow = true) => b.build(mat, { shadow, receiveShadow: false });
   const root = new THREE.Group();
   root.scale.setScalar(TITAN_SCALE);
+  beginTitanSkin();
 
   const footShadowL = createFootShadowMesh();
   const footShadowR = createFootShadowMesh();
@@ -103,7 +106,7 @@ export function buildMelonMintMantisRig() {
         const col = lerpHex(rindCol, PAL.limeBright, centralBelly * 0.7);
         return { x: ca * rx, y, z: sa * rz, color: col };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
     b.sym((s) => {
       addMintLeaf(b, { x: s * 1.92, y: 0.68, z: -0.55, len: 2.05, wid: 0.86, rx: -0.65, ry: s * 0.55, rz: -s * 0.72 });
@@ -230,7 +233,7 @@ export function buildMelonMintMantisRig() {
     const h1 = tailHeights[Math.min(4, i + 1)] * (i === 4 ? 0.42 : 0.98);
 
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: w0 * 0.88, ry: h0 * 0.84, rz: 1.35, topHex: PAL.melonFlesh, botHex: PAL.rindMid, ruffAmp: 0.04, tile: 15, matClass: 4 });
+    addJointBulb(b, { rx: w0 * 0.88, ry: h0 * 0.84, rz: 1.35, topHex: PAL.melonFlesh, botHex: PAL.rindMid, ruffAmp: 0.04, tile: 15, matClass: 4, hull: true });
 
     // Boat-wedged sliced honeydew melon gaster segment: netted green rind below, juicy honeydew flesh cross-section above!
     pushLoftedOrganism(
@@ -359,7 +362,7 @@ export function buildMelonMintMantisRig() {
           flex: 1.3,
         };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
     pushMantisProthoraxPlates(b, PAL, 'waist');
     lowerSpine.add(buildChar(b, false));
@@ -400,7 +403,7 @@ export function buildMelonMintMantisRig() {
         }
         return { x: ca * rx, y, z: sa * rz + u * 0.42, color, flex: 1.32 };
       },
-      { tile: 15, matClass: 4 }
+      { tile: 15, matClass: 4, hull: true }
     );
 
     // Overlapping Carinated Insectoid Prothorax Sternite Shields & Serrated Pronotum Lateral Flanges!
@@ -672,7 +675,7 @@ export function buildMelonMintMantisRig() {
   torso.add(neck1);
   {
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: 1.32, ry: 1.22, rz: 1.32, topHex: PAL.rindMid, botHex: PAL.rindDeep, ruffAmp: 0.05, kind: 'neck', tile: 15, matClass: 4 });
+    addJointBulb(b, { rx: 1.32, ry: 1.22, rz: 1.32, topHex: PAL.rindMid, botHex: PAL.rindDeep, ruffAmp: 0.05, kind: 'neck', tile: 15, matClass: 4, hull: true });
     pushSweptTube(
       b,
       [
@@ -689,7 +692,7 @@ export function buildMelonMintMantisRig() {
         color: (_u, sa) => lerpHex(PAL.rindDeep, PAL.rindMid, clamp(-sa * 0.44 + 0.46, 0, 1)),
         tile: 15,
         matClass: 4,
-        flex: (u) => 3.08 + u * 0.4,
+        flex: (u) => 3.08 + u * 0.4, hull: true,
       }
     );
     pushMantisProthoraxPlates(b, PAL, 'neck');
@@ -701,7 +704,7 @@ export function buildMelonMintMantisRig() {
   neck1.add(neck2);
   {
     const b = new Builder(PAL);
-    addJointBulb(b, { rx: 1.28, ry: 1.14, rz: 1.28, topHex: PAL.rindMid, botHex: PAL.rindDeep, ruffAmp: 0.05, tile: 15, matClass: 4 });
+    addJointBulb(b, { rx: 1.28, ry: 1.14, rz: 1.28, topHex: PAL.rindMid, botHex: PAL.rindDeep, ruffAmp: 0.05, tile: 15, matClass: 4, hull: true });
     pushSweptTube(
       b,
       [
@@ -716,7 +719,7 @@ export function buildMelonMintMantisRig() {
         color: (_u, sa) => lerpHex(PAL.rindDeep, PAL.rindMid, clamp(-sa * 0.42 + 0.44, 0, 1)),
         tile: 15,
         matClass: 4,
-        flex: (u) => 3.5 + u * 0.38,
+        flex: (u) => 3.5 + u * 0.38, hull: true,
       }
     );
     neck2.add(buildChar(b, false));
@@ -972,7 +975,7 @@ export function buildMelonMintMantisRig() {
     tailTip: mkAnchor(tails[4], 0, 0.2, -1.95),
   };
 
-  return {
+  return weldTitanSkin({
     root,
     mat,
     footShadowL,
@@ -1053,5 +1056,5 @@ export function buildMelonMintMantisRig() {
       },
       wings: { intact: wingsIntact, damaged: wingsDamaged, broken: wingsBroken },
     },
-  };
+  }, MANTIS_SKIN);
 }

@@ -103,7 +103,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.soulsCam.addShake(0.85);
       g.audio.playRoar('yogurt_yeti', 1.12);
       g.hud.world?.spawnWorldBark?.(y, '❄ MY HANDS WON’T STOP—FORGIVE ME!!', 'alert', 2.9);
-      g.hud.showCallout('SPECIMEN OVERCLOCK!', 'Collar Surge — Cryo Nova Burst! Sidestep the Freeze!', '#88f4ff');
+      g.hud.showCallout('Glacier Parfait is surging', 'Keep off the ice', '#88f4ff');
     }
     return;
   }
@@ -123,7 +123,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.audio.playRoar('yogurt_yeti', 1.08);
       g.hud.world?.spawnWorldBark?.(y, '❄ COLLAR BURNING—CAN’T LOWER MY ARMS!!', 'alert', 2.9);
       if (cuts.enforcer_surge) dir.cutIn?.trigger?.(cuts.enforcer_surge);
-      g.hud.showCallout('ENFORCER LAST STAND!', 'Glacier-04 Collar Spiking — Crush Twin Towers & Break Its Charge!', '#7ef4ff');
+      g.hud.showCallout('Glacier Parfait won’t back down', 'Topple both towers and dodge the charges', '#7ef4ff');
     }
     return;
   }
@@ -167,7 +167,7 @@ export function stepCampaignBossPhases(dir, dt) {
           g.fx.ring(escort.x, escort.z, 1.0, 7.0, 0x6effa4, 0.48);
         }
         g.hud.world?.spawnWorldBark?.(alpha, 'SHRIEEEK!! SPORE FRENZY!', 'alert', 2.4);
-        g.hud.showCallout('ALPHA SPORE FRENZY!', 'Elite Mint-Sprout Alpha Surging — Smash Remaining Vats!', '#6effa4');
+        g.hud.showCallout('The alpha is in a frenzy', 'Smash the vats that are left', '#6effa4');
       }
       stepC3AlphaLeap(g, dir, alpha, p, dt);
     } else if ((dir._c3AlphaTeleT || 0) > 0) {
@@ -197,7 +197,7 @@ export function stepCampaignBossPhases(dir, dt) {
       g.audio.playRoar('melon_mint_mantis', 1.15);
       g.hud.world?.spawnWorldBark?.(m, '✦ EDEN SPIKED MY PAIN-GRID—DUCK!!', 'alert', 2.9);
       if (cuts.reaper_overdrive) dir.cutIn?.trigger?.(cuts.reaper_overdrive);
-      g.hud.showCallout('SPORE OVERDRIVE!', 'Melon-Grove Reaper Venting Corrosive Mint Gale!', '#6effa6');
+      g.hud.showCallout('Melon-Grove Reaper is surging', 'Keep off the acid', '#6effa6');
     }
     return;
   }
@@ -221,7 +221,7 @@ export function stepCampaignBossPhases(dir, dt) {
       if (freedCut) {
         dir.cutIn?.trigger?.({ focusTarget: freedSprite, ...freedCut, speaker: freedLabel, tethered: false, speakerTag: 'free' });
       }
-      g.hud.showCallout('PAIN-MUZZLE SHATTERED!', `${freedLabel.split(' //')[0]} Freed Into the Ash — Liberate the Last One!`, '#7cffb2');
+      g.hud.showCallout(`${isReaper ? 'Melon-Grove Reaper' : 'Glacier Parfait'} is free`, 'One more muzzle to break', '#7cffb2');
     }
     if (alive.length >= 2) {
       dir._tagLeadTimer = (dir._tagLeadTimer || 0) + dt;
@@ -280,7 +280,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('boba_basilisk', 1.18);
         g.hud.world?.spawnWorldBark?.(h, '❖ MACHINE FIRE IN OUR SKULLS—FREE US!!', 'alert', 3.1);
         if (cuts.hydra_unleashed) dir.cutIn?.trigger?.(cuts.hydra_unleashed);
-        g.hud.showCallout('TARO HYDRA UNLEASHED!', 'T.A.B.S. Fault-Line Overload — Shatter Its Crown-Collar!', '#e0a2ff');
+        g.hud.showCallout('Taro Hydra is unleashed', 'Break the crown-collar to free them', '#e0a2ff');
       }
       // Beat 1: Freed Melon-Grove Reaper Strafe Assist when Umbilicals severed & Hydra <= 64% HP (cleanly before 42% unleashed)!
       if (severed >= 2 && !dir._c7ReaperCameo && h.hp <= maxHp * 0.64 && g.mantis && h.phase !== 'toppled' && ((dir.cutIn?.ttl || 0) <= 0.4 || h.hp <= maxHp * 0.48)) {
@@ -297,7 +297,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('melon_mint_mantis', 0.96);
         g.hud.world?.spawnWorldBark?.(g.mantis, '★ DEBT PAID, BANQUET—TAKE THE GATES!', 'free', 3.1);
         if (cuts.reaper_assist) dir.cutIn?.trigger?.(cuts.reaper_assist);
-        g.hud.showCallout('FREED ALLY ASSIST // REAPER!', 'Unmuzzled Melon-Grove Reaper Strafe-Fires on Taro Hydra!', '#6effb0');
+        g.hud.showCallout('Reaper is on your side', 'Covering fire on Taro Hydra', '#6effb0');
       }
       // Beat 1b: Hydra crown-crack plea at <= 18% HP after umbilicals severed
       if (severed >= 2 && !h._c7LowCrownBark && h.hp <= maxHp * 0.18) {
@@ -386,7 +386,7 @@ export function stepCampaignBossPhases(dir, dt) {
         g.audio.playRoar('yogurt_yeti', 0.92);
         g.hud.world?.spawnWorldBark?.(g.yeti, '★ HOLD THE HATCH! NOBODY TOUCHES THESE CUBS!', 'free', 3.4);
         if (cuts.allies_ridge) dir.cutIn?.trigger?.(cuts.allies_ridge);
-        g.hud.showCallout('FREED ALLIES ON THE RIDGE!', 'Glacier & Reaper Covering the Slope While You Hold the Hatch!', '#7ef4ff');
+        g.hud.showCallout('Your allies hold the ridge', 'Glacier and Reaper cover you at the hatch', '#7ef4ff');
       }
       updateTitanAnimation(g.yeti, dt, null);
       if (g.mantis?.rig?.root?.visible) updateTitanAnimation(g.mantis, dt, null);
@@ -476,7 +476,7 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
   const p = g.player;
   if (!p?.isAlive) return;
   if (!onlyPounce && dir.herdShieldCd > 0) {
-    g.hud.showCallout('HERD SHIELD RECHARGING', `Ready in ${dir.herdShieldCd.toFixed(1)}s — Combo Finishers trigger free Pack Pounce!`, '#ffe27a');
+    g.hud.showCallout('Herd shield not ready', `${Math.ceil(dir.herdShieldCd)}s to go. Combo finishers still send the herd in`, '#ffe27a');
     return;
   }
   const allies = g.minions.pool.filter((/** @type {any} */ m) => m.owner === p);
@@ -539,8 +539,8 @@ export function executeHerdShieldRally(dir, onlyPounce = false) {
   g.fx.burst(p.x, 5.2, p.z, { count: 14, colors: [0xffe478, 0x8effb8, 0xffb84d], speed: 14, size: 0.55, life: 0.48 });
   g.audio.playHerdRallyHorn();
   g.audio.playPipVocal?.('cheer');
-  g.audio.playRoar('sandwich_tortoise', 0.85);
-  g.hud.showCallout('HERD SHIELD & PACK POUNCE!', '75% Brood DR (2.6s) • +110 HP / +22 Boil — Never Devour the Young!', '#ffe066');
+  g.audio.playRoar(p.spec.id, 0.85);
+  g.hud.showCallout('Herd shield up', 'The herd charges, and you heal', '#ffe066');
 }
 
 export function getCampaignObjectiveBeacons(dir) {
@@ -553,44 +553,44 @@ export function getCampaignObjectiveBeacons(dir) {
   const num = dir.courseNum;
 
   if (num === 7 && dir.phase === 'bulkhead_hold') {
-    return [{ wx: 38.0, wy: 15.5, wz: -61.0, label: 'HOLD NURSERY HATCH [F]', color: '#6effb0' }];
+    return [{ wx: 38.0, wy: 15.5, wz: -61.0, label: 'Hold the hatch ({grapple})', color: '#6effb0' }];
   }
 
   /** @type {{ kinds: string[] | null, label: string, color: string } | null} */
   let filter = null;
   if (num === 1 && dir.phase === 'facilities') {
-    filter = { kinds: ['mock_block', 'power_substation', 'radar_mast'], label: 'TARGET', color: '#ffd866' };
+    filter = { kinds: ['mock_block', 'power_substation', 'radar_mast'], label: 'Target', color: '#ffd866' };
   } else if (num === 2 && dir.phase === 'facilities') {
     const seaOpen = Boolean(g.arenaEnv?.setpieces?.campSet?.seawallOpen);
-    filter = { kinds: seaOpen ? ['seawall_gate', 'cryo_warehouse'] : ['seawall_gate'], label: 'SEAWALL', color: '#7ef4ff' };
+    filter = { kinds: seaOpen ? ['seawall_gate', 'cryo_warehouse'] : ['seawall_gate'], label: seaOpen ? 'Target' : 'Seawall gate', color: '#7ef4ff' };
   } else if (num === 2 && dir.phase === 'siege_core') {
-    filter = { kinds: ['desalination_tower'], label: 'DESAL TOWER', color: '#64f4ff' };
+    filter = { kinds: ['desalination_tower'], label: 'Tower', color: '#64f4ff' };
   } else if (num === 3 && (dir.phase === 'combat' || dir.phase === 'facilities')) {
-    filter = { kinds: ['cloning_vat'], label: 'CLONE VAT', color: '#6effa4' };
+    filter = { kinds: ['cloning_vat'], label: 'Cloning vat', color: '#6effa4' };
   } else if (num === 5 && dir.phase === 'facilities') {
-    filter = { kinds: ['power_substation'], label: 'TESLA PYLON', color: '#ff9654' };
+    filter = { kinds: ['power_substation'], label: 'Tesla pylon', color: '#ff9654' };
   } else if (num === 7 && dir._umbilicalsSevered < 2) {
-    filter = { kinds: ['ark_umbilical_pylon'], label: 'UMBILICAL', color: '#7dffca' };
+    filter = { kinds: ['ark_umbilical_pylon'], label: 'Pylon', color: '#7dffca' };
   }
   /** @type {{ kinds: string[], label: string, wx?: number, wy?: number, wz?: number } | null} */
   let bonusFilter = null;
   if (!dir.bonusDone) {
-    if (num === 1) bonusFilter = { kinds: [], label: '★ BONUS: RELAY EMP [F]', wx: 0, wy: 12.5, wz: 0 };
-    else if (num === 2 && dir.phase === 'siege_core') bonusFilter = { kinds: ['cryo_warehouse'], label: '★ BONUS CRYO' };
-    else if (num === 3) bonusFilter = { kinds: [], label: '★ BONUS: BIO-SUMP [F]', wx: 0, wy: 5.5, wz: 0 };
+    if (num === 1) bonusFilter = { kinds: [], label: 'Bonus: jam the relay ({grapple})', wx: 0, wy: 12.5, wz: 0 };
+    else if (num === 2 && dir.phase === 'siege_core') bonusFilter = { kinds: ['cryo_warehouse'], label: 'Bonus: cold store' };
+    else if (num === 3) bonusFilter = { kinds: [], label: 'Bonus: open the valve ({grapple})', wx: 0, wy: 5.5, wz: 0 };
     else if (num === 4) {
       const c4Cable = g.arenaEnv?.setpieces?.campSet?.cables?.find((/** @type {any} */ c) => !c.snapped);
-      if (c4Cable) bonusFilter = { kinds: [], label: '★ BONUS: SNAP CABLE [F]', wx: c4Cable.x, wy: 14.0, wz: 0 };
-      else bonusFilter = { kinds: ['suspension_pylon'], label: '★ BONUS PYLON' };
-    } else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: '★ BONUS PEN' };
+      if (c4Cable) bonusFilter = { kinds: [], label: 'Bonus: snap the cable ({grapple})', wx: c4Cable.x, wy: 14.0, wz: 0 };
+      else bonusFilter = { kinds: ['suspension_pylon'], label: 'Bonus: bridge pylon' };
+    } else if (num === 5) bonusFilter = { kinds: ['nursery_pen'], label: 'Bonus: nursery pen' };
     else if (num === 6) {
       const cs = g.arenaEnv?.setpieces?.campSet;
-      if (cs?.trainActive) bonusFilter = { kinds: [], label: '★ BONUS: DERAIL SHUTTLE [F]', wx: 0, wy: 7.5, wz: clamp(cs.trainZ + 10.5, -45, 45) };
-      else bonusFilter = { kinds: [], label: '★ BONUS: CALL SHUTTLE [F]', wx: p.x < 0 ? -12.5 : 12.5, wy: 5.2, wz: 0 };
+      if (cs?.trainActive) bonusFilter = { kinds: [], label: 'Bonus: derail the train ({grapple})', wx: 0, wy: 7.5, wz: clamp(cs.trainZ + 10.5, -45, 45) };
+      else bonusFilter = { kinds: [], label: 'Bonus: call the train ({grapple})', wx: p.x < 0 ? -12.5 : 12.5, wy: 5.2, wz: 0 };
     }
-    else if (num === 7 && dir._umbilicalsSevered >= 2) bonusFilter = { kinds: ['proto_warframe_turret'], label: '★ BONUS TURRET' };
+    else if (num === 7 && dir._umbilicalsSevered >= 2) bonusFilter = { kinds: ['proto_warframe_turret'], label: 'Bonus: gate turret' };
   } else if (num === 5 && (g.arenaEnv?.setpieces?.campSet?.freedPens?.size || 0) < 4) {
-    bonusFilter = { kinds: ['nursery_pen'], label: '★ FREE PEN' };
+    bonusFilter = { kinds: ['nursery_pen'], label: 'Nursery pen' };
   }
   if (!filter && !bonusFilter) return [];
 
@@ -610,7 +610,7 @@ export function getCampaignObjectiveBeacons(dir) {
   if ((num === 3 || num === 2) && out.length === 0 && dir._waveMinions?.length) {
     for (const m of dir._waveMinions) {
       if (!m?.isAlive) continue;
-      out.push({ wx: m.x, wy: 10.5, wz: m.z, label: m._isEliteAlpha ? 'BROOD ALPHA' : num === 2 ? 'GUARD' : 'GUARDIAN', color: num === 2 ? '#7ef4ff' : '#6effa4' });
+      out.push({ wx: m.x, wy: 10.5, wz: m.z, label: m._isEliteAlpha ? 'Alpha' : 'Guard', color: num === 2 ? '#7ef4ff' : '#6effa4' });
       if (out.length >= 4) break;
     }
   }

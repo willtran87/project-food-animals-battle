@@ -9,9 +9,10 @@ import { readFileSync, statSync } from 'node:fs';
 import { getBiomeFootstepFx, stepCenterpieceDistress } from '../src/world/destruction-fx.js';
 import { resetCampaignBossTactics } from '../src/campaign/campaign-boss-tactics.js';
 import { resetCampaignStoryFlags } from '../src/campaign/campaign-story-beats.js';
-import { dedupeStructPopup, repelWorldLabels } from '../src/ui/hud-world-telemetry.js';
+import { dedupeStructPopup } from '../src/ui/hud-world-telemetry.js';
 import { isArenaWaterZone } from '../src/world/arenas.js';
 import { KEY_TILE } from '../src/gfx/atlas-patterns.js';
+import { PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Run Pass 15 cross-pillar regression checks.
@@ -42,20 +43,7 @@ export function runPass15Audits(ctx) {
   assert.equal(typeof resetCampaignStoryFlags, 'function');
   assert.ok(statSync('src/campaign/comic-panel.js').size <= 34816, 'comic-panel.js must stay within 34 KB lint budget');
 
-  // 4. Unified HUD label repulsion & rapid popup deduplication
-  const stacked = [
-    { x: 500, y: 210, minDy: 34 },
-    { x: 508, y: 214, minDy: 34 },
-    { x: 514, y: 218, minDy: 44 },
-  ];
-  repelWorldLabels(stacked, 36, 148, 106, 660);
-  for (let i = 0; i < stacked.length; i++) {
-    assert.ok(stacked[i].y >= 106 && stacked[i].y <= 660, 'Repelled labels must remain inside vertical safe bounds');
-    for (let j = i + 1; j < stacked.length; j++) {
-      const req = Math.max(36, stacked[i].minDy || 0, stacked[j].minDy || 0);
-      assert.ok(Math.abs(stacked[i].y - stacked[j].y) >= req, `Stacked labels ${i}/${j} must separate by >= ${req}px`);
-    }
-  }
+  // 4. Rapid popup deduplication
   /** @type {any[]} */
   const mockPopups = [{
     active: true,
@@ -85,11 +73,7 @@ export function runPass15Audits(ctx) {
   const panelSrc = readFileSync('src/campaign/comic-panel.js', 'utf8');
   assert.ok(panelSrc.includes('captureFrozenReconSnap'));
 
-  const dosSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dosSrc.includes('c === 3') && dosSrc.includes('c === 6'));
-
-  const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');
-  assert.ok(comicCss.includes('align-content: start') && comicCss.includes('.campaign-fail-modal.era-free'));
+  assert.ok(PEOPLE.pip(3).status !== PEOPLE.pip(2).status && PEOPLE.sato(6).status !== PEOPLE.sato(5).status);
 
   const mainCss = readFileSync('src/ui/style.css', 'utf8');
   assert.ok(mainCss.includes('#ui-root.mode-campaign .demo-chain-pill') && mainCss.includes('top: 214px;'));

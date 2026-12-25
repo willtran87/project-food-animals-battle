@@ -5,7 +5,8 @@
  *  1. `renderer.info.programs.length` NEVER increases after boot across strikes, Breath Beams,
  *     Beam Clashes, Building Collapses, Part-Breaks, Hazards, and Frozen-Time Power Moves.
  *  2. Total scene WebGL draw calls stay compact (`<= 85` calls including shadow + MRT + bloom + upscale).
- *  3. Reports median & worst full-frame (simulation + WebGL render) times.
+ *  3. "Ready" means the graphics process has nothing left to compile, and Start pressed too early waits for it.
+ *  4. Reports median & worst full-frame (simulation + WebGL render) times.
  */
 import assert from 'node:assert/strict';
 import { launchTestBrowser, startDistServer, waitForFn } from './test-build-helper.mjs';
@@ -121,6 +122,29 @@ try {
   console.log('Perf Report:', JSON.stringify(report));
   assert.equal(report.lateCompiles, 0, `Detected ${report.lateCompiles} late mid-fight shader compile(s)!`);
   assert.ok(report.peakCalls <= 445, `Draw calls too high for 4-Titan + 4-Minion articulated destructible scene: ${report.peakCalls}`);
+  await page.close();
+
+  console.log('[perf] phase 5: Start pressed before the shaders are ready...');
+  const early = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  await early.goto(`${url}&title=1&coldopen=0&mode=1v1`, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await waitForFn(early, () => /** @type {any} */ (window).__battle?.game.titleMenu.isOpen);
+  const start = await early.evaluate(async () => {
+    const g = /** @type {any} */ (window).__battle.game;
+    const btn = /** @type {HTMLElement} */ (document.querySelector('#title-btn-start'));
+    const t0 = performance.now();
+    btn.click();
+    const clickMs = performance.now() - t0;
+    const held = g.titleMenu.isOpen && btn.getAttribute('aria-busy') === 'true';
+    while (g.titleMenu.isOpen) await new Promise((res) => setTimeout(res, 4));
+    const gl = g.pixel.renderer.getContext();
+    const t1 = performance.now();
+    gl.getError(); // answers only when the graphics process has caught up
+    return { clickMs, held, warmed: g._shadersWarmed, backlogMs: performance.now() - t1, busy: btn.getAttribute('aria-busy') };
+  });
+  console.log('Early start:', JSON.stringify(start));
+  assert.ok(start.held && start.clickMs < 400, 'Start pressed early must hold on the title without freezing it');
+  assert.ok(start.warmed && start.busy === 'false', 'The battle opens once every shader is ready');
+  assert.ok(isSwiftShader || start.backlogMs < 1500, `Shaders were still compiling when the battle opened (${start.backlogMs.toFixed(0)} ms left)`);
 } finally {
   await browser.close();
   distSrv.close();

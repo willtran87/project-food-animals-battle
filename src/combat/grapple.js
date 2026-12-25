@@ -1,5 +1,6 @@
 // @ts-check
 /** Kaiju Clinch Controller (`src/combat/grapple.js`). @typedef {import('./fighter.js').TitanFighter} TitanFighter */
+import { who, whom } from './callout-words.js';
 import { TUNE } from '../core/tune.js';
 import { angleDiff, clamp, damp, lerp, wrapAngle } from '../core/util.js';
 import { TITAN_SCALE } from '../titans/defeat.js';
@@ -203,8 +204,8 @@ export class GrappleController {
     R._emitImpact(this.midX, 10.6, this.midZ, 0.11, 1.25, 0xfff2c6, sinY, cosY, attacker, defender);
     R.audio?.playRoar(attacker.spec.id, 0.82);
     R.onCombatCallout?.(
-      'KAIJU GRAPPLE TACKLE!',
-      'WASD+Space: Surge  |  LMB: Pummel  |  E: Mouth Beam  |  RMB: Hurl  |  F: Slam',
+      'Grapple',
+      `${who(attacker)} grabbed ${whom(defender)}`,
       '#ffe484'
     );
   }
@@ -263,7 +264,7 @@ export class GrappleController {
     victim.hitstopTimer = Math.max(victim.hitstopTimer || 0, pHs);
     R.camera?.addShake(R.isPlayerParticipant(actor, victim) ? 0.88 : 0.24);
     R.audio?.playImpact(0.88, 'hit');
-    R.onCombatCallout?.(moveLabel, `Clinch Pummel ${this.pummelCount}/3 — +26% Leverage!`, '#ffd86b');
+    R.onCombatCallout?.(moveLabel, `${who(actor)} landed hit ${this.pummelCount} of 3`, '#ffd86b');
     return true;
   }
 
@@ -368,7 +369,7 @@ export class GrappleController {
       });
       R.camera?.addShake(0.9);
       R.audio?.playImpact(0.9, 'hit');
-      R.onCombatCallout?.('SAVAGE CLINCH MAUL!', `${actor.spec.name} tears into ${victim.spec.name}!`, '#ffb84d');
+      R.onCombatCallout?.('Mauled', `${who(actor)} tore into ${whom(victim)}`, '#ffb84d');
       return true;
     }
 
@@ -379,7 +380,7 @@ export class GrappleController {
       victim.clinchPose = { mode: 'throw_vic', t: 0, p: 0, surge: -1, leverage: actorDom, dominance: bonus };
       R.audio?.playRoar(actor.spec.id, 0.95);
       R.camera?.addShake(0.68);
-      R.onCombatCallout?.('ROTATIONAL KAIJU HURL!', `${actor.spec.name} hoists 60,000 tons airborne!`, '#ffd86b');
+      R.onCombatCallout?.('Lift off', `${who(actor)} picked up ${whom(victim)}`, '#ffd86b');
       return true;
     }
 
@@ -609,16 +610,16 @@ export class GrappleController {
         const hitBld = d1 || d0;
         const pinned = d1 ? def : init;
         const driver = pinned === def ? init : def;
-        emitGrappleDemolitionFx(R, hitBld, driver, pinned, pinned.x, pinned.z, 'GRAPPLE CRUSH!!');
+        emitGrappleDemolitionFx(R, hitBld, driver, pinned, pinned.x, pinned.z, 'CRUNCH!!');
         if (hitBld && hitBld.tier >= 2 && this._wallCrushCd <= 0) {
           this._wallCrushCd = 0.75;
-          pinned.hp = Math.max(1, pinned.hp - 105);
+          pinned.hp = Math.max(1, pinned.hp - Math.round(105 * pinned.hurtMul));
           pinned.balance = clamp(pinned.balance + 32 * TUNE.staggerMul, 0, pinned.spec.maxBalance);
           pinned.wallSplatTimer = 0.45;
           driver.boil = clamp(driver.boil + 20 * TUNE.boilMul, 0, 100);
           R.fx?.clashHalo?.(pinned.x, 10.5, pinned.z, driver.yaw, 10.5, driver.spec.themeColor);
           R._emitImpact(pinned.x, 10.5, pinned.z, 0.16, 1.55, driver.spec.themeColor, Math.sin(driver.yaw), Math.cos(driver.yaw), driver, pinned);
-          R.onCombatCallout?.('SKYSCRAPER GRAPPLE CRUSH!', `${driver.spec.name} slams ${pinned.spec.name} through concrete!`, '#ff9e4a');
+          R.onCombatCallout?.('Into the wall', `${who(driver)} drove ${whom(pinned)} into a building`, '#ff9e4a');
         }
       }
     }
@@ -675,7 +676,7 @@ export class GrappleController {
     }
 
     if (this.leverage <= -0.82 && this.age > 0.45) {
-      R.onCombatCallout?.('GRAPPLE REVERSAL!', `${def.spec.name} breaks the lock!`, '#7ef4ff');
+      R.onCombatCallout?.('Grapple broken', `${who(def)} got free`, '#7ef4ff');
       this.resolveAction(def, 'shove');
       return;
     }
@@ -793,7 +794,7 @@ export class GrappleController {
           if (victim.isAlive && victim.phase !== 'toppled') victim.phase = 'grapple';
           actor.boil = clamp(actor.boil + 20 * TUNE.boilMul, 0, 100);
           const hitBays = R.city?.damageArea(victim.x, victim.z, 8.4, 3, 155, actor.slot) || 0;
-          if (hitBays > 0) emitGrappleDemolitionFx(R, sb.nearB, actor, victim, victim.x, victim.z, 'THROW IMPACT!!', sb.nearB?.kind || 'concrete');
+          if (hitBays > 0) emitGrappleDemolitionFx(R, sb.nearB, actor, victim, victim.x, victim.z, 'WHAM!!', sb.nearB?.kind || 'concrete');
           R.fx?.spawnScar?.(victim.x, victim.z, endYaw, 9.2, 'crater');
           R._emitImpact(victim.x, 4.5, victim.z, 0.21, 1.95, actor.spec.themeColor, sinY, cosY, actor, victim);
         } else {

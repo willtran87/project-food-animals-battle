@@ -60,14 +60,14 @@ try {
   }
 
   await clickVisible(page, '#title-btn-start');
-  await waitForFn(page, () => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  await waitForFn(page, () => ((c) => c.isOpen && c.layers.allReady())(/** @type {any} */ (window).__battle.game.campaign.comic));
   if (shotDir) await page.waitForTimeout(160);
 
   let state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(state.mode, 'campaign');
   assert.equal(state.arena.id, 'atoll_proving_ground');
   assert.equal(state.player.id, 'sandwich_tortoise');
-  assert.equal(state.campaign?.comicOpen, true, 'Opening Issue #1 comic spread must appear on Campaign launch');
+  assert.equal(state.campaign?.comicOpen, true, 'Issue #1 must open on Campaign launch');
   assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro');
   assert.equal(state.campaign?.comicPanelIdx, 0);
 
@@ -112,8 +112,8 @@ try {
   assert.equal(livingMotionCheck.siblingMoved, true, 'Previously revealed sibling panel must continue subtle ambient living loop');
   const replyText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-reply-balloon', (el) => el.textContent || '');
   assert.ok(replyText.includes('Handler Sato'), `Panel 2 must render Sato reply balloon, got: ${replyText}`);
-  const dlgRowText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-dialogue-row', (el) => el.textContent || '');
-  assert.ok(dlgRowText.includes('Handler Sato') && dlgRowText.includes('Vance') || dlgRowText.includes('Butterback'), `Panel 2 must wrap both speech balloons in .comic-dialogue-row, got: ${dlgRowText}`);
+  const topText = await page.$eval('.comic-panel[data-panel-idx="1"] .comic-panel-top', (el) => el.textContent || '');
+  assert.ok(topText.includes('Vance') && topText.includes('Pip'), `Panel 2 must keep Vance's balloon at the top, clear of Pip, got: ${topText}`);
   await clickVisible(page, '#comic-btn-auto');
   const autoActive = await page.$eval('#comic-btn-auto', (el) => el.classList.contains('active'));
   assert.equal(autoActive, true, 'Auto-Read [A] toggle button must activate .active state');
@@ -180,6 +180,14 @@ try {
   );
   assert.equal(afterFirstCull.campaign?.phase, 'minions');
   assert.equal(afterFirstCull.campaign?.cutInActive, true, 'Culling first juvenile prototype must trigger Empathy Anomaly cut-in');
+  // A long title must sit on one line, clear of the goal panel above it
+  const banner = await page.evaluate(async () => {
+    /** @type {any} */ (window).__battle.game.hud.showStandoffBanner('REFUSAL OF HARVEST ROUTING', 'Hold {grapple}');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const [goal, box, title] = ['campaign-obj-hud', 'standoff-banner', 'standoff-title'].map((id) => document.getElementById(id)?.getBoundingClientRect() || new DOMRect());
+    return { gap: box.top - goal.bottom, titleH: title.height };
+  });
+  assert.ok(banner.gap >= 0 && banner.titleH < 60, `Banner must clear the goal panel: ${JSON.stringify(banner)}`);
   const leashText = await page.$eval('#camp-obj-leash', (el) => el.textContent || '');
   assert.ok(leashText.includes('98.1%'), `Expected neural leash anomaly warning, got: ${leashText}`);
   await snap('03-course1-empathy-cutin.png');
@@ -249,27 +257,24 @@ try {
   assert.equal(dossierState.campaign?.dossierOpen, true, 'Closing comic CTA must open the 7-Course Strategic Escalation Dossier');
   assert.equal(dossierState.campaign?.unlockedCourse, 2, 'Clearing Course 1 must unlock Course 2');
   const certText = await page.$eval('#campaign-yield-cert', (el) => (el.textContent || '').trim());
-  assert.ok(certText.includes('RAZED'), `Expected Yield Cert card to show RAZED metric chip, got: ${certText}`);
-  const castBadges = await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length);
-  const castIntel = await page.$eval('#campaign-cast-strip .dcs-intel', (el) => (el.textContent || '').trim());
+  assert.ok(certText.includes('Buildings smashed'), `The result must count buildings, got: ${certText}`);
+  const castBadges = await page.$$eval('#campaign-cast-strip .chap-person', (els) => els.length);
+  const tally = await page.$eval('.chap-head', (el) => el.textContent || '');
   const castTextC1 = await page.$eval('#campaign-cast-strip', (el) => (el.textContent || '').trim());
   assert.equal(castBadges, 5, 'Dossier Cast Status Strip must render all 5 cast status badges');
-  assert.ok(castIntel.includes('★ INTEL:'), `Expected Dossier Cast Strip to show ★ INTEL counter, got: ${castIntel}`);
-  assert.ok(castTextC1.includes('BY YOUR SIDE'), `Expected Pip to show BY YOUR SIDE after Course 1, got: ${castTextC1}`);
-  const lockedCard5 = await page.$eval('.campaign-issue-item[data-pick-course="5"]', (el) => el.textContent || '');
+  assert.ok(tally.includes('1 of 7 courses cleared'), `The screen must say how far the story is, got: ${tally}`);
+  assert.ok(castTextC1.includes('By your side'), `Expected Pip by your side after Course 1, got: ${castTextC1}`);
+  const lockedCard5 = await page.$eval('.chap-row[data-pick="5"]', (el) => el.textContent || '');
   assert.ok(!lockedCard5.includes('Refusal of Harvest Routing'), 'Locked Issue #5 must redact future spoiler title');
-  assert.ok(lockedCard5.includes('CLASSIFIED DIRECTIVE'), `Locked Issue #5 must show classified placeholder, got: ${lockedCard5}`);
-  const tapeBtns = await page.$$('[data-play-tape]');
-  assert.ok(tapeBtns.length >= 1, 'Cleared Course 1 in Dossier must render [▶ PLAY LOG] button');
-  const yccTapeBtn = await page.$('#campaign-yield-cert .ycc-log [data-play-tape="c1"]');
-  assert.ok(yccTapeBtn, 'Yield Cert card .ycc-log must include [▶ PLAY LOG] tape button for Course 1');
-  await clickVisible(page, '#campaign-cast-strip .dcs-badge[data-cast-key="sato"]');
+  assert.ok(lockedCard5.includes('Locked'), `Course 5 must be locked, got: ${lockedCard5}`);
+  assert.ok(await page.$('.chap-detail [data-play-tape="c1"]'), 'A cleared course must offer its log to listen to');
+  await clickVisible(page, '#campaign-cast-strip .chap-person[data-cast-key="sato"]');
   const satoC1Bio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
   assert.ok(!satoC1Bio.includes('snow is free') && !satoC1Bio.includes('Sealed Vault 01'), `Course 1 Sato bio must stay spoiler-free, got: ${satoC1Bio}`);
-  await clickVisible(page, '#campaign-cast-strip .dcs-badge[data-cast-key="pip"]');
+  await clickVisible(page, '#campaign-cast-strip .chap-person[data-cast-key="pip"]');
   const pipBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
   assert.ok(pipBio.includes('BUTTERBACK-07') || pipBio.includes('Pip'), `Clicking Pip badge must open Dossier bio card, got: ${pipBio}`);
-  assert.equal(await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length), 5, '5 cast badges must remain intact with bio open');
+  assert.equal(await page.$$eval('#campaign-cast-strip .chap-person', (els) => els.length), 5, '5 cast badges must remain intact with bio open');
   await snap('06-strategic-escalation-dossier.png');
 
   // 5. Click "Deploy Course 2" from the Strategic Dossier & verify Course 2 linear siege (`coastal_agro_port`)
@@ -476,6 +481,7 @@ try {
   // Courses 1, 2, and 7 were cleared (`unlockedCourse = 7` -> 7 Intros + 3 Outros = 10 unlocked spreads; Course 4 Outro still locked)
   const partialReadAllText = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
   assert.ok(partialReadAllText.includes('(10)'), `Expected 10 spreads unlocked after clearing [1,2,7], got: ${partialReadAllText}`);
+  await click('[data-pick="4"]');
   const c4OutroBtn = await page.$('[data-read-comic="4:outro"]');
   assert.equal(c4OutroBtn, null, 'Unbeaten Course 4 must keep its Outro Comic locked');
 
@@ -502,12 +508,11 @@ try {
   await waitModal();
   const fullReadAllText = await page.$eval('#campaign-btn-read-all', (el) => (el.textContent || '').trim());
   assert.ok(fullReadAllText.includes('(14)'), `Expected all 14 spreads unlocked after 7/7 clear, got: ${fullReadAllText}`);
-  const archiveBadge7 = await page.$('.dcs-badge.is-archive');
-  assert.ok(archiveBadge7, 'SATO / T.A.B.S. cast badge must use .is-archive memorial styling at 7/7 clear');
-  const finaleTxt = await page.$eval('#campaign-finale-banner', (el) => el.textContent || '');
-  assert.ok(finaleTxt.includes('HYDRA-00'), `7/7 Finale Banner must summarize Hydra-00 fate, got: ${finaleTxt}`);
+  const finaleTxt = await page.$eval('.chap-detail', (el) => el.textContent || '');
+  assert.ok(finaleTxt.includes('Hydra’s three heads'), `The ending must tell what became of the Hydra, got: ${finaleTxt}`);
   await snap('12-comic-archive-dossier.png');
 
+  await click('[data-pick="4"]');
   await click('[data-read-comic="4:outro"]');
   state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(state.campaign?.comicOpen, true);
@@ -544,7 +549,7 @@ try {
   await click('#title-btn-archive');
   await waitModal();
   const c4CastText = await page.$eval('#campaign-cast-strip', (el) => el.textContent || '');
-  assert.ok(c4CastText.includes('HELD IN PEN 04'), `Expected PIP HELD IN PEN 04 at C4 clear, got: ${c4CastText}`);
+  assert.ok(c4CastText.includes('Held in Pen 04'), `Expected Pip held in Pen 04 at C4 clear, got: ${c4CastText}`);
 
   await page.evaluate(() => {
     localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify({ unlockedCourse: 6, clearedCourses: [1, 2, 3, 4, 5] }));
@@ -553,11 +558,11 @@ try {
   await click('#title-btn-archive');
   await waitModal();
   const c5CastText = await page.$eval('#campaign-cast-strip', (el) => el.textContent || '');
-  assert.ok(c5CastText.includes('UNMUZZLED'), `Expected GLACIER-04 UNMUZZLED at C5 clear, got: ${c5CastText}`);
-  await click('#campaign-cast-strip .dcs-badge[data-cast-key="glacier"]');
+  assert.ok(c5CastText.includes('Unmuzzled'), `Expected Glacier unmuzzled at C5 clear, got: ${c5CastText}`);
+  await click('#campaign-cast-strip .chap-person[data-cast-key="glacier"]');
   const c5GlacierBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
   assert.equal(c5GlacierBio.includes('alongside Reaper'), false, 'C5 Glacier bio must not spoil Reaper reunion');
-  await click('#campaign-cast-strip .dcs-badge[data-cast-key="pip"]');
+  await click('#campaign-cast-strip .chap-person[data-cast-key="pip"]');
   const c5PipBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
   assert.equal(c5PipBio.includes('Green Ark spring'), false, 'C5 Pip bio must not spoil Green Ark spring');
 
@@ -567,9 +572,9 @@ try {
   await click('#campaign-btn-close-archive');
   await click('#title-btn-archive');
   await waitModal();
-  await click('#campaign-cast-strip .dcs-badge[data-cast-key="sato"]');
+  await click('#campaign-cast-strip .chap-person[data-cast-key="sato"]');
   const c6SatoBio = await page.$eval('#campaign-cast-detail', (el) => el.textContent || '');
-  assert.ok(c6SatoBio.includes('Nursery Deck'), 'C6 Sato bio must describe Nursery Deck quarantine');
+  assert.ok(c6SatoBio.includes('nursery deck'), 'C6 Sato bio must describe Nursery Deck quarantine');
   assert.equal(c6SatoBio.includes('claimed Dr. Sato') || c6SatoBio.includes('0 BPM'), false, 'C6 Sato bio must not spoil Course 7 0 BPM reveal');
 
   await page.evaluate(() => {
@@ -580,7 +585,7 @@ try {
   await waitModal();
   const legacyText = await page.$eval('#campaign-road-modal', (el) => el.textContent || '');
   assert.ok(!legacyText.includes('undefined') && !legacyText.includes('NaN'), 'Legacy save Dossier must never render undefined/NaN');
-  const legacyBadges = await page.$$eval('#campaign-cast-strip .dcs-badge', (els) => els.length);
+  const legacyBadges = await page.$$eval('#campaign-cast-strip .chap-person', (els) => els.length);
   assert.equal(legacyBadges, 5, 'Legacy save Dossier must render 5 cast badges safely');
 
   // Test two-step `Clear Progress / New Run` -> `Clear Save Only` & verify Title Screen resets to `0/7 CLEARED` / `BEGIN ISSUE #1`

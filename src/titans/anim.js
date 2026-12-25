@@ -1,5 +1,8 @@
 // @ts-check
 /** Full-Body Kaiju Actuation, Species Biomechanics, Pose Cross-Fading & IK (`src/titans/anim.js`). */
+import { driveArms, driveCineArms } from './arm-motion.js';
+import { carryBody } from './body-motion.js';
+import { rollFeet } from './foot-motion.js';
 import { angleDiff, clamp, damp, lerp } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { applyCoupledArmIK } from './arm-ik.js';
@@ -13,11 +16,11 @@ import { applySpeciesLocomotionAndIdles, blendPoseTransition } from './locomotio
 import {
   applyContactLeanAndHitFold,
   applyCoupledGrapplePose,
-  applyFullCinePose,
   ensureActuationState,
   springJoint,
   updateSecondarySprings,
 } from './grapple-anim.js';
+import { applyFullCinePose } from './cine-pose.js';
 import { applyPlantedLegIK, clampPelvisForPlantedReach, snapGaitFeet, stepPlantedGait } from './ik.js';
 import { clampFusedCarapaceTwist, enforce3DGroundFloor } from './volumes.js';
 import { updateBasiliskHydraHeads } from './basilisk-actuation.js';
@@ -194,7 +197,9 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     act._wasCine = true;
     updateBasiliskHydraHeads(fighter, safeDt, inHitstop);
     updateMantisActuation(fighter, safeDt, inHitstop);
+    driveCineArms(fighter, J, act, safeDt, fighter.cinePose.shellTuck || 0);
     applyFullCinePose(fighter, J, isTortoise, safeDt);
+    rollFeet(fighter, inHitstop ? 0 : safeDt, fighter.cinePose.shellTuck || 0);
     updateSecondarySprings(fighter, act, safeDt);
     updateTitanOrgansAndMuscles(fighter, safeDt, inHitstop);
     return;
@@ -282,6 +287,13 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     }
   }
 
+  // Whole-body inertia: tons of mass tip into a launch, get carried past a stop, then rock back upright
+  const freeMove = fighter.isAlive && fighter.phase === 'idle' && !fighter.currentMove;
+  const accel = freeMove ? fighter._gait?.accelFwd || 0 : 0;
+  act.leanV = (act.leanV || 0) + (accel * 0.105 - 42 * (act.lean || 0) - 6.8 * (act.leanV || 0)) * safeDt;
+  act.lean = clamp((act.lean || 0) + act.leanV * safeDt, -0.2, 0.22);
+  const lean = act.lean;
+
   const speedBankFactor = smoother(clamp((speed - 5.5) / 15.0, 0, 1));
   const wantBank = clamp(-(fighter.angVel || 0) * 0.015 * speedBankFactor, -0.055, 0.055);
   act.bankRoll = damp(act.bankRoll, wantBank, 9.5, safeDt);
@@ -292,8 +304,13 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   const { evalPNorm, evalTime, isSteppedPhase } = getPixelSteppedPoseTiming(fighter, rawPNorm, speed);
 
   const strideDiffZ = gait
-    ? ((gait.feet[0].wz - gait.feet[1].wz) * Math.cos(fighter.yaw) + (gait.feet[0].wx - gait.feet[1].wx) * Math.sin(fighter.yaw)) * 0.085
+    ? ((gait.feet[0].wz - gait.feet[1].wz) * Math.cos(fighter.yaw) + (gait.feet[0].wx - gait.feet[1].wx) * Math.sin(fighter.yaw)) * 0.036
     : 0;
+  // The chest answers the hips a beat late, and the arms a beat after that
+  act.strideChest = damp(act.strideChest || 0, strideDiffZ, 13, safeDt);
+  act.strideArm = damp(act.strideArm || 0, act.strideChest, 12, safeDt);
+  const strideChest = act.strideChest;
+  const strideArm = act.strideArm * 1.2;
   // Non-metronomic golden-ratio harmonic idle prowl wave so breathing/weight-shifting never feels looped!
   const pArg = evalTime * 1.92 + fighter.slot * 1.9;
   const prowl = Math.sin(pArg) * 0.76 + Math.sin(pArg * 1.618 + 1.1) * 0.24;
@@ -332,31 +349,31 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   const breathClaw = -breath * 0.065 * idleFactor;
   const P = {
     pelvisX: (gait ? gait.hipSwayX : 0) + prowl * 0.28 * idleFactor,
-    pelvisY: hipBaseY + stepSquash + breathDeep * 0.62 - athleticCrouch - Math.abs(prowl) * 0.1 * idleFactor,
+    pelvisY: hipBaseY + stepSquash + breathDeep * 0.62 - athleticCrouch - Math.abs(prowl) * 0.1 * idleFactor - Math.abs(lean) * 3.2,
     pelvisZ: sprintBlend * 0.24 + momentum * 0.18,
-    pelvisPitch: -0.01 + sprintBlend * 0.06 + momentum * 0.05,
-    pelvisYaw: strideDiffZ * 0.62 - turnLead * 0.14,
+    pelvisPitch: -0.01 + sprintBlend * 0.06 + momentum * 0.05 + lean * 0.24,
+    pelvisYaw: strideDiffZ * 0.4 - turnLead * 0.14,
     pelvisRoll: (gait ? -gait.hipSwayX * 0.06 : 0) + contra * 0.06 + act.bankRoll * 0.35 - prowl * 0.025 * idleFactor,
     wantSquashY: 1.0,
-    spinePitch: (isTortoise ? 0.01 : 0.015) - spineBreath * 0.08 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.09,
-    spineYaw: -strideDiffZ * 1.08 + turnLead * 0.24 + prowlSpine * 0.12 * idleFactor,
+    spinePitch: (isTortoise ? 0.01 : 0.015) - spineBreath * 0.08 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.09 + lean * 0.42,
+    spineYaw: -strideChest * 0.44 + turnLead * 0.24 + prowlSpine * 0.12 * idleFactor,
     spineRoll: (gait ? gait.hipSwayX * 0.05 : 0) - contra * 0.045 + act.bankRoll * 0.55 + prowlSpine * 0.025 * idleFactor,
-    torsoPitch: (isTortoise ? 0.015 : 0.02) - spineBreath * 0.13 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.11,
-    torsoYaw: -strideDiffZ * 1.32 + turnLead * 0.34 + prowlTorso * 0.18 * idleFactor,
+    torsoPitch: (isTortoise ? 0.015 : 0.02) - spineBreath * 0.13 + sprintBlend * 0.04 + momentum * 0.03 - stepSquash * 0.11 + lean * 0.4,
+    torsoYaw: -strideChest * 0.58 + turnLead * 0.34 + prowlTorso * 0.18 * idleFactor,
     torsoRoll: -contra * 0.03,
-    neck1Pitch: 0.02 + neckBreath * 0.26 - sprintBlend * 0.06 - momentum * 0.05 + stepSquash * 0.13,
-    neck1Yaw: gazeYaw * 0.48 + turnLead * 0.58 + strideDiffZ * 0.38 - prowlTorso * 0.1 * idleFactor,
+    neck1Pitch: 0.02 + neckBreath * 0.26 - sprintBlend * 0.06 - momentum * 0.05 + stepSquash * 0.13 - lean * 0.45,
+    neck1Yaw: gazeYaw * 0.48 + turnLead * 0.58 + strideChest * 0.32 - prowlTorso * 0.1 * idleFactor,
     neck2Pitch: 0.01 + gazePitch * 0.45 - sprintBlend * 0.05 - momentum * 0.04 + headStepLag * 0.35,
-    neck2Yaw: gazeYaw * 0.58 + turnLead * 0.72 + strideDiffZ * 0.24,
+    neck2Yaw: gazeYaw * 0.58 + turnLead * 0.72 + strideChest * 0.26,
     headPitch: -0.02 + gazePitch * 0.55 - neckBreath * 0.12 - sprintBlend * 0.05 + stepSquash * 0.08 + headStepLag * 0.65 + Math.cos(evalTime * 2.8) * 0.045 * idleFactor,
     headYaw: turnLead * 1.06 + prowl * 0.11 * idleFactor,
     headRoll: contra * 0.035,
     browPitch: 0.1 + sprintBlend * 0.2 + momentum * 0.18,
     jawOpen: 0.12 + Math.max(0, breath) * (0.1 + exertion * 0.11) + sprintBlend * 0.26 + momentum * 0.22,
-    clavLYaw: strideDiffZ * 0.36 + turnLead * 0.14 - breath * 0.036 * idleFactor,
-    clavRYaw: strideDiffZ * 0.36 + turnLead * 0.14 + breath * 0.036 * idleFactor,
-    armLPitch: strideDiffZ * armPump - 0.48 + prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
-    armRPitch: -strideDiffZ * armPump - 0.48 - prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
+    clavLYaw: strideArm * 0.36 + turnLead * 0.14 - breath * 0.036 * idleFactor,
+    clavRYaw: strideArm * 0.36 + turnLead * 0.14 + breath * 0.036 * idleFactor,
+    armLPitch: strideArm * armPump - 0.48 + prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
+    armRPitch: -strideArm * armPump - 0.48 - prowl * 0.14 * idleFactor + breath * 0.044 * idleFactor,
     armLYaw: 0,
     armRYaw: 0,
     armLRoll: (isTortoise ? 0.32 : 0.28) + breath * 0.034 * idleFactor,
@@ -376,7 +393,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   applySpeciesLocomotionAndIdles(
     fighter,
     gait,
-    { speed, sprintBlend, momentum, boilRatio, woundRatio, idleFactor, prowl, strideDiffZ },
+    { speed, sprintBlend, momentum, boilRatio, woundRatio, idleFactor, prowl, strideDiffZ: strideArm },
     P
   );
 
@@ -462,6 +479,10 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
 
   // Contact lean, braking skid, sticky plow, hitstop fold & asymmetric shudder
   applyContactLeanAndHitFold(fighter, act, P, inHitstop, safeDt);
+  if (!inHitstop) {
+    const held = isHoldingProp || (act._postCineSmooth || 0) > 0;
+    carryBody(fighter, J, P, act, { dt: safeDt, speed, strideChest, turnLead, squash: stepSquash, prowlTorso, idleFactor, held, tuck: shellJet.tuck });
+  }
 
   if (isTortoise) {
     ({ pelvisYaw: P.pelvisYaw, spineYaw: P.spineYaw, torsoYaw: P.torsoYaw } = clampFusedCarapaceTwist(
@@ -542,69 +563,20 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
   if (J.brow) J.brow.rotation.x = damp(J.brow.rotation.x, P.browPitch, kLimb, safeDt);
   J.jaw.rotation.x = damp(J.jaw.rotation.x, P.jawOpen, directSnap ? 52 : 26, safeDt);
 
-  // 30% Scapular Rhythm + Respiratory Clavicle Heave: shoulders elevate subtly on deep inhalations & follow arm reach!
-  const scapL = clamp((-P.armLPitch - 0.55) * 0.24, -0.2, 0.3);
-  const scapR = clamp((-P.armRPitch - 0.55) * 0.24, -0.2, 0.3);
-  const breathHeave = fighter.isAlive ? clamp(breathDeep * 0.26, -0.075, 0.085) : 0;
-  if (J.clavicleL) {
-    J.clavicleL.rotation.y = damp(J.clavicleL.rotation.y, P.clavLYaw - scapL * 0.52, kLimb, safeDt);
-    J.clavicleL.rotation.z = damp(J.clavicleL.rotation.z, scapL * 0.28 + breathHeave, kLimb, safeDt);
-  }
-  if (J.clavicleR) {
-    J.clavicleR.rotation.y = damp(J.clavicleR.rotation.y, P.clavRYaw + scapR * 0.52, kLimb, safeDt);
-    J.clavicleR.rotation.z = damp(J.clavicleR.rotation.z, -scapR * 0.28 - breathHeave, kLimb, safeDt);
-  }
-
-  const prevArmLPitch = J.armL.rotation.x;
-  const prevArmRPitch = J.armR.rotation.x;
-  J.armL.rotation.set(
-    directSnap ? damp(J.armL.rotation.x, P.armLPitch, kLimb, safeDt) : springJoint(act.jVel, 'al', J.armL.rotation.x, P.armLPitch, 18, 0.56, safeDt),
-    damp(J.armL.rotation.y, P.armLYaw || 0, kLimb, safeDt),
-    damp(J.armL.rotation.z, P.armLRoll, kLimb, safeDt)
-  );
-  J.armR.rotation.set(
-    directSnap ? damp(J.armR.rotation.x, P.armRPitch, kLimb, safeDt) : springJoint(act.jVel, 'ar', J.armR.rotation.x, P.armRPitch, 18, 0.56, safeDt),
-    damp(J.armR.rotation.y, P.armRYaw || 0, kLimb, safeDt),
-    damp(J.armR.rotation.z, P.armRRoll, kLimb, safeDt)
-  );
-  // 2-Link Pendulum Elbow & Wrist Follow-Through during neutral locomotion (eliminates rigid mannequin elbow locks!)
-  const isNeutralSwing = fighter.isAlive && fighter.phase === 'idle';
-  const armVelL = isNeutralSwing ? clamp((J.armL.rotation.x - prevArmLPitch) / safeDt, -5.5, 5.5) : 0;
-  const armVelR = isNeutralSwing && hb < 0.25 ? clamp((J.armR.rotation.x - prevArmRPitch) / safeDt, -5.5, 5.5) : 0;
-  act.pendL = damp(act.pendL || 0, -armVelL * 0.085, 11, safeDt);
-  act.pendR = damp(act.pendR || 0, -armVelR * 0.085, 11, safeDt);
-  const pScale = fighter.spec.id === 'melon_mint_mantis' ? 0.35 : 1.0;
-  const pendForeL = (act.pendL || 0) * pScale;
-  const pendForeR = (act.pendR || 0) * pScale;
-
-  J.forearmL.rotation.set(
-    damp(J.forearmL.rotation.x, P.foreLPitch + pendForeL, kLimb, safeDt),
-    damp(J.forearmL.rotation.y, 0, kLimb, safeDt),
-    damp(J.forearmL.rotation.z, P.foreLRoll || 0, kLimb, safeDt)
-  );
-  J.forearmR.rotation.set(
-    damp(J.forearmR.rotation.x, P.foreRPitch + pendForeR, kLimb, safeDt),
-    damp(J.forearmR.rotation.y, 0, kLimb, safeDt),
-    damp(J.forearmR.rotation.z, P.foreRRoll || 0, kLimb, safeDt)
-  );
-  const wristRestRoll = isNeutralSwing ? 0.1 * idleFactor : 0;
-  if (J.handL) {
-    J.handL.rotation.set(
-      damp(J.handL.rotation.x, P.handLPitch + pendForeL * 0.68, kLimb, safeDt),
-      damp(J.handL.rotation.y, 0, kLimb, safeDt),
-      damp(J.handL.rotation.z, -wristRestRoll + pendForeL * 0.32, kLimb, safeDt)
-    );
-  }
-  if (J.handR) {
-    J.handR.rotation.set(
-      damp(J.handR.rotation.x, P.handRPitch + pendForeR * 0.68, kLimb, safeDt),
-      damp(J.handR.rotation.y, 0, kLimb, safeDt),
-      damp(J.handR.rotation.z, wristRestRoll - pendForeR * 0.32, kLimb, safeDt)
-    );
-  }
-  const breathFlex = isNeutralSwing ? -breath * 0.065 * idleFactor : 0;
-  if (J.clawL) J.clawL.rotation.x = damp(J.clawL.rotation.x, P.clawLCurl + breathFlex, directSnap ? 52 : 26, safeDt);
-  if (J.clawR) J.clawR.rotation.x = damp(J.clawR.rotation.x, P.clawRCurl + breathFlex, directSnap ? 52 : 26, safeDt);
+  driveArms(fighter, J, P, act, {
+    dt: safeDt,
+    kLimb,
+    directSnap,
+    hardSnap: useDirectSnap,
+    breath,
+    breathDeep,
+    idleFactor,
+    sprint: sprintBlend,
+    carry: hb,
+    stride: strideArm,
+    time: evalTime,
+    tuck: shellJet.tuck,
+  });
 
   const isActiveTailWhip =
     fighter.phase === 'active' &&
@@ -632,6 +604,7 @@ export function updateTitanAnimation(fighter, dt, onFootstep, inHitstop = false)
     applyTortoiseHindLegShellTuck(fighter, J, shellJet.tuck, safeDt);
   }
   enforce3DGroundFloor(fighter);
+  rollFeet(fighter, inHitstop ? 0 : safeDt, shellJet.tuck, act.body?.weight || 0);
   applyCoupledArmIK(fighter);
   updateSecondarySprings(fighter, act, safeDt);
   updateTitanOrgansAndMuscles(fighter, safeDt, inHitstop);

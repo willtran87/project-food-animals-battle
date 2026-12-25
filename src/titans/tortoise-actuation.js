@@ -14,7 +14,9 @@
 import { angleDiff, clamp, damp, lerp, smooth, wrapAngle } from '../core/util.js';
 import { smoother } from '../gfx/sculpt.js';
 import { TITAN_SCALE } from './defeat.js';
+import { readHold, slimInset } from './grip-hold.js';
 import { snapGaitFeet } from './ik.js';
+import { CLIMAX_P, groundBounce, launchOut } from '../combat/powermove-timing.js';
 
 /** @param {number} a @param {number} b @param {number} t */
 function lerpAngle(a, b, t) {
@@ -419,11 +421,14 @@ export function stepLiveTortoiseShellJetFx(resolver, fighter, dt) {
  * @returns {boolean}
  */
 export function choreographTortoisePowerMove(dir, pm, atk, vic, p, sinY, cosY) {
+  if (pm.id === 'broiler_jaw_pry') {
+    broilerJawPry(dir, atk, vic, p, sinY, cosY);
+    return true;
+  }
   if (pm.id !== 'banquet_crater_press') return false;
 
   const S = TITAN_SCALE;
   const skidK = smooth(clamp(p / 0.22, 0, 1));
-  const postK = p > 0.64 ? smooth((p - 0.64) / 0.36) : 0;
 
   const impX = dir.vic0.x + sinY * (2.6 * S);
   const impZ = dir.vic0.z + cosY * (2.6 * S);
@@ -431,11 +436,12 @@ export function choreographTortoisePowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   const launchZ = dir.atk0.z - cosY * (3.8 * S);
   const shellHitX = impX - sinY * (12.7 * S);
   const shellHitZ = impZ - cosY * (12.7 * S);
-  const impactHoverY = 9.9 * S;
+  const impactHoverY = 12.1 * S;
+  const blown = clamp((p - CLIMAX_P) / 0.2, 0, 1);
 
-  vic.x = lerp(dir.vic0.x, impX, skidK) + sinY * (4.2 * postK);
-  vic.z = lerp(dir.vic0.z, impZ, skidK) + cosY * (4.2 * postK);
-  vic.y = lerp(dir.vic0.y, 0, skidK);
+  vic.x = lerp(dir.vic0.x, impX, skidK) + sinY * (6.4 * launchOut(blown));
+  vic.z = lerp(dir.vic0.z, impZ, skidK) + cosY * (6.4 * launchOut(blown));
+  vic.y = lerp(dir.vic0.y, 0, skidK) + groundBounce(blown) * 1.9;
   vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), skidK);
 
   if (p < 0.22) {
@@ -489,24 +495,24 @@ export function choreographTortoisePowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   if (p < 0.64) {
     // Act II: Flat Horizontal Gamera UFO Spin (`pelvisPitch = 1.34 rad`, kept well inside camera frame!) -> Plastron Meteor Press!
     const airP = (p - 0.22) / 0.42;
-    const sAir = smooth(airP);
-    const arch = Math.sin(airP * Math.PI);
-    const crushBrace = smooth(clamp((airP - 0.66) / 0.34, 0, 1));
+    // Climb, hang over the rival with the shell still spinning, then drop the whole weight on them
+    const DIVE = 0.86;
+    const climb = smooth(clamp(airP / 0.6, 0, 1));
+    const dive = Math.pow(clamp((airP - DIVE) / (1 - DIVE), 0, 1), 1.5);
+    const arch = climb * (1 - dive);
+    const crushBrace = smooth(clamp((airP - 0.74) / 0.26, 0, 1));
 
-    const overEnv = Math.pow(arch, 1.5);
-    const baseX = lerp(launchX, shellHitX, sAir);
-    const baseZ = lerp(launchZ, shellHitZ, sAir);
-    atk.x = baseX + sinY * (overEnv * 2.6 * S);
-    atk.z = baseZ + cosY * (overEnv * 2.6 * S);
-    // Peak `y ~ 15.2 * S` keeps 100% of the spinning sandwich saucer & olive mast centered inside the 16:9 letterbox!
-    atk.y = lerp(10.2 * S, impactHoverY, sAir) + Math.pow(arch, 0.8) * (6.8 * S);
+    const along = 0.8 * smooth(clamp(airP / 0.8, 0, 1)) + 0.2 * dive;
+    atk.x = lerp(launchX, shellHitX, along);
+    atk.z = lerp(launchZ, shellHitZ, along);
+    atk.y = lerp(10.2 * S, impactHoverY, dive) + arch * (10.4 * S) + Math.sin(airP * 26) * 0.4 * climb * (1 - climb * dive);
 
     // 4 full horizontal 360° saucer revolutions (`2π -> 10π`), locking onto `stageYaw` on impact!
-    const spinProg = smooth(clamp(airP / 0.9, 0, 1));
+    const spinProg = smooth(clamp(airP / 0.94, 0, 1));
     const spinAngle = wrapAngle(dir.stageYaw + dir.hemiSign * (Math.PI * 2.0 + spinProg * Math.PI * 8.0));
     atk.yaw = spinAngle;
 
-    if (airP >= 0.46 && dir._beatBlowIdx !== 2) {
+    if (airP >= 0.6 && dir._beatBlowIdx !== 2) {
       dir._beatBlowIdx = 2;
       dir.fx?.ring?.(atk.x, atk.z, 2.4, 18.5, 0xffd648, 0.48);
       dir.fx?.slashArc?.(atk.x, atk.y + 7.2 * S, atk.z, spinAngle, 15.8 * S, 0xfff2a6, false);
@@ -549,18 +555,17 @@ export function choreographTortoisePowerMove(dir, pm, atk, vic, p, sinY, cosY) {
   const sReb = smooth(reb);
   const popOut = smooth(clamp((reb - 0.18) / 0.46, 0, 1));
   const shellTuck = 1 - popOut;
+  // The rival folds to the ground under the shell, which rides them down before it springs off
+  const crush = launchOut(clamp(reb / 0.13, 0, 1));
+  const ride = crush * (1 - smooth(clamp((reb - 0.16) / 0.26, 0, 1)));
 
   atk.x = lerp(shellHitX, impX - sinY * (14.8 * S), sReb);
   atk.z = lerp(shellHitZ, impZ - cosY * (14.8 * S), sReb);
-  atk.y = (1 - sReb) * impactHoverY + Math.sin(reb * Math.PI) * (2.4 * S);
+  atk.y = (1 - sReb) * impactHoverY + Math.sin(reb * Math.PI) * (3.2 * S) - ride * (3.4 * S);
   atk.yaw = dir.stageYaw;
 
-  if (reb >= 0.78 && dir._beatBlowIdx !== 3) {
-    dir._beatBlowIdx = 3;
-    dir.fx?.ring?.(atk.x, atk.z, 1.8, 12.5, 0xffc84a, 0.42);
-    dir.fx?.dustPlume?.(atk.x, atk.z, 8, 9.5);
-    dir.camera?.addShake(0.65);
-  }
+  if (reb >= 0.36) dir.landBeat(10, { ground: true, power: 0.7 });
+  if (reb >= 0.8) dir.landBeat(11, { ground: true, power: 0.55, x: atk.x, z: atk.z });
 
   const roarArch = popOut * (1 - smooth(clamp((reb - 0.82) / 0.18, 0, 1)) * 0.45);
   atk.cinePose = {
@@ -581,16 +586,122 @@ export function choreographTortoisePowerMove(dir, pm, atk, vic, p, sinY, cosY) {
     overboilGlow: true,
   };
   vic.cinePose = {
-    pelvisY: -1.8,
-    squashY: 0.88,
-    pelvisPitch: 0.16,
-    torsoPitch: 0.36,
-    headPitch: 0.26,
-    armLPitch: -0.55,
-    armRPitch: -0.55,
-    armLRoll: 0.85,
-    armRRoll: -0.85,
-    jawOpen: 0.64,
+    pelvisY: lerp(-1.8, -4.4, crush),
+    squashY: lerp(0.88, 0.8, crush) + 0.08 * smooth(clamp((reb - 0.2) / 0.3, 0, 1)),
+    pelvisPitch: lerp(0.16, 0.3, crush),
+    torsoPitch: lerp(0.36, 0.62, crush),
+    headPitch: lerp(0.26, 0.5, crush),
+    armLPitch: lerp(-0.55, -0.2, crush),
+    armRPitch: lerp(-0.55, -0.1, crush),
+    armLRoll: lerp(0.85, 1.15, crush),
+    armRRoll: lerp(-0.85, -1.05, crush),
+    jawOpen: lerp(0.86, 0.5, sReb),
   };
   return true;
+}
+
+/** Jaw-Pry distances between the two roots: arms out to the collar, room for the pour, and headbutt contact. */
+const PRY_REACH = 8.9 * TITAN_SCALE;
+const PRY_ROOM = 12.5;
+const PRY_RAM = 15.4;
+
+/**
+ * Clamp on, pour the broiler down their throat while they buckle, rear back, then beak-ram them off their feet.
+ * @param {any} dir @param {any} atk @param {any} vic @param {number} p @param {number} sinY @param {number} cosY
+ */
+function broilerJawPry(dir, atk, vic, p, sinY, cosY) {
+  const S = TITAN_SCALE;
+  const closeK = smooth(clamp(p / 0.18, 0, 1));
+  const seize = smooth(clamp(p / 0.17, 0, 1));
+  const pryK = smooth(clamp((p - 0.17) / 0.11, 0, 1));
+  const pouring = p >= 0.29 && p <= 0.56;
+  const sag = smooth(clamp((p - 0.29) / 0.27, 0, 1));
+  const coil = smooth(clamp((p - 0.54) / 0.055, 0, 1));
+  const ram = Math.pow(clamp((p - 0.598) / (CLIMAX_P - 0.598), 0, 1), 1.5);
+  const post = clamp((p - CLIMAX_P) / 0.2, 0, 1);
+  const recover = smooth(clamp((p - 0.7) / 0.1, 0, 1));
+  const roar = recover * (1 - smooth(clamp((p - 0.93) / 0.07, 0, 1)));
+  const heave = closeK * (1 - coil) * Math.sin(p * 74);
+  // Two long pulls of the arms while the cheddar pours
+  const haul = Math.sin(sag * Math.PI * 4) * (1 - coil);
+
+  const back = 2.4 * coil * (1 - ram);
+  const lockX = dir.vic0.x - sinY * PRY_REACH;
+  const lockZ = dir.vic0.z - cosY * PRY_REACH;
+  atk.x = lerp(dir.atk0.x, lockX, closeK) - sinY * back;
+  atk.z = lerp(dir.atk0.z, lockZ, closeK) - cosY * back;
+  atk.y = lerp(dir.atk0.y, 0, closeK);
+  atk.yaw = lerpAngle(dir.atk0.yaw, dir.stageYaw, closeK);
+
+  const inset = slimInset(vic, true);
+  // The arms hold the rival: how far the elbows fold sets how near it is dragged, whatever the two builds are
+  if (!atk.rig || !vic.rig) {
+    dir._pry = PRY_REACH;
+  } else if (coil < 1e-4 || !dir._pry) {
+    const h = readHold(atk, vic, true);
+    const span = h.reach * lerp(0.95, 0.8 - 0.07 * haul, pryK);
+    const up = clamp(h.gripY - h.shoulderY, -span * 0.9, span * 0.9);
+    dir._pry = Math.max(PRY_ROOM, h.shoulderF + Math.sqrt(span * span - up * up) - h.gripF - inset);
+  }
+  const drawn = smooth(clamp((p - 0.14) / 0.08, 0, 1));
+  // Let go, the rival reels back into the path of the headbutt
+  const ahead = lerp(lerp(PRY_REACH, dir._pry, drawn), PRY_RAM, coil) + 9.2 * launchOut(post, 2.2);
+  vic.x = lockX + sinY * ahead;
+  vic.z = lockZ + cosY * ahead;
+  vic.y = lerp(dir.vic0.y, 0, closeK) + groundBounce(post) * 3.6;
+  vic.yaw = lerpAngle(dir.vic0.yaw, wrapAngle(dir.stageYaw + Math.PI), closeK);
+  if (post >= 0.62) dir.landBeat(10, { ground: true, power: 0.85 });
+
+  // Hands: collar grip, then both fists cocked at the ribs, then a two-handed shove behind the headbutt
+  const grip = seize * (1 - smooth(clamp((p - 0.54) / 0.022, 0, 1)));
+  const fists = smooth(clamp((p - 0.562) / 0.026, 0, 1)) * (1 - smooth(clamp((p - 0.672) / 0.04, 0, 1)));
+  atk.cinePose = {
+    pelvisY: lerp(-1.4 * closeK, -0.4, pryK) - 0.9 * coil - 0.35 * ram * (1 - recover) + heave * 0.08,
+    pelvisZ: -0.4 * coil * (1 - ram) + 0.55 * ram * (1 - recover),
+    torsoPitch: (pouring ? 0.14 : 0.1) - 0.36 * coil + 0.78 * ram * (1 - recover) + 0.1 * recover - 0.12 * roar,
+    torsoYaw: heave * 0.09,
+    headPitch: (pouring ? -0.22 : -0.16) - 0.2 * coil * (1 - ram) + 0.3 * ram * (1 - recover) - 0.12 * roar,
+    headYaw: 0,
+    jawOpen: pouring ? 1.08 : coil > 0 ? lerp(0.18, 1.06, roar) : 0.4 + 0.4 * pryK,
+    gripPartner: grip,
+    gripHigh: true,
+    gripInset: inset,
+    strikePartner: fists,
+    strikeL: ram,
+    strikeR: ram,
+    clawCurl: 1.08,
+    // Reaches in with folded arms, draws them back bent, then flexes both in the roar
+    armLPitch: lerp(lerp(-0.85, -0.35, coil), -1.2, roar),
+    armRPitch: lerp(lerp(-0.7, -0.35, coil), -1.35, roar),
+    armLRoll: lerp(lerp(0.4, 0.5, coil), 0.8, roar),
+    armRRoll: lerp(lerp(-0.4, -0.5, coil), -0.8, roar),
+    foreLPitch: lerp(-1.3, -1.2, roar),
+    foreRPitch: lerp(-1.2, -1.4, roar),
+  };
+  // The rival shoves at the Tortoise's chest, loses its strength in the pour and hangs with its arms trailing, clear of
+  // the Tortoise's. The shove throws them out sideways.
+  const slack = smooth(clamp((p - 0.24) / 0.14, 0, 1));
+  const flung = ram * (1 - 0.45 * smooth(post));
+  vic.cinePose = {
+    // Forced down under the Tortoise's open jaws
+    pelvisY: -1.5 * closeK - 1.1 * pryK - 0.3 * sag + 0.9 * smooth(post),
+    pelvisPitch: -0.3 * launchOut(post),
+    // Hauled up by the collar, so the chest stays close while the head falls back; let go, it sways away
+    torsoPitch: lerp(-0.2 * closeK, -0.02 + 0.05 * haul, pryK * (1 - coil)) - 0.2 * coil + heave * 0.05,
+    headPitch: -0.56 * pryK - 0.12 * sag + 0.58 * smooth(post),
+    headYaw: 0,
+    jawOpen: 0.4 + 0.56 * pryK,
+    gripPartner: seize * 0.85 * (1 - slack),
+    gripHigh: true,
+    struggle: post > 0 ? lerp(0.4, 0.1, post) : lerp(1, 0.45, sag),
+    armLPitch: lerp(-0.95, 0.38 + 0.1 * heave, slack) - 0.6 * smooth(post),
+    armRPitch: lerp(-0.95, 0.5 - 0.1 * heave, slack) - 0.6 * smooth(post),
+    armLRoll: lerp(0.55, 0.42, slack) + 0.9 * flung,
+    armRRoll: lerp(-0.55, -0.5, slack) - 0.8 * flung,
+    foreLPitch: lerp(-0.4, -0.25, slack),
+    foreRPitch: lerp(-0.4, -0.35, slack),
+  };
+
+  if (pouring) dir.setCutsceneBeam(atk.slot, 0xffbe2a, 0xfff8cf, true, 1);
+  else dir.clearCutsceneBeam(atk.slot);
 }

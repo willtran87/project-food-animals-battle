@@ -68,9 +68,9 @@ export function pushTortoisePlastronAndBridge(b, pal, part = 'torso') {
         d: 0.62,
         rx: Math.PI + 0.18,
         keel: 0.52,
-        baseHex: pal.taroDeep,
-        ridgeHex: pal.goldFin,
-        rimHex: pal.goldDark,
+        baseHex: pal.shellRim,
+        ridgeHex: pal.toast,
+        rimHex: pal.crust,
         tile: 2,
       });
     }
@@ -531,22 +531,6 @@ export function pushMantisProthoraxPlates(b, pal, part = 'torso', side = 1) {
         matClass: 4,
       });
     });
-    for (let k = 0; k < 2; k++) {
-      pushOrganicScute(b, {
-        x: 0,
-        y: 0.45 + k * 1.15,
-        z: -2.42 - k * 0.12,
-        w: 0.96,
-        h: 1.08,
-        d: 0.62,
-        rx: Math.PI + 0.18,
-        keel: 0.52,
-        baseHex: pal.taroDeep,
-        ridgeHex: pal.goldFin,
-        rimHex: pal.goldDark,
-        tile: 2,
-      });
-    }
     return;
   }
   if (part === 'waist') {
@@ -597,22 +581,6 @@ export function pushMantisProthoraxPlates(b, pal, part = 'torso', side = 1) {
         matClass: 4,
       });
     });
-    for (let k = 0; k < 2; k++) {
-      pushOrganicScute(b, {
-        x: 0,
-        y: 0.45 + k * 1.15,
-        z: -2.42 - k * 0.12,
-        w: 0.96,
-        h: 1.08,
-        d: 0.62,
-        rx: Math.PI + 0.18,
-        keel: 0.52,
-        baseHex: pal.taroDeep,
-        ridgeHex: pal.goldFin,
-        rimHex: pal.goldDark,
-        tile: 2,
-      });
-    }
     return;
   }
   if (part === 'hip') {

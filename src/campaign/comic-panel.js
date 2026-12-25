@@ -8,11 +8,15 @@
  */
 import './comic-panel.css';
 import { clamp } from '../core/util.js';
-import { BG_TO_ARENA_AMBIENCE, ComicLayerCompositor, RECON_SHUTTER_TIME, captureFrozenReconSnap, classifyBalloonMode } from './comic-layers.js';
+import { BG_TO_ARENA_AMBIENCE, ComicLayerCompositor, RECON_SHUTTER_TIME, captureFrozenReconSnap } from './comic-layers.js';
+import { renderSpreadHtml } from './comic-markup.js';
 import { ComicCutInHud, paintPanelMotif } from './comic-motifs.js';
-import { cancelNarrativeAudioTimers, classifySfxTheme, playComicPanelRevealAudio } from '../core/narrative-audio.js';
+import { cancelNarrativeAudioTimers, playComicPanelRevealAudio } from '../core/narrative-audio.js';
 
 export { ComicCutInHud, ComicLayerCompositor };
+
+/** Longest a panel holds its opening move for art that has not arrived. */
+const ART_WAIT_MAX = 6;
 
 export class ComicBookOverlay {
   /**
@@ -22,16 +26,7 @@ export class ComicBookOverlay {
   constructor(parent, opts) {
     this.parent = parent;
     this.opts = opts;
-    this.layers =
-      opts.layers ||
-      new ComicLayerCompositor(() => {
-        if (!this.isOpen || !this._game || this._assetFlushQueued) return;
-        this._assetFlushQueued = true;
-        requestAnimationFrame(() => {
-          this._assetFlushQueued = false;
-          if (this.isOpen && this._game) this._renderAllVisible(this._game);
-        });
-      });
+    this.layers = opts.layers || new ComicLayerCompositor(() => this.queueArtRefresh());
     this._assetFlushQueued = false;
     this.isOpen = false;
     this._closing = false;
@@ -53,6 +48,8 @@ export class ComicBookOverlay {
     this._frozenWorldFrames = [];
     /** @type {(() => void) | null} */
     this._onFinish = null;
+    this._closeTimer = 0;
+    this._artWait = 0;
 
     this.el = document.createElement('div');
     this.el.className = 'comic-overlay hidden';
@@ -71,6 +68,27 @@ export class ComicBookOverlay {
         this._renderAllVisible(this._game);
       }
     });
+  }
+
+  /** Redraw the open page once on the next frame, however many images finish loading before it. */
+  queueArtRefresh() {
+    if (!this.isOpen || this._assetFlushQueued) return;
+    this._assetFlushQueued = true;
+    requestAnimationFrame(() => {
+      this._assetFlushQueued = false;
+      if (this.isOpen && this._game) this._renderAllVisible(this._game);
+    });
+  }
+
+  /** Close at once without running the finish callback (quit, restart or course change). */
+  abort() {
+    clearTimeout(this._closeTimer);
+    cancelNarrativeAudioTimers();
+    this.isOpen = false;
+    this._closing = false;
+    this._onFinish = null;
+    this.el.classList.remove('uncropping');
+    this.el.classList.add('hidden');
   }
 
   /**
@@ -97,6 +115,8 @@ export class ComicBookOverlay {
       }
       const actBtn = /** @type {HTMLElement | null} */ (target.closest('[data-comic-act]'));
       if (actBtn) {
+        // A mouse click must not leave Space / Enter bound to that button
+        if (e.detail > 0) actBtn.blur();
         const act = actBtn.dataset.comicAct;
         if (act === 'skip') this.finish(true);
         else if (act === 'next') this.advance();
@@ -139,8 +159,11 @@ export class ComicBookOverlay {
           return;
         }
         if (e.code === 'Space' || e.code === 'Enter') {
-          e.preventDefault();
+          const btn = /** @type {HTMLElement | null} */ (this.el.querySelector('button:focus'));
           e.stopImmediatePropagation();
+          // Reached with Tab: let the browser press that button (Next keeps the prompt guard below)
+          if (btn && btn.dataset.comicAct !== 'next') return;
+          e.preventDefault();
           if (promptKey) {
             // Do NOT let Space/Enter bypass interactive [T]/[F] frame-shatter moments — pulse the prompt instead!
             this._pulsePrompt(this.panelEls[this.revealedIdx]);
@@ -189,6 +212,8 @@ export class ComicBookOverlay {
    * @param {{ ctaLabel?: string, badgeLabel?: string, onPrevSpread?: (() => void) | null, onExitArchive?: (() => void) | null } | null} [archiveOpts=null]
    */
   open(spread, game, onFinish, archiveOpts = null) {
+    clearTimeout(this._closeTimer);
+    this._artWait = 0;
     this.layers.ensureSpreadLoaded(spread);
     this.spread = spread;
     this._game = game;
@@ -256,133 +281,26 @@ export class ComicBookOverlay {
     pEl.addEventListener('animationend', () => pEl.classList.remove('pulse-hint'), { once: true });
   }
 
+  /** True once every image in a panel has arrived; until then the panel shows an inking placeholder. @param {number} idx */
+  _artReady(idx) {
+    const shot = this.spread?.panels[idx]?.shot;
+    const ready = !shot || this._artWait >= ART_WAIT_MAX || this.layers.isShotReady(shot);
+    this.panelEls[idx]?.classList.toggle('art-pending', !ready);
+    return ready;
+  }
+
   /** @param {any} game */
   _renderAllVisible(game) {
     if (!this.spread) return;
     for (let i = 0; i < this.spread.panels.length; i++) {
+      this._artReady(i);
       this._renderPanelFrame(game, i, i === this.revealedIdx);
     }
   }
 
   /** @param {import('./comic-data.js').ComicSpreadSpec} spread */
   _renderDom(spread) {
-    const ledgerHtml = spread.ledger
-      .map(
-        (item, li) =>
-          `<span class="comic-ledger-chip${item.warn ? ' warn' : ''}" style="--chip-i:${li}">${item.label}: <b>${item.value}</b></span>`
-      )
-      .join('');
-
-    const panelsHtml = spread.panels
-      .map((p, idx) => {
-        const capHtml = p.caption ? `<div class="comic-caption">${p.caption}</div>` : '';
-        const bMode = classifyBalloonMode(p);
-        const speakerBadgeIcon = bMode.includes('balloon-comms')
-          ? `<span class="comms-eq" aria-hidden="true"><i></i><i></i><i></i></span>`
-          : bMode === 'balloon-ai'
-            ? `<span class="ai-led" aria-hidden="true"></span>`
-            : '';
-        const isRev = Boolean(p.reply && p.speechAlign === 'right' && p.reply.align !== 'right');
-        const speechHtml = p.speech
-          ? `<div class="comic-balloon ${bMode}${p.speechAlign === 'right' && (!p.reply || isRev) ? ' pos-right' : ''}${p.speaker ? ' has-speaker' : ''}">
-               ${p.speaker ? `<span class="comic-balloon-speaker">${speakerBadgeIcon}${p.speaker}</span>` : ''}
-               <span class="comic-balloon-copy">&ldquo;${p.speech}&rdquo;</span>
-             </div>`
-          : '';
-        const rSpk = p.reply?.speaker || '';
-        const rAlign = isRev || p.reply?.align === 'left' ? '' : ' pos-right';
-        const rMode = classifyBalloonMode(/** @type {any} */ ({ speaker: rSpk, shot: p.shot }));
-        const rIcon = rMode.includes('balloon-comms')
-          ? `<span class="comms-eq" aria-hidden="true"><i></i><i></i><i></i></span>`
-          : rMode === 'balloon-ai'
-            ? `<span class="ai-led" aria-hidden="true"></span>`
-            : '';
-        const replyHtml = p.reply
-          ? `<div class="comic-balloon comic-reply-balloon ${rMode}${rAlign} has-speaker">
-               <span class="comic-balloon-speaker">${rIcon}${rSpk}</span>
-               <span class="comic-balloon-copy">&ldquo;${p.reply.speech}&rdquo;</span>
-             </div>`
-          : '';
-        const telHtml = p.telemetry
-          ? `<div class="comic-telemetry${p.telemetryAlert ? ' alert' : ''}">${p.telemetry}</div>`
-          : '';
-        const sfxTheme = p.sfx ? classifySfxTheme(p.sfx) : '';
-        const sfxPosCls = p.sfxPos ? ` sfx-pos-${p.sfxPos}` : '';
-        const sfxHtml = p.sfx ? `<div class="comic-sfx ${sfxTheme}${sfxPosCls}">${p.sfx}</div>` : '';
-        const promptHtml = p.interactivePrompt
-          ? `<div class="comic-interactive-prompt">
-               <span class="cip-key">[${p.interactivePrompt.keyLabel}]</span>
-               <span class="cip-label">${p.interactivePrompt.label}</span>
-             </div>`
-          : '';
-        const extraCls = p.borderlessDawn ? ' borderless-dawn' : '';
-        const isWideSplash = (spread.layout === 'triptych' && idx === 2) || (spread.layout === 'finale' && idx === 3);
-        const initW = isWideSplash ? 1200 : 820;
-        const initH = isWideSplash ? 344 : 424;
-
-        return `
-          <div class="comic-panel${extraCls}" data-panel-idx="${idx}">
-            <canvas class="comic-panel-canvas" width="${initW}" height="${initH}"></canvas>
-            <div class="comic-panel-halftone"></div>
-            <span class="comic-panel-num">${idx + 1}</span>
-            ${capHtml}
-            ${sfxHtml}
-            ${promptHtml}
-            <div class="comic-panel-bottom">
-              ${speechHtml && replyHtml ? `<div class="comic-dialogue-row${isRev ? ' dir-reverse' : ''}">${speechHtml}${replyHtml}</div>` : `${speechHtml}${replyHtml}`}
-              ${telHtml}
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    const dotsHtml = spread.panels
-      .map((_, i) => `<span class="comic-dot" data-comic-dot="${i}"></span>`)
-      .join('');
-
-    const archiveBadgeHtml = this.archiveOpts?.badgeLabel
-      ? `<span class="comic-archive-pill">${this.archiveOpts.badgeLabel}</span>`
-      : '';
-    const archiveBtnsHtml = this.archiveOpts
-      ? `${this.archiveOpts.onPrevSpread ? `<button class="comic-btn" data-comic-act="prev-spread" id="comic-btn-prev-spread">&larr; Prev Spread</button>` : ''}
-         <button class="comic-btn" data-comic-act="reveal-all" id="comic-btn-reveal-all">Reveal All</button>
-         <button class="comic-btn" data-comic-act="exit-archive" id="comic-btn-exit-archive">Comic Archive <kbd>Esc</kbd></button>`
-      : `<button class="comic-btn" data-comic-act="skip">Skip Spread <kbd>Esc</kbd></button>`;
-
-    this.el.innerHTML = `
-      <div class="comic-sheet">
-        <div class="comic-masthead">
-          <div class="comic-issue-badge">
-            <span class="comic-corner-seal">OFF THE MENU</span>
-            <span class="comic-stamp">${spread.issueLabel}</span>
-            <span class="comic-issue-title">${spread.title}</span>
-            ${archiveBadgeHtml}
-          </div>
-          <div class="comic-ledger-bar">${ledgerHtml}</div>
-        </div>
-
-        <div class="comic-grid layout-${spread.layout}">
-          ${panelsHtml}
-        </div>
-
-        <div class="comic-footer">
-          <div class="comic-progress-dots">
-            ${dotsHtml}
-            <span id="comic-step-label">PANEL 1 OF ${spread.panels.length}</span>
-          </div>
-          <div class="comic-actions">
-            <button class="comic-btn" data-comic-act="auto" id="comic-btn-auto">Auto-Read <kbd>A</kbd></button>
-            <button class="comic-btn" data-comic-act="zoom" id="comic-btn-zoom">Focus Panel <kbd>V</kbd></button>
-            ${archiveBtnsHtml}
-            <button class="comic-btn primary" data-comic-act="next" id="comic-btn-next">
-              Next Panel <kbd>Space</kbd>
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-
+    this.el.innerHTML = renderSpreadHtml(spread, this.archiveOpts);
     this.panelEls = Array.from(this.el.querySelectorAll('.comic-panel'));
     this.canvases = Array.from(this.el.querySelectorAll('.comic-panel-canvas'));
   }
@@ -680,7 +598,7 @@ export class ComicBookOverlay {
     if (!immediate && !this.archiveOpts && this.spread?.uncropToGameplay) {
       this._closing = true;
       this.el.classList.add('uncropping');
-      setTimeout(finalize, 200);
+      this._closeTimer = window.setTimeout(finalize, 200);
     } else {
       finalize();
     }
@@ -759,7 +677,9 @@ export class ComicBookOverlay {
     const blockedPrompt = this._isPromptPending();
     let autoFrac = 0;
     const canArchiveChain = Boolean(this.archiveOpts?.ctaLabel?.startsWith('Next:'));
-    if (this.autoRead && !blockedPrompt && (this.revealedIdx < this.spread.panels.length - 1 || canArchiveChain)) {
+    const artReady = this._artReady(this.revealedIdx);
+    if (!artReady) this._artWait += stepDt;
+    if (artReady && this.autoRead && !blockedPrompt && (this.revealedIdx < this.spread.panels.length - 1 || canArchiveChain)) {
       this._autoTimer += stepDt;
       const totalChars =
         (curPanel?.speech?.length || 0) +
@@ -793,7 +713,7 @@ export class ComicBookOverlay {
     this.animT += stepDt;
 
     for (let i = 0; i <= this.maxRevealedIdx; i++) {
-      this._panelTimers[i] = (this._panelTimers[i] || 0) + stepDt;
+      if (this._artReady(i)) this._panelTimers[i] = (this._panelTimers[i] || 0) + stepDt;
     }
     if (curPanel?.shot?.motionMode === 'tabs_cursor') {
       const curT = this._panelTimers[this.revealedIdx] || 0;

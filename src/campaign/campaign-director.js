@@ -14,7 +14,8 @@ import { resolveHeroCameraYaw } from '../combat/commands.js';
 import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
-import { renderCampaignRoadModal } from './campaign-dossier.js';
+import { renderCampaignRoadModal, showChapterPick } from './campaign-dossier.js';
+import { lostCourseHtml } from './story-card.js';
 import {
   COURSE_STAGE_META,
   buildClearedComicPlaylist,
@@ -77,13 +78,15 @@ export class CampaignDirector {
     this._resetArmed = false;
     /** @type {string | null} */
     this._selectedCastKey = null;
+    /** @type {number | 'end' | null} */
+    this._pickedCourse = null;
     /** @type {import('../combat/minions.js').MinionFighter[]} */
     this._waveMinions = [];
 
     this.progress = loadCampaignProgress();
 
     this.layers = new ComicLayerCompositor(() => {
-      if (this.comic?.isOpen) this.comic._renderAllVisible(this.game);
+      this.comic?.queueArtRefresh();
       if (this.cutIn?.ttl > 0) this.cutIn._paintArt();
     });
     this.comic = new ComicBookOverlay(uiRoot, {
@@ -97,10 +100,10 @@ export class CampaignDirector {
     this.objEl.id = 'campaign-obj-hud';
     this.objEl.innerHTML = `
       <div class="campaign-obj-meta">
-        <span class="campaign-obj-course" id="camp-obj-course">COURSE 1 // YIELD CALIBRATION</span>
-        <span class="campaign-obj-leash" id="camp-obj-leash">NEURAL LEASH: 99.4%</span>
+        <span class="campaign-obj-course" id="camp-obj-course">Course 1</span>
+        <span class="campaign-obj-leash" id="camp-obj-leash">Collar control: 99.4%</span>
       </div>
-      <span class="campaign-obj-main" id="camp-obj-main">DEMOLISH TARGET STRUCTURES: 0 / 6</span>
+      <span class="campaign-obj-main" id="camp-obj-main">Smash the targets: 0 of 6</span>
       <div class="camp-obj-pips" id="camp-obj-pips"></div>
       <span class="campaign-obj-bonus" id="camp-obj-bonus"></span>
     `;
@@ -152,6 +155,7 @@ export class CampaignDirector {
   openArchiveModal(origin = 'campaign') {
     this._archiveOrigin = origin;
     this._resetArmed = false;
+    this._pickChapter(null);
     this._renderRoadModal();
     this.roadModal.classList.remove('hidden');
   }
@@ -162,7 +166,7 @@ export class CampaignDirector {
     if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = 0;
     this.roadModal?.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
       el.classList.remove('playing');
-      el.textContent = '\u25B6 PLAY LOG';
+      el.textContent = 'Listen';
     });
   }
 
@@ -203,7 +207,7 @@ export class CampaignDirector {
         return;
       }
       const hasNext = idx < playlist.length - 1;
-      const nextLabel = hasNext ? `Next: ${playlist[idx + 1].label}` : 'Back to Comic Archive';
+      const nextLabel = hasNext ? `Next: ${playlist[idx + 1].label}` : 'Back to the courses';
       this.comic.open(
         item.spread,
         this.game,
@@ -265,20 +269,21 @@ export class CampaignDirector {
       'keydown',
       (e) => {
         if (this.roadModal.classList.contains('hidden') || this.comic.isOpen || e.repeat) return;
-        if (e.code === 'Escape' && this._archiveOrigin !== 'campaign') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          this.closeArchiveModal();
-        } else if (e.code === 'Enter' && !this._resetArmed && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) {
-          const cta = /** @type {HTMLButtonElement | null} */ (
-            this.roadModal.querySelector('#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title')
-          );
-          if (cta) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            cta.click();
-          }
-        }
+        const modal = this.roadModal;
+        const focused = document.activeElement;
+        const press = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ (modal.querySelector(sel))?.click();
+        if (e.code === 'Escape') press(this._resetArmed ? '[data-road-act="cancel-reset"]' : '[data-road-act="close-archive"], [data-road-act="title"]');
+        else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+          const rows = /** @type {HTMLElement[]} */ ([...modal.querySelectorAll('.chap-row')]);
+          const at = rows.findIndex((r) => r.classList.contains('is-picked'));
+          const row = rows[clamp(at + (e.code === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)];
+          row.focus();
+          row.click();
+        } else if (e.code === 'KeyR') press('[data-road-act="replay"]');
+        else if (e.code === 'Enter' && !this._resetArmed && (focused?.tagName !== 'BUTTON' || focused.classList.contains('is-picked'))) press('.primary');
+        else return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
       },
       true
     );
@@ -286,12 +291,11 @@ export class CampaignDirector {
     this.roadModal.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
 
-      const castBtn = /** @type {HTMLElement | null} */ (target.closest('[data-cast-key]'));
-      if (castBtn && castBtn.dataset.castKey) {
+      const row = /** @type {HTMLElement | null} */ (target.closest('.chap-row'));
+      if (row) {
         this._stopDossierTape();
-        const ck = castBtn.dataset.castKey;
-        this._selectedCastKey = this._selectedCastKey === ck ? null : ck;
-        this._renderRoadModal();
+        this._pickChapter(row);
+        showChapterPick(this);
         this.game.audio?.playUiBlip?.(440, 620, 0.05);
         return;
       }
@@ -307,10 +311,10 @@ export class CampaignDirector {
         if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = durMs / 1000;
         this.game.audio?.playTapePlayback?.(tKind);
         tapeBtn.classList.add('playing');
-        tapeBtn.textContent = '\u25A0 PLAYING';
+        tapeBtn.textContent = 'Stop';
         this._tapeTimer = setTimeout(() => {
           tapeBtn.classList.remove('playing');
-          tapeBtn.textContent = '\u25B6 PLAY LOG';
+          tapeBtn.textContent = 'Listen';
         }, durMs);
         return;
       }
@@ -338,18 +342,6 @@ export class CampaignDirector {
         return;
       }
 
-      const card = /** @type {HTMLElement | null} */ (target.closest('[data-pick-course]'));
-      if (card) {
-        const pickNum = Number(card.dataset.pickCourse);
-        if (pickNum >= 1 && pickNum <= this.progress.unlockedCourse) {
-          this.game.userPaused = false;
-          this.game.titleMenu?.close();
-          this.roadModal.classList.add('hidden');
-          this.startCourse(pickNum, false);
-        }
-        return;
-      }
-
       const btn = /** @type {HTMLElement | null} */ (target.closest('[data-road-act]'));
       if (!btn) return;
       const act = btn.dataset.roadAct;
@@ -361,6 +353,8 @@ export class CampaignDirector {
       if (act === 'arm-reset') {
         this._resetArmed = true;
         this._renderRoadModal();
+        // The keyboard starts on the harmless answer
+        /** @type {HTMLElement | null} */ (this.roadModal.querySelector('[data-road-act="cancel-reset"]'))?.focus();
         return;
       }
       if (act === 'cancel-reset') {
@@ -385,14 +379,8 @@ export class CampaignDirector {
       if (act === 'next') {
         const nextNum = clamp(this.courseNum + 1, 1, 7);
         this.startCourse(nextNum, false);
-      } else if (act === 'continue-unlocked') {
-        this.game.userPaused = false;
-        this.game.titleMenu?.close();
-        this.startCourse(0, false);
       } else if (act === 'replay') {
         this.startCourse(this.courseNum, true);
-      } else if (act === 'reread') {
-        this.openComicArchivePlaylist('issue', this.courseNum, this._archiveOrigin);
       } else if (act === 'title') {
         this.stopCampaign();
         this.game.titleMenu.open('sandwich_tortoise', 'downtown_bayfront', 'campaign', null);
@@ -400,13 +388,16 @@ export class CampaignDirector {
     });
   }
 
+  /** What the chapter screen shows on the right; `null` goes back to where the player is in the story. @param {HTMLElement | null} row */
+  _pickChapter(row) {
+    this._selectedCastKey = row?.dataset.castKey || null;
+    this._pickedCourse = row?.dataset.pick ? Number(row.dataset.pick) || 'end' : null;
+  }
+
   _renderRoadModal() {
-    const prevModalScroll = this.roadModal.scrollTop || 0;
-    const prevCardScroll = this.roadModal.querySelector('.campaign-road-card')?.scrollTop || 0;
+    const scroll = this.roadModal.querySelector('.chap-list')?.scrollTop || 0;
     renderCampaignRoadModal(this);
-    this.roadModal.scrollTop = prevModalScroll;
-    const newCard = this.roadModal.querySelector('.campaign-road-card');
-    if (newCard) newCard.scrollTop = prevCardScroll;
+    /** @type {HTMLElement} */ (this.roadModal.querySelector('.chap-list')).scrollTop = scroll;
   }
 
   _clearCampaignFx() {
@@ -424,8 +415,7 @@ export class CampaignDirector {
     this.allowSoloCombat = false;
     this.holdKoModal = false;
     this.collarSevered = false;
-    this.comic.isOpen = false;
-    this.comic.el.classList.add('hidden');
+    this.comic.abort();
     this.roadModal.classList.add('hidden');
     this.failModal.classList.add('hidden');
     this.objEl.classList.add('hidden');
@@ -498,7 +488,7 @@ export class CampaignDirector {
       this.objEl.classList.remove('hidden');
       this._tagObjectiveBuildings();
       if (this.courseNum === 4 && this.elLeash) {
-        this.elLeash.textContent = 'NEURAL LEASH: 61.5% INSULATION CRACKING';
+        this.elLeash.textContent = 'Collar control: 61.5%, cracking';
         this.elLeash.classList.add('warn');
       }
       const g = this.game;
@@ -515,43 +505,7 @@ export class CampaignDirector {
 
   _showFailModal() {
     const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
-    const hasCp = Boolean(this.checkpointPhase);
-    /** @type {Record<number, string>} */
-    const FAIL_DISPATCHES = {
-      1: 'VANCE PA: “Range telemetry spiked too high—re-run the calibration block and keep Asset 01 upright.”',
-      2: 'MINISTRY LOG: “Port Novaya brine-batteries still standing. Amphibian extraction halted off the seawall.”',
-      3: 'VANCE PA: “Hatchery contagion spreading! Seal the lower cavern deck and flush another obedience pulse!”',
-      4: 'VANCE PA: “Reaper’s taking the strait! Remember Butterback-07’s cell lock—get back on that bridge!”',
-      5: 'SATO (STATIC): “Pip dragged under the conveyor! Hold the grate—you’re not back on their menu tonight!”',
-      6: 'SATO (WEAK): “Railhead snow’s piling over your tracks... Break through the Coalition hounds and follow north!”',
-      7: 'T.A.B.S. v1.0: “Exterior quarantine holding. Surface specimen Banquet-01 vitals failing—sealing Nursery Hatch East.”',
-    };
-    const hints = {
-      1: 'TIP: Smash Mock Blocks for +Boil, then release [E] Broiler Beam.',
-      2: 'TIP: Breach 4 gates first, then knock Glacier into Desalination Mortars.',
-      3: 'TIP: Vent [F] Central Bio-Sump to clear acid floor & drop leash gain.',
-      4: 'TIP: Snap [F] Bridge Cables for electric whip & dodge on Reaper gale dash.',
-      5: 'TIP: Use [T] Herd Shield (+110 HP) and trigger [F] Broiler Pit Surge.',
-      6: 'TIP: Lure bosses onto center rails or derail [F] Ark Shuttle for +145 DMG.',
-      7: 'TIP: Sever both Ark Umbilicals to shatter Hydra’s -55% shield.',
-    };
-    const dispatch = FAIL_DISPATCHES[this.courseNum] || FAIL_DISPATCHES[1];
-    const hint = hints[/** @type {keyof typeof hints} */ (this.courseNum)] || hints[1];
-    this.failModal.classList.toggle('era-free', this.courseNum >= 5);
-    this.failModal.innerHTML = `
-      <div class="cfm-card">
-        <div class="cfm-stamp">${this.collarSevered ? 'HERD ALPHA DOWN' : 'SIGNAL TERMINATED'}</div>
-        <h2 class="cfm-title">${meta.bannerTitle}</h2>
-        <p class="cfm-dispatch">${dispatch}</p>
-        <p class="cfm-hint">${hint}</p>
-        <p class="cfm-sub">${hasCp ? 'Mid-course checkpoint secured. Deploy directly to the final phase or restart from the beginning.' : 'Banquet Shell has fallen. Regroup and redeploy into the engagement.'}</p>
-        <div class="cfm-actions">
-          <button type="button" class="comic-btn primary" data-fail-act="checkpoint" id="camp-fail-retry">${hasCp ? 'Retry from Checkpoint' : `Retry Course ${this.courseNum}`} <kbd>Enter</kbd></button>
-          ${hasCp ? `<button type="button" class="comic-btn" data-fail-act="restart">Restart Full Course <kbd>R</kbd></button>` : ''}
-          <button type="button" class="comic-btn" data-fail-act="title">Title Menu <kbd>Esc</kbd></button>
-        </div>
-      </div>
-    `;
+    this.failModal.innerHTML = lostCourseHtml(this.courseNum, meta.bannerTitle, Boolean(this.checkpointPhase));
     this.failModal.classList.remove('hidden');
   }
 
@@ -590,10 +544,7 @@ export class CampaignDirector {
     this._outroDelay = 0;
     this._waveMinions = [];
     this.holdKoModal = true;
-    this.comic.isOpen = false;
-    this.comic._closing = false;
-    this.comic.el.classList.remove('uncropping');
-    this.comic.el.classList.add('hidden');
+    this.comic.abort();
     this.roadModal.classList.add('hidden');
     this.failModal.classList.add('hidden');
     this.uiRoot.classList.add('mode-campaign');
@@ -645,10 +596,16 @@ export class CampaignDirector {
     }
   }
 
+  /** Fetch the next page's art early, so it is there when the page opens. @param {number} num @param {'intro' | 'outro'} page */
+  _preloadPage(num, page) {
+    this.layers.ensureSpreadLoaded(/** @type {any} */ (COURSE_COMIC_BUNDLES)[num]?.[page]);
+  }
+
   _beginLiveEncounter() {
     const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
     this.phase = [1, 2, 5].includes(this.courseNum) ? 'facilities' : 'combat';
     this.phaseTimer = 0;
+    this._preloadPage(this.courseNum, 'outro');
     this.objEl.classList.remove('hidden');
     this.game.soulsCam.snapTo(this.game.player, this.game.rivals);
     this.game.hud.showStandoffBanner(meta.bannerTitle, meta.bannerSub);
@@ -692,9 +649,8 @@ export class CampaignDirector {
     this.game.titleMenu?.refreshCampaignUi?.();
     const unlockId = COURSE_UNLOCK_ARENA[this.courseNum];
     const unlockName = unlockId && ARENA_SPECS[unlockId]?.shortName;
-    const bonusNote = /** @type {any} */ (this)._leashBonusNote || '';
-    const extraSub = `${rec.firstClear && unlockName ? ` • Yield Grade ${this.lastGrade.grade} • ${unlockName} Unlocked in Skirmish!` : ` • Yield Grade ${this.lastGrade.grade}`}${bonusNote}`;
-    this.elMain.textContent = `COURSE ${this.courseNum} COMPLETE (GRADE ${this.lastGrade.grade}) — OPENING ISSUE #${this.courseNum}`;
+    const extraSub = `, grade ${this.lastGrade.grade}.${rec.firstClear && unlockName ? ` ${unlockName} is open in Skirmish` : ''}`;
+    this.elMain.textContent = `Course ${this.courseNum} complete, grade ${this.lastGrade.grade}`;
     if (this.game.player?.isAlive) {
       this.game.player.beginVictory(resolveHeroCameraYaw(this.game, this.game.player));
     }
@@ -708,39 +664,41 @@ export class CampaignDirector {
    * @returns {boolean} `true` if a full-screen comic page or dossier modal is pausing live simulation.
    */
   /**
-   * Poll gamepad A/B/Start rising edges for campaign overlay modals.
+   * Hand a story card or list to the controller for this frame: `src/ui/pad-menu.js` moves the highlight and presses.
    * @param {HTMLElement} modalEl
    * @param {string} primarySel
    * @param {() => void} onBack
    */
   _pollModalGamepad(modalEl, primarySel, onBack) {
-    const gp = navigator.getGamepads?.()[0];
-    if (!gp) {
-      this._modalGpPrev = null;
-      return;
-    }
-    const cur = {
-      a: Boolean(gp.buttons?.[0]?.pressed),
-      b: Boolean(gp.buttons?.[1]?.pressed),
-      st: Boolean(gp.buttons?.[9]?.pressed),
+    const find = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ (modalEl.querySelector(sel));
+    // The chapter list: after a win there is a next step, and nothing to go back to but the title
+    const next = find('.chap-foot .primary');
+    const aside = find('[data-road-act="cancel-reset"]') || find('[data-road-act="title"]');
+    const picked = '.chap-row.is-picked';
+    this.game.padMenu.modal = {
+      root: modalEl,
+      main: next ? '.chap-foot .primary' : find(picked) ? picked : primarySel,
+      back: aside ? () => aside.click() : onBack,
+      start: next ? () => next.click() : undefined,
+      // A lost fight opens a card while the player is still hammering buttons, so it listens a moment later
+      settle: 500,
+      // Moving through the list shows each chapter, and coming back to it comes back to the one shown
+      land: (/** @type {HTMLElement} */ el, /** @type {HTMLElement} */ from) => {
+        if (!el.classList.contains('chap-row')) return el;
+        if (!from.classList.contains('chap-row')) return find(picked);
+        el.click();
+        return el;
+      },
     };
-    const prev = this._modalGpPrev || cur;
-    this._modalGpPrev = cur;
-    if (cur.a && !prev.a) {
-      /** @type {HTMLButtonElement | null} */ (modalEl.querySelector(primarySel))?.click();
-    } else if ((cur.b && !prev.b) || (cur.st && !prev.st)) {
-      onBack();
-    }
   }
 
   update(dt) {
     if (this.comic.isOpen) {
-      this._modalGpPrev = null;
       this.comic.update(dt, this.game);
       return true;
     }
     if (!this.roadModal.classList.contains('hidden')) {
-      this._pollModalGamepad(this.roadModal, '#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title', () => {
+      this._pollModalGamepad(this.roadModal, '.primary', () => {
         if (this._archiveOrigin !== 'campaign') this.closeArchiveModal();
       });
       const dossierCourse = this._archiveOrigin === 'campaign' ? this.courseNum : (this.progress?.unlockedCourse || 1);
@@ -771,8 +729,8 @@ export class CampaignDirector {
     if (!g.player.isAlive && this.phase !== 'failed') {
       this.phase = 'failed';
       this._clearCampaignFx();
-      this.elMain.textContent = `COURSE ${this.courseNum} FAILED`;
-      this.elLeash.textContent = this.collarSevered ? 'ALPHA DOWN' : 'SIGNAL LOST';
+      this.elMain.textContent = `Course ${this.courseNum} failed`;
+      this.elLeash.textContent = this.collarSevered ? 'You are down' : 'Signal lost';
       this.elLeash.classList.add('warn');
       g.audio?.playDefeatSting?.();
       g.audio?.playPipVocal?.('whimper');
@@ -792,7 +750,6 @@ export class CampaignDirector {
       }
       return false;
     }
-    this._modalGpPrev = null;
 
     if (this.phase === 'outro_wait') {
       if (this.courseNum === 7) {
@@ -816,11 +773,13 @@ export class CampaignDirector {
         this.phase = 'outro_comic';
         this.objEl.classList.add('hidden');
         this.cutIn.clear();
+        this._preloadPage(this.courseNum + 1, 'intro');
         const outro = COURSE_COMIC_BUNDLES[/** @type {1|2|3|4|5|6|7} */ (this.courseNum)].outro;
         this.comic.open(outro, g, () => {
           this.phase = 'dossier';
           this._archiveOrigin = 'campaign';
           this._resetArmed = false;
+          this._pickChapter(null);
           this._renderRoadModal();
           this.roadModal.classList.remove('hidden');
           this.game.audio?.playGradeStamp?.(this.lastGrade?.grade === 'S');

@@ -18,6 +18,9 @@ verify_shots*/
 *.log
 npm-debug.log*
 
+# Git Bash crash dumps
+*.stackdump
+
 # Env / secrets
 .env
 .env.*

@@ -12,6 +12,7 @@
  */
 import { TUNE } from '../core/tune.js';
 import { clamp } from '../core/util.js';
+import { grantSmashBoil } from '../combat/tactics.js';
 import { ARENA_BUILDING_LAYOUT } from './city-arch.js';
 import { ARENA_PAL } from './arena-arch.js';
 import { ArenaSetpieceManager } from './arena-setpieces.js';
@@ -254,7 +255,7 @@ export const ARENA_SPECS = {
     name: 'Downtown Bayfront',
     shortName: 'Downtown',
     timeLabel: 'Indigo Twilight',
-    hookLabel: 'Fusion Reactor Core + Chain-Lightning Pylons + Bullet Monorail',
+    hookLabel: 'Fusion reactor, lightning pylons, monorail',
     accentHex: 0x68c4ff,
     lighting: {
       sunColor: 0xffe4be,
@@ -279,7 +280,7 @@ export const ARENA_SPECS = {
     name: 'Harbor Quarantine Pier',
     shortName: 'Harbor Pier',
     timeLabel: 'Golden-Hour Sunset',
-    hookLabel: '42m Wrecking-Crane + Docked Ship Container Avalanche + Ocean Slips',
+    hookLabel: 'Wrecking crane, falling containers, deep water',
     accentHex: 0xffa83e,
     lighting: {
       sunColor: 0xffb25e,
@@ -304,7 +305,7 @@ export const ARENA_SPECS = {
     name: 'Eden Bio-Conservatory',
     shortName: 'Eden Domes',
     timeLabel: 'Botanical Daylight',
-    hookLabel: '46m World-Tree Nectar + Giant Snap-Pods + Spore-Blossom Cannons',
+    hookLabel: 'World tree nectar, snapping pods, spore cannons',
     accentHex: 0x56f09a,
     lighting: {
       sunColor: 0xfff9e8,
@@ -329,7 +330,7 @@ export const ARENA_SPECS = {
     name: 'Grand Wok Lagoon',
     shortName: 'Wok Lagoon',
     timeLabel: 'Midnight Festival',
-    hookLabel: '33m Dragon-Wok & Temple Gong + Firework Batteries + Jade Lagoon',
+    hookLabel: 'Giant wok, temple gong, fireworks, jade lagoon',
     accentHex: 0xff7058,
     lighting: {
       sunColor: 0xffca8a,
@@ -365,6 +366,8 @@ export const ARENA_SPECS = {
  * @param {number} z
  */
 export function isArenaWaterZone(arenaId, x, z) {
+  const wet = /** @type {any} */ (ARENA_SPECS[arenaId])?.water;
+  if (wet) return wet(x, z);
   if (arenaId === 'harbor_pier') {
     const onCauseway = x >= -33.5 && x <= -18.5 && Math.abs(z + 34.5) < 4.5;
     const onLighthouse = Math.hypot(x + 28.5, z + 34.5) < 7.2;
@@ -412,7 +415,7 @@ export function isArenaWaterZone(arenaId, x, z) {
  * @returns {Array<[number, number, number]>}
  */
 export function getArenaSkirmishSpawns(arenaId, battleMode) {
-  const isDuel = battleMode === 'duel_1v1';
+  const isDuel = battleMode === 'duel_1v1' || battleMode === 'practice';
   if (arenaId === 'atoll_proving_ground') {
     return isDuel
       ? [[0, 34.0, Math.PI], [0, -34.0, 0]]
@@ -485,8 +488,8 @@ export class ArenaEnvironmentController {
   }
 
   reset() {
-    this.fx.setArenaTheme(this.city.arenaId);
-    this.pixel?.setArenaHeroLight?.(this.city.arenaId);
+    this.fx.setArenaTheme(this.city.themeId);
+    this.pixel?.setArenaHeroLight?.(this.city.themeId);
     this.setpieces.rebuildForArena(this.city.arenaId);
     this.setpieces.resetState();
     this.waterSplashAcc = 0;
@@ -643,13 +646,13 @@ export class ArenaEnvironmentController {
       this.audio.playTeslaArc(0.88, bld.x, bld.z);
       const shockTitle =
         bld.kind === 'proto_warframe_turret'
-          ? 'WAR-FRAME TURRET SILENCED!'
+          ? 'Turret silenced'
           : bld.kind === 'ark_umbilical_pylon'
-            ? 'UMBILICAL PYLON OVERLOAD!'
-            : 'SUBSTATION ARC BLAST!';
+            ? 'Pylon overloaded'
+            : bld.kind === 'power_substation' ? 'Substation blown' : 'Power surge';
       emitVolatileDetonationPayoff(this, bld, {
         title: shockTitle,
-        sub: 'High-voltage shockwave energizes crusher & chains into nearby structures!',
+        sub: 'The shock jumps to everything nearby',
         hex: 0x56f0ff,
         css: '#6ef4ff',
       }, kind, breaker, 13.5);
@@ -659,11 +662,10 @@ export class ArenaEnvironmentController {
         const dz = f.z - bld.z;
         const d = Math.hypot(dx, dz) || 1;
         if (f === breaker) {
-          f.boil = clamp(f.boil + 16 * TUNE.boilMul, 0, 100);
+          grantSmashBoil(f, 10);
           continue;
         }
         if (d <= 14.0 + f.spec.radius) {
-          f.boil = clamp(f.boil + 10 * TUNE.boilMul, 0, 100);
           f.balance = clamp(f.balance + 24 * TUNE.staggerMul, 0, f.spec.maxBalance);
           f.receiveHit({
             damage: 36,
@@ -689,23 +691,23 @@ export class ArenaEnvironmentController {
     this.hazards.spawn(kind, bld.x, bld.z, 8.4, 15.0, breaker ? breaker.slot : -1);
     const meta =
       bld.kind === 'cloning_vat'
-        ? { title: 'CLONING VAT SHATTERED!', sub: 'Pressurized bio-sap & mint acid floods the hatchery!', hex: 0x58ff96, css: '#6effa4' }
+        ? { title: 'Vat shattered', sub: 'Acid floods the floor', hex: 0x58ff96, css: '#6effa4' }
         : bld.kind === 'ark_train_loader'
-          ? { title: 'ARK LOADER RUPTURED!', sub: 'Cryo-seed slurry explodes across the railyard!', hex: 0x6af4ff, css: '#7ef4ff' }
+          ? { title: 'Seed loader ruptured', sub: 'Freezing slurry covers the yard', hex: 0x6af4ff, css: '#7ef4ff' }
           : bld.kind === 'desalination_tower'
-            ? { title: 'DESALINATION TOWER SHATTERED!', sub: 'Pressurized brine-frost wave sweeps the port!', hex: 0x6af4ff, css: '#7ef4ff' }
+            ? { title: 'Tower shattered', sub: 'Ice sweeps the port', hex: 0x6af4ff, css: '#7ef4ff' }
             : kind === 'frost'
-              ? { title: 'CRYO-WAREHOUSE RUPTURED!', sub: 'Sub-zero permafrost burst chills nearby rivals!', hex: 0x6af4ff, css: '#7ef4ff' }
+              ? { title: 'Cold store ruptured', sub: 'Frost spreads around it', hex: 0x6af4ff, css: '#7ef4ff' }
               : kind === 'mint_acid'
-                ? { title: 'NUTRIENT SILO BREACHED!', sub: 'Corrosive mint-sap acid spills across the ground!', hex: 0x58ff96, css: '#6effa4' }
+                ? { title: 'Silo breached', sub: 'Acid spills out around it', hex: 0x58ff96, css: '#6effa4' }
                 : kind === 'tapioca'
-                  ? { title: 'BOBA BOILER OVERFLOW!', sub: 'Sticky taro-tapioca syrup traps rivals nearby!', hex: 0xc874ff, css: '#d896ff' }
-                  : { title: 'WOK VAT RUPTURED!', sub: 'Boiling golden oil & butter slicks the street!', hex: 0xffbe3c, css: '#ffd268' };
+                  ? { title: 'Boba boiler burst', sub: 'Sticky syrup slows anyone in it', hex: 0xc874ff, css: '#d896ff' }
+                  : { title: 'Wok vat ruptured', sub: 'Hot oil covers the street', hex: 0xffbe3c, css: '#ffd268' };
 
     for (const f of roster) {
       if (!f.isAlive || f.phase === 'power_victim') continue;
       if (f === breaker) {
-        f.boil = clamp(f.boil + 12 * TUNE.boilMul, 0, 100);
+        grantSmashBoil(f, 8);
         continue;
       }
       const dx = f.x - bld.x;

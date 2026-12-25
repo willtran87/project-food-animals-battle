@@ -85,7 +85,7 @@ export class ComicActorRig {
       const fc = document.createElement('canvas');
       fc.width = cellW;
       fc.height = cellH;
-      const fctx = fc.getContext('2d');
+      const fctx = fc.getContext('2d', { willReadFrequently: Boolean(cfg.crimsonTint) });
       if (fctx) {
         fctx.imageSmoothingEnabled = false;
         fctx.drawImage(sheetImg, i * cellW, 0, cellW, cellH, 0, 0, cellW, cellH);
@@ -136,7 +136,8 @@ export class ComicActorRig {
     const strip = document.createElement('canvas');
     strip.width = cellW * count;
     strip.height = cellH;
-    const sctx = strip.getContext('2d');
+    // Kept in CPU memory: reading the pixels back off the GPU stalls the page for up to a second
+    const sctx = strip.getContext('2d', { willReadFrequently: true });
     if (!sctx) return null;
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(sheetImg, 0, 0);
@@ -541,7 +542,7 @@ export class ComicActorRig {
     const tmp = document.createElement('canvas');
     tmp.width = sw;
     tmp.height = sh;
-    const tctx = tmp.getContext('2d');
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
     if (!tctx) return null;
     tctx.drawImage(img, sx0, 0, sw, sh, 0, 0, sw, sh);
     const d = tctx.getImageData(0, 0, sw, sh).data;
