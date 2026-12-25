@@ -67,6 +67,7 @@ html, body {
 .hud-bottom-left,
 .controls-card,
 .manual-pill-btn,
+.practice-panel,
 .pause-overlay,
 .graphics-card,
 .ko-overlay,
@@ -408,7 +409,8 @@ html, body {
 .clinch-hud,
 .timing-prompt,
 .spectator-bar,
-.system-drawer {
+.system-drawer,
+.practice-panel {
   background: rgba(24, 27, 23, 0.92);
   box-shadow: inset 0 2px 0 var(--iron-lit), 0 0 0 2px var(--iron-deep);
 }
@@ -752,6 +754,57 @@ html, body {
 .sys-btn:hover { background: #343a33; }
 .sys-btn.active { color: var(--gold); }
 .sys-fighters .sys-btn.active { background: var(--iron-deep); }
+
+/* ---- Practice: what the rival does, and what every hit was worth ---- */
+.practice-panel {
+  position: absolute;
+  top: calc(60px * var(--hud-scale));
+  right: calc(16px * var(--hud-scale));
+  width: 300px;
+  padding: 10px 14px 13px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--cream);
+  pointer-events: auto;
+  z-index: 14;
+  transform: scale(var(--hud-scale));
+  transform-origin: top right;
+}
+.prac-head, .prac-sub { display: flex; justify-content: space-between; align-items: center; }
+.prac-head { font-size: 20px; color: var(--gold); }
+.prac-sub { margin: 10px 0 6px; font-size: 17px; color: var(--ash); }
+.prac-link { display: flex; gap: 8px; align-items: center; padding: 2px 0 3px; font: inherit; font-size: 17px; color: var(--cream); background: none; border: 0; cursor: pointer; }
+.prac-link:hover { color: var(--gold); }
+.prac-drills { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.prac-chip {
+  padding: 5px 8px 7px;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--cream);
+  background: #2b302a;
+  border: 0;
+  box-shadow: inset 0 0 0 2px var(--iron-deep);
+  cursor: pointer;
+}
+.prac-drills .prac-chip:last-child { grid-column: 1 / -1; }
+.prac-chip:hover { color: var(--gold); box-shadow: inset 0 0 0 2px var(--brass-lit); }
+.prac-chip.active { color: var(--iron-deep); background: var(--brass-lit); }
+.prac-boil { width: 100%; margin-top: 9px; }
+.prac-tip { margin-top: 7px; font-size: 17px; line-height: 1.15; color: var(--ash); }
+.prac-blows { margin-top: 10px; padding-top: 9px; box-shadow: inset 0 2px 0 var(--iron-deep); }
+.prac-blow { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; padding: 2px 0 3px; }
+.prac-blow:first-child { color: var(--gold); }
+.prac-blow.taken { color: #ff9a7a; }
+.prac-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.prac-blow strong, .prac-sum strong { font-weight: 400; }
+.prac-note { grid-column: 1; margin-top: 1px; font-size: 16px; color: var(--ash); }
+.prac-sum:not(:empty) { margin-top: 7px; padding-top: 9px; box-shadow: inset 0 2px 0 var(--iron-deep); }
+.prac-sum div { display: flex; justify-content: space-between; padding: 2px 0 3px; }
+.prac-sum div:first-child { font-size: 20px; color: var(--gold); }
+.prac-sum div.over { color: var(--cream); }
+.prac-sum div + div { font-size: 17px; color: var(--ash); }
+.pause-practice { display: flex; flex-direction: column; }
 
 /* Plain text buttons, shared with the pause screen and settings */
 .ui-btn {
@@ -1114,8 +1167,8 @@ html, body {
 #ui-root.spectating .player-title-row { margin-bottom: 0; }
 
 /* ---- HUD Visibility Modes (`[F10]` Tactical / Minimal Souls / Cinema Zero-UI) ---- */
-#ui-root.hud-minimal :is(.arena-bar, .top-bar-actions, .controls-card, .manual-pill-btn, .ability-dock, .rival-over-tag),
-#ui-root.hud-cinema :is(.hud-left-top, .arena-bar, .top-bar-actions, .clash-dock, .timing-prompt, .hud-bottom-left, .controls-card, .manual-pill-btn, .world-ui-layer, .standoff-banner, .campaign-obj-hud, .comic-cutin),
+#ui-root.hud-minimal :is(.practice-panel, .arena-bar, .top-bar-actions, .controls-card, .manual-pill-btn, .ability-dock, .rival-over-tag),
+#ui-root.hud-cinema :is(.practice-panel, .hud-left-top, .arena-bar, .top-bar-actions, .clash-dock, .timing-prompt, .hud-bottom-left, .controls-card, .manual-pill-btn, .world-ui-layer, .standoff-banner, .campaign-obj-hud, .comic-cutin),
 #ui-root.mode-campaign .system-drawer :is(.sys-fighters, [data-act='rival'], [data-act='mode'], [data-act='arena']) {
   display: none !important;
 }
@@ -1134,7 +1187,7 @@ html, body {
 .letterbox-top { top: 0; }
 .letterbox-bottom { bottom: 0; }
 .cine-active :is(.letterbox-top, .letterbox-bottom) { height: 7.6vh; }
-.cine-active :is(.hud-left-top, .arena-bar, .top-bar-actions, .clash-dock, .timing-prompt, .hud-bottom-left, .controls-card, .manual-pill-btn, .spectator-bar, .world-ui-layer, .standoff-banner, .campaign-obj-hud, .comic-cutin) {
+.cine-active :is(.practice-panel, .hud-left-top, .arena-bar, .top-bar-actions, .clash-dock, .timing-prompt, .hud-bottom-left, .controls-card, .manual-pill-btn, .spectator-bar, .world-ui-layer, .standoff-banner, .campaign-obj-hud, .comic-cutin) {
   opacity: 0;
   visibility: hidden;
   transition: none;
@@ -1480,6 +1533,7 @@ html, body {
 @media (max-width: 1100px) {
   .arena-bar { top: calc(58px * var(--hud-scale)); left: auto; right: calc(16px * var(--hud-scale)); transform: scale(var(--hud-scale)); transform-origin: top right; }
   .arena-btn { display: none; }
+  .practice-panel { top: calc(100px * var(--hud-scale)); }
   .standoff-banner { max-width: 380px; }
   .ko-top-card { flex-wrap: wrap; }
   .sb-header, .sb-row { grid-template-columns: 40px 1.6fr 1fr 1.2fr 40px 54px; }
@@ -1491,8 +1545,13 @@ html, body {
 @media (max-width: 680px) {
   .pause-box { grid-template-columns: 1fr; }
 }
+@media (max-height: 800px) {
+  .prac-blow .prac-note { display: none; }
+}
 @media (max-height: 560px) {
   .callout-stack { display: none; }
+  .prac-drills { grid-template-columns: 1fr; }
+  #ui-root.mode-practice .controls-card, .prac-drills .prac-chip:not(.active), .prac-boil, .prac-sum div + div, .prac-blow:nth-child(n + 4) { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dmg-float.pop-comic, .open-prompt, .flank-warning, .callout-box, .demo-chain-pill.chain-pop { animation: none; }

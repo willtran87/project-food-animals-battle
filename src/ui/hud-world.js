@@ -300,7 +300,7 @@ export class HudWorldOverlay {
         cls = 'dmg-float pop-crit pop-comic';
         break;
       case 'braced':
-        text = info.lateMs > 0 ? `Blocked ${info.mitPct}%, ${info.lateMs} ms late` : `Blocked ${info.mitPct}%`;
+        text = isPlayer && info.lateMs > 0 ? `Blocked ${info.mitPct}%, ${info.lateMs} ms late` : `Blocked ${info.mitPct}%`;
         cls = 'dmg-float pop-block';
         break;
       case 'guard_crush':

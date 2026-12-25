@@ -66,6 +66,8 @@ try {
   await tap('A');
   assert.deepEqual([await on(), await ask(() => JSON.parse(localStorage.getItem('kaiju-food-battle-tune-iso-v13') || '{}').difficulty)], ['Hard', 2], 'Difficulty must be chosen and kept');
   await tap('up');
+  assert.ok(['Story', '1v1 Duel', '4-Way Brawl', 'Practice'].includes((await on()) || ''), 'The modes are above the difficulty');
+  await tap('up');
   assert.equal(await on(), 'Taro Hydra', 'Going back up must land on the chosen fighter, whichever plate is nearest');
   await tap('up');
   for (let i = 0; i < 6 && (await on()) !== 'Settings'; i++) await tap('right');

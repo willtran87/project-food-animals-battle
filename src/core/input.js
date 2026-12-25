@@ -25,7 +25,7 @@ const MOVES = {
 };
 
 /** Controls the game itself answers, by the code `handleGameSpecialKey` knows them by. @type {Record<string, string>} */
-const COMMANDS = { grapple: 'KeyF', lock: 'Tab', target: 'KeyV', pause: 'KeyP', mute: 'KeyM', help: 'KeyH', hud: 'F10', fps: 'KeyG', arena: 'KeyN', mode: 'KeyB' };
+const COMMANDS = { grapple: 'KeyF', lock: 'Tab', target: 'KeyV', pause: 'KeyP', mute: 'KeyM', help: 'KeyH', hud: 'F10', fps: 'KeyG', arena: 'KeyN', mode: 'KeyB', drill: 'KeyY' };
 
 /** Actions that can sit on a controller button */
 const PAD_ACTIONS = ACTIONS.filter((a) => a.pad !== undefined).map((a) => a.id);

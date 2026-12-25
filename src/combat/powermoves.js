@@ -385,7 +385,7 @@ export class PowerMoveDirector {
 
     const dr = /** @type {any} */ (vic)._campaignDr || 0;
     const effDmg = Math.max(1, Math.round(this.spec.damage * (1 - dr) * vic.hurtMul));
-    vic.hp = Math.max(0, vic.hp - effDmg);
+    vic.hp = Math.max(vic.hpFloor, vic.hp - effDmg);
     atk.damageDealt = (atk.damageDealt || 0) + effDmg;
     vic.damageTaken = (vic.damageTaken || 0) + effDmg;
     vic.hitSeq++;

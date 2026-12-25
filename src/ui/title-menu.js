@@ -6,6 +6,7 @@ import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_ORDER, ARENA_SPECS } from '../world/arenas.js';
 import { loadCampaignProgress } from '../campaign/campaign-courses.js';
 import { clearSideProgress, hasSideStory } from '../campaign/side-save.js';
+import { isDuel } from '../combat/practice.js';
 import { TUNE, onTuneChange, saveTune } from '../core/tune.js';
 import { hexToCss, hexToRgba } from './hud-widgets.js';
 import { LivingPixelSplashScene } from './title-scene.js';
@@ -257,7 +258,7 @@ export class TitleMenu {
 
   /** @param {KB.BattleMode} mode @param {boolean} [blip=true] */
   setSelectedMode(mode, blip = true) {
-    this.selectedMode = mode === 'campaign' ? 'campaign' : mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    this.selectedMode = mode === 'campaign' || isDuel(mode) ? mode : 'four_way_ffa';
     if (blip) this._playUiBlip(350, 540, 0.055);
     this._syncModeAndRivalUi();
     this._syncCardBadges();
@@ -268,7 +269,7 @@ export class TitleMenu {
   setSelectedRival(rivalId) {
     if (rivalId !== 'auto' && rivalId === this.selectedId) return;
     this.selectedRivalId = rivalId;
-    if (this.selectedMode !== 'duel_1v1') this.selectedMode = 'duel_1v1';
+    if (!isDuel(this.selectedMode)) this.selectedMode = 'duel_1v1';
     this._playUiBlip(330, 500, 0.05);
     this._syncModeAndRivalUi();
     this._syncCardBadges();
@@ -277,7 +278,7 @@ export class TitleMenu {
 
   cycleDuelRival() {
     const valid = STAGE_ORDER.filter((id) => id !== this.selectedId);
-    const cur = this.selectedMode === 'duel_1v1' ? valid.indexOf(this.resolveDuelRivalId()) : -1;
+    const cur = isDuel(this.selectedMode) ? valid.indexOf(this.resolveDuelRivalId()) : -1;
     const next = valid[(cur + 1) % valid.length];
     this.setSelectedRival(next);
   }
@@ -338,7 +339,7 @@ export class TitleMenu {
   }
 
   _syncCardBadges() {
-    const is1v1 = this.selectedMode === 'duel_1v1';
+    const is1v1 = isDuel(this.selectedMode);
     const duelRival = this.resolveDuelRivalId();
     for (const card of this.cardEls) {
       const cid = card.dataset.pickTitan;
@@ -577,7 +578,7 @@ export class TitleMenu {
   }
 
   stepMode() {
-    const order = /** @type {KB.BattleMode[]} */ (['campaign', 'duel_1v1', 'four_way_ffa']);
+    const order = /** @type {KB.BattleMode[]} */ (['campaign', 'duel_1v1', 'four_way_ffa', 'practice']);
     this.setSelectedMode(order[(order.indexOf(this.selectedMode) + 1) % order.length], true);
   }
 
@@ -612,7 +613,7 @@ export class TitleMenu {
       this.elStartSub.textContent = 'Cancel';
     } else if (this.selectedMode === 'campaign') {
       this.elStartSub.textContent = ARENA_SPECS[readStoryView(this.selectedId).stage].shortName;
-    } else if (this.selectedMode === 'duel_1v1') {
+    } else if (isDuel(this.selectedMode)) {
       this.elStartSub.textContent = `vs ${TITAN_SPECS[this.resolveDuelRivalId()].name}`;
     } else {
       this.elStartSub.textContent = 'vs everyone';
@@ -736,7 +737,7 @@ export class TitleMenu {
     this.isOpen = false;
     if (typeof document !== 'undefined') document.body.classList.remove('title-open');
     let duelRival = this.resolveDuelRivalId();
-    if (this.selectedMode === 'duel_1v1' && this.selectedRivalId === 'auto') {
+    if (isDuel(this.selectedMode) && this.selectedRivalId === 'auto') {
       const valid = ROSTER_ORDER.filter((id) => id !== this.selectedId);
       duelRival = valid[0];
     }

@@ -33,6 +33,7 @@ export const ACTIONS = [
   { id: 'fps', label: 'Frame rate', group: 'other', keys: ['KeyG'] },
   { id: 'arena', label: 'Next stage', group: 'other', keys: ['KeyN'] },
   { id: 'mode', label: 'Duel or 4-way brawl', group: 'other', keys: ['KeyB'] },
+  { id: 'drill', label: 'Practice: change the rival', group: 'other', keys: ['KeyY'], pad: 12 },
 ];
 
 /** Keys an action may have, and the slots the Controls screen shows */
@@ -192,12 +193,30 @@ export function setLayout(layout) {
   changed();
 }
 
+/** Give an action that is newer than the player's saved set its usual key and button, or a free one. @param {any} saved */
+function addNewActions(saved) {
+  const used = new Set(Object.values(saved.keys).flat());
+  const usedPad = new Set(Object.values(saved.pad));
+  for (const a of ACTIONS) {
+    if (!saved.keys[a.id]) {
+      const own = a.keys.filter((k) => !used.has(k));
+      saved.keys[a.id] = own.length ? own : [[...'YUIOGHNML'].map((c) => `Key${c}`).find((k) => !used.has(k))];
+      for (const k of saved.keys[a.id]) used.add(k);
+    }
+    if (a.pad !== undefined && saved.pad[a.id] === undefined) {
+      saved.pad[a.id] = [a.pad, 12, 13, 14, 8].find((b) => !usedPad.has(b));
+      usedPad.add(saved.pad[a.id]);
+    }
+  }
+}
+
 /** A saved set is used only if it is complete: every action has a key, and no key has two jobs. */
 function load() {
   setDefaults();
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (!saved) return;
+    addNewActions(saved);
     const allKeys = ACTIONS.flatMap((a) => saved.keys[a.id]);
     const allPad = ACTIONS.filter((a) => a.pad !== undefined).map((a) => saved.pad[a.id]);
     const whole =

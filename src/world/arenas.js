@@ -415,7 +415,7 @@ export function isArenaWaterZone(arenaId, x, z) {
  * @returns {Array<[number, number, number]>}
  */
 export function getArenaSkirmishSpawns(arenaId, battleMode) {
-  const isDuel = battleMode === 'duel_1v1';
+  const isDuel = battleMode === 'duel_1v1' || battleMode === 'practice';
   if (arenaId === 'atoll_proving_ground') {
     return isDuel
       ? [[0, 34.0, Math.PI], [0, -34.0, 0]]

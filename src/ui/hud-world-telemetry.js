@@ -23,6 +23,7 @@ const SAFE_SELECTORS = [
   '.timing-prompt',
   '.controls-card',
   '.manual-pill-btn',
+  '.practice-panel',
 ];
 
 /** Panels grow and shrink as cards and event messages come and go: measure again on the next frame. */

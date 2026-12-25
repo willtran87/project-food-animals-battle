@@ -167,3 +167,6 @@ try {
 
 // The same screens and all the other menus, with only a controller
 await import('./pad-menus.browser.mjs');
+
+// Practice, by keyboard, mouse and controller
+await import('./practice.browser.mjs');

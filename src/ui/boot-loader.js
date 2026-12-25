@@ -28,7 +28,7 @@ export function parseInitialBootParams(search, titanSpecs, arenaSpecs) {
   const qMode = params.get('mode');
   /** @type {KB.BattleMode} */
   const initialMode =
-    qMode === 'campaign' ? 'campaign' : qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    qMode === 'campaign' || qMode === 'practice' ? qMode : qMode === '1v1' || qMode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
   const qRival = /** @type {KB.TitanId | null} */ (params.get('rival'));
   const initialRival = qRival && titanSpecs[qRival] && qRival !== initialTitan ? qRival : null;
   const forceTitle = params.get('title') === '1';

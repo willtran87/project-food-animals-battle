@@ -19,6 +19,8 @@ export class KaijuRivalAI {
     this.rnd = mulberry32(seed);
     /** Fixed level for tests; otherwise the player's setting. @type {import('./difficulty.js').Difficulty | null} */
     this.level = null;
+    /** Practice decides for the rival. @type {((self: any, foe: any, resolver: any, dt: number) => ReturnType<KaijuRivalAI['update']> | null) | null} */
+    this.drill = null;
     this.thinkTimer = 1.15;
     this._squareUp = false;
     this.strafeSign = 1;
@@ -123,6 +125,7 @@ export class KaijuRivalAI {
    * @param {number} dt
    * @param {(victim: import('./fighter.js').TitanFighter) => boolean} tryTriggerExecution
    * @param {import('./fighter.js').TitanFighter[]} [peerRivals]
+   * @returns {{ wishX: number, wishZ: number, targetYaw: number | null, charge: boolean }}
    */
   update(self, opponentsOrTarget, resolver, dt, tryTriggerExecution, peerRivals) {
     if (!self.isAlive || (/** @type {any} */ (self)._c4GaleDashT || 0) > 0) {
@@ -137,6 +140,8 @@ export class KaijuRivalAI {
       return { wishX: 0, wishZ: 0, targetYaw: null, charge: false };
     }
 
+    const told = this.drill?.(self, foe, resolver, dt);
+    if (told) return told;
     const locked = thinkWhileLocked(this, self, foe, resolver, dt, lv);
     if (locked) return locked;
     this.clinchWait = 0;

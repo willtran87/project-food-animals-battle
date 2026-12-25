@@ -36,6 +36,8 @@ export class TitanFighter {
     this.hp = spec.maxHp;
     /** Share of each blow this titan feels, set by the difficulty */
     this.hurtMul = 1;
+    /** Health no blow can take: 1 in practice */
+    this.hpFloor = 0;
     this.stamina = spec.maxStamina;
     this.staminaDelay = 0;
     this.balance = 0;
@@ -604,7 +606,7 @@ export class TitanFighter {
         this.stamina = Math.max(0, this.stamina - stamCost);
         this.staminaDelay = 0.85;
         const finalDmg = Math.round(hit.damage * (1 - this.spec.braceMitigation) * this.hurtMul);
-        this.hp = Math.max(0, this.hp - finalDmg);
+        this.hp = Math.max(this.hpFloor, this.hp - finalDmg);
         this.damageTaken += finalDmg;
         const lateMs = Math.max(0, Math.min(999, Math.round(elapsedMs - TUNE.perfectBraceMs)));
         this.boil = clamp(this.boil + 9 * TUNE.boilMul, 0, 100);
@@ -647,7 +649,7 @@ export class TitanFighter {
         this.stamina = 0;
         this.staminaDelay = 1.15;
         const crushDmg = Math.round(hit.damage * 0.82 * this.hurtMul);
-        this.hp = Math.max(0, this.hp - crushDmg);
+        this.hp = Math.max(this.hpFloor, this.hp - crushDmg);
         this.damageTaken += crushDmg;
         this.boil = clamp(this.boil + 12 * TUNE.boilMul, 0, 100);
         this.balance = clamp(this.balance + hit.balanceDamage * 0.9 * TUNE.staggerMul, 0, this.spec.maxBalance);
@@ -763,7 +765,7 @@ export class TitanFighter {
     }
     const acidMult = (this.inMintAcid ? 1.18 : 1.0) * glazeMul;
     const finalDamage = Math.max(1, Math.round(hit.damage * mult * acidMult * this.hurtMul));
-    this.hp = Math.max(0, this.hp - finalDamage);
+    this.hp = Math.max(this.hpFloor, this.hp - finalDamage);
     this.damageTaken += finalDamage;
     const mitPct = hitZone ? Math.round(hitZone.mitigation * 100) : 0;
     // A full strike stokes the core; a stray car or one beam tick only warms it

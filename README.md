@@ -5,7 +5,7 @@
 
 **▶ Play in the browser: https://willtran87.github.io/project-food-animals-battle/** (WebGL2 desktop browser recommended)
 
-Giant food animals fight across human cities. Play a seven-course story told in comic pages, nine side-story chapters for the other three titans, or a quick fight: a 1v1 duel or a 4-way brawl.
+Giant food animals fight across human cities. Play a seven-course story told in comic pages, nine side-story chapters for the other three titans, or a quick fight: a 1v1 duel or a 4-way brawl. Practice mode lets you try things out against a rival who does as you ask.
 
 The game is set during modern-to-near-future human rule, before *Harvest Protocol* ([project-harvest-protocol](https://github.com/willtran87/project-harvest-protocol)) and *Harvest Friends*, when living giant food animals snapped and went berserk across human cities.
 
@@ -84,9 +84,12 @@ Change any key, mouse button or controller button under Settings, Controls. Thes
 | `H` | | Show or hide the controls |
 | `1` to `4` | | Play as Banquet Shell, Glacier Parfait, Taro Hydra or Melon-Grove Reaper |
 | `B` | | Switch between a duel and a 4-way brawl |
+| `Y` | D-pad up | In practice, change what the rival does |
 | `N` | | Next arena |
 | `` ` `` | | Settings: difficulty, volume, vibration, HUD size and feel tuning |
 
 Every menu also works with a controller. Move with the D-pad or left stick, choose with `A`, go back with `B`, and move a slider with left and right. On the title, `Y` changes the mode, `LB` and `RB` change the stage, and `Start` begins the fight.
+
+**Practice** is a mode on the title. Choose what your rival does: stand still, block, repeat a quick attack, a heavy attack, a breath or a grab, or fight back. A panel lists the damage of every hit and what changed it, such as armor or a block, and adds up hits in a row. Health comes back by itself and nobody can lose. You can also keep your boil full. `Enter` starts over, which repairs the city and everyone's armor.
 
 **Difficulty** is on the title and in Settings, and can be changed in the middle of a fight. On Easy, rivals act later and block less, and you take 35% less damage. On Hard, they attack more, react faster and block more, but don't hit harder.

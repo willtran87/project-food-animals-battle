@@ -758,5 +758,6 @@ function makeRoster() {
 
 console.log('All Slow, Weighty, Skill-Rewarding Combat & 1v1 Audits verified in tactics.test.mjs!');
 
-// The levels of difficulty, measured against each other
+// The levels of difficulty, measured against each other, and practice
 await import('./difficulty-audit.mjs');
+await import('./practice-audit.mjs');

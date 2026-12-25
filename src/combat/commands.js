@@ -675,6 +675,9 @@ export function handleGameSpecialKey(game, code) {
   else if (code === 'Digit3') game.selectPlayerTitan('boba_basilisk');
   else if (code === 'Digit4') game.selectPlayerTitan('melon_mint_mantis');
   else if (code === 'KeyB') game.toggleBattleMode();
+  else if (code === 'KeyY') {
+    if (game.practice.on) game.practice.setDrill();
+  }
   else if (code === 'KeyN') game.cycleArena();
   else if (code === 'KeyV') game.cycleRivalTitan();
   else if (code === 'KeyH') game.hud.toggleHelp();
@@ -696,6 +699,7 @@ export function handleGameSpecialKey(game, code) {
     if (game.campaign?.active && !game.player.isAlive) game.campaign.retryCheckpointOrCourse();
     else if (!game.player.isAlive || (!game.campaign?.active && livingTotal <= 1)) game.resetMatch();
     else if (game.userPaused) game.toggleUserPause();
+    else if (game.practice.on) game.resetMatch();
   }
 }
 

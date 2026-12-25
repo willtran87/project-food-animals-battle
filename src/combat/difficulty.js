@@ -76,8 +76,14 @@ export const LEVELS = [
 
 export const difficulty = () => LEVELS[TUNE.difficulty] || LEVELS[1];
 
-/** Soften blows against the player on Easy. Asked every step, so changing the setting mid-fight works at once. @param {any} game */
+/**
+ * Soften blows against the player on Easy, and let nobody fall in practice. Asked every step, so changing the setting
+ * mid-fight works at once. @param {any} game
+ */
 export function softenBlows(game) {
   const { hurt } = difficulty();
-  for (const f of game.activeRoster) f.hurtMul = f === game.player ? hurt : 1;
+  for (const f of game.activeRoster) {
+    f.hurtMul = f === game.player ? hurt : 1;
+    f.hpFloor = game.battleMode === 'practice' ? 1 : 0;
+  }
 }

@@ -75,13 +75,16 @@ export function renderTitleDeckHtml(arenasHtml) {
     </div>
 
     <div class="title-setup-bar" id="title-setup-bar">
-      <div class="title-mode-group" id="title-mode-bar" role="group" aria-label="Game mode">
-        <button class="title-mode-chip" data-pick-mode="campaign" id="title-mode-campaign">Story</button>
-        <button class="title-mode-chip" data-pick-mode="duel_1v1" id="title-mode-1v1">1v1 Duel</button>
-        <button class="title-mode-chip" data-pick-mode="four_way_ffa" id="title-mode-ffa">4-Way Brawl</button>
-      </div>
-      <div class="title-mode-group title-level-group" role="group" aria-label="Difficulty">
-        ${LEVELS.map((l, i) => `<button class="title-mode-chip" data-pick-level="${i}" title="${l.hint}">${l.name}</button>`).join('')}
+      <div class="title-picks">
+        <div class="title-mode-group" id="title-mode-bar" role="group" aria-label="Game mode">
+          <button class="title-mode-chip" data-pick-mode="campaign" id="title-mode-campaign">Story</button>
+          <button class="title-mode-chip" data-pick-mode="duel_1v1" id="title-mode-1v1">1v1 Duel</button>
+          <button class="title-mode-chip" data-pick-mode="four_way_ffa" id="title-mode-ffa">4-Way Brawl</button>
+          <button class="title-mode-chip" data-pick-mode="practice" id="title-mode-practice">Practice</button>
+        </div>
+        <div class="title-mode-group title-level-group" role="group" aria-label="Difficulty">
+          ${LEVELS.map((l, i) => `<button class="title-mode-chip" data-pick-level="${i}" title="${l.hint}">${l.name}</button>`).join('')}
+        </div>
       </div>
 
       <div class="title-campaign-tools" id="title-campaign-tools">

@@ -49,10 +49,10 @@ function pad(...down) {
 const ORIGINAL = {
   KeyJ: 'light', Mouse0: 'light', KeyK: 'heavy', Mouse2: 'heavy', Space: 'heave', ShiftLeft: 'brace_press', ShiftRight: 'brace_press', KeyQ: 'brace_press',
   KeyE: 'breath', KeyF: 'clinch power_exec KeyF', KeyR: 'apex KeyR', KeyT: 'assist', Tab: 'Tab', KeyL: 'Tab', Mouse1: 'Tab', KeyV: 'KeyV', KeyP: 'KeyP', Escape: 'Escape', Enter: 'Enter',
-  KeyM: 'KeyM', KeyH: 'KeyH', KeyG: 'KeyG', F10: 'F10', KeyN: 'KeyN', KeyB: 'KeyB', Digit1: 'Digit1', Digit4: 'Digit4', KeyY: '',
+  KeyM: 'KeyM', KeyH: 'KeyH', KeyG: 'KeyG', F10: 'F10', KeyN: 'KeyN', KeyB: 'KeyB', Digit1: 'Digit1', Digit4: 'Digit4', KeyY: 'KeyY', KeyU: '',
 };
 for (const [code, does] of Object.entries(ORIGINAL)) assert.equal(tap(code), does, `${code} must do its original job`);
-const PAD = { 0: 'heave', 1: 'apex', 2: 'assist', 3: 'clinch power_exec KeyF', 4: 'brace_press', 5: 'light', 6: 'breath', 7: 'heavy', 9: 'KeyP', 11: 'Tab', 15: 'KeyV' };
+const PAD = { 0: 'heave', 1: 'apex', 2: 'assist', 3: 'clinch power_exec KeyF', 4: 'brace_press', 5: 'light', 6: 'breath', 7: 'heavy', 9: 'KeyP', 11: 'Tab', 12: 'KeyY', 15: 'KeyV' };
 for (const [button, does] of Object.entries(PAD)) {
   assert.equal(pad(Number(button)), does, `Controller button ${B.padName(Number(button))} must do its job`);
   assert.equal(pad(Number(button)), '', 'Holding a button must not repeat it');
@@ -90,8 +90,8 @@ assert.deepEqual([tap('KeyF'), tap('KeyE')], ['breath', 'clinch power_exec KeyF'
 assert.deepEqual(B.rebind('dash', 1, 'KeyT'), { ok: false, only: 'assist' }, 'A spare slot must not take another action’s only key');
 assert.deepEqual(B.rebind('dash', 1, 'KeyJ'), { ok: true, swapped: 'light' });
 assert.deepEqual([B.keysOf('dash'), B.keysOf('light')], [['Space', 'KeyJ'], ['Mouse0']]);
-assert.deepEqual(B.rebind('light', 0, 'KeyY'), { ok: true, swapped: undefined });
-assert.deepEqual([tap('KeyY'), tap('Mouse0')], ['light', ''], 'A replaced key must stop working');
+assert.deepEqual(B.rebind('light', 0, 'KeyU'), { ok: true, swapped: undefined });
+assert.deepEqual([tap('KeyU'), tap('Mouse0')], ['light', ''], 'A replaced key must stop working');
 assert.deepEqual(B.rebind('up', 0, 'KeyL').ok && tap('KeyL'), '', 'The spare lock-on key must give way to a chosen one');
 for (const code of ['Escape', 'Enter', 'Backquote', 'Digit2', 'F5', 'F12', 'MetaLeft', 'AltLeft']) assert.equal(B.rebind('light', 0, code).ok, false, `${code} must stay free for menus and the browser`);
 assert.ok(B.unbind('dash', 1) && !B.unbind('dash', 0), 'The last key of an action must stay');
@@ -107,7 +107,7 @@ assert.equal(B.rebindPad('assist', B.PAD_PAUSE).ok, false, 'Start must always pa
 // ---- What the screen says
 assert.deepEqual([glyphs(false).breath, glyphs(false).grapple, glyphs(false).move, glyphs(true).assist], ['F', 'E', 'LASD', 'Y']);
 assert.equal(showKeys('[F / HIT] SHAKE TREE'), '[E / HIT] SHAKE TREE');
-assert.equal(showKeys('[LMB -> RMB] Sweep, [E] Breath, [184-YR TIMER]'), '[Y -> RMB] Sweep, [F] Breath, [184-YR TIMER]');
+assert.equal(showKeys('[LMB -> RMB] Sweep, [E] Breath, [184-YR TIMER]'), '[U -> RMB] Sweep, [F] Breath, [184-YR TIMER]');
 followDevice(true);
 assert.equal(showKeys('HOLD WITH [T] HERD SHIELD'), 'HOLD WITH [Y] HERD SHIELD', 'Story text must name controller buttons too');
 followDevice(false);
@@ -136,6 +136,19 @@ for (const [tag, spoil] of /** @type {Array<[string, (s: any) => any]>} */ ([
 ])) {
   store[KEY] = JSON.stringify(spoil(saved));
   assert.deepEqual((await again(tag)).keysOf('breath'), ['KeyE'], `A damaged save (${tag}) must fall back to the original keys`);
+}
+// Controls saved before an action existed are kept, and the new action takes its usual key only if that is free
+for (const [tag, mine] of /** @type {Array<[string, Record<string, string[]>]>} */ ([['newer', {}], ['newer-taken', { light: ['KeyY'] }]])) {
+  const older = JSON.parse(JSON.stringify(saved));
+  delete older.keys.drill;
+  delete older.pad.drill;
+  Object.assign(older.keys, mine);
+  store[KEY] = JSON.stringify(older);
+  const now = await again(tag);
+  assert.deepEqual([now.keysOf('breath'), now.padOf('assist')], [['KeyF'], 3], `The player's own controls must outlive an update (${tag})`);
+  assert.equal(now.keysOf('drill').length, 1);
+  assert.equal(now.keysOf('drill')[0] === 'KeyY', tag === 'newer');
+  assert.equal(now.padOf('drill'), 12);
 }
 B.resetBindings();
 assert.ok(B.isDefault() && !(KEY in store), 'Reset must bring back every original control');

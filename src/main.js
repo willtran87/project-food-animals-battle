@@ -37,10 +37,12 @@ import { MinionManager } from './combat/minions.js';
 import { PowerMoveDirector } from './combat/powermoves.js';
 import { KaijuRivalAI } from './combat/ai.js';
 import { softenBlows } from './combat/difficulty.js';
+import { Practice, isDuel } from './combat/practice.js';
 import { BattleHud } from './ui/hud.js';
 import { TitleMenu } from './ui/title-menu.js';
 import { parseInitialBootParams, runInitialBootSequence } from './ui/boot-loader.js';
 import { PadMenu } from './ui/pad-menu.js';
+import { PracticePanel } from './ui/practice-panel.js';
 import { TunePanel } from './ui/tunepanel.js';
 import { ColdOpen } from './ui/cold-open.js';
 import { StoryDirector } from './campaign/story-director.js';
@@ -257,6 +259,7 @@ class KaijuBattleGame {
     this.battleMode = initialMode === 'campaign' ? 'four_way_ffa' : initialMode;
     this.preferredDuelRivalId = initialRival;
     this.campaign = new StoryDirector(this, uiRoot);
+    this.practice = new Practice(this, new PracticePanel(uiRoot));
 
     this.held = false;
     this._shadersWarmed = false;
@@ -422,7 +425,7 @@ class KaijuBattleGame {
     const wantRivalId = rivalId || this.preferredDuelRivalId;
     const explicit = wantRivalId ? allOthers.find((r) => r.spec.id === wantRivalId) : null;
     const primary = explicit || allOthers[0];
-    if (this.battleMode === 'duel_1v1') {
+    if (isDuel(this.battleMode)) {
       this.rivals = [primary];
       this.rival = primary;
       this.preferredDuelRivalId = primary.spec.id;
@@ -447,12 +450,12 @@ class KaijuBattleGame {
         this.pixel.applyArenaLighting(ARENA_SPECS.downtown_bayfront.lighting, 'downtown_bayfront');
       }
     }
-    this.battleMode = mode === 'duel_1v1' ? 'duel_1v1' : 'four_way_ffa';
+    this.battleMode = isDuel(mode) ? mode : 'four_way_ffa';
     if (rivalId) this.preferredDuelRivalId = rivalId;
     this.selectPlayerTitan(this.player.spec.id, rivalId || this.rival?.spec.id);
     this.hud.showCallout(
-      this.battleMode === 'duel_1v1' ? '1v1 duel' : '4-way brawl',
-      this.battleMode === 'duel_1v1'
+      { duel_1v1: '1v1 duel', practice: 'Practice' }[this.battleMode] || '4-way brawl',
+      isDuel(this.battleMode)
         ? `${this.player.spec.name} vs. ${this.rival.spec.name}`
         : 'Last one standing wins',
       '#ffd86e'
@@ -460,11 +463,11 @@ class KaijuBattleGame {
   }
 
   toggleBattleMode() {
-    this.setBattleMode(this.battleMode === 'duel_1v1' ? 'four_way_ffa' : 'duel_1v1');
+    this.setBattleMode(isDuel(this.battleMode) ? 'four_way_ffa' : 'duel_1v1');
   }
 
   cycleRivalTitan() {
-    if (this.battleMode === 'duel_1v1') {
+    if (isDuel(this.battleMode)) {
       const others = this.roster.filter((f) => f !== this.player);
       const curIdx = others.indexOf(this.rival);
       const nextRival = others[(curIdx + 1) % others.length];
@@ -565,6 +568,7 @@ class KaijuBattleGame {
       this.player.isAlive && !this.titleMenu.isOpen && this.player.boil >= 99 ? 1.0 : 0,
       this.player.spec.themeColor || 0xffb838
     );
+    this.practice.step(dt);
     this.hud.update(this.player, this.rivals, this.resolver, dt, this.rival, this._hudCtx);
   }
 
@@ -600,7 +604,7 @@ class KaijuBattleGame {
       updateTitanAnimation(f, 1 / 60, null);
     }
     this._prevAlive = this.activeRoster.map((f) => f.isAlive);
-    this.minions.reset(this.activeRoster);
+    this.minions.reset(this.battleMode === 'practice' ? [this.player] : this.activeRoster);
     this.soulsCam.snapTo(this.player, this.rivals);
     this.pixel.syncOrthoFrustumAndSnap();
     this.input.combatInputCount = 0;
@@ -615,7 +619,7 @@ class KaijuBattleGame {
     }
     this.hud.clearCallouts();
     const ar = ARENA_SPECS[this.city.arenaId] || ARENA_SPECS.downtown_bayfront;
-    const modeSub = this.battleMode === 'duel_1v1' ? `${this.player.spec.name} vs. ${this.rival.spec.name}` : ar.timeLabel;
+    const modeSub = isDuel(this.battleMode) ? `${this.player.spec.name} vs. ${this.rival.spec.name}` : ar.timeLabel;
     this.hud.showStandoffBanner(ar.name.toUpperCase(), modeSub);
   }
 
@@ -726,7 +730,7 @@ class KaijuBattleGame {
     const r2 = this.rivals[2];
 
     softenBlows(this);
-    this._handlePlayerCommands();
+    processPlayerCombatCommands(this);
     const campTeam = this.battleMode === 'campaign';
     this.resolver.campaignMode = campTeam;
     const aiCmdA = r0
@@ -865,14 +869,11 @@ class KaijuBattleGame {
     this._syncHud(unscaledDt);
   }
 
-  _handlePlayerCommands() {
-    processPlayerCombatCommands(this);
-  }
-
   /** @param {number} now */
   _loop(now) {
     requestAnimationFrame(this._loop);
-    const dt = Math.min(0.05, (now - this._lastRaf) / 1000);
+    // The first frame can be stamped before a slow start ends
+    const dt = Math.max(0, Math.min(0.05, (now - this._lastRaf) / 1000));
     this._lastRaf = now;
     this.padMenu.frame();
     if (this.held || this.coldOpen.active) return;
