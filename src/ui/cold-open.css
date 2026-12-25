@@ -5,7 +5,6 @@
   z-index: 190;
   background: #000;
   outline: none;
-  cursor: none;
   opacity: 1;
   transition: opacity 0.32s ease-out;
   touch-action: manipulation;
@@ -29,62 +28,108 @@
   opacity: 1;
 }
 
-#cold-open svg {
+#cold-open[data-phase='playing']:not(.show-hint) {
+  cursor: none;
+}
+
+/* ---- Before the film: start and skip, side by side ---- */
+.cold-open-choice {
   position: absolute;
-  shape-rendering: crispEdges;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.cold-open-start {
   inset: 0;
-  margin: auto;
-  width: clamp(72px, 12vmin, 128px);
-  height: clamp(72px, 12vmin, 128px);
-  fill: #ffbe5c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 7vmin, 80px);
 }
 
-#cold-open[data-phase='gate'] {
+#cold-open[data-phase='loading'] .cold-open-choice,
+#cold-open[data-phase='leaving'] .cold-open-choice {
+  visibility: hidden;
+}
+
+#cold-open button {
+  display: grid;
+  place-items: center;
+  width: clamp(104px, 20vmin, 208px);
+  height: clamp(104px, 20vmin, 208px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  color: #f6ead4;
+  background: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-#cold-open[data-phase='gate'] .cold-open-start {
+#cold-open button svg {
+  width: 60%;
+  height: 60%;
+  fill: currentcolor;
+  opacity: 0.5;
+  shape-rendering: crispEdges;
+}
+
+#cold-open button:hover svg {
+  opacity: 0.85;
+}
+
+#cold-open button:focus {
+  color: #ffbe5c;
+  box-shadow: inset 0 0 0 3px #ffbe5c;
+}
+
+#cold-open button:focus svg {
   opacity: 1;
   animation: cold-open-pulse 1.8s ease-in-out infinite;
 }
 
-.cold-open-skip {
-  right: max(24px, env(safe-area-inset-right));
-  bottom: max(24px, env(safe-area-inset-bottom));
-  width: 32px;
-  height: 32px;
-  fill: #f6ead4;
-  filter: drop-shadow(0 0 3px #000);
+/* ---- During the film: skip alone, in the corner. It dims but never goes away, because nothing else skips ---- */
+#cold-open[data-phase='playing'] .cold-open-choice {
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) 0;
+}
+
+#cold-open[data-phase='playing'] .cold-open-start {
+  display: none;
+}
+
+#cold-open[data-phase='playing'] .cold-open-skip {
+  width: 64px;
+  height: 64px;
+  opacity: 0.35;
   transition: opacity 0.4s ease;
 }
 
-#cold-open.show-hint {
-  cursor: pointer;
+#cold-open[data-phase='playing'] .cold-open-skip svg {
+  width: 32px;
+  height: 32px;
+  opacity: 1;
+  filter: drop-shadow(0 0 3px #000);
+  animation: none;
 }
 
-#cold-open.show-hint[data-phase='playing'] .cold-open-skip {
-  opacity: 0.7;
+#cold-open[data-phase='playing'].show-hint .cold-open-skip {
+  opacity: 0.8;
+}
+
+#cold-open[data-phase='playing'] .cold-open-skip:is(:hover, :focus) {
+  opacity: 1;
 }
 
 @keyframes cold-open-pulse {
   0%,
   100% {
     transform: scale(1);
-    opacity: 0.55;
   }
   50% {
     transform: scale(1.12);
-    opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #cold-open[data-phase='gate'] .cold-open-start {
+  #cold-open button:focus svg {
     animation: none;
   }
 }

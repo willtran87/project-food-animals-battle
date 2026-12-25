@@ -7,7 +7,7 @@
  */
 
 import { pauseWhenAway } from './away-pause.js';
-import { shouldAutoPlayColdOpen } from './cold-open.js';
+import { shouldOfferColdOpen } from './cold-open.js';
 import { guardGraphics } from './graphics-guard.js';
 import { yieldFrameSafe } from '../core/shader-warmup.js';
 
@@ -42,7 +42,7 @@ export function parseInitialBootParams(search, titanSpecs, arenaSpecs) {
     initialMode,
     initialRival,
     skipTitle,
-    coldOpen: !skipTitle && shouldAutoPlayColdOpen(search),
+    coldOpen: !skipTitle && shouldOfferColdOpen(search),
     menuMode,
     courseNum: Number(params.get('course')) || 1,
     skipComic: params.get('skipComic') === '1',
