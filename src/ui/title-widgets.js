@@ -3,6 +3,7 @@
  * Static Presentation Helpers, Biome Icons, Dossier & Field-Manual Templates for `TitleMenu` (`src/ui/title-widgets.js`).
  */
 import { MINION_SPECS } from '../combat/minions.js';
+import { titleCase } from '../core/util.js';
 import { kbd } from './key-labels.js';
 import { TITAN_SPECS } from '../titans/specs.js';
 import { ARENA_SPECS } from '../world/arenas.js';
@@ -82,26 +83,16 @@ export function renderArcadePips(pct) {
   return html;
 }
 
-/**
- * Normalize ALL-CAPS move names into clean Title Case for consistent, high-legibility dossier reading.
- * @param {string | undefined} raw
- */
-export function formatMoveTitle(raw) {
-  if (!raw) return '';
-  if (raw !== raw.toUpperCase()) return raw;
-  return raw.toLowerCase().replace(/(^|[\s-])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase());
-}
-
 /** One-line story setup per campaign issue (index = issue number). */
 export const STORY_HOOKS = [
   '',
-  'Leashed weapon Banquet-01 & juvenile Pip-07 enter live weapons trials.',
-  'Breach Boreal Port Novaya while Handler Sato hides a civilian signal.',
-  'Raid the subterranean hatchery — and confront what they are cloning.',
-  'Vance holds Pip hostage in Pen 04. Survive Reaper on the DMZ span.',
-  'Shatter the neural collar [T] and lead the young out of the slaughterhouse!',
-  'Break the Coalition’s pain-muzzles across the scorched Ark railhead.',
-  'Sever T.A.B.S.’s Ark umbilicals and hold the Nursery Bulkhead open.',
+  'Banquet-01 and little Pip-07, both collared, go to a live weapons test.',
+  'Break into Port Novaya, while your handler Sato hides a civilian signal.',
+  'Raid the underground hatchery and see what they are cloning.',
+  'Vance has locked Pip in Pen 04. Survive Reaper on the strait bridge.',
+  'Break the collar and lead the young out of the slaughterhouse.',
+  'Break the Coalition’s pain muzzles at the burned-out Ark railhead.',
+  'Bring down the Ark’s pylons and hold the nursery hatch open.',
 ];
 
 /**
@@ -117,9 +108,9 @@ export function renderTitleDossierHtml(sp) {
         `<div class="dos-line"><span class="dos-text">${z.name}</span><span class="dos-mit">${z.angle} -${Math.round(z.mitigation * 100)}%</span></div>`
     )
     .join('');
-  const breathName = formatMoveTitle(sp.moves.breath?.name || 'Signature Breath');
-  const execName = formatMoveTitle(sp.powerMoves.execution?.name || 'Topple Execution');
-  const apexName = formatMoveTitle(sp.powerMoves.apex?.name || 'Overboil Apex');
+  const breathName = titleCase(sp.moves.breath?.name || 'Signature Breath');
+  const execName = titleCase(sp.powerMoves.execution?.name || 'Topple Execution');
+  const apexName = titleCase(sp.powerMoves.apex?.name || 'Overboil Apex');
   const mSpec = MINION_SPECS[sp.id];
 
   return `

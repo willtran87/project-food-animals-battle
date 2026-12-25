@@ -206,6 +206,21 @@ export class ComicLayerCompositor {
     for (const p of spread?.panels || []) for (const k of this.shotKeys(p.shot)) this.ensureKey(k);
   }
 
+  /**
+   * Wait for a page's pictures. A picture that fails, or a slow connection, never holds the story back for longer than `maxMs`.
+   * @param {import('./comic-data.js').ComicSpreadSpec | undefined} spread @param {number} [maxMs]
+   * @returns {Promise<any> | null} `null` when they are already here
+   */
+  whenSpreadReady(spread, maxMs = 3000) {
+    this.ensureSpreadLoaded(spread);
+    const late = (spread?.panels || [])
+      .flatMap((p) => this.shotKeys(p.shot))
+      .map((k) => this.imgs[k])
+      .filter((img) => img && !img.complete);
+    if (!late.length) return null;
+    return Promise.race([Promise.allSettled(late.map((img) => img.decode())), new Promise((done) => setTimeout(done, maxMs))]);
+  }
+
   ensureLoaded() {
     for (const key of Object.keys(LAYER_URLS)) this.ensureKey(key);
   }

@@ -20,6 +20,15 @@ export function damp(a, b, lambda, dt) {
   return lerp(a, b, 1 - Math.exp(-lambda * dt));
 }
 
+/** Turn a name written in capitals into normal title case; anything else is left alone. @param {string | undefined} raw */
+export function titleCase(raw) {
+  if (!raw || raw !== raw.toUpperCase()) return raw || '';
+  return raw
+    .toLowerCase()
+    .replace(/(^|[\s-])([a-z])/g, (_, sep, ch) => sep + ch.toUpperCase())
+    .replace(/ (Of|The|And|From|To|In) /g, (w) => w.toLowerCase());
+}
+
 /** Hermite smoothstep 0..1. @param {number} t */
 export function smooth(t) {
   const c = clamp(t, 0, 1);

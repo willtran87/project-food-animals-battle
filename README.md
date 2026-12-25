@@ -31,6 +31,7 @@ npm run test:campaign # the seven-course story
 npm run test:side    # the side stories
 npm run test:comic   # comic pages
 npm run test:controls # changing keys and buttons
+npm run test:between # starting a fight, a lost picture, the result screen and story cards
 npm run test:coldopen # opening film start, skip, replay & fallback checks (?coldopen=1 always plays it, ?coldopen=0 never)
 ```
 

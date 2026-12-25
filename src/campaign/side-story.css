@@ -1,40 +1,6 @@
-/* Side Dishes: the Yeti, Mantis and Hydra stories (`src/campaign/story-director.js`). */
+/* Side Dishes: the Yeti, Mantis and Hydra stories (`src/campaign/story-director.js`). Their cards are in `story-card.css`. */
 
 /* The herd button only means something once the young are with you; without them it would read "Pen 04", Pip's cell. */
 .mode-side-story .pen-locked {
   display: none !important;
-}
-
-/* Also opens over the title screen, so it sits as high as Banquet's dossier. */
-.side-card {
-  z-index: 89;
-}
-
-/* The next chapter's name can be long, so the buttons may wrap. */
-.side-card .cfm-actions {
-  flex-wrap: wrap;
-}
-
-/* Chapter list */
-.side-rows {
-  display: grid;
-  gap: 8px;
-  margin: 14px 0;
-  padding: 0;
-  list-style: none;
-}
-
-.side-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.side-row-name {
-  flex: 1;
-  text-align: left;
-}
-
-.side-row.locked {
-  opacity: 0.55;
 }

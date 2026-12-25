@@ -68,6 +68,7 @@ html, body {
 .controls-card,
 .manual-pill-btn,
 .pause-overlay,
+.graphics-card,
 .ko-overlay,
 .tune-panel {
   font-family: var(--game-font);
@@ -1117,6 +1118,34 @@ html, body {
 .cine-active .power-banner { opacity: 1; transform: translateY(0); }
 .power-banner-title { font-size: calc(58px * var(--hud-scale)); line-height: 0.95; color: var(--gold); }
 .power-banner-sub { font-size: calc(24px * var(--hud-scale)); line-height: 1.1; color: var(--cream); }
+
+#game-canvas.picture-lost { visibility: hidden; }
+
+/* ---- The browser took the graphics away: sits over the pause menu ---- */
+.graphics-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(8, 9, 7, 0.9);
+  pointer-events: auto;
+  z-index: 40;
+}
+.graphics-box {
+  zoom: var(--hud-scale);
+  width: 520px;
+  max-width: calc(92vw / var(--hud-scale));
+  padding: 26px 28px 28px;
+  font-size: 23px;
+  line-height: 1.2;
+  color: var(--cream);
+  background: var(--iron);
+  box-shadow: 0 0 0 3px var(--iron-deep), 0 0 0 6px var(--brass), 0 0 0 9px var(--iron-deep);
+}
+.graphics-box .pause-title { margin-bottom: 12px; line-height: 1; }
+.graphics-box p { margin: 0; text-wrap: pretty; }
+.graphics-box .pause-link.primary { margin: 20px 0 0; padding: 0 18px 2px; }
 
 /* ---- Pause ---- */
 .pause-overlay {

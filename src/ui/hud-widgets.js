@@ -2,6 +2,7 @@
 /**
  * Modular Pixel-Art HUD Widgets, Crests, Input Glyphs, Moveset & Scoreboard Helpers (`src/ui/hud-widgets.js`).
  */
+import { titleCase } from '../core/util.js';
 import { glyphs } from './key-labels.js';
 
 /** @param {number} hex */
@@ -285,7 +286,7 @@ export function renderMovesetGuideHtml(spec, isPad) {
     ['breath', g.breath],
   ];
   const row = (/** @type {string} */ key, /** @type {any} */ mv, /** @type {string} */ cost, /** @type {string} */ note, cls = '') =>
-    `<tr${cls}><td><kbd>${key}</kbd></td><td>${mv.name}</td><td>${mv.damage}</td><td>${cost}</td><td>${note}</td></tr>`;
+    `<tr${cls}><td><kbd>${key}</kbd></td><td>${titleCase(mv.name)}</td><td>${mv.damage}</td><td>${cost}</td><td>${note}</td></tr>`;
   const moveHtml = rows
     .map(([id, key]) => {
       const mv = spec.moves[id];

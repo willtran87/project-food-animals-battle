@@ -14,6 +14,24 @@ const DEG2RAD = Math.PI / 180;
 const _viewDir = new THREE.Vector3();
 const _cutDelta = new THREE.Vector3();
 
+/** How far each winner's highest point rises above a gaze height of 11.4 in its victory pose, seen from the result camera. */
+const WINNER_CROWN = /** @type {Record<string, number>} */ ({
+  sandwich_tortoise: 27.4,
+  yogurt_yeti: 28.8,
+  boba_basilisk: 32.3,
+  melon_mint_mantis: 29.7,
+});
+
+/**
+ * Frame the winner between the result banner and the standings: crown just under the banner, shins behind the standings.
+ * @param {string | undefined} id
+ */
+export function frameWinner(id) {
+  const crown = WINNER_CROWN[id || ''] ?? 30;
+  const viewHeight = (crown + 8) / 0.56;
+  return { viewHeight, lookY: 11.4 + (crown - viewHeight * 0.32) / 0.9 };
+}
+
 export class IsometricKaijuCamera {
   /**
    * @param {import('../core/pixel.js').PixelRenderer} pixel
@@ -346,10 +364,11 @@ export class IsometricKaijuCamera {
       wantX = lerp(specTarget.x, boxMidX, 0.35);
       wantZ = lerp(specTarget.z, boxMidZ, 0.35);
     }
-    const wantY = (postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
+    const winner = postMatchHero && !inGrapple ? frameWinner(active[0]?.spec?.id) : null;
+    const wantY = (winner ? winner.lookY : postMatchHero ? 11.4 : inGrapple && !isThreeWayLive ? 11.4 : 12.6) + maxAir * 0.62;
 
     this.look.x = damp(this.look.x, wantX, postMatchHero ? 5.2 : inGrapple ? 11.5 : 8.5, dt);
-    this.look.y = damp(this.look.y, wantY, maxAir > 1.5 ? 13.5 : postMatchHero ? 5.2 : 8.5, dt);
+    this.look.y = damp(this.look.y, wantY, maxAir > 1.5 ? 13.5 : winner ? 2.6 : 8.5, dt);
     this.look.z = damp(this.look.z, wantZ, postMatchHero ? 5.2 : inGrapple ? 11.5 : 8.5, dt);
 
     // 2. Measure screen-projected half-extents across active Titans (soft-clamping unengaged far outliers so monsters stay huge!)
@@ -382,8 +401,8 @@ export class IsometricKaijuCamera {
     const minVH = (postMatchHero ? 45.5 : isSoloSiege ? 56.0 : inGrapple && !isThreeWayLive ? 36 : !isThreeWayLive ? 47.5 : 35.5) + maxAir * 1.3;
     const maxVH = isThreeWayLive ? 86 : 68;
     const reqHeight = Math.max(minVH, spanDepth, spanRight / aspect) + actionPull - this.zoomPunch;
-    const targetVH = clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78) * (inGrapple || postMatchHero ? 1 : this.wide);
-    this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : postMatchHero ? 4.2 : inGrapple ? 7.8 : 5.8, dt);
+    const targetVH = winner ? winner.viewHeight - this.zoomPunch : clamp(reqHeight, (inGrapple || postMatchHero) && !isThreeWayLive ? 27.5 : 33, maxVH) * (TUNE.isoZoom || 0.78) * (inGrapple || postMatchHero ? 1 : this.wide);
+    this.viewHeight = damp(this.viewHeight, targetVH, this.zoomPunch > 0.8 ? 13.5 : maxAir > 1.5 ? 11.5 : winner ? 2.6 : inGrapple ? 7.8 : 5.8, dt);
 
     this._applyTransform(sx, sy, sz);
   }

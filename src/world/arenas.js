@@ -255,7 +255,7 @@ export const ARENA_SPECS = {
     name: 'Downtown Bayfront',
     shortName: 'Downtown',
     timeLabel: 'Indigo Twilight',
-    hookLabel: 'Fusion Reactor Core + Chain-Lightning Pylons + Bullet Monorail',
+    hookLabel: 'Fusion reactor, lightning pylons, monorail',
     accentHex: 0x68c4ff,
     lighting: {
       sunColor: 0xffe4be,
@@ -280,7 +280,7 @@ export const ARENA_SPECS = {
     name: 'Harbor Quarantine Pier',
     shortName: 'Harbor Pier',
     timeLabel: 'Golden-Hour Sunset',
-    hookLabel: '42m Wrecking-Crane + Docked Ship Container Avalanche + Ocean Slips',
+    hookLabel: 'Wrecking crane, falling containers, deep water',
     accentHex: 0xffa83e,
     lighting: {
       sunColor: 0xffb25e,
@@ -305,7 +305,7 @@ export const ARENA_SPECS = {
     name: 'Eden Bio-Conservatory',
     shortName: 'Eden Domes',
     timeLabel: 'Botanical Daylight',
-    hookLabel: '46m World-Tree Nectar + Giant Snap-Pods + Spore-Blossom Cannons',
+    hookLabel: 'World tree nectar, snapping pods, spore cannons',
     accentHex: 0x56f09a,
     lighting: {
       sunColor: 0xfff9e8,
@@ -330,7 +330,7 @@ export const ARENA_SPECS = {
     name: 'Grand Wok Lagoon',
     shortName: 'Wok Lagoon',
     timeLabel: 'Midnight Festival',
-    hookLabel: '33m Dragon-Wok & Temple Gong + Firework Batteries + Jade Lagoon',
+    hookLabel: 'Giant wok, temple gong, fireworks, jade lagoon',
     accentHex: 0xff7058,
     lighting: {
       sunColor: 0xffca8a,

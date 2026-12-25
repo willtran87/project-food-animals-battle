@@ -196,7 +196,13 @@ try {
         assert.equal(s.side.stage, i, `${at}: stage order`);
         assert.ok(s.goal.length > 8 && !/[{}]|NaN|undefined/.test(s.goal), `${at} stage ${i + 1}: goal reads "${s.goal}"`);
         assert.ok(s.cut, `${at} stage ${i + 1}: must open with a line from the cast`);
-        if (!['duel', 'hold'].includes(s.side.stageType)) assert.ok(s.beacons.length > 0, `${at} stage ${i + 1}: nothing marks the goal`);
+        // The cars that chirp are only marked while they chirp, so watch for a few seconds
+        const marked = ['duel', 'hold'].includes(s.side.stageType) || await page.evaluate(() => {
+          const w = /** @type {any} */ (window);
+          for (let t = 0; t < 20 && !w.snap().beacons.length; t++) w.run(0.25);
+          return w.snap().beacons.length > 0;
+        });
+        assert.ok(marked, `${at} stage ${i + 1}: nothing marks the goal`);
         if (shots) {
           await page.evaluate(() => /** @type {any} */ (window).__battle.step(1 / 60, 1, true));
           await shot(`play-${id}-${n}-${i + 1}`);
@@ -219,7 +225,7 @@ try {
       if (n < meta.chapters.length) await page.keyboard.press('Enter');
     }
   }
-  assert.ok(/STORY COMPLETE/.test(await text('#side-story-card')));
+  assert.ok(/Story complete/.test(await text('#side-story-card')));
   assert.equal(await page.evaluate(() => /** @type {any} */ (window).__battle.game.campaign.progress.clearedCourses.length), 0, 'Side stories must not touch Banquet’s progress');
 
   // ---- Losing: the checkpoint brings back the same moment; the Hydra loses if the tortoise goes down
@@ -241,11 +247,11 @@ try {
     g.tortoise.hp = 0;
     g.tortoise.phase = 'ko';
     c.update(1 / 30);
-    return { failed, back, tooMuch: c.phase, stamp: c.failModal.querySelector('.cfm-stamp').textContent };
+    return { failed, back, tooMuch: c.phase, title: c.failModal.querySelector('.cfm-title').textContent };
   });
   assert.equal(retry.failed, 'failed');
   assert.deepEqual([retry.back.phase, retry.back.side.stage, retry.back.rivals, retry.back.standing], ['combat', 1, [], true], 'The checkpoint must bring the tortoise back, standing and not fighting');
-  assert.deepEqual([retry.tooMuch, retry.stamp], ['failed', 'TOO MUCH']);
+  assert.deepEqual([retry.tooMuch, retry.title], ['failed', 'Too much']);
 
   // ---- Every checkpoint puts finished stages back the way they were left
   const back = await page.evaluate((stories) => {
@@ -283,11 +289,11 @@ try {
       c._startChapter(id, n, true, i);
       Object.assign(g.player, { x: 88, z: 86 });
       for (let k = 0; k < 130 && c.phase === 'combat'; k++) w.run(1);
-      out.push([c.phase, c.failModal.querySelector('.cfm-stamp').textContent]);
+      out.push([c.phase, c.failModal.querySelector('.cfm-title').textContent]);
     }
     return out;
   });
-  assert.deepEqual(late, [['failed', 'TOO LATE'], ['failed', 'TOO LATE']]);
+  assert.deepEqual(late, [['failed', 'Too late'], ['failed', 'Too late']]);
 
   // ---- A normal fight afterwards has its own edges, view and nothing left over
   const plain = await page.evaluate(() => {

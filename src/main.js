@@ -282,7 +282,12 @@ class KaijuBattleGame {
           this.pixel.render(this.scene, 1 / 60);
         }
       },
-      prepareBattle: () => (this._shadersWarmed ? null : this.warmShadersAsync()),
+      prepareBattle: () => {
+        const menu = this.titleMenu;
+        const art = menu.selectedMode === 'campaign' ? this.campaign.preloadStory(menu.selectedId) : null;
+        const warm = this._shadersWarmed ? null : this.warmShadersAsync((k) => menu.showProgress(k));
+        return art || warm ? Promise.all([art, warm]) : null;
+      },
       onStartBrawl: (id, arenaId, mode, rivalId) => {
         this.ensureShadersWarmed();
         if (mode === 'campaign') {

@@ -34,7 +34,7 @@ export class TitleMenu {
    *   onPreviewTitan?: (titanId: KB.TitanId) => void,
    *   onPreviewArena?: (arenaId: KB.ArenaId) => void,
    *   isOverlayBlocked?: () => boolean,
-   *   prepareBattle?: () => Promise<boolean> | null,
+   *   prepareBattle?: () => Promise<any> | null,
    *   onOpenArchive?: () => void,
    *   onPlayFilm?: () => void,
    *   onResetCampaign?: () => void,
@@ -322,7 +322,9 @@ export class TitleMenu {
 
   _syncStartLabel() {
     const label = this.el.querySelector('#title-btn-start .tsb-label');
-    if (label) label.textContent = this.starting ? 'GETTING READY...' : this._startLabel;
+    if (label) label.textContent = this.starting ? 'GETTING READY' : this._startLabel;
+    const key = this.el.querySelector('#title-btn-start kbd');
+    if (key) key.textContent = this.starting ? 'Esc' : 'Enter';
   }
 
   /** Scroll the stage tiles so the selected one is in view when they do not all fit. */
@@ -352,6 +354,7 @@ export class TitleMenu {
   _bindEvents() {
     this.el.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
+      if (this.starting && !target.closest('[data-tact="mute"]')) return;
       const modeBtn = /** @type {HTMLElement | null} */ (target.closest('[data-pick-mode]'));
       if (modeBtn && modeBtn.dataset.pickMode) {
         if (this.artPreview) this.toggleArtPreview(false);
@@ -454,6 +457,13 @@ export class TitleMenu {
       'keydown',
       (e) => {
         if (!this.isOpen || e.repeat || this.opts.isOverlayBlocked?.()) return;
+        if (this.starting && e.code !== 'KeyM') {
+          // The fight is loading with the choices as they stand. Only sound and cancel still answer
+          e.stopImmediatePropagation();
+          if (/^(Escape|Enter|Space|Tab|Arrow)/.test(e.code)) e.preventDefault();
+          if (e.code === 'Escape') this._cancelStart();
+          return;
+        }
         if (e.code === 'Escape') {
           if (this.controlsOpen) {
             e.preventDefault();
@@ -572,7 +582,9 @@ export class TitleMenu {
   }
 
   _syncStartButtonSub() {
-    if (this.selectedMode === 'campaign') {
+    if (this.starting) {
+      this.elStartSub.textContent = 'Cancel';
+    } else if (this.selectedMode === 'campaign') {
       this.elStartSub.textContent = ARENA_SPECS[readStoryView(this.selectedId).stage].shortName;
     } else if (this.selectedMode === 'duel_1v1') {
       this.elStartSub.textContent = `vs ${TITAN_SPECS[this.resolveDuelRivalId()].name}`;
@@ -616,7 +628,7 @@ export class TitleMenu {
     const nameEl = this.el.querySelector('#title-arena-name');
     if (nameEl) nameEl.textContent = ar.shortName;
     const hookEl = this.el.querySelector('#title-arena-hook');
-    if (hookEl) hookEl.textContent = ar.hookLabel.replaceAll(' + ', ', ');
+    if (hookEl) hookEl.textContent = ar.hookLabel;
     if (this.selectedMode !== 'campaign') this.scene.setArenaTheme(ar.id);
     this._syncStartButtonSub();
     if (notify) this.opts.onPreviewArena?.(ar.id);
@@ -666,6 +678,7 @@ export class TitleMenu {
     }
     this._setStarting(true);
     preparing.then(() => {
+      if (!this.starting) return;
       this._setStarting(false);
       if (this.isOpen && !this.opts.isOverlayBlocked?.()) this._enterBattle();
     });
@@ -674,8 +687,20 @@ export class TitleMenu {
   /** @param {boolean} on */
   _setStarting(on) {
     this.starting = on;
+    this.el.classList.toggle('is-starting', on);
     this.el.querySelector('#title-btn-start')?.setAttribute('aria-busy', String(on));
     this._syncStartLabel();
+    this._syncStartButtonSub();
+  }
+
+  _cancelStart() {
+    this._playUiBlip(440, 320, 0.045);
+    this._setStarting(false);
+  }
+
+  /** How far the fight has loaded, shown as the start button filling up. @param {number} ratio 0 to 1 */
+  showProgress(ratio) {
+    this.el.style.setProperty('--ready', String(ratio));
   }
 
   _enterBattle() {
@@ -710,6 +735,10 @@ export class TitleMenu {
     const gp = navigator.getGamepads()?.[0];
     if (!gp) return;
     if (!this._gpPrev) this._gpPrev = { l: false, r: false, lb: false, rb: false, y: false, go: false };
+    if (this.starting) {
+      if (gp.buttons[1]?.pressed) this._cancelStart();
+      return;
+    }
     const left = Boolean(gp.buttons[14]?.pressed || gp.axes[0] < -0.55);
     const right = Boolean(gp.buttons[15]?.pressed || gp.axes[0] > 0.55);
     const lb = Boolean(gp.buttons[4]?.pressed);

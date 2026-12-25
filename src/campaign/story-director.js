@@ -4,6 +4,7 @@
  * With no side story running, every call falls through to `CampaignDirector` unchanged.
  */
 import './side-story.css';
+import './story-card.css';
 import { clamp } from '../core/util.js';
 import { updateTitanAnimation } from '../titans/anim.js';
 import { TITAN_SPECS } from '../titans/specs.js';
@@ -13,10 +14,12 @@ import { themeOf } from '../world/story-arenas.js';
 import { isCampBldDown } from '../world/campaign-setpieces-geo.js';
 import { getBuildingIntegrity } from '../world/ruin-fx.js';
 import { writeStory } from '../ui/key-labels.js';
+import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { CampaignDirector } from './campaign-director.js';
 import { countDemolishedBuildings, deployCampaignBoss, spawnAlliedHerdBrood, spawnEnemyBroodWave } from './campaign-courses.js';
 import { preClearCheckpointBuilding, resetCampaignBossTactics } from './campaign-boss-tactics.js';
 import { resetCampaignStoryFlags } from './campaign-story-beats.js';
+import { cardButton, lostCardHtml, storyCardHtml } from './story-card.js';
 import { SIDE_STORY_META, clearSideProgress, hasSideStory, loadSideProgress, recordSideChapter } from './side-save.js';
 import { YETI_STORY } from './side-story-yeti.js';
 import { MANTIS_STORY } from './side-story-mantis.js';
@@ -60,7 +63,7 @@ export class StoryDirector extends CampaignDirector {
     this._leashText = '';
 
     this.sideCard = document.createElement('div');
-    this.sideCard.className = 'campaign-fail-modal era-free side-card hidden';
+    this.sideCard.className = 'campaign-fail-modal side-card hidden';
     this.sideCard.id = 'side-story-card';
     this.sideCard.addEventListener('click', (e) => {
       const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-side-act]'));
@@ -88,6 +91,17 @@ export class StoryDirector extends CampaignDirector {
   }
 
   // ---- Starting and stopping ----
+
+  /**
+   * Fetch the pictures of the page this titan's story opens on, so it does not start with empty panels.
+   * @param {string} titanId @returns {Promise<any> | null} `null` when they are already here
+   */
+  preloadStory(titanId) {
+    const side = hasSideStory(titanId);
+    return this.layers.whenSpreadReady(
+      side ? SIDE_STORIES[titanId][loadSideProgress(titanId).next - 1]?.intro : /** @type {any} */ (COURSE_COMIC_BUNDLES)[this.getContinueCourse()]?.intro
+    );
+  }
 
   /**
    * Play the story of the titan picked on the title screen: Banquet's campaign, or one of the side stories.
@@ -516,22 +530,19 @@ export class StoryDirector extends CampaignDirector {
       return;
     }
     const { id, num, chapter } = this.side;
-    const hasCp = Boolean(this.checkpointPhase);
-    const name = TITAN_SPECS[/** @type {KB.TitanId} */ (id)].name;
-    const down = this.field.lost ? 'TOO LATE' : this.game.player.isAlive ? 'TOO MUCH' : `${name.toUpperCase()} DOWN`;
-    this.failModal.classList.toggle('era-free', chapter.free);
-    this.failModal.innerHTML = `
-      <div class="cfm-card">
-        <div class="cfm-stamp">${down}</div>
-        <h2 class="cfm-title">${SIDE_STORY_META[id].chapters[num - 1].title}</h2>
-        <p class="cfm-dispatch">${chapter.fail[0]}</p>
-        <p class="cfm-hint">${chapter.fail[1]}</p>
-        <div class="cfm-actions">
-          <button type="button" class="comic-btn primary" data-fail-act="checkpoint" id="camp-fail-retry">${hasCp ? 'Retry from Checkpoint' : 'Retry Chapter'} <kbd>Enter</kbd></button>
-          ${hasCp ? '<button type="button" class="comic-btn" data-fail-act="restart">Restart Chapter <kbd>R</kbd></button>' : ''}
-          <button type="button" class="comic-btn" data-fail-act="title">Title Menu <kbd>Esc</kbd></button>
-        </div>
-      </div>`;
+    const down = this.field.lost
+      ? 'Too late'
+      : this.game.player.isAlive
+        ? 'Too much'
+        : `${TITAN_SPECS[/** @type {KB.TitanId} */ (id)].name} is down`;
+    this.failModal.innerHTML = lostCardHtml({
+      title: down,
+      sub: `Chapter ${num}: ${SIDE_STORY_META[id].chapters[num - 1].title}`,
+      said: chapter.fail[0],
+      tip: chapter.fail[1],
+      unit: 'chapter',
+      checkpoint: Boolean(this.checkpointPhase),
+    });
     this.failModal.classList.remove('hidden');
   }
 
@@ -559,22 +570,22 @@ export class StoryDirector extends CampaignDirector {
     const next = meta.chapters[num];
     const other = next ? null : this._nextStoryId();
     const primary = next
-      ? `<button type="button" class="comic-btn primary" data-side-act="next">Chapter ${num + 1}: ${next.title} <kbd>Enter</kbd></button>`
+      ? cardButton('data-side-act="next"', `Chapter ${num + 1}: ${next.title}`, 'Enter', true)
       : other
-        ? `<button type="button" class="comic-btn primary" data-side-act="other">Next story: ${SIDE_STORY_META[other].title} <kbd>Enter</kbd></button>`
+        ? cardButton('data-side-act="other"', `Next story: ${SIDE_STORY_META[other].title}`, 'Enter', true)
         : '';
     this.phase = 'dossier';
-    this.sideCard.innerHTML = `
-      <div class="cfm-card">
-        <div class="cfm-stamp">${next ? 'CHAPTER CLEARED' : 'STORY COMPLETE'}</div>
-        <h2 class="cfm-title">${meta.title}</h2>
-        <p class="cfm-sub">${next ? `Next: ${next.hook}` : other ? 'There are other sides to this story.' : 'Every side of the story is told.'}</p>
-        <div class="cfm-actions">
-          ${primary}
-          <button type="button" class="comic-btn" data-side-act="replay">Replay Chapter ${num} <kbd>R</kbd></button>
-          <button type="button" class="comic-btn${primary ? '' : ' primary'}" data-side-act="title">Title Menu <kbd>${primary ? 'Esc' : 'Enter'}</kbd></button>
-        </div>
-      </div>`;
+    this.sideCard.innerHTML = storyCardHtml({
+      title: next ? `Chapter ${num} cleared` : 'Story complete',
+      sub: meta.title,
+      note: next ? `Next: ${next.hook}` : other ? 'There are other sides to this story.' : 'Every side of the story is told.',
+      actions: [
+        primary,
+        primary ? '' : cardButton('data-side-act="title"', 'Title screen', 'Enter', true),
+        cardButton('data-side-act="replay"', `Replay chapter ${num}`, 'R'),
+        primary && cardButton('data-side-act="title"', 'Title screen', 'Esc'),
+      ].join(''),
+    });
     this.sideCard.classList.remove('hidden');
   }
 
@@ -600,20 +611,17 @@ export class StoryDirector extends CampaignDirector {
         <li class="side-row${locked ? ' locked' : ''}">
           <span class="side-row-name">${n}. ${c.title}</span>
           ${locked ? '<span class="side-row-note">Locked</span>' : `
-          <button type="button" class="comic-btn" data-side-act="read:${n}" aria-label="Read ${c.title}">Read</button>
-          <button type="button" class="comic-btn primary" data-side-act="play:${n}" aria-label="Play ${c.title}">Play</button>`}
+          ${cardButton(`data-side-act="read:${n}" aria-label="Read ${c.title}"`, 'Read', '')}
+          ${cardButton(`data-side-act="play:${n}" aria-label="Play ${c.title}"`, 'Play', '', true)}`}
         </li>`;
     });
     this._listId = id;
-    this.sideCard.innerHTML = `
-      <div class="cfm-card">
-        <div class="cfm-stamp">${TITAN_SPECS[/** @type {KB.TitanId} */ (id)].name}</div>
-        <h2 class="cfm-title">${meta.title}</h2>
-        <ol class="side-rows">${rows.join('')}</ol>
-        <div class="cfm-actions">
-          <button type="button" class="comic-btn" data-side-act="close">Close <kbd>Esc</kbd></button>
-        </div>
-      </div>`;
+    this.sideCard.innerHTML = storyCardHtml({
+      title: meta.title,
+      sub: TITAN_SPECS[/** @type {KB.TitanId} */ (id)].name,
+      body: `<ol class="side-rows">${rows.join('')}</ol>`,
+      actions: cardButton('data-side-act="close"', 'Close', 'Esc'),
+    });
     this.sideCard.classList.remove('hidden');
   }
 

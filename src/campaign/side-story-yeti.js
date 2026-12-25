@@ -94,7 +94,7 @@ export const YETI_STORY = [
       },
     ],
     win: ['Ward 6 is across', 'Eleven beds, eleven children, one very tired snowman'],
-    fail: ['WARD 6 (OPEN BAND): “Snowman? ...Snowman, blink if you can hear us.”', 'TIP: He follows you, not the beds. Fight him out on the side ice, and hurry back for the breaks.'],
+    fail: ['WARD 6 (OPEN BAND): “Snowman? ...Snowman, blink if you can hear us.”', 'He follows you, not the beds. Fight him out on the side ice, and hurry back for the breaks.'],
     intro: page('side_yeti_1_intro', label(1), 'Night Shift', { era: 'propaganda', cta: 'TAKE THE NIGHT SHIFT', ledger: [['CUPS FILLED TODAY', '4.0M'], ['ICE ROAD', 'OPEN'], ['WARD 6', '11 BEDS']] }, [
       {
         caption: 'PORT NOVAYA // 29 MONTHS BEFORE ARK LOCKDOWN',
@@ -244,7 +244,7 @@ export const YETI_STORY = [
       },
     ],
     win: ['Nothing ships today', 'Not one spore-pod reached the water'],
-    fail: ['PREMIER: “Pick it up. Load the pods anyway.”', 'TIP: Walk straight over a truck to stop it. From the middle of the valley, every road is close.'],
+    fail: ['PREMIER: “Pick it up. Load the pods anyway.”', 'Walk straight over a truck to stop it. From the middle of the valley, every road is close.'],
     intro: page('side_yeti_2_intro', label(2), 'The Retaliation Order', { era: 'coldwar', cta: 'REFUSE', ledger: [['SPORE-PODS LOADED', '0 / 400'], ['ATLANTIC TAPS', '31M'], ['ORDERS REFUSED', '0']] }, [
       {
         caption: 'BOREAL SPORE DEPOT // 28 MONTHS BEFORE ARK LOCKDOWN',
@@ -372,7 +372,7 @@ export const YETI_STORY = [
       },
     ],
     win: ['Eleven across', 'The road held. So did he.'],
-    fail: ['REAPER: “Get up, you enormous dessert. They’re still on the road!”', 'TIP: Cubs hide when a prototype comes near. Chase it off, then go back for them.'],
+    fail: ['REAPER: “Get up, you enormous dessert. They’re still on the road!”', 'Cubs hide when a prototype comes near. Chase it off, then go back for them.'],
     intro: page('side_yeti_3_intro', label(3), 'Hold the Ridge', { era: 'terminal', cta: 'STAND ON THE ROAD', ledger: [['MUZZLES WORN', '3'], ['MUZZLES NOW', '0'], ['CUBS ON THE SLOPE', '11', true]] }, [
       {
         caption: 'THREE WEEKS AGO // THE RAILS',

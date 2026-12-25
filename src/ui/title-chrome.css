@@ -417,9 +417,28 @@
 .title-screen .title-start-btn:active {
   background: linear-gradient(180deg, #8d4d14 0 8%, #c98422 8% 48%, #e9b03f 48%);
 }
+/* While the fight loads, the slab goes cold and heats up again from the left */
 .title-screen .title-start-btn[aria-busy='true'] {
+  position: relative;
   cursor: progress;
-  filter: saturate(0.45) brightness(0.86);
+  background: linear-gradient(180deg, #d9d2b8 0 8%, #b3a987 8% 42%, #a09473 42% 52%, #857a5c 52% 86%, #574e38 86%);
+}
+.title-screen .title-start-btn[aria-busy='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #fff3c0 0 8%, #fcd873 8% 42%, #e9b03f 42% 52%, #c98422 52% 86%, #8d4d14 86%);
+  clip-path: inset(0 calc(100% - var(--ready, 0) * 100%) 0 0);
+  transition: clip-path 0.25s linear;
+}
+.title-start-btn[aria-busy='true'] > span {
+  position: relative;
+}
+.title-screen.is-starting :is(.title-mode-group, .title-campaign-tools, .title-arena-group, .title-plate, .title-util-btn:not([data-tact='mute'])) {
+  pointer-events: none;
+}
+.title-screen.is-starting :is(.title-mode-group, .title-campaign-tools, .title-arena-group, .title-plate:not(.selected, .duel-rival), .title-util-btn:not([data-tact='mute'])) {
+  opacity: 0.45;
 }
 .tsb-label {
   font-size: calc(var(--text-l) * 1.06);

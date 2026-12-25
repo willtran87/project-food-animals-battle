@@ -8,6 +8,7 @@
 
 import { pauseWhenAway } from './away-pause.js';
 import { shouldAutoPlayColdOpen } from './cold-open.js';
+import { guardGraphics } from './graphics-guard.js';
 import { yieldFrameSafe } from '../core/shader-warmup.js';
 
 /**
@@ -111,6 +112,7 @@ async function paintBattleViewOnce(uiRoot, canvas) {
 export function runInitialBootSequence(game, opts) {
   const isWebDriver = typeof navigator !== 'undefined' && Boolean(navigator.webdriver);
   pauseWhenAway(game);
+  guardGraphics(game);
 
   if (opts.skipTitle) {
     game.ensureShadersWarmed();
@@ -127,18 +129,10 @@ export function runInitialBootSequence(game, opts) {
   }
 
   const barEl = typeof document !== 'undefined' ? document.getElementById('boot-bar-fill') : null;
-  const pctEl = typeof document !== 'undefined' ? document.getElementById('boot-pct') : null;
-  const statusEl = typeof document !== 'undefined' ? document.getElementById('boot-status') : null;
 
-  /**
-   * @param {number} pct
-   * @param {string} label
-   */
-  const setProgress = (pct, label) => {
-    const clamped = Math.max(12, Math.min(100, Math.round(pct)));
-    if (barEl) barEl.style.width = `${clamped}%`;
-    if (pctEl) pctEl.textContent = `${clamped}%`;
-    if (statusEl) statusEl.textContent = label;
+  /** @param {number} pct */
+  const setProgress = (pct) => {
+    if (barEl) barEl.style.width = `${Math.max(12, Math.min(100, Math.round(pct)))}%`;
   };
 
   const MAX_WAIT_MS = isWebDriver ? 1400 : 6000;
@@ -155,7 +149,7 @@ export function runInitialBootSequence(game, opts) {
     const prog = game.titleMenu.scene.getLoadProgress();
     const dioramaRatio = prog.total > 0 ? prog.loaded / prog.total : 1;
     const pct = 18 + dioramaRatio * 82;
-    setProgress(pct, prog.ready ? 'Ready' : `Staging Kaiju Diorama (${prog.loaded}/${prog.total})...`);
+    setProgress(pct);
 
     const timedOut = performance.now() - dioramaWaitStart >= MAX_WAIT_MS;
     if (!prog.ready && !timedOut) {
@@ -163,7 +157,7 @@ export function runInitialBootSequence(game, opts) {
       return;
     }
 
-    setProgress(100, 'Ready');
+    setProgress(100);
     game._syncActiveRoster();
     game.titleMenu.scene.update(1 / 60);
     paintBattleViewOnce(game.hud.root, document.getElementById('game-canvas')).catch(() => {}).then(openTitle);
@@ -186,7 +180,9 @@ export function runInitialBootSequence(game, opts) {
     if (typeof game.warmShadersAsync === 'function' && !game._shadersWarmed) {
       requestAnimationFrame(() => {
         if (game.titleMenu?.isOpen && !game._shadersWarmed) {
-          game.warmShadersAsync();
+          game.warmShadersAsync((/** @type {number} */ k) => game.titleMenu.showProgress(k)).then(() => {
+            if (game.titleMenu.isOpen) game.campaign.preloadStory(game.titleMenu.selectedId);
+          });
         }
       });
     }

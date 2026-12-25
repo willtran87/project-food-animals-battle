@@ -100,7 +100,7 @@ export const COASTAL_PORT_SPEC = {
   name: 'Boreal Desalination Port',
   shortName: 'Coastal Port',
   timeLabel: 'Sub-Zero Dawn Siege',
-  hookLabel: 'Beachhead Surf + Seawall Shock-Gates + Twin Desalination Reactors',
+  hookLabel: 'Open surf, seawall gates, desalination towers',
   accentHex: 0x5ce6ff,
   lighting: {
     sunColor: 0xffe5c2,
@@ -159,7 +159,7 @@ export const HATCHERY_SPEC = {
   name: 'Subterranean Cloning Hatchery',
   shortName: 'Cloning Cavern',
   timeLabel: 'Bioluminescent Black-Site',
-  hookLabel: '8 Pressurized Incubation Vats + Nutrient Trenches + Prototype Broods',
+  hookLabel: 'Eight vats, nutrient trenches, young prototypes',
   accentHex: 0x56f598,
   lighting: {
     sunColor: 0xc8ffe4,
@@ -230,7 +230,7 @@ export const STRAIT_BRIDGE_SPEC = {
   name: 'DMZ Strait Suspension Bridge',
   shortName: 'Strait Bridge',
   timeLabel: 'Stormy Cold-War Twilight',
-  hookLabel: 'Twin Suspension Towers + Flak Bastions + Deep Strait Channels',
+  hookLabel: 'Bridge towers, flak forts, deep channels',
   accentHex: 0xff7854,
   lighting: {
     sunColor: 0xffcb96,

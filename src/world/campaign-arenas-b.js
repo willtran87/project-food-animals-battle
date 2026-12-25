@@ -103,7 +103,7 @@ export const SLAUGHTERHOUSE_SPEC = {
   name: 'Capital Biomass Processing Citadel',
   shortName: 'Processing Pit',
   timeLabel: 'Directive 99 Emergency Lockdown',
-  hookLabel: '4 Collar Restraint Pylons + Broiler Gantries + Juvenile Holding Pens',
+  hookLabel: 'Collar pylons, broiler beam, holding pens',
   accentHex: 0xff5e3a,
   lighting: {
     sunColor: 0xff9e68,
@@ -156,7 +156,7 @@ export const ASH_RAILYARD_SPEC = {
   name: 'Ash-Wasteland Ark Rail Terminus',
   shortName: 'Ark Railyard',
   timeLabel: 'Scorched Evacuation Dusk',
-  hookLabel: 'Subterranean Ark Shuttle Loaders + Railgun Bunkers + Staggered 1v2 Gauntlet',
+  hookLabel: 'Armored trains, railgun bunkers, two hunters',
   accentHex: 0x72f5c0,
   lighting: {
     sunColor: 0xffb07a,
@@ -212,7 +212,7 @@ export const GREEN_ARK_GATES_SPEC = {
   name: 'Project Green Ark Blast-Gates',
   shortName: 'Green Ark Gates',
   timeLabel: 'Hour Zero Mountain Lockdown',
-  hookLabel: '180m Mountain Vault Doors + Proto-Frame Batteries + Geothermal Umbilicals',
+  hookLabel: 'Vault doors, gun batteries, Ark pylons',
   accentHex: 0x66ffb2,
   lighting: {
     sunColor: 0xe6f4ff,

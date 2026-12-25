@@ -109,7 +109,7 @@ export const HYDRA_STORY = [
       },
     ],
     win: ['Motion carried', 'Unanimous, for the first time ever'],
-    fail: ['PEARL: “I did say.” STRAW: “You always say.” TARO: “Again. Together.”', 'TIP: Tea heals you, fireworks weaken the retrievers, and the door keeps one of them out. Try another pair.'],
+    fail: ['PEARL: “I did say.” STRAW: “You always say.” TARO: “Again. Together.”', 'Tea heals you, fireworks weaken the retrievers, and the door keeps one of them out. Try another pair.'],
     intro: page('side_hydra_1_intro', label(1), 'First Vote', { era: 'propaganda', cta: 'ALL IN FAVOR?', ledger: [['VOICES', '3'], ['LIDS', '1'], ['VOTES HELD', '0']] }, [
       {
         caption: 'JADE GEOTHERMAL WORKS // 38 MONTHS BEFORE ARK LOCKDOWN',
@@ -268,7 +268,7 @@ export const HYDRA_STORY = [
       },
     ],
     win: ['Vote 3 to 0: no', 'Taro: no. Straw: no. Pearl: ...no.'],
-    fail: ['T.A.B.S.: “Calibration failed. Resetting the range. Resetting the Hydra.”', 'TIP: He telegraphs his slams with both fists. Step aside, then bite with all three.'],
+    fail: ['T.A.B.S.: “Calibration failed. Resetting the range. Resetting the Hydra.”', 'He telegraphs his slams with both fists. Step aside, then bite with all three.'],
     intro: page('side_hydra_2_intro', label(2), 'Chorus Wire', { era: 'coldwar', cta: 'AWAIT INSTRUCTION', ledger: [['VOICES', '3'], ['VOICES APPROVED', '1', true], ['DISAGREEMENT', '1.4s']] }, [
       {
         caption: 'CALIBRATION RANGE // 13 MONTHS BEFORE ARK LOCKDOWN',
@@ -430,7 +430,7 @@ export const HYDRA_STORY = [
       },
     ],
     win: ['Three heads bow', 'The way to the hatch is clear. Nobody was told to do that.'],
-    fail: ['T.A.B.S.: “Exterior clearance maintained. Good Hydra.”', 'TIP: Dodge him, don’t fight him. If you knock him out, nobody holds the hatch.'],
+    fail: ['T.A.B.S.: “Exterior clearance maintained. Good Hydra.”', 'Dodge him, don’t fight him. If you knock him out, nobody holds the hatch.'],
     intro: page('side_hydra_3_intro', label(3), 'The Last Table, from the Gate', { era: 'terminal', cta: 'LOOK AT THE PYLONS', ledger: [['VOICES', '1', true], ['ORDERS', '1'], ['DOORS THAT ARE OURS', '0']] }, [
       {
         caption: 'GREEN ARK GATES // HOUR ZERO',

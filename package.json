@@ -19,6 +19,7 @@
     "test:comic": "node tests/comic-pages.browser.mjs",
     "test:side": "node tests/side-stories.browser.mjs",
     "test:controls": "node tests/controls.browser.mjs",
+    "test:between": "node tests/in-between.browser.mjs",
     "test:coldopen": "node tests/cold-open.browser.mjs",
     "test:perf": "node tests/perf.browser.mjs",
     "test": "npm run lint && npm run typecheck && npm run test:unit && npm run test:smoke && npm run test:perf",

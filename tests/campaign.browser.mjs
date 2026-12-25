@@ -60,14 +60,14 @@ try {
   }
 
   await clickVisible(page, '#title-btn-start');
-  await waitForFn(page, () => Boolean(/** @type {any} */ (window).__battle?.game?.campaign?.comic?.layers?.allReady()));
+  await waitForFn(page, () => ((c) => c.isOpen && c.layers.allReady())(/** @type {any} */ (window).__battle.game.campaign.comic));
   if (shotDir) await page.waitForTimeout(160);
 
   let state = JSON.parse(await page.evaluate(() => /** @type {any} */ (window).render_game_to_text()));
   assert.equal(state.mode, 'campaign');
   assert.equal(state.arena.id, 'atoll_proving_ground');
   assert.equal(state.player.id, 'sandwich_tortoise');
-  assert.equal(state.campaign?.comicOpen, true, 'Opening Issue #1 comic spread must appear on Campaign launch');
+  assert.equal(state.campaign?.comicOpen, true, 'Issue #1 must open on Campaign launch');
   assert.equal(state.campaign?.comicSpreadId, 'issue_1_intro');
   assert.equal(state.campaign?.comicPanelIdx, 0);
 

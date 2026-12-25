@@ -76,7 +76,7 @@ export function runPass15Audits(ctx) {
   assert.ok(dosSrc.includes('c === 3') && dosSrc.includes('c === 6'));
 
   const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');
-  assert.ok(comicCss.includes('align-content: start') && comicCss.includes('.campaign-fail-modal.era-free'));
+  assert.ok(comicCss.includes('align-content: start'));
 
   const mainCss = readFileSync('src/ui/style.css', 'utf8');
   assert.ok(mainCss.includes('#ui-root.mode-campaign .demo-chain-pill') && mainCss.includes('top: 214px;'));

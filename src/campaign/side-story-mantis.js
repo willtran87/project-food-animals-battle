@@ -134,7 +134,7 @@ export const MANTIS_STORY = [
       },
     ],
     win: ['Six found, two missing', 'And the whole cavern smells of butter'],
-    fail: ['EDEN MINISTRY: “Flagship seedling down. Light the burn lines.”', 'TIP: One burn line waits at the end of each gallery. Sprint back through the middle to reach the next.'],
+    fail: ['EDEN MINISTRY: “Flagship seedling down. Light the burn lines.”', 'One burn line waits at the end of each gallery. Sprint back through the middle to reach the next.'],
     intro: page('side_mantis_1_intro', label(1), 'Eight Quiet Vats', { era: 'coldwar', cta: 'GO BACK DOWN', ledger: [['SEEDLINGS PLANTED', '9'], ['TALKING THROUGH GLASS', '9'], ['MINISTRY PLAN', 'CLASSIFIED', true]] }, [
       {
         caption: 'EDEN HATCHERY 09 // 20 MONTHS BEFORE ARK LOCKDOWN',
@@ -280,7 +280,7 @@ export const MANTIS_STORY = [
       },
     ],
     win: ['Blades down', 'Seven always did chirp when she couldn’t sleep'],
-    fail: ['EDEN MINISTRY: “Disappointing. Send the next seedling.” ...There is no next seedling.', 'TIP: He guards more than he chases. Circle him and strike after his tail whip.'],
+    fail: ['EDEN MINISTRY: “Disappointing. Send the next seedling.” ...There is no next seedling.', 'He guards more than he chases. Circle him and strike after his tail whip.'],
     intro: page('side_mantis_2_intro', label(2), 'The Bridge', { era: 'coldwar', cta: 'STEP ONTO THE SPAN', ledger: [['REASONS', '8'], ['DAYS WAITED', '241'], ['DOUBTS', '0']] }, [
       {
         caption: 'DMZ STRAIT BRIDGE // 12 MONTHS BEFORE ARK LOCKDOWN',
@@ -437,7 +437,7 @@ export const MANTIS_STORY = [
       },
     ],
     win: ['Every car open', 'Seven and Eight supervised'],
-    fail: ['SEVEN: “Chirp.” EIGHT: “Chirp.” (Get up. You promised us grass.)', 'TIP: Stand still and watch for the green rings. A car that makes no sound is a trap.'],
+    fail: ['SEVEN: “Chirp.” EIGHT: “Chirp.” (Get up. You promised us grass.)', 'Stand still and watch for the green rings. A car that makes no sound is a trap.'],
     intro: page('side_mantis_3_intro', label(3), 'Two Left', { era: 'mutiny', cta: 'OPEN THE CARS', ledger: [['REASONS', '6'], ['ALIVE', '2 (LOUD)'], ['MUZZLE', 'OFF']] }, [
       {
         caption: 'ARK RAIL TERMINUS 04 // 3 WEEKS BEFORE ARK LOCKDOWN',

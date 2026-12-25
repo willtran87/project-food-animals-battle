@@ -15,7 +15,7 @@ import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
 import { renderCampaignRoadModal } from './campaign-dossier.js';
-import { showKeys } from '../ui/key-labels.js';
+import { lostCourseHtml } from './story-card.js';
 import {
   COURSE_STAGE_META,
   buildClearedComicPlaylist,
@@ -515,43 +515,7 @@ export class CampaignDirector {
 
   _showFailModal() {
     const meta = COURSE_STAGE_META[this.courseNum] || COURSE_STAGE_META[1];
-    const hasCp = Boolean(this.checkpointPhase);
-    /** @type {Record<number, string>} */
-    const FAIL_DISPATCHES = {
-      1: 'VANCE PA: “Range telemetry spiked too high—re-run the calibration block and keep Asset 01 upright.”',
-      2: 'MINISTRY LOG: “Port Novaya brine-batteries still standing. Amphibian extraction halted off the seawall.”',
-      3: 'VANCE PA: “Hatchery contagion spreading! Seal the lower cavern deck and flush another obedience pulse!”',
-      4: 'VANCE PA: “Reaper’s taking the strait! Remember Butterback-07’s cell lock—get back on that bridge!”',
-      5: 'SATO (STATIC): “Pip dragged under the conveyor! Hold the grate—you’re not back on their menu tonight!”',
-      6: 'SATO (WEAK): “Railhead snow’s piling over your tracks... Break through the Coalition hounds and follow north!”',
-      7: 'T.A.B.S. v1.0: “Exterior quarantine holding. Surface specimen Banquet-01 vitals failing—sealing Nursery Hatch East.”',
-    };
-    const hints = {
-      1: 'TIP: Smash Mock Blocks for +Boil, then release [E] Broiler Beam.',
-      2: 'TIP: Breach 4 gates first, then knock Glacier into Desalination Mortars.',
-      3: 'TIP: Vent [F] Central Bio-Sump to clear acid floor & drop leash gain.',
-      4: 'TIP: Snap [F] Bridge Cables for electric whip & dodge on Reaper gale dash.',
-      5: 'TIP: Use [T] Herd Shield (+110 HP) and trigger [F] Broiler Pit Surge.',
-      6: 'TIP: Lure bosses onto center rails or derail [F] Ark Shuttle for +145 DMG.',
-      7: 'TIP: Sever both Ark Umbilicals to shatter Hydra’s -55% shield.',
-    };
-    const dispatch = FAIL_DISPATCHES[this.courseNum] || FAIL_DISPATCHES[1];
-    const hint = showKeys(hints[/** @type {keyof typeof hints} */ (this.courseNum)] || hints[1]);
-    this.failModal.classList.toggle('era-free', this.courseNum >= 5);
-    this.failModal.innerHTML = `
-      <div class="cfm-card">
-        <div class="cfm-stamp">${this.collarSevered ? 'HERD ALPHA DOWN' : 'SIGNAL TERMINATED'}</div>
-        <h2 class="cfm-title">${meta.bannerTitle}</h2>
-        <p class="cfm-dispatch">${dispatch}</p>
-        <p class="cfm-hint">${hint}</p>
-        <p class="cfm-sub">${hasCp ? 'Mid-course checkpoint secured. Deploy directly to the final phase or restart from the beginning.' : 'Banquet Shell has fallen. Regroup and redeploy into the engagement.'}</p>
-        <div class="cfm-actions">
-          <button type="button" class="comic-btn primary" data-fail-act="checkpoint" id="camp-fail-retry">${hasCp ? 'Retry from Checkpoint' : `Retry Course ${this.courseNum}`} <kbd>Enter</kbd></button>
-          ${hasCp ? `<button type="button" class="comic-btn" data-fail-act="restart">Restart Full Course <kbd>R</kbd></button>` : ''}
-          <button type="button" class="comic-btn" data-fail-act="title">Title Menu <kbd>Esc</kbd></button>
-        </div>
-      </div>
-    `;
+    this.failModal.innerHTML = lostCourseHtml(this.courseNum, meta.bannerTitle, Boolean(this.checkpointPhase));
     this.failModal.classList.remove('hidden');
   }
 
