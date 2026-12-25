@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { YETI_STORY } from '../src/campaign/side-story-yeti.js';
 import { MANTIS_STORY } from '../src/campaign/side-story-mantis.js';
 import { HYDRA_STORY } from '../src/campaign/side-story-hydra.js';
+import { CHAPTERS, ENDING, PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 import { glyphs, showKeys } from '../src/ui/key-labels.js';
 import { resolveCalloutCrestSvg, TITAN_CRESTS } from '../src/ui/hud-widgets.js';
 import { oneOf, tipFor, who, whom, whose } from '../src/combat/callout-words.js';
@@ -112,6 +113,12 @@ for (const chapter of [YETI_STORY, MANTIS_STORY, HYDRA_STORY].flat()) {
   const lines = [chapter.leash, chapter.win[0]];
   for (const st of chapter.stages) lines.push(st.goal, st.beacon || '', st.leash || '', st.shelter || '', st.limitWord || '', ...(st.words || []), ...(st.spots || []).map((s) => s.label || ''));
   for (const text of lines.filter(Boolean)) checkCard('side story goal', text.replace(/\{[nts]\}/g, '5'));
+}
+// The chapter screen, apart from what the characters say and write themselves
+for (const ch of Object.values(CHAPTERS)) for (const text of [ch.title, ch.place, ch.people, ch.about, ch.goal, ch.secret]) checkCard('campaign-dossier-text.js', text);
+for (const text of [ENDING.title, ...ENDING.about]) checkCard('campaign-dossier-text.js', text);
+for (const tell of Object.values(PEOPLE)) {
+  for (let c = 0; c <= 7; c++) for (const text of [tell(c).name, tell(c).role, tell(c).status, tell(c).bio]) checkCard('campaign-dossier-text.js', text);
 }
 assert.ok(cards - eventCards > 150, `the audit must find the goal lines it checks (found ${cards - eventCards})`);
 assert.equal(showKeys('Hold {grapple}. [T] HERD SHIELD, {n}'), 'Hold F. [T] HERD SHIELD, {n}', 'story text must name keys written either way');

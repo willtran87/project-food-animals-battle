@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { clampWorldSafe, createWorldTelemetryNodes, dedupeStructPopup } from '../src/ui/hud-world-telemetry.js';
+import { PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Recursively collect `.js`/`.mjs` files under `dir`.
@@ -118,7 +119,7 @@ export function runPass17Audits(ctx) {
   const markupSrc = readFileSync('src/campaign/comic-markup.js', 'utf8');
   assert.ok(markupSrc.includes('dir-reverse') && panelSrc.includes('i <= this.revealedIdx'), 'Comic panel must flip reversed dialogue rows & update active ledger');
   const dossierSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dossierSrc.includes("'RETREATED'") && dossierSrc.includes("'LOCKDOWN'") && dossierSrc.includes('TELEMETRY LEAD'), 'Dossier must reflect progressive character & C7 lockdown state');
+  assert.ok(PEOPLE.glacier(3).status === 'Retreated' && dossierSrc.includes("'nobody knows'"), 'The chapter screen must follow the characters and hide how course 7 ends');
 
   // ---- Pillar 4: Shaders, Ribbons, Weather, Title Diorama & Full-AABB World HUD ----
   const buildShadSrc = readFileSync('src/gfx/build-shaders.js', 'utf8');

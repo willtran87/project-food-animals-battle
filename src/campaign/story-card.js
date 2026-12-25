@@ -25,7 +25,7 @@ export const COURSE_LOST = {
   },
   4: {
     said: 'VANCE PA: “Reaper’s taking the strait! Remember Butterback-07’s cell lock. Get back on that bridge!”',
-    tip: 'Snap a bridge cable with {grapple} to whip Melon-Grove Reaper, and dodge when they dash.',
+    tip: 'Snap a bridge cable with {grapple} to whip Melon-Grove Reaper, and dodge when she dashes.',
   },
   5: {
     said: 'SATO (STATIC): “Pip dragged under the conveyor! Hold the grate. You’re not back on their menu tonight!”',

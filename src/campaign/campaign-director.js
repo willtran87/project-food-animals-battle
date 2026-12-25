@@ -14,7 +14,7 @@ import { resolveHeroCameraYaw } from '../combat/commands.js';
 import { cancelNarrativeAudioTimers } from '../core/narrative-audio.js';
 import { COURSE_COMIC_BUNDLES } from './comic-data-late.js';
 import { ComicBookOverlay, ComicCutInHud, ComicLayerCompositor } from './comic-panel.js';
-import { renderCampaignRoadModal } from './campaign-dossier.js';
+import { renderCampaignRoadModal, showChapterPick } from './campaign-dossier.js';
 import { lostCourseHtml } from './story-card.js';
 import {
   COURSE_STAGE_META,
@@ -78,6 +78,8 @@ export class CampaignDirector {
     this._resetArmed = false;
     /** @type {string | null} */
     this._selectedCastKey = null;
+    /** @type {number | 'end' | null} */
+    this._pickedCourse = null;
     /** @type {import('../combat/minions.js').MinionFighter[]} */
     this._waveMinions = [];
 
@@ -153,6 +155,7 @@ export class CampaignDirector {
   openArchiveModal(origin = 'campaign') {
     this._archiveOrigin = origin;
     this._resetArmed = false;
+    this._pickChapter(null);
     this._renderRoadModal();
     this.roadModal.classList.remove('hidden');
   }
@@ -163,7 +166,7 @@ export class CampaignDirector {
     if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = 0;
     this.roadModal?.querySelectorAll('.tape-play-btn.playing').forEach((el) => {
       el.classList.remove('playing');
-      el.textContent = '\u25B6 PLAY LOG';
+      el.textContent = 'Listen';
     });
   }
 
@@ -204,7 +207,7 @@ export class CampaignDirector {
         return;
       }
       const hasNext = idx < playlist.length - 1;
-      const nextLabel = hasNext ? `Next: ${playlist[idx + 1].label}` : 'Back to Comic Archive';
+      const nextLabel = hasNext ? `Next: ${playlist[idx + 1].label}` : 'Back to the courses';
       this.comic.open(
         item.spread,
         this.game,
@@ -266,20 +269,21 @@ export class CampaignDirector {
       'keydown',
       (e) => {
         if (this.roadModal.classList.contains('hidden') || this.comic.isOpen || e.repeat) return;
-        if (e.code === 'Escape' && this._archiveOrigin !== 'campaign') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
-          this.closeArchiveModal();
-        } else if (e.code === 'Enter' && !this._resetArmed && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) {
-          const cta = /** @type {HTMLButtonElement | null} */ (
-            this.roadModal.querySelector('#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title')
-          );
-          if (cta) {
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            cta.click();
-          }
-        }
+        const modal = this.roadModal;
+        const focused = document.activeElement;
+        const press = (/** @type {string} */ sel) => /** @type {HTMLElement | null} */ (modal.querySelector(sel))?.click();
+        if (e.code === 'Escape') press(this._resetArmed ? '[data-road-act="cancel-reset"]' : '[data-road-act="close-archive"], [data-road-act="title"]');
+        else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+          const rows = /** @type {HTMLElement[]} */ ([...modal.querySelectorAll('.chap-row')]);
+          const at = rows.findIndex((r) => r.classList.contains('is-picked'));
+          const row = rows[clamp(at + (e.code === 'ArrowDown' ? 1 : -1), 0, rows.length - 1)];
+          row.focus();
+          row.click();
+        } else if (e.code === 'KeyR') press('[data-road-act="replay"]');
+        else if (e.code === 'Enter' && !this._resetArmed && (focused?.tagName !== 'BUTTON' || focused.classList.contains('is-picked'))) press('.primary');
+        else return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
       },
       true
     );
@@ -287,12 +291,11 @@ export class CampaignDirector {
     this.roadModal.addEventListener('click', (e) => {
       const target = /** @type {HTMLElement} */ (e.target);
 
-      const castBtn = /** @type {HTMLElement | null} */ (target.closest('[data-cast-key]'));
-      if (castBtn && castBtn.dataset.castKey) {
+      const row = /** @type {HTMLElement | null} */ (target.closest('.chap-row'));
+      if (row) {
         this._stopDossierTape();
-        const ck = castBtn.dataset.castKey;
-        this._selectedCastKey = this._selectedCastKey === ck ? null : ck;
-        this._renderRoadModal();
+        this._pickChapter(row);
+        showChapterPick(this);
         this.game.audio?.playUiBlip?.(440, 620, 0.05);
         return;
       }
@@ -308,10 +311,10 @@ export class CampaignDirector {
         if (this.game.audio) /** @type {any} */ (this.game.audio)._demoDuckT = durMs / 1000;
         this.game.audio?.playTapePlayback?.(tKind);
         tapeBtn.classList.add('playing');
-        tapeBtn.textContent = '\u25A0 PLAYING';
+        tapeBtn.textContent = 'Stop';
         this._tapeTimer = setTimeout(() => {
           tapeBtn.classList.remove('playing');
-          tapeBtn.textContent = '\u25B6 PLAY LOG';
+          tapeBtn.textContent = 'Listen';
         }, durMs);
         return;
       }
@@ -339,18 +342,6 @@ export class CampaignDirector {
         return;
       }
 
-      const card = /** @type {HTMLElement | null} */ (target.closest('[data-pick-course]'));
-      if (card) {
-        const pickNum = Number(card.dataset.pickCourse);
-        if (pickNum >= 1 && pickNum <= this.progress.unlockedCourse) {
-          this.game.userPaused = false;
-          this.game.titleMenu?.close();
-          this.roadModal.classList.add('hidden');
-          this.startCourse(pickNum, false);
-        }
-        return;
-      }
-
       const btn = /** @type {HTMLElement | null} */ (target.closest('[data-road-act]'));
       if (!btn) return;
       const act = btn.dataset.roadAct;
@@ -362,6 +353,8 @@ export class CampaignDirector {
       if (act === 'arm-reset') {
         this._resetArmed = true;
         this._renderRoadModal();
+        // The keyboard starts on the harmless answer
+        /** @type {HTMLElement | null} */ (this.roadModal.querySelector('[data-road-act="cancel-reset"]'))?.focus();
         return;
       }
       if (act === 'cancel-reset') {
@@ -386,14 +379,8 @@ export class CampaignDirector {
       if (act === 'next') {
         const nextNum = clamp(this.courseNum + 1, 1, 7);
         this.startCourse(nextNum, false);
-      } else if (act === 'continue-unlocked') {
-        this.game.userPaused = false;
-        this.game.titleMenu?.close();
-        this.startCourse(0, false);
       } else if (act === 'replay') {
         this.startCourse(this.courseNum, true);
-      } else if (act === 'reread') {
-        this.openComicArchivePlaylist('issue', this.courseNum, this._archiveOrigin);
       } else if (act === 'title') {
         this.stopCampaign();
         this.game.titleMenu.open('sandwich_tortoise', 'downtown_bayfront', 'campaign', null);
@@ -401,13 +388,16 @@ export class CampaignDirector {
     });
   }
 
+  /** What the chapter screen shows on the right; `null` goes back to where the player is in the story. @param {HTMLElement | null} row */
+  _pickChapter(row) {
+    this._selectedCastKey = row?.dataset.castKey || null;
+    this._pickedCourse = row?.dataset.pick ? Number(row.dataset.pick) || 'end' : null;
+  }
+
   _renderRoadModal() {
-    const prevModalScroll = this.roadModal.scrollTop || 0;
-    const prevCardScroll = this.roadModal.querySelector('.campaign-road-card')?.scrollTop || 0;
+    const scroll = this.roadModal.querySelector('.chap-list')?.scrollTop || 0;
     renderCampaignRoadModal(this);
-    this.roadModal.scrollTop = prevModalScroll;
-    const newCard = this.roadModal.querySelector('.campaign-road-card');
-    if (newCard) newCard.scrollTop = prevCardScroll;
+    /** @type {HTMLElement} */ (this.roadModal.querySelector('.chap-list')).scrollTop = scroll;
   }
 
   _clearCampaignFx() {
@@ -706,7 +696,7 @@ export class CampaignDirector {
       return true;
     }
     if (!this.roadModal.classList.contains('hidden')) {
-      this._pollModalGamepad(this.roadModal, '#campaign-btn-next-course, #campaign-btn-continue, #campaign-btn-return-title', () => {
+      this._pollModalGamepad(this.roadModal, '.primary', () => {
         if (this._archiveOrigin !== 'campaign') this.closeArchiveModal();
       });
       const dossierCourse = this._archiveOrigin === 'campaign' ? this.courseNum : (this.progress?.unlockedCourse || 1);
@@ -788,6 +778,7 @@ export class CampaignDirector {
           this.phase = 'dossier';
           this._archiveOrigin = 'campaign';
           this._resetArmed = false;
+          this._pickChapter(null);
           this._renderRoadModal();
           this.roadModal.classList.remove('hidden');
           this.game.audio?.playGradeStamp?.(this.lastGrade?.grade === 'S');

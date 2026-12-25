@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * The moments around a fight, in a real browser: starting one, losing the picture, winning, and the story's cards
+ * The moments around a fight, in a real browser: starting one, losing the picture, winning, the story's cards and
+ * Banquet's chapter screen
  * (`tests/in-between.browser.mjs`).
  */
 import assert from 'node:assert/strict';
@@ -156,8 +157,80 @@ try {
   await lose(6, 'combat');
   assert.ok((await card('#campaign-fail-modal')).fits, 'The longest card must fit a small window');
 
+  // ---- The chapter screen: picking only shows, one gold button, and Enter and Esc do what they say
+  const chapters = (/** @type {number} */ cleared, /** @type {number} */ justWon) =>
+    page.evaluate(
+      ([n, won]) => {
+        const nums = Array.from({ length: n }, (_, i) => i + 1);
+        const save = { unlockedCourse: Math.min(7, n + 1), clearedCourses: nums, grades: Object.fromEntries(nums.map((i) => [i, 'S'])), bonuses: nums, courseStats: {} };
+        localStorage.setItem('wild-harvest-campaign-v1', JSON.stringify(save));
+        const c = /** @type {any} */ (window).__battle.game.campaign;
+        document.querySelector('#campaign-fail-modal')?.classList.add('hidden');
+        /** @type {any} */ (window).__started = [];
+        c.startCourse = (/** @type {number} */ num) => /** @type {any} */ (window).__started.push(num);
+        if (won) c.courseNum = won;
+        if (won) c.lastGrade = { grade: 'A', hpPct: 64, timeSec: 88, destroyed: 17, parries: 3, pensFreed: 2 };
+        c.openArchiveModal(won ? 'campaign' : 'title');
+      },
+      /** @type {const} */ ([cleared, justWon])
+    );
+  const screen = () =>
+    page.evaluate(() => {
+      const el = /** @type {HTMLElement} */ (document.querySelector('.campaign-road-card'));
+      const box = el.getBoundingClientRect();
+      const foot = /** @type {HTMLElement} */ (el.querySelector('.chap-foot')).getBoundingClientRect();
+      return {
+        open: !document.getElementById('campaign-road-modal')?.classList.contains('hidden'),
+        title: el.querySelector('.chap-detail h3')?.textContent || '',
+        picked: el.querySelectorAll('.is-picked').length,
+        gold: [...el.querySelectorAll('.primary')].map((b) => b.firstChild?.textContent),
+        started: /** @type {any} */ (window).__started,
+        text: el.innerText,
+        fits: box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
+        cut: [...el.querySelectorAll('button, h2, h3')].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent),
+        overlap: [...el.querySelectorAll('.chap-foot button')].some((b) => b.getBoundingClientRect().bottom > foot.bottom + 1),
+      };
+    });
+  for (const [width, height] of [[1600, 900], [1024, 640], [430, 860]]) {
+    await page.setViewportSize({ width, height });
+    for (const [cleared, won] of [[0, 0], [4, 0], [4, 4], [7, 7], [7, 0]]) {
+      await chapters(cleared, won);
+      for (const row of await page.$$('#campaign-road-modal .chap-row')) {
+        await row.click();
+        const s = await screen();
+        const where = `${width}x${height}, ${cleared} cleared, ${s.title}`;
+        assert.deepEqual([s.open, s.picked, s.started, s.cut, s.overlap, s.fits], [true, 1, [], [], false, true], where);
+        assert.ok(s.gold.length <= 1, `${where}: only one gold button, got ${s.gold}`);
+        assert.ok(s.title && !/undefined|NaN|\/\/|CLASSIFIED|DOSSIER/.test(s.text), `${where}: ${s.text}`);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1600, height: 900 });
+
+  await chapters(2, 2);
+  assert.deepEqual((await screen()).gold, ['Next: Pruning the Batch']);
+  await page.keyboard.press('Enter');
+  assert.deepEqual([(await screen()).started, (await screen()).open], [[3], false], 'Enter after a win must start the next course');
+
+  await chapters(2, 0);
+  await page.keyboard.press('ArrowUp');
+  assert.equal((await screen()).title, 'Course 2: Supply Chain Adjustment', 'The arrow keys must move through the list');
+  await page.click('#campaign-btn-reset-progress');
+  await page.keyboard.press('Enter');
+  assert.ok(await page.$('#campaign-btn-reset-progress'), 'Enter must land on keeping the progress');
+  await page.click('#campaign-btn-reset-progress');
+  await page.keyboard.press('Escape');
+  assert.deepEqual([(await screen()).open, Boolean(await page.$('#campaign-btn-confirm-clear'))], [true, false], 'Esc must only call off the erase');
+  assert.ok((await page.evaluate(() => localStorage.getItem('wild-harvest-campaign-v1')))?.includes('[1,2]'), 'Nothing may be erased');
+  await page.click('[data-pick="2"]');
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await screen()).started, [2], 'Enter must play the course that is picked');
+  await chapters(2, 0);
+  await page.keyboard.press('Escape');
+  assert.equal((await screen()).open, false, 'Esc must close the screen');
+
   assert.deepEqual(errors, []);
-  console.log('In-between moments passed: starting, lost picture, winner in view, first story page and story cards.');
+  console.log('In-between moments passed: starting, lost picture, winner in view, first story page, story cards and chapter screen.');
 } finally {
   await browser.close();
   distSrv.close();

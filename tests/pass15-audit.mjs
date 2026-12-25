@@ -12,6 +12,7 @@ import { resetCampaignStoryFlags } from '../src/campaign/campaign-story-beats.js
 import { dedupeStructPopup } from '../src/ui/hud-world-telemetry.js';
 import { isArenaWaterZone } from '../src/world/arenas.js';
 import { KEY_TILE } from '../src/gfx/atlas-patterns.js';
+import { PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Run Pass 15 cross-pillar regression checks.
@@ -72,11 +73,7 @@ export function runPass15Audits(ctx) {
   const panelSrc = readFileSync('src/campaign/comic-panel.js', 'utf8');
   assert.ok(panelSrc.includes('captureFrozenReconSnap'));
 
-  const dosSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dosSrc.includes('c === 3') && dosSrc.includes('c === 6'));
-
-  const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');
-  assert.ok(comicCss.includes('align-content: start'));
+  assert.ok(PEOPLE.pip(3).status !== PEOPLE.pip(2).status && PEOPLE.sato(6).status !== PEOPLE.sato(5).status);
 
   const mainCss = readFileSync('src/ui/style.css', 'utf8');
   assert.ok(mainCss.includes('#ui-root.mode-campaign .demo-chain-pill') && mainCss.includes('top: 214px;'));

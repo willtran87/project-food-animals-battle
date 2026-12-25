@@ -106,65 +106,6 @@
  */
 
 /** Complete 7-Issue Campaign Roadmap & Civilization-Decay Summary (`docs/CAMPAIGN_DESIGN.md`). */
-export const SEVEN_COURSES_INDEX = [
-  {
-    num: 1,
-    id: 'course_1',
-    title: 'Course 1 // Yield Calibration',
-    setting: 'Atoll Proving Ground',
-    scale: 'Facilities -> Mini-Titans -> 1v1 Captive Specimen',
-    summary: 'Atlantic Agro-Defense certifies the first 192,000-ton Mega Food Animal on a concrete test town—igniting a four-superpower bioweapon arms race.',
-  },
-  {
-    num: 2,
-    id: 'course_2',
-    title: 'Course 2 // Supply Chain Adjustment',
-    setting: 'Boreal Desalination Port (Linear Siege)',
-    scale: 'Seawall Breach -> Guard Pack & Twin Cryo-Towers',
-    summary: 'First wartime amphibious drop crushes a rival superpower’s water and cold-storage lifeline without nuclear fallout.',
-  },
-  {
-    num: 3,
-    id: 'course_3',
-    title: 'Course 3 // Pruning the Batch',
-    setting: 'Subterranean Cloning Hatchery',
-    scale: '8 Cloning Vats + Juvenile Prototype Broods',
-    summary: 'Cull mass-produced juvenile clones underground—while collar telemetry logs Banquet Shell’s growing Pattern Doubt.',
-  },
-  {
-    num: 4,
-    id: 'course_4',
-    title: 'Course 4 // Counter-Service',
-    setting: 'DMZ Strait Suspension Bridge',
-    scale: '1v1 Rival Flagship Duel (Melon-Grove Reaper)',
-    summary: 'Rival blocs launch completed 140m Titans head-on; aerosolized culinary spores consume global wheat belts.',
-  },
-  {
-    num: 5,
-    id: 'course_5',
-    title: 'Course 5 // Refusal of Harvest Routing',
-    setting: 'Capital Biomass Slaughterhouse',
-    scale: '[T] Collar-Break Mutiny + Herd Shield Breakout',
-    summary: 'Recalled to be butchered alongside trembling juveniles, Banquet Shell shatters its collar and leads a feral breakout.',
-  },
-  {
-    num: 6,
-    id: 'course_6',
-    title: 'Course 6 // Scorched Pantry',
-    setting: 'Ash-Wasteland Ark Rail Terminus',
-    scale: 'Staggered 1v2 Coalition Kill-Team',
-    summary: 'Dying nations deploy two pain-muzzled Titans to buy time as T.A.B.S. v0.9 loads small seed-stock herds onto Ark trains.',
-  },
-  {
-    num: 7,
-    id: 'course_7',
-    title: 'Course 7 // The Last Table',
-    setting: 'Exterior Blast-Gates of Project Green Ark',
-    scale: 'Ark Umbilicals + 1v1 Tethered Taro Hydra + [F] Bulkhead Hold',
-    summary: 'Sever geothermal Ark tethers and hold open the Nursery Transfer Bay so surface herds escape before the 184-year seal.',
-  },
-];
-
 // ============================================================================
 // ISSUE #1 — COURSE 1: YIELD CALIBRATION (ATOLL PROVING GROUND)
 // ============================================================================

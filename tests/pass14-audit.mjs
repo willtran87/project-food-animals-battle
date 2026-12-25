@@ -11,7 +11,8 @@ import { IsometricKaijuCamera } from '../src/game/camera.js';
 import { isArenaWaterZone } from '../src/world/arenas.js';
 import { updateTitanAnimation } from '../src/titans/anim.js';
 import { playTapePlaybackSfx, playTabsVoiceSfx } from '../src/core/narrative-audio.js';
-import { ISSUE_6_CUTINS, ISSUE_6_INTRO, ISSUE_7_CUTINS, ISSUE_7_EPILOGUE, COURSE_BONUS_LOGS } from '../src/campaign/comic-data-late.js';
+import { ISSUE_6_CUTINS, ISSUE_6_INTRO, ISSUE_7_CUTINS, ISSUE_7_EPILOGUE } from '../src/campaign/comic-data-late.js';
+import { CHAPTERS, PEOPLE } from '../src/campaign/campaign-dossier-text.js';
 
 /**
  * Recursively collect all `.js`/`.mjs` files under `dir`.
@@ -97,7 +98,7 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   assert.equal(ISSUE_6_CUTINS.first_muzzle_glacier?.focusTarget, 'yeti');
   assert.ok(ISSUE_7_EPILOGUE.panels[3].telemetry?.includes('HYDRA'), 'Dawn epilogue P4 telemetry must reference quiet Hydra');
   assert.ok(ISSUE_7_CUTINS.start.kicker.includes('Hospitality'), 'Issue #7 start cut-in must use polite T.A.B.S. Hospitality framing');
-  assert.equal(COURSE_BONUS_LOGS[5].includes('All four'), false, 'Course 5 bonus log must hold true for >= 1 freed pen');
+  assert.equal(/all four/i.test(CHAPTERS[5].secret), false, 'Course 5 bonus log must hold true for >= 1 freed pen');
 
   const panelSrc = readFileSync('src/campaign/comic-panel.js', 'utf8');
   const layerSrc = readFileSync('src/campaign/comic-layers.js', 'utf8');
@@ -114,10 +115,8 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   const dirSrc = readFileSync('src/campaign/campaign-director.js', 'utf8');
   assert.equal(dirSrc.includes('hudWorld'), false, 'campaign-director.js must use hud.world (never hudWorld)');
   assert.ok(dirSrc.includes('61.5%, cracking') && dirSrc.includes('this._outroDelay = this.courseNum === 5 ? 6.6'));
-  assert.ok(dirSrc.includes("if (code === 'Enter')") && dirSrc.includes('prevCardScroll'));
-  const dosSrc = readFileSync('src/campaign/campaign-dossier.js', 'utf8');
-  assert.ok(dosSrc.includes("c === 6\n") || dosSrc.includes('c === 6 ?') || dosSrc.includes("c === 6\r\n"), 'Dossier must branch Course 6 separately from Course 7');
-  assert.ok(dosSrc.includes('title="Click to inspect'), 'Dossier cast badges must include hover inspect tooltip');
+  assert.ok(dirSrc.includes("if (code === 'Enter')") && dirSrc.includes("querySelector('.chap-list')?.scrollTop"));
+  for (const [key, tell] of Object.entries(PEOPLE)) assert.notEqual(tell(6).bio, tell(7).bio, `${key} must be told apart after courses 6 and 7`);
 
   // 6. Shaders, Lighting, Weather & Titan/Minion Rim Telemetry
   const pixSrc = readFileSync('src/core/pixel-shaders.js', 'utf8');
@@ -142,7 +141,7 @@ export function runPass14Audits({ city, arenaEnv, resCity, audio, t0, y0 }) {
   assert.ok(titleFxSrc.includes('p.kind = 4') && titleFxSrc.includes('changed && this.particles'));
   const comicCss = readFileSync('src/campaign/comic-panel.css', 'utf8');
   const styleCss = readFileSync('src/ui/style.css', 'utf8');
-  assert.ok(comicCss.includes('.comic-reply-balloon') && comicCss.includes('--auto-frac') && comicCss.includes('.dcs-badge.interactive::after'));
+  assert.ok(comicCss.includes('.comic-reply-balloon') && comicCss.includes('--auto-frac'));
   assert.ok(styleCss.includes('top: 214px;'), 'style.css must clear campaign standoff banner with .demo-chain-pill');
   assertCssHygiene(comicCss, 'comic-panel.css');
   assertCssHygiene(styleCss, 'style.css');
