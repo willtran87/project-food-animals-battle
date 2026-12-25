@@ -12,8 +12,8 @@
 # Other options: --width 1920  --probe .5,.9 (single test frames)  --frames 45-69  --dice 2.5  --noise .02
 import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); part = lambda f: compile(open(os.path.join(HERE, f), encoding='utf8').read().split('# ---------- render ----------')[0], f, 'exec')
-exec(part('blockout.py')); ASSETS = A[2]; DICE = float(opt('--dice', 2.5))
-for f in ('hyper_titan.py', 'hyper_world.py', 'hyper_people.py', 'hyper_props.py', 'hyper_shots.py', 'hyper_approach.py'):
+exec(part('blockout.py')); ASSETS = A[2]; DICE = float(opt('--dice', 2.5)); FURK = 1 if DICE > 0 else .35   # --dice 0 (far titans): also fewer, thicker hairs on the yeti
+for f in ('hyper_titan.py', 'hyper_world.py', 'hyper_people.py', 'hyper_props.py', 'hyper_shots.py', 'hyper_approach.py', 'hyper_stage.py', 'hyper_bridge.py', 'hyper_scenes.py'):
     if os.path.exists(os.path.join(HERE, f)): exec(part(f))
 STEP = int(opt('--step', 2)); PROBE = [float(x) for x in opt('--probe', '').split(',') if x]; FRAMES = opt('--frames', '')
 for k, (fn, sec) in S.items():

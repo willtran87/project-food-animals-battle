@@ -8,13 +8,13 @@ from scipy.ndimage import gaussian_filter
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 SRC, OUT = sys.argv[1], sys.argv[2]; os.makedirs(OUT, exist_ok=True); RATE = next((int(a[4:]) for a in sys.argv[3:] if a.startswith('fps=')), 12)   # rendered pictures per second
-ONES = {'s08', 's14a', 's14b'}                                        # impacts are rendered at the full 24
+ONES = {'s08', 's14a', 's14b', 's14c'}                                      # impacts are rendered at the full 24
 CUT = [('s01', 6), ('s02', 4), ('s03', 4), ('s06', 4),                                # a queue under a lit bridge, a ripple, heads lift: it is behind the bridge
-       ('s07', 6), ('s07b', 5), ('s07c', 5), ('s08', 4),                              # through the bridge, over the quay, up their street, and the foot comes down
+       ('s07', 7), ('s07b', 5), ('s07c', 5), ('s08', 4),                              # through the bridge, over the quay, up their street, and the foot comes down
        ('s09', 7), ('s04', 3),                                                        # the look up, and what falls out of the sky
-       ('s10', 6), ('s11', 3), ('s12', 4), ('s13', 4), ('s15', 1), ('s14a', 2), ('s14b', 5),   # it turns, it sees the three, it drinks the light, flash, fire
+       ('s10', 6), ('s11', 3), ('s12', 4), ('s13', 4), ('s15', 1), ('s14a', 2), ('s14c', 3.5), ('s14b', 5),   # it turns, it sees the three, it drinks the light, flash, fire, and what the fire does to them
        ('s16a', 3), ('s16', 6), ('s17', 3), ('s18', 5), ('s19', 3), ('s20', 6), ('s21', 6)]     # what the blast uncovered, what is coming up behind it, and what it decides
-SCENES = [n for n, _ in CUT if n not in ('s15', 's14a')]                      # the flash and the recoil belong to the beam's scene; stills are numbered in film order
+SCENES = [n for n, _ in CUT if n not in ('s15', 's14a', 's14b')]              # flash, recoil, hits and explosions are one scene; stills are numbered in film order
 AT = {}; T = 0
 for n, d in CUT: AT[n] = T; T += d
 SR = 48000; rng = np.random.default_rng(7)
@@ -60,10 +60,13 @@ def soundtrack():
     s = a['s06']; wind(s, 10.5, .10, 420); x = tt(2.6); horn = sum(np.sin(2 * np.pi * 87.3 * k * x) / k for k in range(1, 9)); put(filt(horn, hi=620) * env(2.6, .3, .7), s + .25, .11, -.5, .9)
     roar(s + 2.6, 2.4, 34, .20, .2, 17, .3); [thud(s + u, g) for u, g in ((1.7, .4), (3.35, .5))]
     [thud(a['s06'] + u, g) for u, g in ((1.36, .55), (3.06, .7))]
-    s = a['s07']; swell(s, 6, 30, 160, .5, .8, .4); [thud(s + u, g) for u, g in ((1.19, .8), (2.89, .9), (4.59, 1.0))]; T0 = s + 1.0                                   # steel takes the load, then does not
-    for f0, g, d in ((58, .16, 2.6), (87, .10, 2.2), (133, .06, 1.7)): x = tt(d); y = np.cumsum(f0 * (1 + .10 * np.sin(2 * np.pi * 1.7 * x) + .05 * np.sin(2 * np.pi * 6.1 * x)) * (1 - .45 * x / d)) / SR; put(filt(np.tanh(3 * np.sin(2 * np.pi * y) + 1.4 * np.sin(2 * np.pi * 2.03 * y)), 70, 1500) * env(d, .35, .7), T0 - .45, g * .75, 0, .6)
-    [crunch(s + u, g) for u, g in ((1.25, .8), (1.42, .5), (1.6, .45), (1.85, .3), (2.2, .25))]; [pluck(s + u, m, .16, 2.2, q) for u, m, q in ((1.28, 33, -.5), (1.46, 40, .5), (1.7, 28, .1))]; thud(s + 1.25, .8, 40, 2.4)
-    [(thud(s + u, g, 34, 1.6), swell(s + u, 1.5, 250, 5200, .26 * g, .02, 1.3, q)) for u, g, q in ((4.45, .8, -.2), (4.62, .7, .3), (4.8, .6, 0), (4.98, .6, -.4))]; roar(s + 2.85, 2.5, 58, .38, .5, 31)
+    s = a['s07']; swell(s, 7, 30, 160, .5, .8, .4); [thud(s + u, g) for u, g in ((1.19, .8), (2.89, .9), (4.59, 1.0), (6.29, .9))]; T0 = s + .85                   # steel takes the load, then does not (times from bridge_sim.py)
+    for f0, g, d in ((58, .16, 3.4), (87, .10, 2.8), (133, .06, 2.2)): x = tt(d); y = np.cumsum(f0 * (1 + .10 * np.sin(2 * np.pi * 1.7 * x) + .05 * np.sin(2 * np.pi * 6.1 * x)) * (1 - .45 * x / d)) / SR; put(filt(np.tanh(3 * np.sin(2 * np.pi * y) + 1.4 * np.sin(2 * np.pi * 2.03 * y)), 70, 1500) * env(d, .35, .9), T0 - .45, g * .75, 0, .6)
+    [crunch(s + u, g) for u, g in ((.92, .55), (1.05, .8), (1.22, .7), (1.42, .5), (1.7, .4), (2.2, .25), (2.8, .25), (3.4, .2), (4.3, .35), (4.8, .3), (5.4, .25))]; [pluck(s + u, m, .14, 2.2, q) for u, m, q in ((1.06, 33, -.5), (1.4, 40, .5), (2.6, 28, .1), (4.3, 26, -.3))]; thud(s + 1.05, .8, 40, 2.4)
+    for u, q in ((1.20, .45), (1.81, -.5)):                                                                                # the main cables part: a crack, a falling whip of steel, and the wires singing after it
+        k = tt(.10); put(filt(noise(.10), 700, 9000) * np.exp(-k * 55), s + u, .85, q, .7); thud(s + u, .7, 58, 1.2); x = tt(1.5); put(np.sin(2 * np.pi * np.cumsum(170 + 2100 * np.exp(-x * 4.2)) / SR) * np.exp(-x * 3.2), s + u + .02, .075, q, .8); swell(s + u + .05, 1.0, 900, 6000, .16, .03, .9, q)
+    for u, g, q in ((3.8, .3, .4), (4.35, .55, -.2), (4.62, .6, .3), (5.05, .55, 0), (5.35, .7, -.4), (5.6, .9, .2), (5.9, .7, -.1), (6.2, .55, .4), (6.55, .7, -.3)): thud(s + u, .8 * g, 34, 1.6); swell(s + u, 1.6, 250, 5200, .24 * g, .02, 1.4, q)      # and it all goes into the water
+    roar(s + 4.45, 2.4, 58, .42, .5, 31)
     s = a['s07b']; swell(s, 5, 180, 3600, .16, 1.0, 1.4); swell(s, 5, 30, 130, .5, .4, .4); [(thud(s + u, g, 38, 2.8), crunch(s + u, .5), swell(s + u, 1.9, 300, 6000, .30, .01, 1.7)) for u, g in ((1.35, .85), (3.75, .95))]                 # ashore
     for k in range(20): put(np.sign(np.sin(2 * np.pi * (740 if k % 2 else 988) * tt(.20))) * env(.20, .01, .02), a['s07b'] + 1.75 + k * .44, .0055, .55, .7) if a['s07b'] + 1.95 + k * .44 < a['s08'] + 1.0 else None                    # one car alarm, until the foot
     s = a['s07c']; swell(s, 5, 28, 140, .6, .6, .3); [(thud(s + u, g, 38, 2.6), crunch(s + u, .16 + .07 * k)) for k, (u, g) in enumerate(((.48, .95), (1.98, 1.05), (3.48, 1.15)))]; [put(noise(.05) * env(.05, .002, .04), s + u + q, .10, rng.uniform(-.7, .7), .5) for u in (.48, 1.98, 3.48) for q in (.08, .14, .23)]
@@ -80,15 +83,18 @@ def soundtrack():
     for i, (u, f, b, r) in enumerate(((.08, 48, .3, 22), (1.0, 92, .7, 46), (1.95, 210, .9, 70))): thud(s + u, 1.1, 64, 1.3); thud(s + u + .22, .6, 74, .9); roar(s + u + .15, 1.75, f, .42, b, r, (-.6, 0, .6)[i])
     s = a['s13']; sweep(s + .35, 2.3, 392, 49, .07); swell(s + .3, 3.4, 60, 300, .22, 2.6, .3)                                                                            # the morning winds down
     x = tt(3.3); r = (x / 3.3) ** 2.6; put(filt(noise(3.3), 300, 7000) * r, s + .7, .34, 0, .1); put(np.sin(2 * np.pi * np.cumsum(70 * (14 ** (x / 3.3))) / SR) * r, s + .7, .16, 0, .1)
-    s = a['s14a'] + .34; d = 3.0; x = tt(d); wob = 1 + .10 * np.sin(2 * np.pi * 11 * x) + .06 * np.sin(2 * np.pi * 23 * x + 1); far = np.interp(x, [0, 1.62, 1.70, d], [1, 1, .62, .5])                     # the beam is a pressure, not a note; it steps back at the wide shot
+    s = a['s14a'] + .34; d = 6.75; x = tt(d); wob = 1 + .10 * np.sin(2 * np.pi * 11 * x) + .06 * np.sin(2 * np.pi * 23 * x + 1); far = np.interp(x, [0, 1.62, 1.70, 5.12, 5.2, d], [1, 1, .72, .72, .55, .5])           # the beam is a pressure, not a note; it steps back at the wider shots
     low = np.tanh(2.2 * (np.sin(2 * np.pi * np.cumsum(43 * wob) / SR) + .6 * np.sin(2 * np.pi * np.cumsum(64.5 * wob) / SR))); mid = np.tanh(3 * filt(noise(d), 180, 900) * (1 + .5 * np.sin(2 * np.pi * 31 * x))); hiss = filt(noise(d), 2200, 9000) * (.7 + .3 * np.abs(filt(noise(d), hi=18)) / .05)
     put((low * .52 + mid * .95 + np.clip(hiss, -2, 2) * .46) * far * env(d, .006, .16), s, .62, 0, .35); thud(s, 1.7, 44, 2.0); swell(s, .5, 400, 7000, .5, .003, .48)
-    s = a['s14b']; [(thud(s + u, .55, 70, .8), crunch(s + u, .22)) for u in (.36, .58, .77, .92, 1.06)]                                                                                                     # each tower as the beam goes through
-    for u, g, f in ((1.66, 1.5, 40), (1.76, 1.3, 46), (1.93, 1.2, 50), (2.03, 1.7, 36), (2.24, 1.5, 42)): thud(s + u, g, f, 2.0); swell(s + u, 1.9, 40, 4200, .30, .006, 1.7)
+    s = a['s14c']                                                                                                          # what it lands on: the blow, the voice, the blast behind
+    for u, f, b, r, q in ((.42, 48, .3, 22, -.3), (1.52, 92, .7, 46, .1), (2.42, 210, .9, 70, .4)): thud(s + u, 1.7, 50, 1.6); swell(s + u, .9, 200, 6500, .55, .004, .85, q); crunch(s + u, .5); roar(s + u + .10, 1.5, f, .62, b, r, q)
+    thud(s + .78, 1.3, 36, 2.4); [crunch(s + u, g) for u, g in ((.78, .9), (.95, .6), (1.2, .5), (1.6, .35), (2.1, .3))]; [(thud(s + u, 1.1, 42, 1.8), swell(s + u, 1.7, 40, 3600, .26, .006, 1.5)) for u in (1.18, 2.11, 2.99)]      # the yeti goes into the block behind it
+    s = a['s14b']; thud(s + .27, 1.2, 50, 1.4); crunch(s + .27, .4); roar(s + .35, 1.3, 190, .34, .8, 66, .4); [(thud(s + u, .55, 70, .8), crunch(s + u, .22)) for u in (.77, .97, 1.18)]; roar(s + 2.9, 2.0, 44, .26, .2, 20, .3)                                                                                                     # each tower as the beam goes through
+    for u, g, f in ((1.50, 1.4, 42), (1.68, 1.4, 38), (1.90, 1.7, 36), (2.08, 1.2, 46), (2.25, 1.2, 50), (2.42, 1.3, 44), (2.55, 1.5, 40)): thud(s + u, g, f, 2.0); swell(s + u, 1.9, 40, 4200, .30, .006, 1.7)
     swell(s + 1.7, 5.6, 30, 260, .8, .05, 4.4); [crunch(s + u, .3) for u in (2.3, 2.7, 3.1, 3.7, 4.3)]
     s = a['s16a']; swell(s, 3, 300, 2400, .12, .05, 2.6); wind(s, 3.4, .06); [swell(s + u, .9, 90, 420, .16, .4, .45) for u in (.7, 1.9)]; patter(s + 1, 2, .02)                       # settling dust, and something large breathing in it
     for i in range(3): thud(a['s15'] + i / 3, .7, 80, .32)
-    s = a['s16']; patter(s, 6, .035); wind(s, 6, .06); [thud(s + u, g, 40, 1.8) for u, g in ((.55, .22), (2.0, .32), (3.4, .44), (4.85, .58))]
+    s = a['s16']; patter(s, 6, .035); wind(s, 6, .06); [thud(s + u, g, 40, 1.8) for u, g in ((.96, .24), (2.56, .34), (4.16, .46), (5.76, .6))]
     for u, m in ((.6, 69), (1.5, 72), (2.4, 76), (3.6, 74), (4.7, 69)): pluck(s + u, m, .10, 3.2)
     for i in range(4): swell(s + .4 + i * 1.35, .7, 160, 700, .09, .35, .3, .25)
     s = a['s17']; x = tt(.8); put(np.sin(2 * np.pi * 932 * x) * np.exp(-x * 6), s + .15, .05, 0, .8); x = tt(2.1); q = np.sign(np.sin(2 * np.pi * np.cumsum(110 + 640 * (x / 2.1) ** 2) / SR)); put(filt(q, 200, 4200) * env(2.1, .01, .02) * (.5 + .5 * (noise(2.1) > .2)), s + .9, .10, 0, .3); roar(s + 1.0, 1.9, 78, .4, .55, 44)
@@ -96,7 +102,7 @@ def soundtrack():
     for i in range(24): u = rng.uniform(0, 2.4); k = tt(.03); put(filt(noise(.03), 1500, 6000) * np.exp(-k * 170), s + 2.45 + u, .05, rng.uniform(-.5, .5), .5)
     x = tt(2.7); put(np.sin(2 * np.pi * 38 * x) * (.6 + .4 * np.sin(2 * np.pi * 9 * x)) * env(2.7, .2, .1), s + 2.3, .16)
     s = a['s19']; x = tt(2.3); put(filt(np.sign(np.sin(2 * np.pi * np.cumsum(750 * np.exp(-x * 1.5)) / SR)), 100, 1800) * env(2.3, .01, 1.4), s, .035, 0, .5); [thud(s + u, .5, 52, .5) for u in (.6, .85, 1.9, 2.15)]
-    s = a['s20']; thud(s + .75, 1.5, 40, 3); swell(s + .75, 1.8, 60, 2400, .28, .005, 1.6); patter(s + 1.2, 5, .03, 70); pad(s + 2.0, 4.6, (53, 57, 60, 64), .20, 1.6, .8, 1500)
+    s = a['s20']; swell(s, 1.45, 40, 420, .30, .7, .1); thud(s + 1.5, 1.5, 40, 3); swell(s + 1.5, 1.8, 60, 2400, .28, .005, 1.6); patter(s + 1.95, 4.2, .03, 70); pad(s + 2.4, 4.2, (53, 57, 60, 64), .20, 1.6, .8, 1500)
     for u, m in ((2.6, 69), (3.3, 72), (4.0, 77), (4.9, 76)): pluck(s + u, m, .10, 3)
     s = a['s21']; pad(s, 3.4, (41, 53, 60, 65, 69, 72), .30, .5, 1.6, 2600); arp = (65, 69, 72, 77, 81, 77, 72, 69)
     for i in range(30):                                                                                                       # strings hand over to square waves as the picture turns to pixels
@@ -114,11 +120,11 @@ rate = lambda n: 24 if n in ONES else RATE
 def frames(n): return sorted(glob.glob(f'{SRC}/{n}/*.jpg'))
 def fit(im): return im if im.size == (W, H) else im.resize((W, H), Image.LANCZOS)
 def triptych(t, src):
-    """Three panels slam in; each plays from its own cue. Mirrored, so the rivals face the titan across the cut."""
+    """Three panels slam in; each plays from its own cue. The three look left, back across the cut at the titan."""
     sk, o = 90, Image.new('RGB', (W, H))
-    for k, (t0, cue) in enumerate(((.08, .1), (1.0, 2.05), (1.95, 3.95))):
+    for k, (t0, cue) in enumerate(((.08, .1), (1.0, .75), (1.95, 1.65))):
         if t < t0: continue
-        im = ImageOps.mirror(Image.open(src[k][min(len(src[k]) - 1, int((t - t0 + cue) * RATE + 1e-6))]).convert('RGB')); m = Image.new('L', (W, H), 0); x0, x1 = k * W / 3, (k + 1) * W / 3; slide = int((1 - min(1, (t - t0) / .17)) ** 2 * H * (-1 if k % 2 else 1))
+        im = Image.open(src[k][min(len(src[k]) - 1, int((t - t0 + cue) * RATE + 1e-6))]).convert('RGB'); m = Image.new('L', (W, H), 0); x0, x1 = k * W / 3, (k + 1) * W / 3; slide = int((1 - min(1, (t - t0) / .17)) ** 2 * H * (-1 if k % 2 else 1))
         ImageDraw.Draw(m).polygon([(x0 + (sk if k else -99) + 6, 0), (x1 + (sk if k < 2 else 99) - 6, 0), (x1 - (sk if k < 2 else -99) - 6, H), (x0 - (sk if k else 99) + 6, H)], fill=255)
         c = Image.new('RGB', (W, H)); c.paste(im, (int((x0 + x1) / 2 - im.width / 2), 0)); s = Image.new('RGB', (W, H)); s.paste(c, (0, slide)); q = Image.new('L', (W, H), 0); q.paste(m, (0, slide)); o.paste(s, (0, 0), q)
     return o
@@ -146,13 +152,13 @@ def grade(im, seed, strength=1.0):
 def one(job):
     n, i, src, k = job; t = i / rate(n); im = triptych(t, src) if n == 's12' else ink(src[i], min(2, i * 12 // RATE // 4)) if n == 's15' else fit(Image.open(src[i]).convert('RGB')); im = im if n == 's15' else grade(im, k)
     return pixels(im, (t - 2.0) / 2.4) if n == 's21' else im
-STILL = {'s02': .72, 's06': .8, 's07': .62, 's07b': .5, 's07c': .75, 's01': .4, 's08': .44, 's09': .95, 's10': .9, 's12': .98, 's13': .85, 's14b': .50, 's16a': .9, 's16': .8, 's17': .6, 's18': .7, 's20': .75, 's21': .62}
+STILL = {'s02': .72, 's06': .8, 's07': .62, 's07b': .5, 's07c': .75, 's01': .4, 's08': .44, 's09': .95, 's10': .9, 's12': .98, 's13': .85, 's14c': .52, 's16a': .9, 's16': .8, 's17': .6, 's18': .7, 's20': .75, 's21': .62}
 def picture():
     jobs, keep = [], {}
     for n, d in CUT:
-        src = [frames('s12' + c) for c in 'abc'] if n == 's12' else frames(n); have = min(map(len, src)) if n == 's12' else len(src); q = rate(n); assert have >= d * q, f'{n}: {have} of {d * q} frames'; u = STILL.get(n, .6)
-        if n in SCENES: keep[len(jobs) + int(d * q * u)] = f's{SCENES.index(n) + 1:02d}'
-        jobs += [(n, i, src, len(jobs) + i) for i in range(d * q)]
+        src = [frames('s12' + c) for c in 'abc'] if n == 's12' else frames(n); have = min(map(len, src)) if n == 's12' else len(src); q = rate(n); m = int(d * q); assert have >= m, f'{n}: {have} of {m} frames'; u = STILL.get(n, .6)
+        if n in SCENES: keep[len(jobs) + int(m * u)] = f's{SCENES.index(n) + 1:02d}'
+        jobs += [(n, i, src, len(jobs) + i) for i in range(m)]
     ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '24', '-i', '-', '-i', f'{OUT}/sound.wav', '-r', '24', '-c:v', 'libx264', '-preset', 'slow', '-crf', next((a[4:] for a in sys.argv[3:] if a.startswith('crf=')), '19'), '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-vf', 'scale=out_color_matrix=bt709', '-g', '48', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', f'{OUT}/cold-open.mp4'], stdin=subprocess.PIPE)
     with ProcessPoolExecutor(8) as ex:
         for k, im in enumerate(ex.map(one, jobs, chunksize=4)):

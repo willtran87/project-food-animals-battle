@@ -110,10 +110,10 @@ def spill(n, c, spread, size, T, speed, seed=2, up=(.3, 1.0)):
     for i in range(n): a = r.uniform(0, math.tau); s = size[0] + (size[1] - size[0]) * r.random() ** 3; p = Vector(c) + Vector((cs(a) * spread * r.random(), sn(a) * spread * r.random(), r.uniform(0, 1.6))); k = r.uniform(.25, 1); ballistic(obj('crumb lump', crumb_lump(i % 8), p, sc=s), p, (cs(a) * speed * k, sn(a) * speed * k * .7, speed * r.uniform(*up)), T + r.uniform(0, .05), [r.uniform(-6, 6) for _ in range(3)], floor=s * .35, before=False, sc=s)
 
 # ---------- feet that stand on the ground ----------
-L1, L2 = 4.35 * U, 4.05 * U
+L1, L2 = 1.48 * 4.35 * U, 1.48 * 4.05 * U                                  # thigh and shin in metres; the game model scales its whole rig by 1.48
 def leg(side, fwd, lift, root, pitch=0.0):
     """Hip, knee and ankle angles that put a level sole `lift` metres above the road and `fwd` metres ahead of the hip, for a body lowered by -root."""
-    lift -= 1.05 + .42 * max(0, -3 - root)                                    # measured: how far the skinned sole hangs above the ankle's ideal
+    lift -= .3                                                               # press the sole into the road, never above it
     d = L1 + L2 + root - lift; q = min(math.hypot(fwd, d), (L1 + L2) * .9995); phi = math.atan2(fwd, d); al = math.acos(max(-1, min(1, (L1 * L1 + q * q - L2 * L2) / (2 * L1 * q)))); kn = math.pi - math.acos(max(-1, min(1, (L1 * L1 + L2 * L2 - q * q) / (2 * L1 * L2)))); hip = -(phi + al); return {f'hip{side}': (hip, 0, 0), f'knee{side}': (kn, 0, 0), f'ankle{side}': (-(hip + kn) + pitch, 0, 0)}
 def cracked_road(c, rx, ry, T, n=34, seed=3, up=(.22, .62), size=(2.0, 4.6)):
     """Road plates levered up around a footfall."""
