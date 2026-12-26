@@ -11,6 +11,15 @@ The game is set during modern-to-near-future human rule, before *Harvest Protoco
 
 Built on a **perspective 3D-to-pixel-art** evolution of the *Harvest Protocol* engine: every Titan and downtown skyscraper is a procedural 3D organic/architectural sculpt rendered in one MRT colour + normal + depth pass with depth silhouette outlines, normal-crease highlights, ordered Bayer dithering, bloom, and sharp pixel upscaling.
 
+## Screenshots
+
+![Off the Menu title screen featuring Banquet Shell, Taro Hydra, Melon-Grove Reaper, and Glacier Parfait over the city skyline](docs/screenshots/title.jpg)
+
+| Downtown Bayfront | Lantern Canal Promenade |
+| :---: | :---: |
+| ![Banquet Shell clashing with Taro Hydra and Melon-Grove Reaper among collapsing neon skyscrapers in Downtown Bayfront](docs/screenshots/downtown-brawl.jpg) | ![Taro Hydra, Glacier Parfait, and Melon-Grove Reaper brawling across Lantern Canal Promenade with torii gates and fireworks](docs/screenshots/lantern-canal.jpg) |
+| *4-way kaiju brawl in Downtown Bayfront with destructible skyscrapers and monorail* | *Taro Hydra and Glacier Parfait trading blows in Lantern Canal Promenade* |
+
 ## Run & Verify
 
 Requires Node 20+ (see `.nvmrc`).
