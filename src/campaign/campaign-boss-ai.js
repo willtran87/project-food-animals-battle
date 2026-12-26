@@ -618,6 +618,7 @@ export function getCampaignObjectiveBeacons(dir) {
     if (typeof bonusFilter.wx === 'number') {
       out.push({ wx: bonusFilter.wx, wy: bonusFilter.wy ?? 6.0, wz: bonusFilter.wz ?? 0, label: bonusFilter.label, color: '#ffe46c' });
     } else {
+      /** @type {any} */
       let bestB = null;
       let bestD = Infinity;
       const freedPens = g.arenaEnv?.setpieces?.campSet?.freedPens;

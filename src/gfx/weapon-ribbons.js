@@ -12,6 +12,7 @@ const RIBBON_SAMPLES = 18;
 
 /** @type {THREE.Texture | null} */
 let RIBBON_ALPHA_TEX = null;
+/** @type {THREE.Texture | null} */
 let RIM_ALPHA_TEX = null;
 const ADD_RGB_BLEND = {
   blending: THREE.CustomBlending,

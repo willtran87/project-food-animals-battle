@@ -537,6 +537,7 @@ export function collectSetpiecePrompts(mgr, player) {
     }
   };
   if (aid === 'downtown_bayfront') {
+    /** @type {any} */
     let bestOb = null;
     let bestObD = 28;
     for (const o of mgr.obelisks) {
@@ -570,6 +571,7 @@ export function collectSetpiecePrompts(mgr, player) {
       if (mgr.treeDropCd <= 0) add(0, 17.5, 0, `[F / HIT] SHAKE NECTAR TREE${tt}`, '#8effa8', 32, 15.0);
       else add(0, 17.5, 0, `⏳ RECHARGING ${Math.ceil(mgr.treeDropCd)}s${tt}`, '#9ab0c8', 18, 0);
     }
+    /** @type {any} */
     let bestSp = null;
     let bestSpD = 26;
     for (const s of mgr.sporePods) {
@@ -587,6 +589,7 @@ export function collectSetpiecePrompts(mgr, player) {
       if (mgr.wokEruptCd <= 0) add(0, 18.5, 0, `[F / HIT] RING DRAGON WOK GONG${wt}`, '#ffd258', 34, 16.8);
       else add(0, 18.5, 0, `⏳ RECHARGING ${Math.ceil(mgr.wokEruptCd)}s${wt}`, '#9ab0c8', 18, 0);
     }
+    /** @type {any} */
     let bestRk = null;
     let bestRkD = 25;
     for (const r of mgr.fireworkRacks) {
@@ -627,6 +630,7 @@ export function collectCampaignSetpiecePrompts(mgr, player, add) {
     if (st.cd <= 0) add(0, 5.5, 0, '[F / HIT] VENT BIO-SUMP STEAM', '#6effa4', 30, 14.0);
     else add(0, 5.5, 0, `⏳ RECHARGING ${Math.ceil(st.cd)}s`, '#9ab0c8', 18, 0);
   } else if (aid === 'dmz_strait_bridge' && Math.abs(player.z) < 58.0) {
+    /** @type {any} */
     let nearC = null;
     let bestCD = Infinity;
     for (const x of st.cables) {

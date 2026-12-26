@@ -139,6 +139,7 @@ export class HudWorldOverlay {
     }
     if (!this.structPopups.length || dedupeStructPopup(this.structPopups, text, wx, wz)) return;
     const isMajor = /!!|in a row/.test(text);
+    /** @type {(typeof this.structPopups)[number] | null} */
     let slot = null;
     for (let k = 0; !slot && k < this.structPopups.length; k++) {
       const cand = this.structPopups[(this._nextStructPop + k) % this.structPopups.length];

@@ -392,6 +392,7 @@ export function stepC5WardenNova(g, dir, y, cuts, clk, dt) {
  * @param {any} g @param {any} p @returns {{ x: number, z: number, name: string, ref?: any, bld?: any } | null} */
 export function resolveHerdObjectiveTarget(g, p) {
   const blds = g.city?.buildings || [];
+  /** @type {any} */
   let best = null;
   let bestScore = Infinity;
   for (const b of blds) {

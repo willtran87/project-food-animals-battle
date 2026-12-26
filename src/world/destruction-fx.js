@@ -560,6 +560,7 @@ const THROW_OBJ_KINDS = new Set([
  */
 export function pickBestThrowLandmark(city, vx, vz, maxD = 21.5, allowEnvZones = false) {
   if (!city?.buildings) return null;
+  /** @type {any} */
   let best = null;
   let bestScore = -1e9;
   for (const b of city.buildings) {

@@ -448,6 +448,8 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
   /** @type {TitanFighter | null} */
   let hitTarget = null;
   let effHorizLen = beamLen;
+  /** @type {any} */
+  let bRes = null;
 
   if (hasHydraTripleMuzzles(caster)) {
     const hydraRes = traceAndSyncHydraFreeBeams(resolver, caster, fighters, dt, bCore, true);
@@ -478,7 +480,6 @@ function stepSingleBeamMulti(resolver, caster, active, fighters, dt) {
     const titanClipLen = hitTarget ? Math.hypot(_vEndS.x - _vStartS.x, _vEndS.z - _vStartS.z) : beamLen;
 
     if (resolver.city) {
-      var bRes = null;
       const maxCityLen = Math.min(beamLen, titanClipLen);
       if (typeof resolver.city.traceBeamDamage === 'function') {
         bRes = resolver.city.traceBeamDamage(_vStartS.x, _vStartS.z, dirX, dirZ, maxCityLen, 148 * dt, _vStartS.y * 0.72, caster.slot);

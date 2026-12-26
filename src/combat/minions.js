@@ -356,7 +356,9 @@ export class MinionManager {
     }
     if (!tgt && noConsume && this.city?.buildings?.length) {
       const c2Lock = this.city.arenaId === 'coastal_agro_port' && !this.city.arenaEnv?.setpieces?.campSet?.seawallOpen;
-      let bestB = null, bestD = Infinity;
+      /** @type {any} */
+      let bestB = null;
+      let bestD = Infinity;
       for (const b of this.city.buildings) {
         if (isCampBldDown(b) || (c2Lock && b.z < 15)) continue;
         const d = Math.hypot(b.x - m.x, b.z - m.z) * (/mock_|seawall|cloning|substation|umbilical|desalination/.test(b.kind) ? 0.5 : 1);

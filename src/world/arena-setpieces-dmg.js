@@ -28,6 +28,7 @@ import { emitCenterpieceShockwave, emitSetpieceBreakFx } from './ruin-fx.js';
 export function trySetpieceContextualInteract(mgr, actor, roster, minions, clockTime) {
   const aid = mgr.city.arenaId;
   if (aid === 'downtown_bayfront') {
+    /** @type {any} */
     let bestOb = null;
     let bestObD = 13.5;
     for (const o of mgr.obelisks) {
@@ -66,6 +67,7 @@ export function trySetpieceContextualInteract(mgr, actor, roster, minions, clock
       triggerEdenTreeDrop(mgr, actor);
       return true;
     }
+    /** @type {any} */
     let bestSp = null;
     let bestSpD = 11.5;
     for (const sp of mgr.sporePods) {
@@ -82,6 +84,7 @@ export function trySetpieceContextualInteract(mgr, actor, roster, minions, clock
       triggerLanternWokGong(mgr, actor, roster, clockTime, false, minions);
       return true;
     }
+    /** @type {any} */
     let bestRk = null;
     let bestRkD = 11.0;
     for (const rk of mgr.fireworkRacks) {

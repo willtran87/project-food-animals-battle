@@ -502,7 +502,7 @@ function makeRoster() {
   resolver.update([t, y], 1 / 60);
   assert.ok(y.hp < yHpOut, 'Defender standing inside telegraph cone must be struck');
 
-  // B. 360ms Hard 0%-Tracking Commit Lock (including Grapple Pounces!) & Zero Magnetic `gapBoost` Vacuuming
+  // B. 360ms 0%-Tracking Commit Lock & Zero Magnetic gapBoost
   y.resetAt(0, 0, 0);
   y.startMove('clinch_attempt', 0);
   y.phase = 'commit';
@@ -554,7 +554,7 @@ function makeRoster() {
   t._hasRivalTarget = true;
   assert.equal(t.startHeave(1, 0, false), true, 'In-pocket [Space] must trigger Tactical Sidestep');
   assert.equal(t.stamina, 66, 'In-pocket Tactical Sidestep must cost only 14 Stamina');
-  while (t.phase === 'heave') {
+  while (/** @type {string} */ (t.phase) === 'heave') {
     t.update({ dt: 1 / 60, wishX: 0, wishZ: 0, targetYaw: 0, charge: false });
   }
   assert.ok(t.x > 4.5 && t.x < 10.5, `In-pocket Tactical Sidestep must cover ~6-8u onto flank without overshooting (x=${t.x.toFixed(2)}u)`);

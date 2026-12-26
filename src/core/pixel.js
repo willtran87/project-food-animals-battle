@@ -603,6 +603,7 @@ export class PixelRenderer {
     const fx = this.fwd.x;
     const fy = this.fwd.y;
     const fz = this.fwd.z;
+    /** @type {any} */
     let bestRival = null;
     let bestPerp2 = Infinity;
     if (Array.isArray(rivals)) {
@@ -630,6 +631,7 @@ export class PixelRenderer {
       return { ok: true, hitRival: bestRival, hitMinion: null };
     }
     if (Array.isArray(minions)) {
+      /** @type {any} */
       let bestMinion = null;
       let bestMinPerp2 = Infinity;
       for (const m of minions) {

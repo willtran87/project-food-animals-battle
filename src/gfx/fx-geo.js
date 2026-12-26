@@ -546,6 +546,7 @@ function buildFlareWithCollarGeo(sphereR, ringInner, ringOuter, ringZ, sphereBri
   return merged;
 }
 
+/** @type {{ dualSheath: THREE.BufferGeometry, cylCore: THREE.CylinderGeometry, muzzleFlare: THREE.BufferGeometry, impactFlare: THREE.BufferGeometry } | null} */
 let _sharedBeamGeos = null;
 function getSharedBeamGeos() {
   if (!_sharedBeamGeos) {

@@ -119,7 +119,7 @@ export class ArenaSetpieceManager {
     this.jibSpinVel = 0.28;
     this.pendSwing = 0;
     this.pendCooldown = 0;
-    /** @type {object | null} */
+    /** @type {{ slot?: number } | null} */
     this._pendSender = null;
     /** @type {WeakMap<object, number>} */
     this._splashCd = new WeakMap();

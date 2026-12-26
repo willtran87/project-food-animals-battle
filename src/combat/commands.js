@@ -505,7 +505,9 @@ export function resolvePlayerAimYaw(game, forAttack = false) {
     const mouseStale = !game.input.hasMouse || (game.input.mouseMoveAge ?? 99) > 0.45;
 
     let rawYaw = wishYaw;
+    /** @type {any} */
     let snappedRival = null;
+    /** @type {any} */
     let snappedMinion = null;
     if (game.input.hasMouse) {
       const pick = game.pixel.screenToRivalOrGround(

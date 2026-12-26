@@ -192,6 +192,7 @@ export class ArenaWeaponController {
           if (d < bestMonoD) { bestMonoD = d; nearMono = b; }
         }
       }
+      /** @type {any} */
       let nearCar = null;
       let bestCarD = 16;
       for (const p of city.streetProps || []) {
@@ -228,6 +229,7 @@ export class ArenaWeaponController {
         }
         city.consumeStreetProp ? city.consumeStreetProp(nearCar) : city.crushStreetPropsAt?.(nearCar.x, nearCar.z, 1.8);
       } else {
+        /** @type {any} */
         let nearBld = null;
         let bestBldGap = Infinity;
         for (const b of city.buildings || []) {
@@ -410,6 +412,7 @@ export class ArenaWeaponController {
         }
       }
       // Also collide hurled props with enemy Minions & tall intact buildings mid-flight!
+      /** @type {any} */
       let hitMinion = null;
       const minMgr = /** @type {any} */ (resolver).minions;
       if (!hitFighter && minMgr?.pool) {

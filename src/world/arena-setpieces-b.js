@@ -387,6 +387,7 @@ export function stepEdenSetpieces(mgr, dt, roster, minions, clockTime) {
           let lx = Math.sin(f.yaw) * 14;
           let lz = Math.cos(f.yaw) * 14;
           if (kSpd > 8) {
+            /** @type {any} */
             let nearPod = null;
             let bestPD = Infinity;
             for (const pod of mgr.snapPods) {
@@ -657,6 +658,7 @@ export function stepLanternSetpieces(mgr, dt, roster, minions, clockTime) {
     if (!r.active) continue;
     r.age += dt;
     // Gentle homing steering toward nearest living opponent!
+    /** @type {any} */
     let aimF = null;
     let bestD = 999;
     for (const f of roster) {
@@ -816,6 +818,7 @@ export function triggerLanternFireworkRack(mgr, rk, actor, roster) {
   mgr.onCallout?.('Fireworks', `${who(actor)} launched four rockets`, '#ff7a58');
   mgr.fx.burst(rk.x, 3.0, rk.z, { count: 12, colors: [0xffd24c, 0xff4838], speed: 15, size: 0.52, life: 0.4 });
 
+  /** @type {any} */
   let enemy = null;
   let bestD = 999;
   for (const e of roster) {

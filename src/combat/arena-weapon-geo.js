@@ -197,6 +197,7 @@ export function getPropWeaponMeta(kind = '', label = '') {
 export function findRipPromptTarget(city, player, grappleKey) {
   if (!city || !player) return null;
   const aid = city.arenaId;
+  /** @type {any} */
   let mono = null;
   let bestMonoD = 28;
   if (aid === 'downtown_bayfront') {
@@ -207,6 +208,7 @@ export function findRipPromptTarget(city, player, grappleKey) {
     }
   }
   if (mono) return { x: mono.x, y: 12.0, z: mono.z, label: `[${grappleKey}] RIP MONORAIL CAR` };
+  /** @type {any} */
   let car = null;
   let bestCarD = 16;
   for (const p of city.streetProps || []) {
@@ -221,6 +223,7 @@ export function findRipPromptTarget(city, player, grappleKey) {
       : 'VEHICLE / POD';
     return { x: car.x, y: 4.5, z: car.z, label: `[${grappleKey}] RIP ${tag}` };
   }
+  /** @type {any} */
   let bld = null;
   let bestBldD = Infinity;
   for (const b of city.buildings || []) {
