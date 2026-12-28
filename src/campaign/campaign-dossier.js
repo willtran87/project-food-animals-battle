@@ -16,10 +16,25 @@ import { COURSE_BONUS_OBJECTIVES } from './campaign-story-beats.js';
 /** @typedef {import('./campaign-director.js').CampaignDirector} Director */
 
 const NUMS = [1, 2, 3, 4, 5, 6, 7];
+const VALID_GRADES = new Set(['S', 'A', 'B', 'C']);
 
-/** @param {number} sec */
+/** @param {unknown} s */
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (ch) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+  );
+
+/** @param {unknown} v */
+function safeNonNegInt(v) {
+  if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return 0;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+/** @param {unknown} sec */
 function clock(sec) {
-  const s = Math.max(0, Math.round(sec || 0));
+  const s = safeNonNegInt(sec);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
@@ -27,10 +42,13 @@ function clock(sec) {
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 /** @param {string} plate */
-const cover = (plate) => `style="background-image:url('./comics/bg-${plate}.jpg')"`;
+const cover = (plate) => `style="background-image:url('./comics/bg-${esc(plate)}.jpg')"`;
 
-/** @param {string} grade */
-const gradeChip = (grade) => (grade ? `<span class="chap-grade grade-${grade[0].toLowerCase()}" title="Grade ${grade}">${grade}</span>` : '');
+/** @param {unknown} grade */
+const gradeChip = (grade) => {
+  if (typeof grade !== 'string' || !VALID_GRADES.has(grade)) return '';
+  return `<span class="chap-grade grade-${grade[0].toLowerCase()}" title="Grade ${esc(grade)}">${esc(grade)}</span>`;
+};
 
 /** @param {string} attrs @param {string} label @param {string} [key] @param {string} [cls] */
 const button = (attrs, label, key = '', cls = '') =>
@@ -111,20 +129,22 @@ function resultHtml(dir, v) {
   const par = n >= 6 ? 135 : n >= 4 ? 105 : 95;
   const bonus = Boolean(dir.bonusDone || v.progress.bonuses?.includes(n));
   const stage = ARENA_SPECS[/** @type {KB.ArenaId} */ (COURSE_UNLOCK_ARENA[/** @type {1} */ (n)])];
+  const safeGrade = typeof lg.grade === 'string' && VALID_GRADES.has(lg.grade) ? lg.grade : 'B';
+  const hpPct = safeNonNegInt(lg.hpPct);
   const facts = [
     ['Time', `${clock(lg.timeSec)}, par ${clock(par)}`],
-    ['Health left', `${lg.hpPct}%`],
-    ['Buildings smashed', lg.destroyed || 0],
-    ['Parries', lg.parries || 0],
-    ...(n === 5 ? [['Pens opened', `${lg.pensFreed || 0} of 4`]] : []),
+    ['Health left', `${hpPct}%`],
+    ['Buildings smashed', safeNonNegInt(lg.destroyed)],
+    ['Parries', safeNonNegInt(lg.parries)],
+    ...(n === 5 ? [['Pens opened', `${safeNonNegInt(lg.pensFreed)} of 4`]] : []),
     ['Bonus', bonus ? 'Done' : 'Missed'],
   ];
   return `
     <div class="chap-result" id="campaign-yield-cert">
-      <div class="chap-grade chap-grade-big grade-${lg.grade[0].toLowerCase()}" aria-label="Grade ${lg.grade}">${lg.grade}</div>
-      <dl class="chap-facts">${facts.map(([k, val]) => `<div><dt>${k}</dt><dd>${val}</dd></div>`).join('')}</dl>
+      <div class="chap-grade chap-grade-big grade-${safeGrade[0].toLowerCase()}" aria-label="Grade ${esc(safeGrade)}">${esc(safeGrade)}</div>
+      <dl class="chap-facts">${facts.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
     </div>
-    ${stage ? `<p>${stage.shortName} is open for duels and brawls.</p>` : ''}`;
+    ${stage ? `<p>${esc(stage.shortName)} is open for duels and brawls.</p>` : ''}`;
 }
 
 /** @param {Director} dir @param {View} v @param {number} n */
@@ -139,10 +159,13 @@ function courseHtml(dir, v, n) {
   const done = v.cleared.has(n);
   const justWon = v.afterCourse && n === dir.courseNum;
   const best = /** @type {{ destroyed?: number, timeSec?: number, parries?: number } | undefined} */ (v.progress.courseStats?.[n]);
+  const bestTime = safeNonNegInt(best?.timeSec);
+  const bestDestroyed = safeNonNegInt(best?.destroyed);
+  const bestParries = safeNonNegInt(best?.parries);
   const bestRun = [
-    best?.timeSec ? clock(best.timeSec) : '',
-    best?.destroyed ? count(best.destroyed, 'building smashed', 'buildings smashed') : '',
-    best?.parries ? count(best.parries, 'parry', 'parries') : '',
+    bestTime ? clock(bestTime) : '',
+    bestDestroyed ? count(bestDestroyed, 'building smashed', 'buildings smashed') : '',
+    bestParries ? count(bestParries, 'parry', 'parries') : '',
   ].filter(Boolean);
   const found = done && v.progress.bonuses?.includes(n);
   return `
@@ -150,7 +173,7 @@ function courseHtml(dir, v, n) {
     <h3 class="chap-title">Course ${n}: ${ch.title}</h3>
     <p class="chap-place">${ch.place}. People alive: ${n === 7 && !done ? 'nobody knows' : ch.people}</p>
     ${justWon ? resultHtml(dir, v) : `<p>${ch.about}</p><p><b>Goal</b>${ch.goal}</p>`}
-    ${!justWon && done && bestRun.length ? `<p><b>Best run</b>${bestRun.join(', ')}</p>` : ''}
+    ${!justWon && done && bestRun.length ? `<p><b>Best run</b>${esc(bestRun.join(', '))}</p>` : ''}
     ${found ? `<p><b>Bonus found</b>${ch.secret}</p>` : `<p><b>Bonus</b>${bonusGoal(n)}</p>`}
     ${done ? `<p class="chap-said"><b>${ch.log.who}</b>${ch.log.said} ${listen(`c${n}`)}</p>` : ''}
     <div class="chap-actions">
@@ -184,19 +207,22 @@ function personHtml(v, key) {
 /** @param {View} v */
 function endingHtml(v) {
   const m = summarizeCampaignMastery(v.progress);
+  const safeRankCls = /^[a-z]+$/.test(m.rankClass) ? m.rankClass : 'b';
+  const safeDestroyed = safeNonNegInt(m.destroyed);
+  const safeTime = safeNonNegInt(m.timeSec);
   const facts = [
     ['Rank', m.sealTitle],
-    ['Bonuses found', `${m.bonusCount} of 7`],
-    ...(m.destroyed ? [['Buildings smashed', m.destroyed]] : []),
-    ...(m.timeSec ? [['Total time', clock(m.timeSec)]] : []),
+    ['Bonuses found', `${safeNonNegInt(m.bonusCount)} of 7`],
+    ...(safeDestroyed ? [['Buildings smashed', safeDestroyed]] : []),
+    ...(safeTime ? [['Total time', clock(safeTime)]] : []),
   ];
   return `
     <div class="chap-cover" ${cover(ENDING.cover)}></div>
     <h3 class="chap-title">${ENDING.title}</h3>
     ${ENDING.about.map((p) => `<p>${p}</p>`).join('')}
     <div class="chap-result is-total" id="campaign-finale-banner">
-      <div class="chap-grade chap-grade-big grade-${m.rankClass}" aria-label="Overall grade ${m.overallRank}">${m.overallRank}</div>
-      <dl class="chap-facts">${facts.map(([k, val]) => `<div><dt>${k}</dt><dd>${val}</dd></div>`).join('')}</dl>
+      <div class="chap-grade chap-grade-big grade-${safeRankCls}" aria-label="Overall grade ${esc(m.overallRank)}">${esc(m.overallRank)}</div>
+      <dl class="chap-facts">${facts.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
     </div>
     <div class="chap-actions">
       ${playButton(v, 7, 'Play the finale again')}

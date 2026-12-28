@@ -46,22 +46,45 @@ function renderTitlePlatesHtml() {
   }).join('');
 }
 
+const VALID_GRADES = new Set(['S', 'A', 'B', 'C']);
+
+/** @param {unknown} s */
+function escapeHtml(s) {
+  return String(s ?? '').replace(
+    /[&<>"']/g,
+    (ch) => /** @type {Record<string, string>} */ ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+  );
+}
+
+/**
+ * Structured descriptors for the seven story issues so DOM builders can render via `textContent`.
+ * @param {{ unlockedCourse: number, clearedCourses: number[], grades?: Record<number, string>, bonuses?: number[] }} prog
+ * @returns {Array<{ cls: string, title: string, text: string }>}
+ */
+export function buildStoryTrackPips(prog) {
+  const clearedCourses = Array.isArray(prog?.clearedCourses) ? prog.clearedCourses : [];
+  const bonuses = Array.isArray(prog?.bonuses) ? prog.bonuses : [];
+  const rawUnlocked = Number(prog?.unlockedCourse);
+  const next = Number.isFinite(rawUnlocked) ? Math.max(1, Math.min(7, Math.trunc(rawUnlocked))) : 1;
+  const done = clearedCourses.length >= 7;
+  return [1, 2, 3, 4, 5, 6, 7].map((n) => {
+    const cleared = clearedCourses.includes(n);
+    const rawGrade = prog?.grades?.[n];
+    const grade = typeof rawGrade === 'string' && VALID_GRADES.has(rawGrade) ? rawGrade : '';
+    const star = bonuses.includes(n);
+    const cls = `camp-pip${cleared ? ' cleared' : ''}${grade === 'S' ? ' gr-s' : ''}${n === next && !done ? ' active' : ''}`;
+    const title = `Issue #${n}${grade ? `, grade ${grade}` : ''}${star ? ', bonus earned' : ''}`;
+    return { cls, title, text: star ? '★' : grade || String(n) };
+  });
+}
+
 /**
  * The seven story issues in order: grade if cleared, number if not.
  * @param {{ unlockedCourse: number, clearedCourses: number[], grades?: Record<number, string>, bonuses?: number[] }} prog
  */
 export function renderStoryTrackHtml(prog) {
-  const next = Math.min(7, prog.unlockedCourse || 1);
-  const done = prog.clearedCourses.length >= 7;
-  return [1, 2, 3, 4, 5, 6, 7]
-    .map((n) => {
-      const cleared = prog.clearedCourses.includes(n);
-      const grade = prog.grades?.[n] || '';
-      const star = Boolean(prog.bonuses?.includes(n));
-      const cls = `camp-pip${cleared ? ' cleared' : ''}${grade === 'S' ? ' gr-s' : ''}${n === next && !done ? ' active' : ''}`;
-      const tip = `Issue #${n}${grade ? `, grade ${grade}` : ''}${star ? ', bonus earned' : ''}`;
-      return `<i class="${cls}" title="${tip}">${star ? '★' : grade || n}</i>`;
-    })
+  return buildStoryTrackPips(prog)
+    .map((p) => `<i class="${escapeHtml(p.cls)}" title="${escapeHtml(p.title)}">${escapeHtml(p.text)}</i>`)
     .join('');
 }
 
