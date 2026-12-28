@@ -45,7 +45,7 @@ function readAll() {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(SIDE_KEY) : null;
     const parsed = raw ? JSON.parse(raw) : null;
-    if (parsed && typeof parsed === 'object') return parsed;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
   } catch {
     /* storage blocked or damaged: start fresh */
   }
@@ -65,7 +65,7 @@ function writeAll(all) {
 export function loadSideProgress(id) {
   const total = SIDE_STORY_META[id]?.chapters.length || 0;
   const saved = readAll()[id];
-  const cleared = Array.isArray(saved) ? [...new Set(saved.map(Number))].filter((n) => n >= 1 && n <= total).sort() : [];
+  const cleared = Array.isArray(saved) ? [...new Set(saved.map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= total).sort((a, b) => a - b) : [];
   const next = SIDE_STORY_META[id]?.chapters.findIndex((_, i) => !cleared.includes(i + 1)) ?? -1;
   return { cleared, next: next + 1 || 1, total };
 }

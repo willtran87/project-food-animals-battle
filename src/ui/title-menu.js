@@ -311,7 +311,16 @@ export class TitleMenu {
     const badgeEl = this.el.querySelector('#title-camp-badge');
     if (badgeEl) badgeEl.textContent = story.badge;
     const trackEl = this.el.querySelector('#title-story-track');
-    if (trackEl) trackEl.innerHTML = story.track;
+    if (trackEl) {
+      const nodes = story.trackPips.map((p) => {
+        const pip = document.createElement('i');
+        pip.className = p.cls;
+        pip.title = p.title;
+        pip.textContent = p.text;
+        return pip;
+      });
+      trackEl.replaceChildren(...nodes);
+    }
     const hookEl = this.el.querySelector('#title-story-hook');
     if (hookEl) hookEl.textContent = story.hook;
     const resetBtn = this.el.querySelector('#title-btn-reset-run');
