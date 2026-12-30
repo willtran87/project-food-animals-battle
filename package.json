@@ -33,7 +33,7 @@
   "dependencies": {
     "@fontsource/jersey-20": "^5.3.1",
     "@fontsource/pixelify-sans": "^5.1.0",
-    "@fontsource/silkscreen": "^5.1.0",
+    "@fontsource/silkscreen": "^6.0.0",
     "three": "0.187.0"
   },
   "devDependencies": {
